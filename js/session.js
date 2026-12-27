@@ -70,7 +70,7 @@ function applyState(s) {
   if (s.partyNotes !== undefined && typeof partyNotes !== 'undefined') { partyNotes = s.partyNotes; var gn = document.getElementById('party-notes'); if (gn && document.activeElement !== gn) gn.value = s.partyNotes; }
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
   if (s.pvPartyMessage !== undefined) { window.pvPartyMessage = s.pvPartyMessage; }
-  if (typeof stage !== 'undefined') { stage = migrateStage(s.stage); if (typeof renderDirector === 'function') renderDirector(); }
+  if (typeof stage !== 'undefined') { stage = migrateStage(s.stage); if (typeof renderMap === 'function') renderMap(); if (typeof renderDirector === 'function') renderDirector(); }
   if (s.partyInventory) { partyInventory = s.partyInventory; try { localStorage.setItem('dm-party-inventory', JSON.stringify(s.partyInventory)); } catch(e){}; if (typeof renderPartyInventory==='function') try { renderPartyInventory(); } catch(e){} }
   if (s.notes) {
     var sn = document.getElementById('session-notes'); if(sn) sn.value = s.notes.session||'';

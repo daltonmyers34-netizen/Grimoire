@@ -4,6 +4,7 @@ A D&D 5e companion web app: DM screen + live player views on phones. Vanilla JS,
 
 - **Live site:** https://daltonmyers34-netizen.github.io/Grimoire/ (GitHub Pages serves `main`)
 - **Player view:** `player-view.html?dm=<uid>` (share link from the app); `&table=1` = shared table screen that follows the current turn
+- **TV view:** `world.html?dm=<uid>` — the 3D Living Table, normally opened from the 🎬 Living Table tab on the DM's own laptop
 - **Firebase project:** `dm-grimoire-20df0` (Firestore for sync; Storage optional — falls back to inline dataURLs if not enabled)
 
 ## Product philosophy (do not violate)
@@ -38,11 +39,25 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 | `js/data/spell-db.js` | 329 spells (SRD 5.1 CC-BY + curated); `findSpell` checks `homebrewSpells` first |
 | `js/data/item-library.js` | `ITEM_LIBRARY` — prebuilt magic items for the 📚 picker + living examples of every item field. See `docs/ITEMS.md` for the full field reference |
 | `js/loot.js`, `js/quests.js`, `js/ai.js` | Loot generator/party inventory, quests, AI sheet import + encounter gen (needs API key) |
+| `js/sync-core.js` | Pure sync rules: `changedParts`/`mergeCampaign` (two devices), `looksWiped`, `projectForPlayers` (the ONLY thing phones/TV get), `sanitizeRequest` |
+| `js/roster.js` | `addCreature`, `addHero`, `removeCombatant`, `sortInitiative`: always use these, never push to `combatants` directly |
+| `js/stage.js` | Living Table, DM side: `stage` global (`liveId`, `camera`, `scenes{}`, `prevMap`), typed-scene reader (`readScene`, keywords, no AI), director panel, rope cuts, fall rulings, `tvView`/`tvPush`. Wraps `renderCombatants` and `renderMap` at load, so load it last |
+| `js/gorge2d.js` | Gorge + bridge on the flat map, shared by the DM map and phones (`drawGorge2D`, `gorgeBlocks`) |
+| `world.html`, `css/world.css`, `js/world3d/` | The TV. ES modules: `world.js` (snapshot in → scene in step), `bridge.js` (Rapier physics), `gorge.js` (sky, cliffs, plus `buildBoard` for any other battle map), `figures.js` (`cast()` picks a model per creature; add monsters there), `effects.js`, `camera.js`, `hud.js`, `feed.js` (BroadcastChannel first, Firestore fallback) |
+| `vendor/`, `assets/3d/`, `assets/fonts/` | three.js, Rapier, KayKit CC0 models, OFL fonts. Licences sit beside them |
 | `player-view.html` | Entire player phone UI: `renderRoot(d)` renders from pvSnap, `sendPlayerRequest(payload)` → Firestore queue, map tap-to-move/attack, cast ghosts, reaction/smite/death popups |
+
+### Living Table rules
+
+- The 3D view is **output only**. Physics never changes HP or conditions; the DM applies the fall from the ruling panel. The one thing the TV window may send back is a rope cut, over BroadcastChannel, never from the cloud.
+- One truth for the bridge: `liveScene().bridge.cuts` (ordered). Second cut = broken. `mapState.gorge` only says where the gorge is.
+- `stage.scenes[id].map` keeps each place; `stage.prevMap` holds the DM's own map while a gorge is on stage. Never drop it.
+- `stageForPlayers()` must not include the DM's typed text. No sound (the DM asked for none).
+- Firestore rejects arrays inside arrays; keep `stage` free of them.
 
 ### Sync model
 
-- Campaign state: `users/{uid}/data/state` (all of `collectState`), localStorage backup `dm_grimoire_session`, onSnapshot echo guard (`lastWriteTime`, 5s window).
+- Campaign state: `users/{uid}/data/state`. Only changed top-level parts are written; nothing is written until the cloud copy has loaded (`cloudReady`). Changes from another device merge by content (`takeRemote`). Backups: `users/{uid}/backups/` (`before-living-table`, `day-0..6`). localStorage backup `dm_grimoire_session`.
 - Player snapshot: `playerView/{uid}` — written by `doCloudWrite` with the **pvSnap**: `party`, `combatants`, `currentRound/currentTurn/combatActive`, `mapState` (null when `hiddenFromPlayers`), `worldMap`, `partyInventory`, `pvMessages`, `pvPartyMessage`, `actionFeed`, `pendingReaction`, `pendingSmite`, `pendingSave`, `pendingCheck`, `lastRejection`, `recentLog` (25).
 - Player requests: `playerActions/{uid}/requests` docs → `processPlayerAction(req)` dispatcher. Types: `move, action, castSpell, endTurn, addCharacter, deathSave, toggleFeature, equipItem, journal, useItem, reaction, smite, inspire, standUp, help, ready, saveRoll, skillCheck, damageRoll, recategorize, dropItem, tradeOffer, tradeAccept, tradeDecline, useInspiration`.
 - Trading (`js/trade.js`): `shops` (merchant inventories, open ones sync in pvSnap) + `trades` (offers). Player builds a cart → `tradeOffer` → DM inbox `acceptTrade`/`declineTrade` → `executeTrade` (atomic gold+item swap). DM push: `dmPushOffer` → status `awaiting-player` → player `tradeAccept` auto-executes. `itemValue`/`pvItemVal` price trade-ins × shop buyback. After processing a batch, `cloudSaveNow()` flushes so player latency stays ~1s.
@@ -96,7 +111,7 @@ git checkout <branch>
 - When patching files with python heredocs, the script writes at the END — a failed `assert` anchor means NO patches landed. Prefer the Edit tool.
 - `switchTab` matches nav tabs by the quoted name (`switchTab('world')` ≠ `worldmap`).
 - PC `speed`/numbers from inputs may be stale strings in old saves — `parseInt` with fallback (see `pvSpeedFt`).
-- Take undo snapshots BEFORE mutating (spell slots burned before snapshot = unrestorable).
+- Undo is a labelled stack: `snapshotBeforeAction('label')` / `dropSnapshot()`. Take it BEFORE mutating (spell slots burned before snapshot = unrestorable).
 - Don't scrape D&D Beyond (ToS) — SRD 5.1 content via 5e-bits/5e-database is CC-BY and fine.
 - Firebase Storage may not be enabled (Blaze plan) — always keep the inline dataURL fallback path.
 

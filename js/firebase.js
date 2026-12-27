@@ -88,14 +88,14 @@ function listenForPlayerActions(uid) {
 // -- Auth state --------------------------------------------------------
 onAuthStateChanged(auth, user => {
   if (user) {
-    currentUid = user.uid;
+    currentUid = user.uid; window.grimoireUid = user.uid;
     window.__fbUid = user.uid;
     showUserBadge(user);
     cloudReady = false;
     loadCloudState(user.uid);
     loadHomebrew(user.uid);
   } else {
-    currentUid = null;
+    currentUid = null; window.grimoireUid = '';
     cloudReady = false;
     window.__fbUid = null;
     showLoginScreen();

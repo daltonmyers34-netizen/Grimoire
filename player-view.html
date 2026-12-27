@@ -626,6 +626,7 @@
 
 <!-- Item library (read-only) so loot popups can show what a dropped item does -->
 <script src="js/data/item-library.js"></script>
+<script src="js/gorge2d.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, doc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -2137,6 +2138,13 @@ function bindMapInteraction() {
         '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
       return;
     }
+    const drop = gorgeBlocks(m, pvCuts(d), myPos, x, y);
+    if (drop) {
+      drawPlayerMap(d);
+      showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">' + drop + '</div>' +
+        '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
+      return;
+    }
     const ft = distFt(myPos, { x, y });
     if (ft > speed) {
       drawPlayerMap(d);
@@ -3551,6 +3559,7 @@ function pvBgImage(m) {
   return null;
 }
 
+const pvCuts = d => (d.stage && d.stage.scene && d.stage.scene.bridge && d.stage.scene.bridge.cuts) || [];
 function drawPlayerMap(d) {
   const m = d.mapState;
   const canvas = document.getElementById('pv-map-canvas');
@@ -3583,6 +3592,8 @@ function drawPlayerMap(d) {
       }
     }
   }
+
+  if (m.gorge) drawGorge2D(ctx, m, pvCuts(d));
 
   // Roads
   (m.roads || []).forEach(key => {

@@ -69,6 +69,7 @@
   <div class="nav-tab" onclick="switchTab('party')"><span class="tab-icon">🧝</span>Party</div>
   <div class="nav-tab active" onclick="switchTab('initiative')"><span class="tab-icon">⚔</span>Initiative</div>
   <div class="nav-tab" onclick="switchTab('map')"><span class="tab-icon">🗺</span>Map</div>
+  <div class="nav-tab" onclick="switchTab('stage')"><span class="tab-icon">🎬</span>Living Table</div>
   <div class="nav-tab" onclick="switchTab('worldmap')"><span class="tab-icon">🌍</span>World/Town</div>
   <div class="nav-tab" onclick="switchTab('npcs')"><span class="tab-icon">🧙</span>NPCs</div>
   <div class="nav-tab" onclick="switchTab('locations')"><span class="tab-icon">🏰</span>Locations</div>
@@ -371,6 +372,8 @@
 <!-- ============================================================ -->
 <!--  BATTLE MAP                                                  -->
 <!-- ============================================================ -->
+<div id="tab-stage" class="section"><div id="stage-panel"></div></div>
+
 <div id="tab-map" class="section">
   <div class="panel" style="margin-bottom:12px;">
     <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
@@ -1655,12 +1658,14 @@ Use this space freely during your session. Notes auto-save in your browser."></t
 <script src="js/ai.js"></script>
 <script src="js/session.js"></script>
 <script src="js/sidebar.js"></script>
+<script src="js/gorge2d.js"></script>
 <script src="js/map.js"></script>
 <script src="js/quests.js"></script>
 <script src="js/player-actions.js"></script>
 <script src="js/combat-view.js"></script>
 <script src="js/boss.js"></script>
 <script src="js/sound.js"></script>
+<script src="js/stage.js"></script>
 
 <!-- Firebase (module - loads after regular scripts) -->
 <script type="module" src="js/firebase.js"></script>

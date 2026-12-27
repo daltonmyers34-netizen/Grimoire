@@ -1,0 +1,227 @@
+// The living table: takes a snapshot of the tracker, keeps a 3D world in step with it.
+import { T, CELL, clamp, lerp, damp, smooth, hash, load, disposeTree, SUN_DIR } from './kit.js';
+import { Sky, buildGorge, buildBoard, DEPTH } from './gorge.js';
+import { Bridge, Physics, initPhysics, STEP } from './bridge.js';
+import { Figure, loadClips } from './figures.js';
+import { Effects, Mist, Weather, Lurker, TINT } from './effects.js';
+import { Director } from './camera.js';
+import { Hud } from './hud.js';
+
+const v = new T.Vector3(), w = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
+const LANE = 0.62;
+
+export class World {
+  constructor(canvas, hudRoot, opt = {}) {
+    this.opt = opt; this.canvas = canvas;
+    const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.manual });
+    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.info.autoReset = false;
+    this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(34, 16 / 9, 0.3, 420);
+    this.sky = new Sky(this.scene); this.fx = new Effects(this); this.dir = new Director(this); this.hud = new Hud(hudRoot); this.hud.camera = this.camera;
+    this.figures = new Map(); this.time = 0; this.scale = 1; this.scaleTo = 1; this.jobs = []; this.torches = []; this.feedId = null; this.acc = 0;
+    this.q = { dpr: Math.min(window.devicePixelRatio || 1, 1.5), bloom: true, ms: 16, n: 0, t: 0, level: 3 };
+    this.post(); this.resize(); addEventListener('resize', () => this.resize());
+    this.bindInput();
+  }
+  async init() { await Promise.all([initPhysics(), loadClips()]); if (!this.opt.manual) this.loop(); }
+
+  // ── Look ───────────────────────────────────────────────────
+  post() {
+    const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 }); this.comp = new T.EffectComposer(this.renderer, rt); this.comp.addPass(new T.RenderPass(this.scene, this.camera));
+    this.bloom = new T.UnrealBloomPass(new T.Vector2(4, 4), 0.42, 0.7, 0.92); this.comp.addPass(this.bloom);
+    this.grade = new T.ShaderPass({ uniforms: { tDiffuse: { value: null }, exp: { value: 1 }, t: { value: 0 }, pain: { value: 0 }, focus: { value: 0 }, tint: { value: new T.Color(1, 1, 1) } }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `uniform sampler2D tDiffuse; uniform float exp,t,pain,focus; uniform vec3 tint; varying vec2 u;
+      vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+      void main(){ vec3 c=texture2D(tDiffuse,u).rgb*exp*.78; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11));
+        c=mix(c, c*vec3(.93,.98,1.09)+vec3(.0,.006,.018), (1.-smoothstep(.0,.45,l))*.8); c=mix(c,c*vec3(1.05,1.01,.93),smoothstep(.5,1.,l)*.7); c=mix(vec3(l),c,1.12-focus*.42); c=mix(c,c*c*(3.-2.*c),.38);
+        vec2 p=(u-.5)*vec2(1.05,1.); float d=dot(p,p); c*=1.-smoothstep(.12,.62,d)*(.55+focus*.55); c+=(fract(sin(dot(u*(t+1.),vec2(12.9898,78.233)))*43758.5453)-.5)*.018; gl_FragColor=vec4(c,1.); }` });
+    this.comp.addPass(this.grade);
+  }
+  resize() { const W = this.canvas.clientWidth || innerWidth, H = this.canvas.clientHeight || innerHeight; this.renderer.setPixelRatio(this.q.dpr); this.renderer.setSize(W, H, false); this.comp.setPixelRatio(this.q.dpr); this.comp.setSize(W, H); this.camera.aspect = W / H; this.camera.updateProjectionMatrix(); this.hud.w = W; this.hud.h = H; this.fx.setPx(H * this.q.dpr); }
+  // Slow laptop? Give up sharpness first, then glow, then shadows. Never smoothness.
+  tune(ms) {
+    const q = this.q; q.t += ms; q.n++; if (q.t < 2500) return; const avg = q.t / q.n; q.ms = avg; q.t = q.n = 0; if (document.hidden) return;
+    const max = Math.min(devicePixelRatio || 1, 1.5);
+    if (avg > 24) { q.good = 0; if (q.dpr > 0.62) q.dpr = Math.max(0.6, q.dpr * (avg > 40 ? 0.72 : 0.86)); else if (q.level > 2) { q.level = 2; this.bloom.enabled = false; } else if (q.level > 1) { q.level = 1; this.sky.sun.shadow.mapSize.set(1024, 1024); if (this.sky.sun.shadow.map) { this.sky.sun.shadow.map.dispose(); this.sky.sun.shadow.map = null; } } else if (q.level > 0) { q.level = 0; this.sky.sun.castShadow = false; } else return; this.resize(); }
+    else if (avg < 17.6 && q.dpr < max) { q.good = (q.good || 0) + 1; if (q.good > 3 && !q.stuck) { q.dpr = Math.min(max, q.dpr * 1.12); q.good = 0; this.resize(); } }
+  }
+
+  // ── Snapshot in ────────────────────────────────────────────
+  apply(snap) { this.next = snap; if (!this.busy) this.busy = this.drain().catch(e => { console.error(e); if (this.onError) this.onError(e); }).finally(() => { this.busy = null; if (this.next) this.apply(this.next); }); return this.busy; }
+  async drain() {
+    while (this.next) {
+      const s = this.next; this.next = null; const sc = s.scene || null, map = s.map;
+      const key = JSON.stringify(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, map.props, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
+      const fresh = key !== this.key; if (fresh) { this.key = key; await this.build(sc, map); }
+      this.snap = s; this.map = map; this.mood(sc, fresh);
+      if (this.bridge) this.syncBridge(sc, fresh);
+      await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
+      this.syncFeed(s, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
+      if (fresh && sc && sc.name && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sc.name, '', 4.2, 'scene'); }
+      this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
+    }
+  }
+  async build(sc, map) {
+    this.figures.forEach(f => { this.fx.drop(f); f.dispose(); }); this.figures.clear(); this.jobs = []; this.dir.shot = null; this.hud.letterbox(false);
+    if (this.place) { this.scene.remove(this.place.group); disposeTree(this.place.group); } if (this.bridge) { this.scene.remove(this.bridge.group); disposeTree(this.bridge.group); this.bridge = null; } if (this.mist) { this.scene.remove(this.mist.group); this.mist.tex.dispose(); disposeTree(this.mist.group); } if (this.lurker) { this.scene.remove(this.lurker.g); disposeTree(this.lurker.g); } this.lurker = null; if (this.phys) this.phys.free(); this.phys = null; this.torches.forEach(t => { this.scene.remove(t.g, t.l); disposeTree(t.g); }); this.torches = [];
+    const gorge = sc && sc.template === 'rope-bridge' && map && map.gorge;
+    if (gorge) {
+      this.place = await buildGorge(this.scene, map, sc); this.place.gorge = true; this.newBridge(); this.lurker = new Lurker(this.scene, this.place);
+      if (sc.torches !== false) for (const s of [-1, 1]) await this.torch(s * (this.place.half + 1.6), this.place.zc - this.place.width / 2 - 1.0);
+    } else { this.place = await buildBoard(this.scene, map || { cols: 22, rows: 14, ground: 'grass', seed: 3 }); this.phys = new Physics(); }
+    this.mist = new Mist(this.scene, this.place, DEPTH);
+  }
+  newBridge() {
+    this.figures.forEach(f => { f.body = null; }); if (this.bridge) { this.scene.remove(this.bridge.group); disposeTree(this.bridge.group); } if (this.phys) this.phys.free();
+    const p = this.place, ph = this.phys = new Physics(); for (const s of [-1, 1]) ph.box(s * (p.half + 10.25), -DEPTH / 2 - 0.1, p.zc, 10, DEPTH / 2, 40); ph.box(0, -DEPTH - 1, p.zc, 30, 1, 40);
+    this.bridge = new Bridge(ph, { half: p.half, width: p.width, zc: p.zc, seed: this.map ? this.map.seed : 5, depth: DEPTH }); this.scene.add(this.bridge.group);
+  }
+  async torch(x, z) {
+    const g = new T.Group(), pole = new T.Mesh(new T.CylinderGeometry(0.07, 0.1, 2.5, 6), new T.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 })); pole.position.y = 1.2; pole.castShadow = true; const cup = new T.Mesh(new T.CylinderGeometry(0.24, 0.12, 0.3, 8), new T.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.6, flatShading: true })); cup.position.y = 2.5; g.add(pole, cup); g.position.set(x, 0, z); const l = new T.PointLight(0xff9440, 30, 16, 1.7); l.position.set(x, 3.0, z + 0.2); this.scene.add(g, l); this.torches.push({ g, l, x, z });
+  }
+  mood(sc, fresh) {
+    sc = sc || { fog: 0.1, time: 'day' }; const fog = clamp(sc.fog === undefined ? 0.5 : sc.fog, 0, 1), time = sc.weather === 'storm' ? 'storm' : sc.time || 'dusk', k = time + fog;
+    if (k !== this.moodKey) { this.moodKey = k; this.sky.apply(time, fog); if (fresh) this.scene.fog.density = this.sky.density; }
+    this.mist.amount = fog; if (fresh) this.mist.shown = fog;
+    const wk = sc.weather === 'snow' ? 'snow' : sc.weather === 'rain' || sc.weather === 'storm' ? 'rain' : ''; if ((this.weather ? this.weather.kind : '') !== wk) { if (this.weather) this.weather.dispose(this.scene); this.weather = wk ? new Weather(this.scene, wk) : null; } this.storm = sc.weather === 'storm';
+    if (this.lurker) { this.lurker.on = !!sc.lurker; if (!fresh && sc.stirs && sc.stirs !== this.stirs) this.stir(); this.stirs = sc.stirs; }
+  }
+  stir() { this.lurker.stir(); this.dir.cue('look', 6.8, { at: new T.Vector3(0, -3.2, this.place.zc), el: 0.42, dist: 25, az: 0.16 }); this.after(3.0, () => { this.dir.bump(0.5); if (this.bridge) { this.bridge.shove(0, 1.1, 0.7); this.bridge.tremble = Math.max(this.bridge.tremble, 0.55); } this.onBridge().forEach(f => { f.brace = 0.9; }); }); }
+
+  // ── The bridge ─────────────────────────────────────────────
+  syncBridge(sc, fresh) {
+    const cuts = (sc.bridge && sc.bridge.cuts) || [], have = this.cutList || [];
+    if (fresh) { this.cutList = cuts.slice(); if (cuts.length) this.bridge.restore({ cuts }); return; }
+    if (cuts.length < have.length || have.some((k, i) => cuts[i] !== k)) { this.newBridge(); this.cutList = cuts.slice(); if (cuts.length) this.bridge.restore({ cuts }); this.hud.letterbox(false); this.dir.shot = null; this.figures.forEach(f => { if (f.mode !== 'stand') { f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(this.cell(f.id, w), true); } }); return; }
+    cuts.slice(have.length).forEach(k => this.cut(k)); this.cutList = cuts.slice();
+  }
+  // Someone goes over the edge on their own: start them above the drop, not inside the bank
+  jump(f, at) { f.pos.set(at.x, 0.4, at.z); f.root.position.copy(f.pos); this.drop(f); }
+  onBridge() { if (!this.bridge) return []; return [...this.figures.values()].filter(f => f.mode === 'stand' && Math.abs(f.pos.x) < this.place.half + 0.05 && Math.abs(f.pos.z - this.place.zc) < this.place.width / 2 + 0.6); }
+  cut(k) {
+    if (!this.bridge || this.bridge.cut[k]) return; const c = this.bridge.corner(k), who = this.onBridge(), kind = this.bridge.cutRope(k); v.set(c.x, 1.2, c.z); this.fx.splinter(v, 26); this.fx.burst(v, 0xffe2a8, 20, 4, 0.16); this.fx.flash(v, 0xffd9a0, 46, 0.35);
+    if (kind === 'lurch') {
+      this.dir.bump(0.95); this.slow(0.3, 1.0); this.hud.letterbox(true); this.held = true; this.dir.cue('held', 9, { x: c.x }); this.mist.holeAt.set(0, this.place.zc); this.mist.holeTo = 0.85; who.forEach((f, i) => this.after(0.05 + i * 0.04, () => { f.route = []; f.brace = 1.6; f.play('Block_Hit', 0.9); }));
+      this.after(1.5, () => this.hud.title('It holds.', '', 3)); this.after(9, () => { if (!this.bridge || !this.bridge.broken) this.hud.letterbox(false); this.held = false; this.mist.holeTo = 0; });
+      for (const s of [0.5, 1.4, 2.6, 4.2, 6]) this.after(s, () => { if (this.bridge && !this.bridge.broken) { const i = 3 + Math.floor(hash(s + this.time) * (this.bridge.n - 6)), p = this.bridge.planks[i].translation(); for (let q = 0; q < 6; q++) this.fx.dust.add({ x: p.x, y: p.y - 0.1, z: p.z + (hash(q + s) - 0.5) * 3, vy: -0.3, g: 6, life: 1.4, s0: 0.09, s1: 0.05, a: 0.9, r: 0.6, gr: 0.48, b: 0.32 }); this.bridge.shove(0, -0.12, 0.1); } });
+    } else if (kind === 'break') this.collapse(c.x, who);
+  }
+  collapse(x, who) {
+    this.hud.card.classList.remove('on');
+    this.dir.bump(1.3); this.slow(0.2, 1.35); this.hud.letterbox(true); this.mist.holeTo = 0.9; this.held = false; const falling = [];
+    const n = this.bridge.n; for (const f of [0.18, 0.36, 0.4]) { const i = this.bridge.broken === 'w' ? Math.round(n * f) : n - 1 - Math.round(n * f), p = this.bridge.planks[clamp(i, 0, n - 1)].translation(); this.fx.splinter(v.set(p.x, p.y, p.z), 16); }
+    who.forEach((f, i) => { const fate = this.fate(f.id); if (fate === 'cling') this.after(0.35 + i * 0.05, () => this.cling(f), f); else if (fate === 'hover') f.hover = 1; else this.after(0.1 + hash(i + f.id % 91) * 0.12, () => { this.drop(f); }, f); if (fate !== 'cling' && fate !== 'hover') falling.push(f); });
+    this.dir.cue('break', 4.6, { x: -x, who: who }); this.after(4.6, () => { if (falling.length) this.dir.cue('aftermath', 5.5, { who: falling }); }); this.after(falling.length ? 9 : 6, () => { this.hud.letterbox(false); this.mist.holeTo = 0; });
+    this.after(2.1, () => { const p = this.bridge.planks[this.bridge.broken === 'w' ? n - 4 : 3].translation(); this.dir.bump(0.6); this.fx.puff(v.set(this.bridge.broken === 'w' ? this.place.half : -this.place.half, p.y - 4, this.place.zc), 20, 3, 2); });
+  }
+  fate(id) { const f = this.snap && this.snap.scene && this.snap.scene.fates; return (this.nextFates && this.nextFates[id]) || (f && f[id]) || 'floor'; }
+  drop(f) {
+    if (!this.phys || f.mode === 'fall') return; f.route = []; f.center(w); const b = f.body = this.phys.capsule(w, { x: (hash(f.id % 83) - 0.5) * 2.2, y: 0.5, z: (hash(f.id % 47) - 0.5) * 2.2 }, { x: (hash(f.id % 31) - 0.5) * 5, y: (hash(f.id % 29) - 0.5) * 3, z: (hash(f.id % 23) - 0.5) * 5 }, 0.42 * f.look.scale, Math.max(0.05, f.height * 0.5 - 0.42 * f.look.scale), f.mass); f.mode = 'fall'; f.fallT = 0; f.hit = false; void b;
+  }
+  cling(f) { if (!this.bridge.broken) return; const used = [...this.figures.values()].filter(o => o !== f && o.mode === 'cling').map(o => o.slot); let s = 0; while (used.includes(s)) s++; f.slot = s; f.hangFrom = f.root.position.clone(); f.hangT = 0; f.mode = 'cling'; f.route = []; }
+  land(f) { const p = f.body.translation(); this.phys.world.removeRigidBody(f.body); f.body = null; f.mode = 'floor'; f.pos.set(p.x, -DEPTH, p.z); f.root.quaternion.identity(); const c = this.cell(f.id, w); f.goTo(c, false); f.pos.x = lerp(p.x, c.x, 0.7); f.pos.z = lerp(p.z, c.z, 0.7); f.downT = 2.6; }
+
+  // ── Figures ────────────────────────────────────────────────
+  cell(id, out) { const m = this.map, p = m && m.tokens && m.tokens[id]; if (!p) return out.set(0, 0, 0); return out.set((p.x + 0.5) * CELL - m.cols, 0, (p.y + 0.5) * CELL - m.rows); }
+  inGorge(x, z) { return this.place && this.place.gorge && Math.abs(x) < this.place.half; }
+  surface(x, z, out, mode) {
+    out.n.copy(UP); if (mode === 'floor') { const e = smooth((Math.abs(x) - this.place.half + 2.5) / 3) * 1.4; out.y = -DEPTH + 0.02 + e; return out; }
+    if (this.bridge && !this.bridge.broken && Math.abs(x) < this.place.half + 0.15) return this.bridge.surface(x, clamp(z, this.place.zc - this.place.width / 2, this.place.zc + this.place.width / 2), out);
+    out.y = this.place ? this.place.ground(Math.sign(x) || 1, x, z) : 0; if (this.place && this.place.gorge && Math.abs(x) < this.place.half + 0.15) out.y = 0; return out;
+  }
+  path(a, b) {
+    const out = [], p = this.place; if (p && p.gorge && this.bridge && !this.bridge.broken) { const side = x => Math.abs(x) < p.half ? 0 : Math.sign(x), sa = side(a.x), sb = side(b.x), lane = z => clamp(z, p.zc - p.width / 2 * LANE, p.zc + p.width / 2 * LANE); const mouth = (s, z) => new T.Vector3(s * (p.half + 0.8), 0, lane(z)); if (sa !== sb) { if (sa) out.push(mouth(sa, sb ? b.z : b.z)); if (sb && sb !== sa) out.push(mouth(sb, b.z)); } }
+    out.push(b.clone()); return out;
+  }
+  async syncFigures(s, fresh) {
+    const seen = new Set(), wait = [];
+    for (const c of s.creatures || []) {
+      if (!s.map || !s.map.tokens || !s.map.tokens[c.id]) continue; seen.add(c.id); let f = this.figures.get(c.id), born = false;
+      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race)) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
+      if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
+      const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const inG = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
+      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' ? 0 : Math.PI; f.mode = inG && broken ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
+      else {
+        if (inG && broken && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
+        if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else f.goTo(w); }
+        this.changes(f, was, c);
+      }
+    }
+    this.figures.forEach((f, id) => { if (!seen.has(id)) { this.fx.puff(f.center(v), 12, 1.6, 1); this.fx.drop(f); f.dispose(); this.figures.delete(id); } });
+    if (fresh) await Promise.all(wait);
+  }
+  changes(f, a, b) {
+    if (b.hp < a.hp) { const lost = a.hp - b.hp, big = lost / (a.maxHp || 1) > 0.25, feed = this.snap.feed, mine = feed && String(feed.id) !== String(this.feedId) && (feed.target === b.name || (feed.targets || []).some(t => t.name === b.name));
+      if (!mine) { f.hurt(big); f.center(v); this.fx.burst(v, 0xff4a30, 14, 3.4, 0.15); if (b.type === 'ally') this.hud.float(f, '−' + lost, 'dmg'); } if (b.type === 'ally' && b.hp <= 0 && a.hp > 0) this.after(mine ? 1.1 : 0.2, () => { this.dir.bump(0.6); this.slow(0.35, 0.9); this.hud.title(b.name + ' falls', '', 2.6, 'grim'); }); }
+    else if (b.hp > a.hp) { this.fx.heal(f); if (b.type === 'ally') this.hud.float(f, '+' + (b.hp - a.hp), 'heal'); }
+    const fresh = (b.conditions || []).filter(c => !(a.conditions || []).includes(c) && !['Unconscious', 'Dodging', 'Disengaged'].includes(c)); if (fresh.length) this.after(0.2, () => this.hud.float(f, fresh.join(' · '), 'cond')); fresh.slice(0, 1).forEach((c, i) => this.after(0.2 + i * 0.25, () => {  this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.15), 0xffc27a, f.radius * 3.4); }));
+  }
+  active() { return this.snap && this.snap.active ? this.figures.get(this.snap.turnId) : null; }
+  turnChange(s, fresh) { const k = s.active ? s.turnId + ':' + s.round : ''; if (k === this.turnKey) return; this.turnKey = k; if (fresh) return; const f = this.active(); if (this.dir.shot && this.dir.shot.type === 'arrive') this.dir.shot = null; if (f && f.model) this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.12), f.c.type === 'enemy' ? 0xff6a4d : 0x8fdcff, f.radius * 4.5, 0.9); }
+
+  // ── Attacks, spells, heals: the DM's last result, acted out ──
+  syncFeed(s, fresh) {
+    const r = s.feed; if (!r || String(r.id) === String(this.feedId)) return; this.feedId = r.id; if (fresh || (r.ts && Date.now() - new Date(r.ts).getTime() > 15000)) return; const by = n => [...this.figures.values()].find(f => f.c.name === n), a = by(r.attacker || r.caster);
+    if (r.kind === 'attack') { const t = by(r.target); if (!t) return; this.strike(a, t, r); }
+    else if (r.kind === 'heal') { const t = by(r.target); if (a && a !== t) { a.face(t ? t.pos : a.pos); a.play('Spellcast_Raise'); } if (t) this.after(0.5, () => this.fx.heal(t)); }
+    else if (r.kind === 'spell') {
+      if (a) { a.play('Spellcast_Shoot'); } const col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const ts = (r.targets || []).map(t => [by(t.name), t]).filter(x => x[0]);
+      if (ts[0] && a) a.face(ts[0][0].pos); const area = r.aim && this.map; if (area) { const p = new T.Vector3((r.aim.x + 0.5) * CELL - this.map.cols, 0.6, (r.aim.y + 0.5) * CELL - this.map.rows); this.after(0.5, () => this.fx.bolt(a ? a.hand(v) : p, p, col, 0.5, () => this.boom(p, col, (r.radius || 20) / 5 * CELL))); }
+      ts.forEach(([f, t], i) => this.after(area ? 1.05 : 0.45 + i * 0.12, () => { const hit = () => { f.center(v); if (t.healed !== undefined) { this.fx.heal(f); return; } if (t.taken > 0) { f.hurt(t.taken > 12); this.fx.burst(v, col, 26, 5, 0.24); this.fx.flash(v, col, 60, 0.6); this.hud.float(f, '−' + t.taken, 'dmg'); this.dir.bump(0.45); } else { f.dodge(); this.hud.float(f, t.save ? 'Saved' : 'Miss', 'miss'); } }; if (area || !a || a === f) hit(); else this.fx.bolt(a.hand(v), f.center(w), col, clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), hit); }));
+    }
+  }
+  boom(p, col, R) { this.fx.shock(p, col, R, 0.7); this.fx.burst(p, col, 90, R * 1.7, 0.6, { life: 0.9 }); this.fx.burst(p, 0xfff0c0, 40, R, 0.4); this.fx.puff(p, 26, R * 0.6, 2.4, 0x4a4040, 0.5); this.fx.flash(p, col, 220, 0.9); this.dir.bump(1.1); if (this.bridge && Math.abs(p.x) < this.place.half) this.bridge.shove(0, -0.6, 0.5); }
+  strike(a, t, r) {
+    const ranged = a && a.pos.distanceTo(t.pos) > 6.5, big = r.crit; if (a) { a.face(t.pos); if (!a.isDown()) t.face(a.pos); this.dir.cue('attack', big ? 3.4 : 2.5, { a, b: t, close: big }); if (big) this.slow(0.32, 0.9, 0.25); }
+    const magic = a && /staff|wand/.test(a.look.weapon), spell = /bolt|ray|blast|missile|fire|flame|orb|spark|frost|chill|beam/i.test(r.actionName || ''), col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const wait = a ? a.attack(ranged && !magic && a.look.kind !== 'giant' && a.look.weapon !== 'bow' ? 'bow' : undefined) : 0.1;
+    const hit = () => {
+      t.center(v); if (r.hit) { const heavy = a && a.look.kind === 'giant'; t.hurt(big || heavy); if (!ranged && a) this.fx.slash(v, a.yaw, big ? 0xffd070 : 0xfff1d0); this.fx.burst(v, magic || spell ? col : 0xffb27a, big ? 46 : 20, big ? 7 : 4.4, big ? 0.3 : 0.18); this.fx.flash(v, magic || spell ? col : 0xffc890, big ? 90 : 34, 0.4); this.dir.bump(big ? 1 : heavy ? 0.75 : 0.35); if (heavy && this.bridge && this.inGorge(t.pos.x, t.pos.z)) this.bridge.shove(0, -0.5); if (big) this.hud.title('Critical hit', '', 1.7, 'crit'); if (r.amount) this.hud.float(t, '−' + r.amount, big ? 'dmg crit' : 'dmg'); }
+      else { t.dodge(); this.hud.float(t, 'Miss', 'miss'); }
+    };
+    this.after(wait, () => { if (!ranged || !a) return hit(); const time = clamp(a.pos.distanceTo(t.pos) / 34, 0.12, 0.6), from = a.hand(new T.Vector3()), to = t.center(new T.Vector3()); if (!r.hit) to.add(w.set(0.8, 0.9, -0.6)); if (magic || spell) this.fx.bolt(from, to, col, time, hit); else this.fx.arrow(from, to, time, hit); });
+  }
+
+  // Compile every look the fight might need before it starts, so the first hit never stutters
+  async warm() {
+    const g = new T.Group(), geo = new T.BoxGeometry(0.01, 0.01, 0.01), B = o => new T.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, fog: false }, o)), add = m => { const x = new T.Mesh(geo, m); x.frustumCulled = false; g.add(x); return x; };
+    add(B({ blending: T.AdditiveBlending, side: T.DoubleSide })); add(B({ transparent: false, depthWrite: true })); add(new T.MeshStandardMaterial({ color: 1 })).castShadow = add(new T.MeshStandardMaterial({ color: 1, flatShading: true })).receiveShadow = true; const both = add(new T.MeshStandardMaterial({ color: 1, roughness: 1 })); both.castShadow = both.receiveShadow = true;
+    g.add(new T.Sprite(new T.SpriteMaterial({ map: this.lurker ? this.lurker.eyes[0].material.map : null, blending: T.AdditiveBlending, depthWrite: false, fog: false, transparent: true })));
+    g.position.copy(this.dir.focus); this.scene.add(g); if (this.lurker) { this.lurker.g.visible = this.lurker.body.visible = this.lurker.fins.visible = true; }
+    const figs = [...this.figures.values()]; figs.forEach(f => { f.ring.visible = true; }); try { await this.renderer.compileAsync(this.scene, this.camera); this.comp.render(); } catch (e) { console.warn(e); } this.scene.remove(g); if (this.kept) geo.dispose(); else this.kept = g;
+  }
+
+  // ── Time ───────────────────────────────────────────────────
+  after(s, fn, f) { this.jobs.push({ at: this.real + s, fn, f }); }
+  slow(k, secs, delay = 0) { this.jobs.push({ at: this.real + delay, fn: () => { this.scaleTo = k; this.scale = k * 1.3; } }, { at: this.real + delay + secs, fn: () => { this.scaleTo = 1; } }); }
+  get real() { return this._real || 0; }
+  step(raw) {
+    raw = Math.min(raw, 0.1); this._real = this.real + raw; const due = this.jobs.filter(j => j.at <= this._real); if (due.length) { this.jobs = this.jobs.filter(j => j.at > this._real); due.forEach(j => { try { j.fn(); } catch (e) { console.error(e); } }); }
+    this.scale = damp(this.scale, this.scaleTo, this.scaleTo < 1 ? 14 : 4, raw); const dt = raw * this.scale; this.time += dt; const t = this.time; if (!this.place) return;
+    if (this.phys) { this.acc = Math.min(this.acc + dt, 0.1); const loads = this.bridge && !this.bridge.broken ? this.onBridge().map(f => ({ x: f.pos.x, z: f.pos.z, mass: f.mass * (f.moving > 0.3 ? 1 + 0.45 * Math.sin(t * 9 + f.id) : 1) })) : []; while (this.acc >= STEP) { this.acc -= STEP; if (this.bridge) this.bridge.substep(loads); else if (this.anyFalling) this.phys.world.step(); } if (this.bridge) this.bridge.sync(); }
+    for (const f of this.figures.values()) {
+      f.update(dt, t); this.fx.conditions(f, dt, t);
+      if (f.downT > 0) { if (!this.snap.scene || this.snap.scene.settled !== false || f.downT > 1) f.downT -= dt; if (f.mode === 'floor' && !f.isDown() && !f.has('Prone')) { f.setBase('Lie_Idle', 0.1); if (f.downT <= 0) f.play('Lie_StandUp'); } }
+      if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.look.kind === 'giant' ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
+    }
+    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus); this.place.update(t); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
+    if (this.storm && Math.random() < dt * 0.12) { this.sky.flash = 1; if (Math.random() < 0.5) this.after(0.13, () => { this.sky.flash = 0.7; }); }
+    for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
+    this.fx.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);
+  }
+  render() { if (!this.place) return; this.renderer.info.reset(); this.comp.render(); this.hud.place(this.figures); }
+  loop() { let last = performance.now(); const tick = now => { requestAnimationFrame(tick); const ms = now - last; last = now; this.step(ms / 1000); this.render(); if (ms < 500) this.tune(ms); }; requestAnimationFrame(tick); }
+
+  // ── Little portraits for the turn order, photographed from the models ──
+  portrait(f) {
+    if (f.c.portrait || !f.model) return; const S = 144; if (!this.booth) { const s = new T.Scene(), k = new T.DirectionalLight(0xffe2c0, 3.4), h = new T.HemisphereLight(0xbcd0ff, 0x4a3a3a, 1.6); k.position.set(-2, 3, 4); s.add(k, h); this.booth = { s, c: new T.PerspectiveCamera(24, 1, 0.1, 30), rt: new T.WebGLRenderTarget(S, S, { samples: 4 }), cv: Object.assign(document.createElement('canvas'), { width: S, height: S }) }; }
+    const b = this.booth, r = this.renderer, parent = f.lean, m = f.model, py = m.position.y; b.s.background = new T.Color(f.c.type === 'enemy' ? 0x4a1f1a : 0x1e3444); parent.remove(m); m.position.y = 0; const holder = new T.Group(); holder.rotation.y = -0.35; holder.add(m); b.s.add(holder); if (f.mixer) f.mixer.update(0); holder.updateMatrixWorld(true);
+    const head = f.bones && f.bones.head ? f.bones.head.getWorldPosition(new T.Vector3()) : new T.Vector3(0, f.height * 0.62, 0); const sc = f.look.scale; head.y += (f.look.kind === 'beast' ? 0.1 : 0.3) * sc; b.c.position.set(head.x, head.y + 0.1 * sc, head.z + (f.look.kind === 'beast' ? 6.4 : 3.7) * sc); b.c.lookAt(head);
+    r.setRenderTarget(b.rt); r.clear(); r.render(b.s, b.c); const px = new Uint8Array(S * S * 4); r.readRenderTargetPixels(b.rt, 0, 0, S, S, px); r.setRenderTarget(null); b.s.remove(holder); holder.remove(m); m.position.y = py; parent.add(m);
+    const g = b.cv.getContext('2d'), id = g.createImageData(S, S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4; for (let k = 0; k < 3; k++) { const c = px[o + k] / 255; id.data[a + k] = 255 * Math.min(1, Math.pow(c, 1 / 2.2)); } id.data[a + 3] = 255; } g.putImageData(id, 0, 0); this.hud.face(f.id, b.cv.toDataURL('image/jpeg', 0.85)); if (this.snap) this.hud.sync(this.snap, this.figures);
+  }
+  // ── Pointer: drag to look around, tap a rope post to cut ──
+  bindInput() {
+    const c = this.canvas; let down = null; const ray = new T.Raycaster(), p = new T.Vector2(); const pick = e => { if (!this.bridge || this.bridge.broken) return null; const r = c.getBoundingClientRect(); p.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(p, this.camera); const h = ray.intersectObjects(Object.values(this.bridge.posts), true)[0]; let o = h && h.object; while (o && !o.userData.rope) o = o.parent; return o ? o.userData.rope : null; };
+    c.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, m: 0 }; }); addEventListener('pointerup', e => { if (down && down.m < 6 && e.target === c) { const k = pick(e); if (k && !this.bridge.cut[k] && this.onRope) this.onRope(k); } down = null; });
+    addEventListener('pointermove', e => { if (!down) { if (e.target === c && this.onRope) c.style.cursor = pick(e) ? 'pointer' : ''; return; } const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 6) this.dir.drag(dx, dy); }); c.addEventListener('wheel', e => { e.preventDefault(); this.dir.zoom(Math.sign(e.deltaY) * 0.08); }, { passive: false }); c.addEventListener('dblclick', () => this.dir.reset());
+  }
+}
+export { DEPTH, SUN_DIR };

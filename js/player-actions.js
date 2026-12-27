@@ -1274,6 +1274,8 @@ function processPlayerMove(req) {
   if (typeof mapState === 'undefined') return;
   var x = Math.max(0, Math.min(mapState.cols - 1, parseInt(req.x) || 0));
   var y = Math.max(0, Math.min(mapState.rows - 1, parseInt(req.y) || 0));
+  var drop = gorgeBlocks(mapState, typeof stageCuts === 'function' ? stageCuts() : [], mapState.tokens[c.id], x, y);
+  if (drop) { showToast('🚫 ' + c.name + ' tried to walk where there is no ground', 'warn'); rejectPlayer(c, drop); return; }
   // No two creatures in the same square
   var occupied = combatants.some(function(o) {
     if (o.id === c.id || o.hp <= 0) return false;
