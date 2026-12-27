@@ -351,8 +351,8 @@ function renderParty() {
       '<div style="position:absolute;top:0;left:0;right:0;height:3px;background:' + classColor + ';opacity:0.6;border-radius:8px 8px 0 0;"></div>' +
       '<div class="party-card-header">' +
         '<div>' +
-          '<div class="party-card-name">' + pc.name + '</div>' +
-          '<div class="party-card-class">' + pc.race + ' ' + pc.cls + ' · <span style="color:var(--text-dim);">played by ' + (pc.player || '?') + '</span></div>' +
+          '<div class="party-card-name">' + esc(pc.name) + '</div>' +
+          '<div class="party-card-class">' + esc(pc.race || '') + ' ' + esc(pc.cls || '') + ' · <span style="color:var(--text-dim);">played by ' + esc(pc.player || '?') + '</span></div>' +
         '</div>' +
         '<div class="party-level-badge">' + pc.level + '</div>' +
       '</div>' +
@@ -368,7 +368,7 @@ function renderParty() {
         '<span>⚡ <strong style="color:var(--parchment);">' + fmt(pc.initBonus || 0) + '</strong> Init</span>' +
         (getSkillsSummary(pc.skills) ? '<span style="color:#90c8ff;">' + getSkillsSummary(pc.skills) + '</span>' : '') +
       '</div>' +
-      (moves.length ? '<div class="party-moves"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:4px;">ABILITIES</div>' + moves.slice(0,4).map(function(m) { var parts = m.split('—'); var name = parts[0]; var rest = parts.slice(1); return '<div class="party-move"><strong>' + name.trim() + '</strong>' + (rest.length ? ' — ' + rest.join('—') : '') + '</div>'; }).join('') + (moves.length > 4 ? '<div class="party-move" style="color:var(--text-dim);">+' + (moves.length - 4) + ' more...</div>' : '') + '</div>' : '') +
+      (moves.length ? '<div class="party-moves"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:4px;">ABILITIES</div>' + moves.slice(0,4).map(function(m) { var parts = m.split('—'); var name = parts[0]; var rest = parts.slice(1); return '<div class="party-move"><strong>' + esc(name.trim()) + '</strong>' + (rest.length ? ' — ' + esc(rest.join('—')) : '') + '</div>'; }).join('') + (moves.length > 4 ? '<div class="party-move" style="color:var(--text-dim);">+' + (moves.length - 4) + ' more...</div>' : '') + '</div>' : '') +
       buildSkillsCardHTML(pc) +
       (pc.spellSlots && pc.spellSlots.length ? '<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.07);"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);">SPELL SLOTS</div>' +
         (pc.cls === 'Warlock' ? '<span style="font-size:9px;color:#c8a0ff;font-family:Cinzel,serif;margin-right:4px;">Short Rest ↓</span>' : '<span style="font-size:9px;color:var(--text-dim);font-family:Cinzel,serif;margin-right:4px;">Long Rest ↓</span>') +
@@ -731,15 +731,29 @@ function savePlayer() {
     })()
   };
 
-  // BUG FIX: Preserve dynamic fields from existing player when editing
+  // Start from the existing character, so anything this form doesn't edit
+  // (inventory, gold, journal, item charges, current HP...) is always kept.
   if (existingPC) {
-    if (existingPC.inspiration !== undefined) pc.inspiration = existingPC.inspiration;
-    if (existingPC.exhaustion !== undefined) pc.exhaustion = existingPC.exhaustion;
-    if (existingPC.lastRest !== undefined) pc.lastRest = existingPC.lastRest;
-    // Preserve skills if not changed (empty skills from grid means no change when editing)
-    if (!pc.skills || Object.keys(pc.skills).length === 0) {
-      if (existingPC.skills) pc.skills = existingPC.skills;
+    if (!Object.keys(pc.skills || {}).length && existingPC.skills) pc.skills = existingPC.skills;
+    (pc.spellSlots || []).forEach(function(sl, i) {
+      var had = (existingPC.spellSlots || [])[i];
+      if (had) sl.used = Math.min(sl.max, had.used || 0);
+    });
+    if (existingPC.name !== pc.name) {
+      combatants.forEach(function(c) {
+        if (c.type === 'ally' && c.name === existingPC.name) c.name = pc.name;
+        if (c.owner === existingPC.name) c.owner = pc.name;
+      });
     }
+    if (typeof existingPC.currentHp === 'number' && existingPC.maxhp !== pc.maxhp) {
+      pc.currentHp = Math.max(0, Math.min(pc.maxhp, existingPC.currentHp + pc.maxhp - existingPC.maxhp));
+    }
+    var live = combatants.find(function(c) { return c.type === 'ally' && c.name === pc.name; });
+    if (live && existingPC.maxhp !== pc.maxhp) {
+      live.hp = Math.max(0, Math.min(pc.maxhp, live.hp + pc.maxhp - existingPC.maxhp));
+      live.maxHp = pc.maxhp;
+    }
+    pc = Object.assign({}, existingPC, pc);
   }
 
   if (editId) {
@@ -749,8 +763,10 @@ function savePlayer() {
     party.push(pc);
   }
   window._importedDefenses = null;
+  if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   savePartyStorage();
   renderParty();
+  renderCombatants();
   closePlayerModal();
 }
 
@@ -776,12 +792,8 @@ function addPCToInitiative(id) {
   var parsed = parseInt(roll);
   init = isNaN(parsed) ? Math.floor(Math.random() * 20) + 1 + dexMod : parsed + dexMod;
   init = Math.max(1, init);
-  if (!combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; })) {
-    combatants.push({id: uniqueId(), name: pc.name, init: init, hp: pc.maxhp || 20, maxHp: pc.maxhp || 20, ac: pc.ac || 14, type: 'ally', conditions: [],
-      resist: pc.resist || [], immune: pc.immune || [], vuln: pc.vuln || []});
-    combatants.sort(function(a,b) { return b.init - a.init; });
-    renderCombatants();
-  }
+  addHero(pc, init);
+  finishRosterChange();
   // Switch to initiative tab
   document.querySelectorAll('.section').forEach(function(s) { s.classList.remove('active'); });
   document.getElementById('tab-initiative').classList.add('active');
@@ -807,8 +819,8 @@ function addPartyToInitiative() {
         '<div style="font-family:Cinzel,serif;font-size:14px;color:var(--gold);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + pc.name + '</div>' +
         '<div style="font-size:11px;color:var(--text-dim);">DEX mod ' + sign + '</div>' +
       '</div>' +
-      '<input type="number" id="ival-' + pc.id + '" placeholder="d20 roll" min="1" max="30" style="width:80px;font-size:18px;font-family:Cinzel,serif;font-weight:bold;text-align:center;color:#ffe066;" onkeypress="if(event.key===\'Enter\')commitInitRolls()">' +
-      '<button onclick="(function(){var d=' + dexMod + ';var r=Math.floor(Math.random()*20)+1;var el=document.getElementById(\'ival-' + pc.id + '\');el.value=r+d;el.style.color=\'#ffe066\';})()" style="padding:6px 9px;background:rgba(212,175,55,0.15);border:1px solid rgba(212,175,55,0.3);border-radius:4px;color:var(--gold);cursor:pointer;font-size:14px;">🎲</button>' +
+      '<input type="number" id="ival-' + pc.id + '" placeholder="d20" min="1" max="20" style="width:80px;font-size:18px;font-family:Cinzel,serif;font-weight:bold;text-align:center;color:#ffe066;" onkeypress="if(event.key===\'Enter\')commitInitRolls()">' +
+      '<button aria-label="Roll for ' + esc(pc.name) + '" onclick="rollPartyInit(' + pc.id + ')" style="padding:6px 9px;background:rgba(212,175,55,0.15);border:1px solid rgba(212,175,55,0.3);border-radius:4px;color:var(--gold);cursor:pointer;font-size:14px;">🎲</button>' +
     '</div>';
   }).join('');
 
@@ -817,7 +829,7 @@ function addPartyToInitiative() {
       '<h3 style="margin:0;">⚔ Party Initiative</h3>' +
       '<button onclick="document.getElementById(\'init-roll-modal\').remove()" style="background:none;border:none;color:var(--text-dim);font-size:22px;cursor:pointer;line-height:1;">✕</button>' +
     '</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:14px;">Enter each player\'s d20 roll (DEX mod auto-added), or tap 🎲 to roll for them. Uncheck anyone sitting this fight out.</div>' +
+    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:14px;">Enter each player\'s raw d20 roll. Their bonus is added for you, or tap 🎲 to roll for them. Uncheck anyone sitting this fight out.</div>' +
     rows +
     '<div style="display:flex;gap:8px;margin-top:16px;">' +
       '<button onclick="rollAllPartyInit()" style="flex:1;padding:10px;background:rgba(212,175,55,0.1);border:1px solid rgba(212,175,55,0.3);border-radius:5px;color:var(--gold);font-family:Cinzel,serif;font-size:11px;letter-spacing:0.08em;cursor:pointer;">🎲 ROLL ALL</button>' +
@@ -828,32 +840,32 @@ function addPartyToInitiative() {
   setTimeout(function() { var f = modal.querySelector('input[type=number]'); if (f) f.focus(); }, 100);
 }
 
+// The boxes hold the RAW d20. Bonuses are added once, when you confirm.
+function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0); }
+function rollPartyInit(id) {
+  var el = document.getElementById('ival-' + id);
+  if (el) { el.value = Math.floor(Math.random() * 20) + 1; el.style.color = '#ffe066'; }
+}
 function rollAllPartyInit() {
   party.forEach(function(pc) {
-    var dexMod = Math.floor(((pc.dex || 10) - 10) / 2) + (pc.initBonus || 0);
     var el = document.getElementById('ival-' + pc.id);
-    if (el) { el.value = Math.floor(Math.random() * 20) + 1 + dexMod; el.style.color = '#ffe066'; }
+    if (el && !el.value) rollPartyInit(pc.id); // leave real rolls alone
   });
 }
 
 function commitInitRolls() {
-  var added = 0;
+  var added = 0, updated = 0;
   party.forEach(function(pc) {
     var chk = document.getElementById('ichk-' + pc.id);
     if (!chk || !chk.checked) return;
     var el = document.getElementById('ival-' + pc.id);
     var raw = parseInt(el ? el.value : '');
-    var init = isNaN(raw) ? Math.floor(Math.random() * 20) + 1 + (pc.initBonus || 0) : raw;
-    if (!combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; })) {
-      combatants.push({id: uniqueId(), name: pc.name, init: init, hp: pc.maxhp || 20, maxHp: pc.maxhp || 20, ac: pc.ac || 14, type: 'ally', conditions: [],
-      resist: pc.resist || [], immune: pc.immune || [], vuln: pc.vuln || []});
-      added++;
-    }
+    if (isNaN(raw)) raw = Math.floor(Math.random() * 20) + 1;
+    if (addHero(pc, Math.max(1, raw + heroInitBonus(pc))).added) added++; else updated++;
   });
-  combatants.sort(function(a,b) { return b.init - a.init; });
-  renderCombatants();
+  finishRosterChange();
   var m = document.getElementById('init-roll-modal'); if (m) m.remove();
-  showToast('⚔ ' + added + ' party member' + (added !== 1 ? 's' : '') + ' added to initiative!', 'success');
+  showToast('⚔ ' + (added ? added + (added === 1 ? ' hero joins' : ' heroes join') + ' the fight' : '') + (added && updated ? ', ' : '') + (updated ? updated + ' initiative updated' : ''), 'success');
 }
 
 // ══════════════════════════════════════════════════════════════

@@ -276,7 +276,7 @@
     <button class="btn btn-ghost" onclick="rollInitiativeAll()" title="Roll initiative for every combatant that doesn't have one set">🎲 Roll All Init</button>
     <button class="btn btn-ghost" id="turn-timer-btn" onclick="toggleTurnTimer()" title="Time how long each turn takes — resets every turn">⏱ Turn Timer</button>
     <span id="turn-timer-display" style="display:none;font-family:'Cinzel',serif;font-size:13px;color:var(--gold-light);align-self:center;">Turn: <span id="turn-timer-value">0s</span></span>
-    <button class="btn btn-ghost" id="undo-action-btn" onclick="undoLastAction()" style="display:none;border-color:rgba(255,180,80,0.4);color:#ffb450;">↶ Undo Action</button>
+    <button class="btn btn-ghost" id="undo-action-btn" data-undo="long" onclick="undoLastAction()" style="display:none;border-color:rgba(255,180,80,0.4);color:#ffb450;">↶ Undo Action</button>
     <button class="btn btn-ghost" onclick="resetCombat()">↺ Reset</button>
     <button class="btn btn-ghost" onclick="calcEncounterDifficulty()" title="Rate this encounter vs the party's level (easy → deadly)">⚖ Difficulty</button>
     <button class="btn btn-ghost" onclick="shortRest()" title="Short rest — spend Hit Dice, recharge Second Wind / Action Surge / Bardic">🌗 Short Rest</button>
@@ -403,7 +403,7 @@
       <button class="btn btn-ghost btn-sm" onclick="nextTurn()">Next Turn ▷</button>
       <button class="btn btn-ghost btn-sm" onclick="endCombat()">⏹ End</button>
       <span id="map-turn-indicator" style="font-family:Cinzel,serif;font-size:13px;color:var(--gold-light);margin-left:6px;"></span>
-      <span style="margin-left:auto;font-size:11px;color:var(--text-dim);font-style:italic;">double-click any token to act as it</span>
+      <span style="margin-left:auto;font-size:11px;color:var(--text-dim);font-style:italic;">click a token to act as it, drag to move it</span>
     </div>
 
     <!-- Toolbar row: generators + save -->
@@ -1584,6 +1584,12 @@ Use this space freely during your session. Notes auto-save in your browser."></t
       </div>
     </div>
 
+    <!-- Automatic cloud backups -->
+    <details class="backup-box">
+      <summary>Cloud backups</summary>
+      <div id="cloud-backups"></div>
+    </details>
+
     <!-- Import/Export + New Campaign -->
     <div style="display:flex;gap:8px;margin-bottom:16px;">
       <button onclick="exportSession()" style="flex:1;padding:8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:4px;color:var(--text-dim);font-family:Cinzel,serif;font-size:10px;cursor:pointer;letter-spacing:0.08em;">📤 EXPORT FILE</button>
@@ -1635,7 +1641,9 @@ Use this space freely during your session. Notes auto-save in your browser."></t
 
 <!-- Core app -->
 <script src="js/app.js"></script>
+<script src="js/sync-core.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/roster.js"></script>
 <script src="js/initiative.js"></script>
 <script src="js/npc.js"></script>
 <script src="js/data/item-library.js"></script>

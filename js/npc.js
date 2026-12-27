@@ -191,8 +191,8 @@ function addToInitiativeFromNPC(id) {
   const n = npcs.find(x => x.id === id);
   if (!n) return;
   const init = Math.floor(Math.random() * 20) + 1;
-  combatants.push({ id: Date.now(), name: n.name, init, hp: n.hp, maxHp: n.hp, ac: n.ac, type: 'enemy', conditions: [] });
-  combatants.sort((a,b) => b.init - a.init);
+  combatants.push({ id: uniqueId(), name: numberedName(n.name), init, hp: n.hp, maxHp: n.hp, ac: n.ac, type: 'enemy', conditions: [] });
+  sortInitiative();
   renderCombatants();
   if (window.cloudSave) window.cloudSave();
   closeNPCDetailBtn();

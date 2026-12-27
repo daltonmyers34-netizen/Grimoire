@@ -206,6 +206,7 @@ function cvRollLootFor(id) {
   var l = generateDropLoot(c);
   c.loot = l.items;
   c.lootGp = l.gp;
+  if (c.hp <= 0) renderCombatants(); // already dead: drop it on the field now
   renderCvLoot();
   if (window.cloudSave) window.cloudSave();
 }

@@ -1,0 +1,181 @@
+// ============================================================
+// SYNC CORE — the pure logic behind cloud sync, kept out of the
+// Firebase module so it can be tested without Firebase.
+//   • mergeCampaign      three-way merge between two devices
+//   • looksWiped         refuses to save an empty campaign over a real one
+//   • projectForPlayers  the ONLY thing phones and the TV ever receive
+//   • sanitizeRequest    cleans everything a phone sends before it is used
+// ============================================================
+
+// ── Which top-level parts of the campaign changed since `baseJson`? ──
+// Firestore hands maps back with their keys in a different order, so compare
+// with sorted keys or everything would always look changed.
+function stableJson(v) {
+  if (v === null || typeof v !== 'object') return v === undefined ? 'null' : JSON.stringify(v);
+  if (typeof v.toJSON === 'function') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(stableJson).join(',') + ']';
+  return '{' + Object.keys(v).filter(function(k) { return v[k] !== undefined; }).sort()
+    .map(function(k) { return JSON.stringify(k) + ':' + stableJson(v[k]); }).join(',') + '}';
+}
+function campaignParts(state) {
+  var out = {};
+  Object.keys(state || {}).forEach(function(k) {
+    if (k === 'savedAt' || k === 'version' || state[k] === undefined) return;
+    out[k] = stableJson(state[k]);
+  });
+  return out;
+}
+function changedParts(baseParts, nowParts) {
+  return Object.keys(nowParts).filter(function(k) { return baseParts[k] !== nowParts[k]; });
+}
+
+// Another device saved. Keep whatever THIS device changed since the last sync,
+// take the other device's version of everything else. Combat fields travel
+// together so a turn index can never be paired with someone else's roster.
+var COMBAT_PARTS = ['combatants', 'currentTurn', 'currentRound', 'combatActive'];
+function mergeCampaign(baseParts, localState, remoteState) {
+  var local = campaignParts(localState);
+  var mine = changedParts(baseParts, local);
+  if (mine.some(function(k) { return COMBAT_PARTS.indexOf(k) >= 0; })) {
+    COMBAT_PARTS.forEach(function(k) { if (mine.indexOf(k) < 0) mine.push(k); });
+  }
+  var merged = Object.assign({}, remoteState);
+  mine.forEach(function(k) { if (localState[k] !== undefined) merged[k] = localState[k]; });
+  return { state: merged, keptLocal: mine };
+}
+
+// How much campaign is in here? Used to stop an empty page wiping a real save.
+function campaignWeight(s) {
+  s = s || {};
+  var notes = s.notes || {};
+  return (s.party || []).length * 5 + (s.quests || []).length + (s.savedMaps || []).length +
+    (s.combatants || []).length + (s.partyInventory || []).length + (s.savedEncounters || []).length +
+    ((notes.session || '') + (notes.plot || '')).length / 200;
+}
+function looksWiped(baseState, nowState) {
+  return campaignWeight(baseState) >= 5 && campaignWeight(nowState) < 1;
+}
+
+// ── What players are allowed to know ─────────────────────────
+// Phones and the TV get this and nothing else. Hidden creatures are not in it
+// at all, so there is nothing to find in the browser's developer tools.
+function fogHides(ms, id) {
+  if (!ms || !ms.fog || !ms.fog.length || !ms.tokens) return false;
+  var p = ms.tokens[id];
+  return !!p && ms.fog.indexOf(p.x + ',' + p.y) >= 0;
+}
+function hpBandPct(c) {
+  if (c.hp <= 0) return 0;
+  var p = c.hp / (c.maxHp || 1);
+  return p >= 1 ? 100 : p > 0.75 ? 85 : p > 0.5 ? 60 : p > 0.25 ? 35 : 12;
+}
+function publicCombatant(c) {
+  if (c.type === 'ally') {
+    var ally = Object.assign({}, c);
+    delete ally.dropLoot; delete ally.xpBanked;
+    return ally;
+  }
+  var full = !!c.allKnown;
+  var out = {
+    id: c.id, name: c.name, type: c.type, init: c.init,
+    hp: full ? c.hp : hpBandPct(c), maxHp: full ? c.maxHp : 100,
+    conditions: (c.conditions || []).slice(),
+    concentrating: c.concentrating ? (full ? c.concentrating : true) : undefined,
+    isDead: c.isDead, allKnown: c.allKnown, typeKnown: c.typeKnown, acKnown: c.acKnown,
+    defsKnown: c.defsKnown, knownDefs: (c.knownDefs || []).slice(), owner: c.owner, size: c.size
+  };
+  if (c.tempHp > 0) out.tempHp = full ? c.tempHp : 10;
+  if (c.acKnown || full) out.ac = c.ac;
+  if (c.typeKnown || full) out.creatureType = c.creatureType;
+  ['resist', 'immune', 'vuln'].forEach(function(k) {
+    out[k] = (c.defsKnown || full) ? (c[k] || []).slice()
+      : (c[k] || []).filter(function(t) { return (c.knownDefs || []).indexOf(t) >= 0; });
+  });
+  return out;
+}
+function isSecret(c, ms) {
+  return !!c.hidden || (c.type !== 'ally' && fogHides(ms, c.id));
+}
+function projectForPlayers(state) {
+  var ms = state.mapState || null;
+  var all = state.combatants || [];
+  var cur = all[state.currentTurn];
+  var visible = all.filter(function(c) { return !isSecret(c, ms); });
+  var out = {
+    combatants: visible.map(publicCombatant),
+    currentTurn: cur ? visible.indexOf(cur) : -1,
+    mapState: null
+  };
+  if (ms && !ms.hiddenFromPlayers) {
+    var secret = {};
+    all.forEach(function(c) { if (isSecret(c, ms)) secret[c.id] = 1; });
+    var tokens = {};
+    Object.keys(ms.tokens || {}).forEach(function(id) { if (!secret[id]) tokens[id] = ms.tokens[id]; });
+    var fogged = {};
+    (ms.fog || []).forEach(function(k) { fogged[k] = 1; });
+    out.mapState = Object.assign({}, ms, {
+      tokens: tokens,
+      props: (ms.props || []).filter(function(p) { return p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]; })
+    });
+  }
+  return out;
+}
+// A character as the table may see it, with attacks already worked out by the
+// DM's rules engine so the phone never has to redo (and get wrong) the maths.
+function publicCharacter(pc) {
+  var out = Object.assign({}, pc);
+  if (typeof effectiveActions === 'function') {
+    try { out.computedActions = effectiveActions(pc); } catch (e) {}
+  }
+  return out;
+}
+
+// ── Cleaning what phones send ────────────────────────────────
+// Anyone holding the link can send anything, so nothing here is trusted:
+// markup characters are swapped for look-alikes, numbers are clamped, and
+// oversized or deeply nested junk is dropped.
+var REQUEST_LONG_TEXT = { journal: ['text'], partyNote: ['text'] };
+function cleanText(s, max) {
+  return String(s).slice(0, max)
+    .replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”').replace(/`/g, '’')
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+}
+function cleanValue(v, max, depth) {
+  if (typeof v === 'string') return cleanText(v, max);
+  if (typeof v === 'number') return isFinite(v) ? v : 0;
+  if (typeof v === 'boolean' || v === null) return v;
+  if (depth > 5 || v === undefined || typeof v !== 'object') return null;
+  if (Array.isArray(v)) return v.slice(0, 60).map(function(x) { return cleanValue(x, max, depth + 1); });
+  var out = {};
+  Object.keys(v).slice(0, 60).forEach(function(k) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+    out[cleanText(k, 60)] = cleanValue(v[k], max, depth + 1);
+  });
+  return out;
+}
+var REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
+var STALE_OK = { journal: 1, partyNote: 1, addCharacter: 1 };
+function sanitizeRequest(raw, now) {
+  if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string') return null;
+  // A sword swing from last week must not land when the app next opens
+  if (!STALE_OK[raw.type] && raw.ts && Math.abs((now || Date.now()) - raw.ts) > REQUEST_MAX_AGE_MS) return null;
+  var long = REQUEST_LONG_TEXT[raw.type] || [];
+  var req = {};
+  Object.keys(raw).slice(0, 40).forEach(function(k) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+    req[k] = cleanValue(raw[k], long.indexOf(k) >= 0 ? 20000 : 400, 0);
+  });
+  if (req.type === 'addCharacter' && req.character) {
+    Object.keys(req.character).forEach(function(k) {
+      if (typeof req.character[k] === 'string') req.character[k] = req.character[k].replace(/['\\]/g, '’');
+    });
+  }
+  var clamp = function(k, lo, hi) {
+    if (req[k] === undefined || req[k] === null) return;
+    var n = parseInt(req[k], 10);
+    req[k] = isNaN(n) ? lo : Math.max(lo, Math.min(hi, n));
+  };
+  clamp('roll', 1, 20); clamp('slotLevel', 0, 9);
+  clamp('damage', 0, 999); clamp('damageRoll', 0, 999); clamp('baseSpeed', 0, 120);
+  return req;
+}

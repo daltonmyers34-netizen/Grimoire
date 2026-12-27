@@ -358,7 +358,7 @@ function giveLootToParty() {
         targetPc.inventory.push(item);
       }
     } else {
-      partyInventory.push({ id: Date.now(), icon: entry.icon||'\ud83d\udce6', name: label, desc: entry.desc||'', value: entry.value||'', date });
+      partyInventory.push({ id: uniqueId(), icon: entry.icon||'\ud83d\udce6', name: label, desc: entry.desc||'', value: entry.value||'', date });
     }
     cb.closest('label').style.opacity = '0.35';
     cb.disabled = true;
@@ -380,7 +380,7 @@ function addManualLoot() {
   const val = input ? input.value.trim() : '';
   if (!val) { showToast('Enter an item name first', 'warn'); return; }
   const date = new Date().toLocaleDateString();
-  partyInventory.push({ id: Date.now(), icon: '\ud83d\udce6', name: val, desc: '', value: '', date });
+  partyInventory.push({ id: uniqueId(), icon: '\ud83d\udce6', name: val, desc: '', value: '', date });
   savePartyInventory();
   renderPartyInventory();
   input.value = '';

@@ -647,6 +647,7 @@ function mapTokenList(forPlayers) {
       var tries = 0;
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
+               cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
                (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
       };
       while (tries < 80 && blocked(pos)) {
@@ -679,6 +680,12 @@ function drawMapTokens(ctx, m, forPlayers) {
   var tokens = mapTokenList(forPlayers);
   tokens.forEach(function(t) {
     var cx = (t.x + 0.5) * m.cell, cy = (t.y + 0.5) * m.cell, r = m.cell * 0.38;
+    // whose turn it is
+    if (combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id) {
+      ctx.beginPath(); ctx.arc(cx, cy, r + 9, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,208,80,0.22)'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#ffd050'; ctx.stroke();
+    }
     // body
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI*2);
