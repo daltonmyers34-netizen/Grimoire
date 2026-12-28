@@ -1,123 +1,100 @@
 // ============================================================
-// AI INTEGRATION (Claude API via OpenRouter or direct Anthropic)
+// AI INTEGRATION (Claude, with an Anthropic or an OpenRouter key)
 // ============================================================
 // lastGeneratedNPC, lastEncounterData, lastGeneratedLocation declared in app.js
 
-async function callClaudeAPI(prompt, maxTokens) {
-  if (maxTokens === undefined) maxTokens = 1000;
-  if (!window.ANTHROPIC_KEY) throw new Error('No API key. Tap the key icon in the top bar.');
+function isOpenRouterKey(key) { return key.indexOf('sk-or-') === 0; }
 
+// Anthropic refuses calls from a web page unless the last header is spelled exactly like this
+function anthropicHeaders(key) {
+  return {
+    'Content-Type': 'application/json',
+    'x-api-key': key,
+    'anthropic-version': '2023-06-01',
+    'anthropic-dangerous-direct-browser-access': 'true'
+  };
+}
+
+// Turns a failed reply into something the DM can act on
+function aiErrorMessage(who, status, body) {
+  var msg = '';
+  try { msg = JSON.parse(body).error.message || ''; } catch(e) { msg = String(body || '').slice(0, 200); }
+  if (/credit balance/i.test(msg)) return 'Your ' + who + ' account is out of credit. Add some on their billing page, then try again.';
+  if (status === 401 && !/cors/i.test(msg)) return who + ' did not accept this key. Copy it again and paste it in with the 🔑 button.';
+  if (status === 402) return 'Your ' + who + ' account is out of credit. Add some, then try again.';
+  if (status === 429) return who + ' says too many requests. Wait a minute and try again.';
+  if (status >= 500) return who + ' is busy right now. Try again in a minute.';
+  return who + ' error ' + status + (msg ? ': ' + msg : '');
+}
+
+// The one place that talks to the AI. imageDataUrl is optional.
+async function askClaude(prompt, imageDataUrl, maxTokens) {
   var key = window.ANTHROPIC_KEY;
-  var isOpenRouter = key.indexOf('sk-or-') === 0;
+  if (!key) throw new Error('No API key yet. Tap the 🔑 button in the top bar.');
+  var viaOpenRouter = isOpenRouterKey(key);
+  var who = viaOpenRouter ? 'OpenRouter' : 'Anthropic';
+  var url, headers, model, content = prompt;
 
-  // Build request — key goes in URL path to avoid Authorization header (triggers CORS preflight)
-  // Simple POST with only Content-Type: application/json avoids preflight on iOS Safari
-  var url, bodyObj, resp, data, text;
-
-  if (isOpenRouter) {
-    // Pass key via query param to avoid Authorization header & CORS preflight
+  if (viaOpenRouter) {
     url = 'https://openrouter.ai/api/v1/chat/completions';
-    bodyObj = {
-      model: 'anthropic/claude-haiku-4-5',
-      max_tokens: maxTokens,
-      messages: [{ role: 'user', content: prompt }]
-    };
-    try {
-      resp = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + key
-        },
-        body: JSON.stringify(bodyObj),
-        mode: 'cors',
-        credentials: 'omit'
-      });
-    } catch(fetchErr) {
-      // fetch blocked by Safari — try XHR which sometimes handles CORS differently
-      return await callClaudeXHR(url, key, bodyObj, 'openrouter');
-    }
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      throw new Error('API error ' + resp.status + ': ' + errText.slice(0, 200));
-    }
-    try { data = await resp.json(); } catch(e) { throw new Error('Bad response from OpenRouter'); }
-    if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-    text = (data.choices && data.choices[0] && data.choices[0].message) ? data.choices[0].message.content : '';
+    headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
+    model = 'anthropic/claude-haiku-4-5';
+    if (imageDataUrl) content = [
+      { type: 'text', text: prompt },
+      { type: 'image_url', image_url: { url: imageDataUrl } }
+    ];
   } else {
     url = 'https://api.anthropic.com/v1/messages';
-    bodyObj = {
-      model: 'claude-haiku-4-5-20251001',
-      max_tokens: maxTokens,
-      messages: [{ role: 'user', content: prompt }]
-    };
-    try {
-      resp = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': key,
-          'anthropic-version': '2023-06-01',
-          'anthropic-dangerous-direct-browser-ipc': 'true'
-        },
-        body: JSON.stringify(bodyObj),
-        mode: 'cors',
-        credentials: 'omit'
-      });
-    } catch(fetchErr) {
-      return await callClaudeXHR(url, key, bodyObj, 'anthropic');
-    }
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      throw new Error('API error ' + resp.status + ': ' + errText.slice(0, 200));
-    }
-    try { data = await resp.json(); } catch(e) { throw new Error('Bad response from Anthropic'); }
-    if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-    text = (data.content || []).map(function(b) { return b.text || ''; }).join('');
+    headers = anthropicHeaders(key);
+    model = 'claude-haiku-4-5-20251001';
+    if (imageDataUrl) content = [
+      { type: 'image', source: {
+        type: 'base64',
+        media_type: (imageDataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg',
+        data: imageDataUrl.split(',')[1]
+      } },
+      { type: 'text', text: prompt }
+    ];
   }
 
-  if (!text) throw new Error('Empty API response. Check your key has credits.');
+  var resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST', headers: headers, mode: 'cors', credentials: 'omit',
+      body: JSON.stringify({ model: model, max_tokens: maxTokens, messages: [{ role: 'user', content: content }] })
+    });
+  } catch(e) {
+    throw new Error('Could not reach ' + who + '. Check your internet, or turn off any ad blocker for this page.');
+  }
+  var body = await resp.text().catch(function() { return ''; });
+  if (!resp.ok) throw new Error(aiErrorMessage(who, resp.status, body));
+
+  var data;
+  try { data = JSON.parse(body); } catch(e) { throw new Error('Bad response from ' + who); }
+  if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
+
+  var choice = (data.choices && data.choices[0]) || {};
+  var cutOff = viaOpenRouter ? choice.finish_reason === 'length' : data.stop_reason === 'max_tokens';
+  if (cutOff) throw new Error('The AI reply was too long and got cut off. Try again.');
+  var text = viaOpenRouter
+    ? ((choice.message && choice.message.content) || '')
+    : (data.content || []).map(function(b) { return b.text || ''; }).join('');
+  if (!text) throw new Error('The AI sent back an empty reply. Try again.');
   return text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
 }
 
-function callClaudeXHR(url, key, bodyObj, provider) {
-  return new Promise(function(resolve, reject) {
-    var xhr = new XMLHttpRequest();
-    xhr.open('POST', url, true);
-    xhr.setRequestHeader('Content-Type', 'application/json');
-    if (provider === 'openrouter') {
-      xhr.setRequestHeader('Authorization', 'Bearer ' + key);
-    } else {
-      xhr.setRequestHeader('x-api-key', key);
-      xhr.setRequestHeader('anthropic-version', '2023-06-01');
-      xhr.setRequestHeader('anthropic-dangerous-direct-browser-ipc', 'true');
-    }
-    xhr.withCredentials = false;
-    xhr.onload = function() {
-      try {
-        var data = JSON.parse(xhr.responseText);
-        if (data.error) { reject(new Error(data.error.message || JSON.stringify(data.error))); return; }
-        var text = '';
-        if (provider === 'openrouter') {
-          text = (data.choices && data.choices[0] && data.choices[0].message) ? data.choices[0].message.content : '';
-        } else {
-          text = (data.content || []).map(function(b) { return b.text || ''; }).join('');
-        }
-        if (!text) { reject(new Error('Empty response')); return; }
-        resolve(text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim());
-      } catch(e) { reject(new Error('Parse error: ' + e.message)); }
-    };
-    xhr.onerror = function() {
-      var hint = key.indexOf('sk-or-') !== 0
-        ? 'Your key doesn\'t start with sk-or-. You need an OpenRouter key — get one free at openrouter.ai/keys'
-        : 'API request blocked by browser. Check your key at openrouter.ai/keys and make sure it has credits.';
-      reject(new Error(hint));
-    };
-    xhr.send(JSON.stringify(bodyObj));
-  });
+function callClaudeAPI(prompt, maxTokens) {
+  return askClaude(prompt, null, maxTokens === undefined ? 1500 : maxTokens);
 }
 
-
+// Free check (lists models, runs nothing), so a bad key shows up when it is saved
+async function checkAnthropicKey(key) {
+  var resp;
+  try {
+    resp = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: anthropicHeaders(key), mode: 'cors', credentials: 'omit' });
+  } catch(e) { throw new Error('Key saved, but Anthropic could not be reached to check it.'); }
+  if (!resp.ok) throw new Error(aiErrorMessage('Anthropic', resp.status, await resp.text().catch(function() { return ''; })));
+}
 
 async function generateNPC() {
   const align   = document.getElementById('npc-gen-align').value;
@@ -163,8 +140,8 @@ Respond ONLY with a valid JSON object, no markdown fences, no extra text:
 }`;
 
   try {
-    const clean = await callClaudeAPI(prompt, 1000);
-    const npc = JSON.parse(clean);
+    const clean = await callClaudeAPI(prompt, 2000);
+    const npc = extractJSON(clean);
     lastGeneratedNPC = npc;
     renderGeneratedNPC(npc);
   } catch(e) {
@@ -248,57 +225,8 @@ function saveGeneratedNPC() {
 // ============================================================
 // CHARACTER SHEET IMPORT (photo or pasted text → filled form)
 // ============================================================
-async function callClaudeVisionAPI(prompt, imageDataUrl, maxTokens) {
-  if (maxTokens === undefined) maxTokens = 1500;
-  if (!window.ANTHROPIC_KEY) throw new Error('No API key. Tap the key icon in the top bar.');
-  var key = window.ANTHROPIC_KEY;
-  var isOpenRouter = key.indexOf('sk-or-') === 0;
-  var resp, data, text;
-
-  if (isOpenRouter) {
-    resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify({
-        model: 'anthropic/claude-haiku-4-5',
-        max_tokens: maxTokens,
-        messages: [{ role: 'user', content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: imageDataUrl } }
-        ]}]
-      }),
-      mode: 'cors', credentials: 'omit'
-    });
-    if (!resp.ok) throw new Error('API error ' + resp.status + ': ' + (await resp.text().catch(function(){return '';})).slice(0, 200));
-    data = await resp.json();
-    if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-    text = (data.choices && data.choices[0] && data.choices[0].message) ? data.choices[0].message.content : '';
-  } else {
-    var b64 = imageDataUrl.split(',')[1];
-    var mediaType = (imageDataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
-    resp = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json', 'x-api-key': key,
-        'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-ipc': 'true'
-      },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: maxTokens,
-        messages: [{ role: 'user', content: [
-          { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
-          { type: 'text', text: prompt }
-        ]}]
-      }),
-      mode: 'cors', credentials: 'omit'
-    });
-    if (!resp.ok) throw new Error('API error ' + resp.status + ': ' + (await resp.text().catch(function(){return '';})).slice(0, 200));
-    data = await resp.json();
-    if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-    text = (data.content || []).map(function(b) { return b.text || ''; }).join('');
-  }
-  if (!text) throw new Error('Empty API response. Check your key has credits.');
-  return text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+function callClaudeVisionAPI(prompt, imageDataUrl, maxTokens) {
+  return askClaude(prompt, imageDataUrl, maxTokens === undefined ? 1500 : maxTokens);
 }
 
 var SHEET_PARSE_PROMPT =
@@ -327,7 +255,7 @@ function extractJSON(raw) {
   if (start >= 0 && end > start) {
     try { return JSON.parse(raw.slice(start, end + 1)); } catch(e2) {}
   }
-  throw new Error('The AI reply was not valid JSON — try a clearer photo or paste the text instead');
+  throw new Error('The AI reply came back garbled. Try again (for a sheet photo, try a clearer one)');
 }
 
 function importSheetImage(file) {
@@ -354,7 +282,7 @@ function importSheetImage(file) {
         if (status) { status.textContent = '✅ Sheet imported! Review the fields below, then Save.'; status.style.color = '#8fd050'; }
       } catch(err) {
         console.error('Sheet import failed:', err);
-        if (status) { status.textContent = '⚠ ' + err.message + ' — needs an OpenRouter key (sk-or-) with credit'; status.style.color = 'var(--blood-light)'; }
+        if (status) { status.textContent = '⚠ ' + err.message; status.style.color = 'var(--blood-light)'; }
       }
     };
     img.src = e.target.result;
@@ -470,9 +398,8 @@ Rules:
 - actions: the creature's 1-2 main attacks with 5e-accurate to-hit bonus, range in feet, damage dice, and damageType. A condition-inflicting attack may add "applyCondition" (Prone/Poisoned/Restrained/Grappled/Frightened/Paralyzed/Stunned/Blinded), "saveAbility" (str/dex/con/int/wis/cha) and "saveDC"`;
 
   try {
-    const raw = await callClaudeAPI(prompt, 1000);
-    const clean = raw.trim();
-    const enc = JSON.parse(clean);
+    const raw = await callClaudeAPI(prompt, 3000);
+    const enc = extractJSON(raw);
     lastEncounterData = enc;
 
     // Build display
@@ -642,8 +569,8 @@ Respond ONLY with valid JSON, no markdown:
 }`;
 
   try {
-    const clean = await callClaudeAPI(prompt, 800);
-    const loc = JSON.parse(clean);
+    const clean = await callClaudeAPI(prompt, 2000);
+    const loc = extractJSON(clean);
     lastGeneratedLocation = loc;
     renderGeneratedLocation(loc);
   } catch(e) {

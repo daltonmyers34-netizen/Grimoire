@@ -38,7 +38,7 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 | `js/session.js` | `collectState`/`applyState` (every persisted field lives here — add new globals to BOTH), `newCampaign` |
 | `js/data/spell-db.js` | 329 spells (SRD 5.1 CC-BY + curated); `findSpell` checks `homebrewSpells` first |
 | `js/data/item-library.js` | `ITEM_LIBRARY` — prebuilt magic items for the 📚 picker + living examples of every item field. See `docs/ITEMS.md` for the full field reference |
-| `js/loot.js`, `js/quests.js`, `js/ai.js` | Loot generator/party inventory, quests, AI sheet import + encounter gen (needs API key) |
+| `js/loot.js`, `js/quests.js`, `js/ai.js` | Loot generator/party inventory, quests, AI sheet import + encounter gen. All AI calls go through `askClaude` in `js/ai.js`; works with an Anthropic (`sk-ant-`) or OpenRouter (`sk-or-`) key, kept only in localStorage `dm_api_key` (never in campaign state or pvSnap) |
 | `js/sync-core.js` | Pure sync rules: `changedParts`/`mergeCampaign` (two devices), `looksWiped`, `projectForPlayers` (the ONLY thing phones/TV get), `sanitizeRequest` |
 | `js/roster.js` | `addCreature`, `addHero`, `removeCombatant`, `sortInitiative`: always use these, never push to `combatants` directly |
 | `js/stage.js` | Living Table, DM side: `stage` global (`liveId`, `camera`, `scenes{}`, `prevMap`), typed-scene reader (`readScene`, keywords, no AI), director panel, rope cuts, fall rulings, `tvView`/`tvPush`. Wraps `renderCombatants` and `renderMap` at load, so load it last |

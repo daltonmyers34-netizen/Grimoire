@@ -1525,7 +1525,7 @@ async function mapAIRenameBuildings() {
     showToast('✨ Asking the AI for fresh names...', 'info');
     var list = named.map(function(b, i) { return (i + 1) + '. ' + b.type; }).join('\n');
     var raw = await callClaudeAPI(
-      'Invent evocative D&D fantasy establishment names for these buildings in a small town. Reply with ONLY a JSON array of strings in the same order, no other text. Keep each under 26 characters.\n' + list, 400);
+      'Invent evocative D&D fantasy establishment names for these buildings in a small town. Reply with ONLY a JSON array of strings in the same order, no other text. Keep each under 26 characters.\n' + list, 1000);
     var names = JSON.parse(raw);
     named.forEach(function(b, i) { if (names[i]) b.name = String(names[i]).slice(0, 30); });
     renderMap();

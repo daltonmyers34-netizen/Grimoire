@@ -157,7 +157,7 @@ function showToast(msg, type) {
     'background:' + bg + ';border:1px solid ' + border + ';border-radius:8px;padding:10px 18px;' +
     'font-family:Cinzel,serif;font-size:13px;color:#f0e6cc;text-align:center;' +
     'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
-    'box-shadow:0 4px 20px rgba(0,0,0,0.6);white-space:nowrap;' +
+    'box-shadow:0 4px 20px rgba(0,0,0,0.6);width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;' +
     'animation:traySlideIn 0.25s ease-out;';
   toast.textContent = msg;
   document.body.appendChild(toast);
@@ -183,7 +183,7 @@ window.ANTHROPIC_KEY = localStorage.getItem('dm_api_key') || '';
 
 function promptAPIKey() {
   const existing = document.getElementById('api-key-panel');
-  if (existing) { existing.style.display = 'block'; return; }
+  if (existing) { existing.style.display = 'block'; apiKeyStatus('', ''); return; }
   const panel = document.createElement('div');
   panel.id = 'api-key-panel';
   panel.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
@@ -192,14 +192,17 @@ function promptAPIKey() {
   panel.innerHTML =
     '<div style="font-family:Cinzel,serif;font-size:15px;color:var(--gold);margin-bottom:8px;">🔑 AI API Key</div>' +
     '<div style="font-size:12px;color:var(--text-dim);margin-bottom:12px;line-height:1.5;">' +
-    'Required for AI features (NPC, Encounter, Location generators).<br>' +
-    '<strong style="color:#ffe066;">You must use an OpenRouter key</strong> (starts with <code style="color:#90c8ff;">sk-or-</code>).<br>' +
-    'Get one free at <a href="https://openrouter.ai/keys" target="_blank" style="color:#90c8ff;">openrouter.ai/keys</a><br>' +
-    '<span style="color:#ff9090;">Direct Anthropic keys (sk-ant-) do NOT work from browsers due to CORS.</span></div>' +
-    '<input id="api-key-input" type="password" placeholder="sk-or-v1-abc123... (OpenRouter key)" ' +
+    'For the AI helpers: NPCs, encounters, locations, building names and character sheet import.<br>' +
+    'Paste an <strong style="color:#ffe066;">Anthropic</strong> key (<code style="color:#90c8ff;">sk-ant-</code>) from ' +
+    '<a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:#90c8ff;">the Claude Console</a>, ' +
+    'or an <strong style="color:#ffe066;">OpenRouter</strong> key (<code style="color:#90c8ff;">sk-or-</code>) from ' +
+    '<a href="https://openrouter.ai/keys" target="_blank" rel="noopener" style="color:#90c8ff;">openrouter.ai/keys</a>.<br>' +
+    'It stays in this browser only. It is never saved with your campaign or sent to players.</div>' +
+    '<input id="api-key-input" type="password" autocomplete="off" placeholder="sk-ant-... or sk-or-..." ' +
     'style="width:100%;padding:10px;background:rgba(0,0,0,0.4);border:1px solid rgba(212,175,55,0.3);' +
     'border-radius:6px;color:#f0e6cc;font-size:13px;margin-bottom:12px;" ' +
     'value="' + esc(window.ANTHROPIC_KEY) + '">' +
+    '<div id="api-key-status" role="status" style="font-size:13px;line-height:1.5;margin-bottom:12px;display:none;"></div>' +
     '<div style="display:flex;gap:8px;">' +
     '<button onclick="saveAPIKey()" style="flex:1;padding:10px;background:var(--gold);color:#1a0f06;' +
     'border:none;border-radius:6px;font-family:Cinzel,serif;font-size:12px;cursor:pointer;font-weight:bold;">Save Key</button>' +
@@ -209,16 +212,40 @@ function promptAPIKey() {
   document.body.appendChild(panel);
 }
 
-function saveAPIKey() {
-  const val = document.getElementById('api-key-input').value.trim();
+function apiKeyStatus(msg, color) {
+  const el = document.getElementById('api-key-status');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = color;
+  el.style.display = msg ? 'block' : 'none';
+}
+
+async function saveAPIKey() {
+  const val = document.getElementById('api-key-input').value.replace(/\s+/g, '');
+  const bad = '#ff9090';
+  if (val.indexOf('sk-ant-admin') === 0) {
+    apiKeyStatus('That is an admin key, which cannot run the AI. Make a normal API key in the Claude Console.', bad);
+    return;
+  }
+  if (val && val.indexOf('sk-ant-') !== 0 && val.indexOf('sk-or-') !== 0) {
+    apiKeyStatus('That does not look like a key. It should start with sk-ant- or sk-or-', bad);
+    return;
+  }
   window.ANTHROPIC_KEY = val;
   localStorage.setItem('dm_api_key', val);
-  if (val && val.indexOf('sk-or-') !== 0) {
-    showToast('Warning: Only OpenRouter keys (sk-or-...) work from browsers. Get one at openrouter.ai/keys', 'danger');
-  } else {
-    showToast(val ? 'API key saved!' : 'API key cleared', 'success');
+  let done = val ? 'API key saved!' : 'API key cleared';
+  if (val.indexOf('sk-ant-') === 0) {
+    apiKeyStatus('Checking your key with Anthropic...', 'var(--text-dim)');
+    try {
+      await checkAnthropicKey(val);
+      done = 'Your Anthropic key works!';
+    } catch(e) {
+      apiKeyStatus(e.message, bad);
+      return;
+    }
   }
   document.getElementById('api-key-panel').style.display = 'none';
+  showToast(done, 'success');
 }
 
 // ============================================================
