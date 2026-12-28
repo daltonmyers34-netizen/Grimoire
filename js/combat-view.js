@@ -1,7 +1,7 @@
 // ============================================================
 // DM COMBAT VIEW — full-screen combat mode, like the players get.
-// Tabs: ⚔ Initiative | 🗺 Map | 💰 Loot. The initiative and map
-// panels ADOPT the real sections (DOM move), so every existing
+// Tabs: ⚔ Initiative | 🗺 Map | 🎬 Living Table | 💰 Loot. All but
+// loot ADOPT the real sections (DOM move), so every existing
 // control — HP, conditions, act menus, fog tools — keeps working.
 // Plus: enemies carry drop loot that hits the field when they die.
 // ============================================================
@@ -25,6 +25,7 @@ function enterCombatView() {
       '<div class="cv-tabs">' +
         '<button class="cv-tab" id="cv-tabbtn-initiative" onclick="cvShowPanel(\'initiative\')">⚔ Initiative</button>' +
         '<button class="cv-tab" id="cv-tabbtn-map" onclick="cvShowPanel(\'map\')">🗺 Map</button>' +
+        '<button class="cv-tab" id="cv-tabbtn-stage" onclick="cvShowPanel(\'stage\')">🎬 Living Table</button>' +
         '<button class="cv-tab" id="cv-tabbtn-loot" onclick="cvShowPanel(\'loot\')">💰 Loot<span id="cv-loot-badge" class="cv-badge" style="display:none;"></span></button>' +
       '</div>' +
       '<button class="btn btn-gold btn-sm" onclick="nextTurn()">⏭ Next Turn</button>' +
@@ -33,18 +34,19 @@ function enterCombatView() {
     '<div class="cv-body">' +
       '<div id="cv-slot-initiative" style="display:none;"></div>' +
       '<div id="cv-slot-map" style="display:none;"></div>' +
+      '<div id="cv-slot-stage" style="display:none;"></div>' +
       '<div id="cv-slot-loot" style="display:none;"></div>' +
     '</div>';
   document.body.appendChild(ov);
 
   // Adopt the live sections — leave a placeholder so we can put them back
-  ['tab-initiative', 'tab-map'].forEach(function(id) {
+  ['tab-initiative', 'tab-map', 'tab-stage'].forEach(function(id) {
     var sec = document.getElementById(id);
     var ph = document.createElement('div');
     ph.id = 'cv-placeholder-' + id;
     ph.style.display = 'none';
     sec.parentNode.insertBefore(ph, sec);
-    document.getElementById('cv-slot-' + (id === 'tab-map' ? 'map' : 'initiative')).appendChild(sec);
+    document.getElementById('cv-slot-' + id.slice(4)).appendChild(sec);
     sec.classList.add('active'); // visible inside its slot; the slot decides what shows
   });
 
@@ -55,7 +57,7 @@ function enterCombatView() {
 function exitCombatView() {
   if (!combatViewOpen) return;
   combatViewOpen = false;
-  ['tab-initiative', 'tab-map'].forEach(function(id) {
+  ['tab-initiative', 'tab-map', 'tab-stage'].forEach(function(id) {
     var sec = document.getElementById(id);
     var ph = document.getElementById('cv-placeholder-' + id);
     if (sec && ph) { ph.parentNode.insertBefore(sec, ph); ph.remove(); }
@@ -68,7 +70,7 @@ function exitCombatView() {
 
 function cvShowPanel(name) {
   cvActivePanel = name;
-  ['initiative', 'map', 'loot'].forEach(function(t) {
+  ['initiative', 'map', 'stage', 'loot'].forEach(function(t) {
     var slot = document.getElementById('cv-slot-' + t);
     if (slot) slot.style.display = t === name ? '' : 'none';
     var btn = document.getElementById('cv-tabbtn-' + t);
@@ -206,6 +208,7 @@ function cvRollLootFor(id) {
   var l = generateDropLoot(c);
   c.loot = l.items;
   c.lootGp = l.gp;
+  if (c.hp <= 0) renderCombatants(); // already dead: drop it on the field now
   renderCvLoot();
   if (window.cloudSave) window.cloudSave();
 }

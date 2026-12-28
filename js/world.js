@@ -162,7 +162,7 @@ function renderXP() {
     const nextLevelXP = [0,300,900,2700,6500,14000,23000,34000,48000,64000,85000,100000,120000,140000,165000,195000,225000,265000,305000,355000][pc.level] || 999999;
     const pct = Math.min(100, (perPlayer / nextLevelXP) * 100);
     return `<div class="xp-player-row">
-      <div class="xp-player-name">${pc.name} <span style="font-size:10px;color:var(--text-dim);">Lv${pc.level}</span></div>
+      <div class="xp-player-name">${esc(pc.name)} <span style="font-size:10px;color:var(--text-dim);">Lv${pc.level}</span></div>
       <div class="xp-player-val">${perPlayer.toLocaleString()} XP</div>
     </div>
     <div class="xp-bar-wrap"><div class="xp-bar-fill" style="width:${pct}%"></div></div>`;
@@ -177,7 +177,8 @@ function renderXP() {
 
 function updateWorldDisplay() {
   const seasonEl = document.getElementById('world-season');
-  if (seasonEl) worldSeason = parseInt(seasonEl.value);
+  if (seasonEl && document.activeElement === seasonEl) worldSeason = parseInt(seasonEl.value);
+  else if (seasonEl) seasonEl.value = worldSeason;
   const dayTotal = Math.floor(worldTotalHours / 24);
   const hour     = worldTotalHours % 24;
   const minute   = 0;

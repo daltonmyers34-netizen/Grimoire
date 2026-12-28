@@ -60,15 +60,8 @@ function addCombatant() {
   var ac   = parseInt(document.getElementById('new-ac').value) || 10;
   var type = document.getElementById('new-type').value;
   if (!name) return;
-  combatants.push({ id: uniqueId(), name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: type, conditions: [] });
-  combatants.sort(function(a,b) { return b.init - a.init; });
-  document.getElementById('new-name').value = '';
-  document.getElementById('new-init').value = '';
-  document.getElementById('new-hp').value = '';
-  document.getElementById('new-ac').value = '';
-  renderCombatants();
-  refreshMapRoster();
-  syncCombatState();
+  addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: type });
+  ['new-name', 'new-init', 'new-hp', 'new-ac'].forEach(function(id) { document.getElementById(id).value = ''; });
 }
 
 // After the roster changes, place any new token and redraw + sync the map so
@@ -81,23 +74,12 @@ function refreshMapRoster() {
 
 // Add a combatant from a monster database entry
 function addCombatantFromDB(m) {
-  var init = Math.floor(Math.random() * 20) + 1 + (m.initiative_bonus || 0);
-  combatants.push({
-    id: uniqueId(),
+  addCreature({
     name: m.name,
-    init: Math.max(1, init),
-    hp: parseInt(m.hp) || 10,
-    maxHp: parseInt(m.hp) || 10,
-    ac: parseInt(m.ac) || 10,
-    type: m.type || 'enemy',
-    conditions: [],
-    creatureType: m.creatureType || (typeof inferCreatureType === 'function' ? inferCreatureType(m.name) : undefined),
-    actions: m.actions || (typeof improvisedAttackFor === 'function' ? [improvisedAttackFor(m.name, m.cr)] : [])
+    init: Math.max(1, Math.floor(Math.random() * 20) + 1 + (m.initiative_bonus || m.init || 0)),
+    hp: parseInt(m.hp) || 10, maxHp: parseInt(m.hp) || 10, ac: parseInt(m.ac) || 10,
+    type: m.type || 'enemy', cr: m.cr, creatureType: m.creatureType, actions: m.actions
   });
-  combatants.sort(function(a,b) { return b.init - a.init; });
-  renderCombatants();
-  refreshMapRoster();
-  syncCombatState();
   showToast(m.name + ' added to initiative!', 'success');
 }
 
@@ -202,13 +184,6 @@ function shortRest() {
       pc.spellSlots.forEach(function(s) { s.used = 0; });
       warlockCount++;
     }
-    // Hit dice healing
-    var hdMap = {Barbarian:12,Fighter:10,Paladin:10,Ranger:10,Monk:8,Bard:8,Cleric:8,Druid:8,Rogue:8,Warlock:8,Sorcerer:6,Wizard:6,Other:8};
-    var hd = hdMap[pc.cls] || 8;
-    var conMod = Math.floor(((pc.con || 10) - 10) / 2);
-    var heal = Math.max(1, Math.floor(Math.random() * hd) + 1 + conMod);
-    var cmb = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
-    if (cmb) { cmb.hp = Math.min(cmb.maxHp, cmb.hp + heal); }
     pc.lastRest = 'short';
   });
   combatants.forEach(function(c) { if (c.type === 'ally') { c.actionSurgeUsed = false; c.secondWindUsed = false; c.bardicUsed = false; } });
@@ -220,24 +195,61 @@ function shortRest() {
   renderCombatLog();
   syncCombatState();
   var wlMsg = warlockCount ? ' — ' + warlockCount + ' Warlock slot' + (warlockCount > 1 ? 's' : '') + ' restored' : '';
-  showToast('🌙 Short Rest — hit dice spent, HP restored' + wlMsg, 'success');
+  showToast('🌗 Short rest' + wlMsg, 'success');
+  openHitDice();
+}
+
+// Players roll their own Hit Dice; type the total each one healed.
+function openHitDice() {
+  var hdMap = {Barbarian:12,Fighter:10,Paladin:10,Ranger:10,Monk:8,Bard:8,Cleric:8,Druid:8,Rogue:8,Warlock:8,Sorcerer:6,Wizard:6};
+  var hurt = party.filter(function(pc) { return typeof pc.currentHp === 'number' && pc.currentHp < pc.maxhp; });
+  if (!hurt.length) return;
+  var old = document.getElementById('hit-dice-modal'); if (old) old.remove();
+  var ov = document.createElement('div');
+  ov.id = 'hit-dice-modal'; ov.className = 'modal-overlay show'; ov.style.zIndex = '2700';
+  ov.innerHTML = '<div class="modal hd-modal"><h3>Spend Hit Dice</h3>' +
+    '<p>Each player rolls as many as they want to spend. Type the total healed, or leave it blank.</p>' +
+    hurt.map(function(pc) {
+      var con = Math.floor((effectiveAbility(pc, 'con') - 10) / 2);
+      return '<div class="hd-row"><div><strong>' + esc(pc.name) + '</strong><span>' + pc.currentHp + ' of ' + pc.maxhp + ' HP · each die is 1d' + (hdMap[pc.cls] || 8) + (con >= 0 ? '+' : '') + con + '</span></div>' +
+        '<input type="number" min="0" inputmode="numeric" data-hd="' + pc.id + '" placeholder="0"></div>';
+    }).join('') +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="applyHitDice()">Heal</button><button class="btn btn-ghost" onclick="document.getElementById(\'hit-dice-modal\').remove()">Skip</button></div></div>';
+  ov.addEventListener('keydown', function(e) { if (e.key === 'Enter') applyHitDice(); });
+  document.body.appendChild(ov);
+  ov.querySelector('input').focus();
+}
+function applyHitDice() {
+  snapshotBeforeAction('spending Hit Dice');
+  document.querySelectorAll('[data-hd]').forEach(function(inp) {
+    var n = Math.max(0, parseInt(inp.value) || 0); if (!n) return;
+    var pc = party.find(function(p) { return String(p.id) === inp.dataset.hd; }); if (!pc) return;
+    pc.currentHp = Math.min(pc.maxhp, pc.currentHp + n);
+    var c = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
+    if (c) healCreature(c, n);
+    logCombat('🌗 ' + pc.name + ' spends Hit Dice and heals ' + n, 'heal');
+  });
+  document.getElementById('hit-dice-modal').remove();
+  savePartyStorage(); renderParty(); renderCombatants(); syncCombatState();
 }
 
 function longRest() {
   if (!confirm('Take a Long Rest? This will fully restore all party HP and spell slots.')) return;
+  snapshotBeforeAction('the long rest');
   party.forEach(function(pc) {
-    var cmb = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
-    if (cmb) { cmb.hp = cmb.maxHp; cmb.tempHp = 0; }
-    // A long rest removes one level of exhaustion (5e RAW)
-    pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1);
+    pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
     pc.lastRest = 'long';
-    // Restore all spell slots
+    pc.currentHp = pc.maxhp;
     if (pc.spellSlots) pc.spellSlots.forEach(function(sl) { sl.used = 0; });
-    pc.usedSlots = {}; // legacy compat
   });
-  combatants.forEach(function(c) { if (c.type === 'ally') { c.actionSurgeUsed = false; c.secondWindUsed = false; c.bardicUsed = false; } });
-  // Also heal allies in combat
-  combatants.filter(function(c) { return c.type === 'ally'; }).forEach(function(c) { c.hp = c.maxHp; });
+  combatants.forEach(function(c) {
+    if (c.type !== 'ally') return;
+    c.actionSurgeUsed = false; c.secondWindUsed = false; c.bardicUsed = false;
+    if (c.isDead) { var dead = party.find(function(p) { return p.name === c.name; }); if (dead) dead.currentHp = 0; return; }
+    c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
+    c.tempHp = 0;
+    healCreature(c, c.maxHp);
+  });
   restoreItemCharges('long');
   savePartyStorage();
   renderParty();
@@ -263,7 +275,7 @@ function editInit(id) {
   function commit() {
     var v = parseInt(inp.value);
     c.init = isNaN(v) ? old : v;
-    combatants.sort(function(a,b) { return b.init - a.init; });
+    sortInitiative();
     renderCombatants();
     syncCombatState();
   }
@@ -305,21 +317,19 @@ function commitInit(id, val) {
   if (!c) return;
   var n = parseInt(val);
   if (!isNaN(n)) c.init = n;
-  combatants.sort(function(a,b) { return b.init - a.init; });
+  sortInitiative();
   renderCombatants();
   syncCombatState();
 }
 
 function addPreset(name, hp, ac, type) {
-  var init = Math.floor(Math.random() * 20) + 1;
-  combatants.push({ id: uniqueId(), name: name, init: init, hp: parseInt(hp), maxHp: parseInt(hp), ac: ac, type: type, conditions: [] });
-  combatants.sort(function(a,b) { return b.init - a.init; });
-  renderCombatants();
-  syncCombatState();
+  addCreature({ name: name, init: Math.floor(Math.random() * 20) + 1, hp: parseInt(hp), maxHp: parseInt(hp), ac: ac, type: type });
 }
 
 function startCombat() {
-  if (combatants.length === 0) return;
+  if (combatants.length === 0) { showToast('Add some combatants first', 'info'); return; }
+  if (combatActive && !confirm('Combat is already running (round ' + round + '). Start again from round 1?')) return;
+  snapshotBeforeAction('starting combat');
   combatActive = true;
   round = 1;
   currentTurn = 0;
@@ -360,6 +370,7 @@ function nextTurn() {
   var alive = combatants.filter(function(c) { return c.hp > 0 && !c.hidden; });
   if (alive.length === 0) return;
 
+  snapshotBeforeAction('ending ' + ((combatants[currentTurn] || {}).name || 'the') + (combatants[currentTurn] ? "'s" : '') + ' turn');
   // Outgoing combatant: repeat condition saves, tick durations (all auto)
   if (typeof endTurnProcessing === 'function' && combatants[currentTurn]) {
     endTurnProcessing(combatants[currentTurn]);
@@ -497,6 +508,9 @@ function endCombat() {
 }
 
 function resetCombat() {
+  if (combatants.length && !confirm('Clear everyone out of the tracker?\n\nHero HP is remembered, and Undo brings the fight back.')) return;
+  snapshotBeforeAction('clearing the tracker');
+  rememberHeroHp();
   combatants = [];
   currentTurn = -1;
   round = 0;
@@ -519,6 +533,8 @@ function updateRoundDisplay() {
 }
 
 function renderCombatants() {
+  rememberHeroHp();
+  if (partySidebarOpen && typeof renderSidebar === 'function') renderSidebar();
   if (typeof ensureTokensPlaced === 'function') try { ensureTokensPlaced(); } catch(e) {}
   var list = document.getElementById('combatant-list');
   if (combatants.length === 0) {
@@ -533,12 +549,12 @@ function renderCombatants() {
     var nameClass = c.type === 'enemy' ? 'enemy' : c.type === 'ally' ? 'ally' : '';
     var conds = c.conditions.map(function(cond) {
       var rd = (c.condMeta && c.condMeta[cond] && typeof c.condMeta[cond].rounds === 'number') ? c.condMeta[cond].rounds : null;
-      return '<span class="cond-badge" onclick="removeCondition(' + c.id + ',\'' + cond + '\')" title="Click to remove">' + cond + (rd !== null ? ' <span style="color:#e0a860;">' + rd + 'r</span>' : '') + ' ✕</span>';
+      return '<span class="cond-badge" onclick="removeCondition(' + c.id + ',\'' + esc(cond) + '\')" title="Click to remove">' + esc(cond) + (rd !== null ? ' <span style="color:#e0a860;">' + rd + 'r</span>' : '') + ' ✕</span>';
     }).join('');
     var typeColor = c.type === 'enemy' ? '#c0392b' : c.type === 'ally' ? '#27ae60' : '#888';
     var inspN = parseInt(c.inspiration) || 0;
     var inspBadge = inspN > 0 ? '<span onclick="spendCombatantInspiration(' + c.id + ')" style="color:#ffe066;font-size:13px;margin-left:4px;cursor:pointer;" title="Inspiration ×' + inspN + ' — click to spend one">★' + (inspN > 1 ? '×' + inspN : '') + '</span>' : '';
-    var concBadge = c.concentrating ? '<span style="background:rgba(100,50,200,0.2);border:1px solid rgba(150,80,255,0.4);color:#b080ff;font-size:9px;font-family:Cinzel,serif;border-radius:3px;padding:1px 5px;margin-left:4px;" title="' + c.concentrating + '">CONC</span>' : '';
+    var concBadge = c.concentrating ? '<span style="background:rgba(100,50,200,0.2);border:1px solid rgba(150,80,255,0.4);color:#b080ff;font-size:9px;font-family:Cinzel,serif;border-radius:3px;padding:1px 5px;margin-left:4px;" title="' + esc(c.concentrating) + '">CONC</span>' : '';
     var buffBadges = (c.buffs || []).map(function(b) { return '<span style="font-size:11px;margin-left:3px;" title="' + esc(b.name) + ' (' + b.rounds + 'r)">' + (b.icon || '✨') + '</span>'; }).join('');
     var hiddenBadge = c.hidden ? '<span style="color:#888;font-size:10px;margin-left:4px;" title="Hidden from players">👁</span>' : '';
     var exLvl = (typeof exhaustionLevel === 'function') ? exhaustionLevel(c) : (c.exhaustion || 0);
@@ -549,7 +565,7 @@ function renderCombatants() {
       '<div class="combatant-init" onclick="editInit(' + c.id + ')" title="Tap to edit initiative" style="cursor:pointer;border-radius:4px;padding:3px;text-align:center;"><span id="init-disp-' + c.id + '">' + c.init + '</span></div>' +
       '<div>' +
         '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin-bottom:3px;">' +
-          '<span class="combatant-name ' + nameClass + '" style="font-size:16px;">' + c.name + (isActive ? ' ◀' : '') + '</span>' +
+          '<span class="combatant-name ' + nameClass + '" style="font-size:16px;">' + esc(c.name) + (isActive ? ' ◀' : '') + '</span>' +
           inspBadge + concBadge + buffBadges + hiddenBadge + exBadge + surpriseBadge +
           '<span style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.04em;color:' + typeColor + ';margin-left:4px;opacity:0.8;">' + c.type.toUpperCase() + '</span>' +
         '</div>' +
@@ -628,6 +644,7 @@ function applyHP(type) {
   if (!c) return;
   if (!type) type = 'damage'; // default to damage if type is undefined
   var isDamage = type === 'damage';
+  snapshotBeforeAction((isDamage ? amount + ' damage to ' : type === 'temp' ? 'temp HP on ' : 'healing ') + c.name);
   var prevHp = c.hp;
   var defNote = '';
   if (isDamage) {
@@ -650,7 +667,7 @@ function applyHP(type) {
     if (typeof grantTempHp === 'function') grantTempHp(c, amount);
     else c.tempHp = Math.max(c.tempHp || 0, amount);
   } else {
-    c.hp = Math.min(c.maxHp, c.hp + amount);
+    healCreature(c, amount);
   }
   if (isDamage && amount > 0) checkConcentration(c, amount);
   if (type === 'temp') {
@@ -937,15 +954,6 @@ function closeCondModal() {
   condTargetId = null;
 }
 
-function removeCombatant(id) {
-  combatants = combatants.filter(function(x) { return x.id !== id; });
-  // Clear its token off the map and redraw so it disappears without regenerating.
-  if (typeof mapState !== 'undefined' && mapState.tokens) delete mapState.tokens[id];
-  renderCombatants();
-  refreshMapRoster();
-  syncCombatState();
-}
-
 // Toggle combatant visibility (hidden from players)
 function toggleCombatantVisibility(id) {
   var c = combatants.find(function(x) { return x.id === id; });
@@ -968,14 +976,18 @@ function toggleSurprise(id) {
 
 // Roll initiative for all combatants that don't have a manual initiative set
 function rollInitiativeAll() {
-  if (combatants.length === 0) { showToast('No combatants to roll for', 'info'); return; }
-  combatants.forEach(function(c) {
-    c.init = Math.floor(Math.random() * 20) + 1;
+  // Only creatures without a roll: never overwrite what a player rolled at the table
+  var unset = combatants.filter(function(c) { return !c.init; });
+  if (!unset.length) { showToast('Everyone already has initiative. Click a number to change it.', 'info'); return; }
+  unset.forEach(function(c) {
+    var pc = party.find(function(p) { return p.name === c.name; }), db = knownMonster(c.name);
+    var bonus = pc ? Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0) : (db && db.init) || 0;
+    c.init = Math.max(1, Math.floor(Math.random() * 20) + 1 + bonus);
   });
-  combatants.sort(function(a,b) { return b.init - a.init; });
+  sortInitiative();
   renderCombatants();
   syncCombatState();
-  showToast('Initiative rolled for all combatants!', 'success');
+  showToast('Initiative rolled for ' + unset.length + (unset.length === 1 ? ' creature' : ' creatures'), 'success');
 }
 
 // Quick add a monster by name (from MONSTER_DB if available)
@@ -983,7 +995,7 @@ function quickAddMonster() {
   var nameInput = document.getElementById('quick-monster-name');
   var name = nameInput ? nameInput.value.trim() : '';
   if (!name) { showToast('Enter a monster name', 'info'); return; }
-  var db = window.MONSTER_DB || [];
+  var db = MONSTER_DB;
   var match = db.find(function(m) { return m.name.toLowerCase() === name.toLowerCase(); });
   if (match) {
     addCombatantFromDB(match);
@@ -991,7 +1003,7 @@ function quickAddMonster() {
     // Add generic monster
     var init = Math.floor(Math.random() * 20) + 1;
     combatants.push({ id: uniqueId(), name: name, init: init, hp: 10, maxHp: 10, ac: 10, type: 'enemy', conditions: [] });
-    combatants.sort(function(a,b) { return b.init - a.init; });
+    sortInitiative();
     renderCombatants();
     refreshMapRoster();
     syncCombatState();
@@ -1254,12 +1266,9 @@ function loadPreset(idx) {
   if (!p) return;
   if (combatants.length && !confirm('This will ADD these combatants to the current tracker. Continue?')) return;
   p.combatants.forEach(function(c) {
-    var fresh = Object.assign({}, c, {id: Date.now(), init: Math.floor(Math.random()*20)+1});
-    combatants.push(fresh);
+    addCreature(Object.assign({}, c, { init: Math.floor(Math.random() * 20) + 1 }), { batch: true });
   });
-  combatants.sort(function(a,b) { return b.init - a.init; });
-  renderCombatants();
-  syncCombatState();
+  finishRosterChange();
 }
 
 function deletePreset(idx) {
@@ -1281,7 +1290,7 @@ function renderCombatLog() {
     return '<div style="padding:5px 8px;border-bottom:1px solid rgba(255,255,255,0.04);display:flex;gap:8px;align-items:baseline;">' +
       '<span style="font-size:10px;color:var(--text-dim);white-space:nowrap;flex-shrink:0;">' + e.time + '</span>' +
       '<span style="font-size:10px;font-family:Cinzel,serif;color:rgba(212,175,55,0.5);flex-shrink:0;">R' + (e.round || '—') + '</span>' +
-      '<span style="font-size:12px;color:' + col + ';">' + e.text + '</span>' +
+      '<span style="font-size:12px;color:' + col + ';">' + esc(e.text) + '</span>' +
     '</div>';
   }).join('');
 }
@@ -1302,7 +1311,7 @@ function calcEncounterDifficulty() {
 
   var calcTotalXP = 0;
   enemies.forEach(function(e) {
-    var known = (window.MONSTER_DB || []).find(function(m) { return m.name.toLowerCase() === e.name.toLowerCase(); });
+    var known = (MONSTER_DB).find(function(m) { return m.name.toLowerCase() === e.name.toLowerCase(); });
     if (known) {
       calcTotalXP += CR_XP[known.cr] || 0;
     } else {

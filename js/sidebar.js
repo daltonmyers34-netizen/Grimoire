@@ -21,7 +21,7 @@ function renderSidebar() {
     var pct = Math.max(0, currentHp / pc.maxhp * 100);
     var hpClass = pct > 50 ? '' : pct > 25 ? 'medium' : 'low';
     return '<div class="sidebar-pc" onclick="switchTab(\'party\')">' +
-      '<div class="sidebar-pc-name">' + pc.name + ' <span style="font-size:9px;color:var(--text-dim);">Lv.' + (pc.level||1) + ' ' + pc.cls + '</span></div>' +
+      '<div class="sidebar-pc-name">' + esc(pc.name) + ' <span style="font-size:9px;color:var(--text-dim);">Lv.' + (pc.level||1) + ' ' + esc(pc.cls) + '</span></div>' +
       '<div class="sidebar-pc-row"><span>HP:</span><span class="sidebar-pc-hp">' + currentHp + ' / ' + pc.maxhp + '</span><span>AC: ' + pc.ac + '</span></div>' +
       '<div class="sidebar-hp-bar"><div class="sidebar-hp-fill ' + hpClass + '" style="width:' + pct + '%"></div></div>' +
     '</div>';

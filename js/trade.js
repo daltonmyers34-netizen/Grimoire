@@ -214,6 +214,9 @@ function executeTrade(t) {
   var payIds = (t.payItems || []).map(function(x) { return x.id; });
   var payItemObjs = (pc.inventory || []).filter(function(i) { return payIds.indexOf(i.id) >= 0; });
   if (payItemObjs.length !== payIds.length) return { ok: false, reason: 'a trade-in item is missing' };
+  // Still on the shelf? (two players can ask for the last one)
+  var shelf = t.shopId ? shops.find(function(s) { return s.id === t.shopId; }) : null;
+  if (shelf && (t.get || []).some(function(g) { var si = shelf.items.find(function(x) { return x.id === g.id; }); return !si || (si.qty || 1) < (g.qty || 1); })) return { ok: false, reason: 'the shop has sold out of that' };
   // Take payment
   pc.gold = (pc.gold || 0) - cost;
   var shop = t.shopId ? shops.find(function(s) { return s.id === t.shopId; }) : null;
@@ -382,7 +385,7 @@ function processTradeOffer(req) {
   if (!shop) { rejectPlayer && rejectPlayer({ name: pc.name }, 'That shop just closed.'); return; }
   var get = (req.get || []).map(function(g) {
     var si = shop.items.find(function(x) { return x.id === g.id; });
-    return si ? Object.assign({}, si, { qty: g.qty || 1 }) : null;
+    return si ? Object.assign({}, si, { qty: Math.max(1, Math.min(si.qty || 1, parseInt(g.qty) || 1)) }) : null;
   }).filter(Boolean);
   if (!get.length) return;
   var payItems = (req.payItems || []).map(function(iid) {

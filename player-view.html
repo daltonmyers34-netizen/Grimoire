@@ -61,6 +61,18 @@
     color: #8fd050;
   }
 
+  /* ===== TABLE SCREEN (?table=1): read from across the room ===== */
+  body.table-mode .pv-layout { max-width: none; grid-template-columns: 1fr minmax(320px, 24vw); padding: 24px 32px; font-size: 22px; }
+  body.table-mode .sidebar-pc { padding: 14px 16px; }
+  body.table-mode .sidebar-pc * { font-size: max(1em, 18px) !important; }
+  body.table-mode #pv-map-scroll { max-height: calc(100vh - 230px) !important; }
+  .table-turn { display: flex; align-items: baseline; gap: 20px; margin-bottom: 14px; font-family: 'Cinzel', serif; }
+  .table-turn span { font-size: 22px; color: #a89060; }
+  .table-turn strong { font-size: clamp(34px, 4vw, 60px); color: #f0c030; font-weight: 700; }
+  .table-turn.foe strong { color: #ff7a6a; }
+  .pv-offline { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9999; padding: 12px 16px; text-align: center;
+    background: #5a1414; color: #ffe2dc; font-size: 15px; }
+
   /* ===== TWO-COLUMN LAYOUT ===== */
   .pv-layout {
     display: grid;
@@ -614,6 +626,8 @@
 
 <!-- Item library (read-only) so loot popups can show what a dropped item does -->
 <script src="js/data/item-library.js"></script>
+<script src="js/gorge2d.js"></script>
+<script src="js/places.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, doc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -633,6 +647,7 @@ catch (e) { db = getFirestore(app); }
 const params = new URLSearchParams(window.location.search);
 const dmUid = params.get('dm');
 const tableMode = params.get('table') === '1'; // shared screen at the table — follows the current turn
+if (tableMode) document.body.classList.add('table-mode');
 if (!dmUid) {
   document.getElementById('pv-root').innerHTML =
     '<div style="text-align:center;padding:60px 20px;">' +
@@ -850,7 +865,9 @@ function pvSpeedFt(c, baseFt) {
 
 // Advantage/disadvantage preview so the player knows HOW to roll
 function pvAttackContext(attacker, target, action) {
-  const isMelee = (parseInt(action.range) || 5) <= 5;
+  const toks = (latestData && latestData.mapState && latestData.mapState.tokens) || {};
+  const near = toks[attacker.id] && toks[target.id] && distFt(toks[attacker.id], toks[target.id]) <= 5;
+  const isMelee = (parseInt(action.range) || 5) <= 5 || (near && /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet/i.test(action.name || ''));
   let adv = false, dis = false;
   const notes = [];
   (attacker.conditions || []).forEach(cn => {
@@ -893,6 +910,7 @@ function pvEquipMods(pc) {
   return out;
 }
 function pvEffectiveActions(pc) {
+  if (pc.computedActions) return pc.computedActions; // the DM's rules engine already did the maths
   const acts = (pc.actions || []).slice();
   const eq = pvEquipMods(pc);
   (pc.inventory || []).forEach(it => {
@@ -1262,15 +1280,16 @@ function openMapAttack(target) {
   });
 }
 
-function sendDeathSave() {
+function sendDeathSave(inputId) {
   const d = latestData;
   const me = myCombatant(d);
   if (!me || me.hp > 0) return;
-  const inp = document.getElementById('pv-ds-roll');
+  const inp = document.getElementById(inputId || 'pv-ds-roll');
   const roll = parseInt(inp && inp.value);
   if (!roll || roll < 1 || roll > 20) { if (inp) inp.style.borderColor = '#ff4040'; return; }
   sendPlayerRequest({ type: 'deathSave', combatantId: me.id, roll, ts: Date.now() });
   if (inp) { inp.value = ''; inp.style.borderColor = 'rgba(224,80,80,0.4)'; }
+  promptAnswered['death' + (d.currentRound || 0) + ':' + d.currentTurn] = Date.now();
   showWaiting('💀 Death save: ' + roll + '...');
 }
 window._pvDeathSave = sendDeathSave;
@@ -1359,7 +1378,7 @@ function chooseCastTargets(s, slotLevel) {
     }
     html += '<button class="pv-target-btn" ' + (far ? 'disabled' : '') + ' data-sptarget="' + c.id + '">' +
       '<span style="color:' + (c.type === 'ally' ? '#90c8ff' : '#ff9090') + ';">' + esc(c.name) + '</span>' +
-      '<span style="font-size:12px;color:var(--text-dim);">' + c.hp + '/' + c.maxHp + '</span>' + distLabel + '</button>';
+      '<span style="font-size:12px;color:var(--text-dim);">' + (c.type === 'ally' ? c.hp + '/' + c.maxHp : esc(pvHpDescriptor(c).label || pvHpDescriptor(c))) + '</span>' + distLabel + '</button>';
   });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
@@ -1625,7 +1644,7 @@ function showSavePrompt(ps) {
       '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvSaveAuto()">🎲 Auto-roll</button>' +
     '</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#c8a8ff;color:#c8a8ff;" onclick="_pvSaveSubmit()">✓ Submit Save</button>';
-  showOverlay(html);
+  showOverlay(html, true);
 }
 
 function pvSaveAuto() {
@@ -1637,15 +1656,13 @@ function pvSaveAuto() {
 window._pvSaveAuto = pvSaveAuto;
 
 function pvSaveSubmit() {
-  const d = latestData;
-  const me = myCombatant(d);
-  const ps = d && d.pendingSave;
-  if (!me || !ps) return;
-  let roll = parseInt((document.getElementById('pv-save-roll') || {}).value);
-  if (!roll || roll < 1 || roll > 20) roll = Math.ceil(Math.random() * 20);
-  closeOverlay();
-  sendPlayerRequest({ type: 'saveRoll', combatantId: me.id, saveId: ps.id, roll, ts: Date.now() });
-  showWaiting('🎲 You rolled a ' + roll + ' — resolving…');
+  const me = myCombatant(latestData);
+  if (!me || !openPrompt) return;
+  const n = readDie('pv-save-roll', 1, 20);
+  if (n === null) return;
+  const it = answerPrompt();
+  sendPlayerRequest({ type: 'saveRoll', combatantId: me.id, saveId: it.id, roll: n, ts: Date.now() });
+  showWaiting('🎲 You rolled a ' + n + '. Resolving…');
 }
 window._pvSaveSubmit = pvSaveSubmit;
 
@@ -1660,7 +1677,7 @@ function showCheckPrompt(pk) {
       '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvCheckAuto()">🎲 Auto-roll</button>' +
     '</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#8fd0ff;color:#8fd0ff;" onclick="_pvCheckSubmit()">✓ Submit Roll</button>';
-  showOverlay(html);
+  showOverlay(html, true);
 }
 function pvCheckAuto() {
   const face = document.getElementById('pv-check-face');
@@ -1670,15 +1687,13 @@ function pvCheckAuto() {
 }
 window._pvCheckAuto = pvCheckAuto;
 function pvCheckSubmit() {
-  const d = latestData;
-  const me = myCombatant(d);
-  const pk = d && d.pendingCheck;
-  if (!me || !pk) return;
-  let roll = parseInt((document.getElementById('pv-check-roll') || {}).value);
-  if (!roll || roll < 1 || roll > 20) roll = Math.ceil(Math.random() * 20);
-  closeOverlay();
-  sendPlayerRequest({ type: 'skillCheck', combatantId: me.id, checkId: pk.id, roll, ts: Date.now() });
-  showWaiting('🎲 You rolled a ' + roll + ' — resolving…');
+  const me = myCombatant(latestData);
+  if (!me || !openPrompt) return;
+  const n = readDie('pv-check-roll', 1, 20);
+  if (n === null) return;
+  const it = answerPrompt();
+  sendPlayerRequest({ type: 'skillCheck', combatantId: me.id, checkId: it.id, roll: n, ts: Date.now() });
+  showWaiting('🎲 You rolled a ' + n + '. Resolving…');
 }
 window._pvCheckSubmit = pvCheckSubmit;
 
@@ -1693,7 +1708,7 @@ function showDamagePrompt(pd) {
       '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvDamageAuto(\'' + String(pd.dice).replace(/'/g, "") + '\')">🎲 Auto-roll</button>' +
     '</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#ff9090;color:#ff9090;" onclick="_pvDamageSubmit()">💥 Deal Damage</button>';
-  showOverlay(html);
+  showOverlay(html, true);
 }
 
 function pvDamageAuto(diceExpr) {
@@ -1705,15 +1720,13 @@ function pvDamageAuto(diceExpr) {
 window._pvDamageAuto = pvDamageAuto;
 
 function pvDamageSubmit() {
-  const d = latestData;
-  const me = myCombatant(d);
-  const pd = d && d.pendingDamage;
-  if (!me || !pd) return;
-  let dmg = parseInt((document.getElementById('pv-dmg-roll') || {}).value);
-  if (isNaN(dmg) || dmg < 0) dmg = pvRollDiceLocal(pd.dice);
-  closeOverlay();
-  sendPlayerRequest({ type: 'damageRoll', combatantId: me.id, damageId: pd.id, damage: dmg, ts: Date.now() });
-  showWaiting('💥 ' + dmg + ' damage!');
+  const me = myCombatant(latestData);
+  if (!me || !openPrompt) return;
+  const n = readDie('pv-dmg-roll', 0, 999);
+  if (n === null) return;
+  const it = answerPrompt();
+  sendPlayerRequest({ type: 'damageRoll', combatantId: me.id, damageId: it.id, damage: n, ts: Date.now() });
+  showWaiting('💥 ' + n + ' damage!');
 }
 window._pvDamageSubmit = pvDamageSubmit;
 
@@ -1797,18 +1810,27 @@ function askForRoll(a, myId, targetId, ctx) {
 }
 
 // ── Overlay plumbing ─────────────────────────────────────────
-function showOverlay(innerHtml) {
+// Sticky overlays are questions the player still owes an answer to: a stray tap
+// outside, a result card or the "waiting" timer can't throw them away.
+function showOverlay(innerHtml, sticky) {
   closeOverlay();
   const ov = document.createElement('div');
   ov.className = 'pv-overlay';
-  ov.id = 'pv-overlay';
+  if (sticky) ov.dataset.sticky = '1';
   ov.innerHTML = '<div class="pv-overlay-card">' + innerHtml + '</div>';
-  ov.addEventListener('click', e => { if (e.target === ov) closeOverlay(); });
+  ov.addEventListener('click', e => { if (e.target === ov && !sticky) closeOverlay(); });
   document.body.appendChild(ov);
 }
+function removeOverlay() {
+  document.querySelectorAll('.pv-overlay').forEach(o => o.remove());
+}
 function closeOverlay() {
-  const ov = document.getElementById('pv-overlay');
-  if (ov) ov.remove();
+  removeOverlay();
+  openPrompt = null;
+}
+function closePassingOverlay() {
+  const ov = document.querySelector('.pv-overlay');
+  if (ov && !ov.dataset.sticky) closeOverlay();
 }
 window._pvCloseOverlay = closeOverlay;
 
@@ -1816,12 +1838,120 @@ let waitingTimeout = null;
 function showWaiting(msg) {
   showOverlay('<div style="text-align:center;font-size:15px;color:var(--text-dim);padding:10px;">' + esc(msg) + '<br><span style="font-size:12px;">waiting for the result...</span></div>');
   clearTimeout(waitingTimeout);
-  waitingTimeout = setTimeout(closeOverlay, 8000); // failsafe
+  waitingTimeout = setTimeout(closePassingOverlay, 8000); // failsafe
+}
+
+// ── Questions the DM's app is waiting on ─────────────────────
+// One at a time. A question stays until it's answered or withdrawn, and comes
+// back if the answer never reached the DM.
+let openPrompt = null; // { key, item }
+const promptAnswered = {};
+function answerPrompt() {
+  const it = openPrompt && openPrompt.item;
+  if (openPrompt) promptAnswered[openPrompt.key + it.id] = Date.now();
+  closeOverlay();
+  return it;
+}
+function owedPrompts(d) {
+  const me = selectedPcId ? myCombatant(d) : null;
+  if (tableMode || !me) return [];
+  const out = [];
+  const add = (key, item, show) => { if (item) out.push({ key, item, show }); };
+  if (d.pendingDamage && d.pendingDamage.combatantId === me.id) add('damage', d.pendingDamage, showDamagePrompt);
+  if (d.pendingSmite && d.pendingSmite.attackerId === me.id) add('smite', d.pendingSmite, showSmitePrompt);
+  if (d.pendingReaction && d.pendingReaction.targetId === me.id) add('reaction', d.pendingReaction, showReactionPrompt);
+  (d.pendingSaves || (d.pendingSave ? [d.pendingSave] : [])).forEach(q => { if (q.combatantId === me.id) add('save', q, showSavePrompt); });
+  if (d.pendingCheck && d.pendingCheck.combatantId === me.id) add('check', d.pendingCheck, showCheckPrompt);
+  if (isMyTurn(d) && me.hp <= 0 && !me.isDead && !(me.conditions || []).includes('Stable')) {
+    add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, me }, showDeathPrompt);
+  }
+  return out;
+}
+function syncPrompts(d) {
+  const owed = owedPrompts(d);
+  if (openPrompt) {
+    if (owed.some(o => o.key === openPrompt.key && String(o.item.id) === String(openPrompt.item.id))) return;
+    closeOverlay(); // answered by the DM, or too late
+  }
+  const next = owed.find(o => !promptAnswered[o.key + o.item.id] ||
+    (o.key !== 'death' && Date.now() - promptAnswered[o.key + o.item.id] > 9000));
+  if (!next) return;
+  pvSound(next.key === 'death' ? 'death' : 'turn');
+  next.show(next.item);
+  openPrompt = next;
+}
+setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) syncPrompts(latestData); }, 3000);
+
+// Real dice only: an empty box asks again instead of rolling for you
+function readDie(id, min, max) {
+  const inp = document.getElementById(id);
+  const n = parseInt(inp && inp.value, 10);
+  if (isNaN(n) || n < min || n > max) {
+    if (inp) { inp.style.borderColor = '#ff5050'; inp.placeholder = 'roll!'; inp.value = ''; inp.focus(); }
+    return null;
+  }
+  return n;
+}
+
+function showDeathPrompt(item) {
+  const pips = (n, col) => '<span style="color:' + col + ';letter-spacing:3px;">' + '●'.repeat(n) + '○'.repeat(Math.max(0, 3 - n)) + '</span>';
+  showOverlay('<div style="text-align:center;">' +
+    '<div style="font-family:Cinzel,serif;font-size:20px;color:#ff8080;margin-bottom:6px;">💀 DEATH SAVE</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:8px;">You\'re dying. Roll a d20. Only you and the DM see this.</div>' +
+    '<div style="font-size:22px;margin-bottom:12px;">' + pips(item.me.deathSuccess || 0, '#8fd050') + ' ' + pips(item.me.deathFail || 0, '#e05050') + '</div>' +
+    '<input id="pv-ds-popup" type="number" inputmode="numeric" min="1" max="20" placeholder="d20" style="width:90px;font-size:22px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(224,80,80,0.5);border-radius:8px;color:var(--parchment);margin-bottom:12px;">' +
+    '<div><button class="btn-pv" style="border-color:#e05050;color:#ff8080;" onclick="_pvDeathSave(\'pv-ds-popup\')">🎲 Send death save</button></div>' +
+  '</div>', true);
+}
+
+function showSmitePrompt(ps) {
+  const me = myCombatant(latestData);
+  let html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#ffe066;margin-bottom:4px;">✨⚔ DIVINE SMITE?</div>' +
+    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:12px;">Your blade found ' + esc(ps.targetName) + (ps.crit ? '. A CRIT, so smite dice double!' : '') + '. Burn a slot for radiant fury?</div>';
+  (ps.slots || []).forEach(o => {
+    const dice = Math.min(5, 1 + o.level) * (ps.crit ? 2 : 1);
+    html += '<button class="pv-target-btn" ' + (o.free <= 0 ? 'disabled' : '') + ' data-smite="' + o.level + '" style="border-color:rgba(255,224,102,0.4);">' +
+      '<span style="color:#ffe066;">Level ' + o.level + ' → +' + dice + 'd8 radiant</span>' +
+      '<span style="margin-left:auto;font-size:12px;color:' + (o.free > 0 ? '#8fd050' : '#555') + ';">' + o.free + '/' + o.max + '</span></button>';
+  });
+  html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" id="pv-smite-pass">Save it</button>';
+  showOverlay(html, true);
+  document.querySelectorAll('[data-smite]').forEach(btn => btn.addEventListener('click', () => {
+    answerPrompt();
+    sendPlayerRequest({ type: 'smite', smiteId: ps.id, combatantId: me.id, slotLevel: parseInt(btn.dataset.smite), ts: Date.now() });
+    showWaiting('✨⚔ SMITE!');
+  }));
+  document.getElementById('pv-smite-pass').addEventListener('click', () => {
+    answerPrompt();
+    sendPlayerRequest({ type: 'smite', smiteId: ps.id, combatantId: me.id, accept: false, ts: Date.now() });
+  });
+}
+
+function showReactionPrompt(pr) {
+  const me = myCombatant(latestData);
+  let html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#ffe066;margin-bottom:4px;">⚡ REACTION?</div>' +
+    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:12px;">' + esc(pr.attackerName) + ' just hit you' + (pr.amount ? ' for ' + pr.amount : '') + '. Quick, before the next turn!</div>';
+  (pr.offers || []).forEach(o => {
+    html += '<button class="pv-target-btn" data-react="' + esc(o.spell) + '" style="border-color:rgba(255,224,102,0.4);">' +
+      '<span style="color:#ffe066;">✨ ' + esc(o.spell) + '</span>' +
+      '<span style="margin-left:auto;font-size:11px;color:var(--text-dim);max-width:60%;text-align:right;">' + esc(o.desc) + '</span></button>';
+  });
+  html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" id="pv-react-pass">Pass</button>';
+  showOverlay(html, true);
+  document.querySelectorAll('[data-react]').forEach(btn => btn.addEventListener('click', () => {
+    answerPrompt();
+    sendPlayerRequest({ type: 'reaction', reactionId: pr.id, combatantId: me.id, spell: btn.dataset.react, accept: true, ts: Date.now() });
+    showWaiting('⚡ ' + btn.dataset.react + '!');
+  }));
+  document.getElementById('pv-react-pass').addEventListener('click', () => {
+    answerPrompt();
+    sendPlayerRequest({ type: 'reaction', reactionId: pr.id, combatantId: me.id, accept: false, ts: Date.now() });
+  });
 }
 
 // ── Action result animation (fires from the Firebase feed) ──
 function showActionResult(r) {
-  closeOverlay();
+  closePassingOverlay();
   if (r.kind === 'spell') pvSound('hit');
   else if (r.kind === 'heal') pvSound('heal');
   else if (r.crit) pvSound('crit');
@@ -1862,7 +1992,7 @@ function showActionResult(r) {
       '<span class="pv-roll-bonus"> + ' + r.bonus + ' </span>' +
       '<span class="pv-roll-total" style="color:' + (r.hit ? '#4caf50' : '#e05050') + ';"> = ' + r.total + '</span>' +
     '</div>';
-    inner += '<div style="font-size:12px;color:var(--text-dim);opacity:0;animation:pvSlideIn 0.4s ease-out 1.0s forwards;">vs AC ' + r.targetAC + '</div>';
+    inner += '<div style="font-size:12px;color:var(--text-dim);opacity:0;animation:pvSlideIn 0.4s ease-out 1.0s forwards;">' + (r.targetAC === undefined ? '' : 'vs AC ' + r.targetAC) + '</div>';
     inner += '<div class="pv-verdict" style="color:' + (r.hit ? '#4caf50' : '#e05050') + ';">' +
       (r.crit ? '💥 CRITICAL HIT!' : r.hit ? '⚔ HIT!' : '🛡 MISS') +
       (r.hit && r.amount !== undefined ? '<div style="font-size:17px;margin-top:4px;">' + r.amount + (r.damageType ? ' ' + esc(r.damageType) : '') + ' damage</div>' : '') +
@@ -2009,6 +2139,13 @@ function bindMapInteraction() {
         '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
       return;
     }
+    const drop = gorgeBlocks(m, pvCuts(d), myPos, x, y);
+    if (drop) {
+      drawPlayerMap(d);
+      showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">' + drop + '</div>' +
+        '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
+      return;
+    }
     const ft = distFt(myPos, { x, y });
     if (ft > speed) {
       drawPlayerMap(d);
@@ -2059,6 +2196,24 @@ window._pvSwitchTab = switchPvTab;
 // ══════════════════════════════════════════════════════════════
 // RENDER: Root dispatcher
 // ══════════════════════════════════════════════════════════════
+// A live update redraws the page. Carry over anything half-typed, the cursor,
+// and where the map was scrolled to.
+const DRAFT_SKIP = {};
+function captureInputs(root) {
+  const keep = { vals: {}, scroll: {}, tab: root.dataset.tab, focus: null };
+  root.querySelectorAll('input[id],textarea[id],select[id]').forEach(el => {
+    if (el.value !== el.defaultValue || el.tagName === 'SELECT') keep.vals[el.id] = el.value;
+  });
+  ['pv-map-scroll'].forEach(id => { const el = document.getElementById(id); if (el) keep.scroll[id] = [el.scrollLeft, el.scrollTop]; });
+  const ae = document.activeElement;
+  if (ae && ae.id && root.contains(ae)) keep.focus = { id: ae.id, at: ae.selectionStart };
+  return keep;
+}
+function restoreInputs(root, keep) {
+  Object.keys(keep.vals).forEach(id => { const el = document.getElementById(id); if (el && root.contains(el) && !DRAFT_SKIP[id]) el.value = keep.vals[id]; });
+  Object.keys(keep.scroll).forEach(id => { const el = document.getElementById(id); if (el) requestAnimationFrame(() => { el.scrollLeft = keep.scroll[id][0]; el.scrollTop = keep.scroll[id][1]; }); });
+  if (keep.focus) { const el = document.getElementById(keep.focus.id); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(keep.focus.at, keep.focus.at); } catch(e) {} } }
+}
 function renderRoot(d) {
   latestData = d;
   // Don't clobber a journal/notes draft mid-typing — data updates still land in latestData
@@ -2110,7 +2265,9 @@ function renderRoot(d) {
   if (!selectedPcId) {
     root.innerHTML = renderSelectionScreen(party);
   } else {
+    const keep = captureInputs(root);
     root.innerHTML = renderTwoColumnView(d);
+    restoreInputs(root, keep);
     if (activeTab === 'map') { drawPlayerMap(d); bindMapInteraction(); }
   }
 }
@@ -2118,6 +2275,14 @@ function renderRoot(d) {
 // ══════════════════════════════════════════════════════════════
 // RENDER: Character Selection Screen
 // ══════════════════════════════════════════════════════════════
+// The table screen names whoever is acting, heroes and monsters alike
+function renderTableTurn(d) {
+  if (!d.combatActive) return '';
+  const cur = (d.combatants || [])[d.currentTurn];
+  const foe = cur && cur.type !== 'ally';
+  return '<div class="table-turn' + (foe ? ' foe' : '') + '"><span>Round ' + (d.currentRound || 1) + '</span><strong>' +
+    (cur ? esc(cur.name) : 'Something stirs…') + '</strong></div>';
+}
 function renderSelectionScreen(party) {
   const classIcons = {
     Barbarian:'\u2694', Bard:'\uD83C\uDFB5', Cleric:'\u2720', Druid:'\uD83C\uDF3F',
@@ -2279,7 +2444,7 @@ function renderTwoColumnView(d) {
   if (pc) {
     const personalMsg = msgs[pc.id] || msgs[String(pc.id)] || '';
     if (partyMsg) html += '<div class="msg-banner party-msg">📢 <strong>DM to Party:</strong> ' + esc(partyMsg) + '</div>';
-    if (personalMsg) html += '<div class="msg-banner personal-msg">📨 <strong>DM to You:</strong> ' + esc(personalMsg) + '</div>';
+    if (personalMsg && !tableMode) html += '<div class="msg-banner personal-msg">📨 <strong>DM to You:</strong> ' + esc(personalMsg) + '</div>';
   }
 
   // On deck: heads-up one turn early
@@ -2300,8 +2465,9 @@ function renderTwoColumnView(d) {
     }
   }
 
+  if (tableMode) html += renderTableTurn(d);
   // YOUR TURN banner + economy meters + End Turn
-  if (isMyTurn(d)) {
+  if (!tableMode && isMyTurn(d)) {
     const extraUnits = myUnits(d).filter(u => u.owner);
     var summonNote = extraUnits.length ? '<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">You also command: ' + extraUnits.map(u => esc(u.name)).join(', ') + ' — tap their token on the map</div>' : '';
     const me = myCombatant(d);
@@ -3166,7 +3332,7 @@ function renderJournalPanel(d) {
   html += '</div>';
 
   // ── PERSONAL JOURNAL ──
-  html += '<div class="card"><div class="card-section-label">📖 ' + esc(pc.name) + '\'s Journal <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(private to you)</span></div>' +
+  html += '<div class="card"><div class="card-section-label">📖 ' + esc(pc.name) + '\'s Journal <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(you and your DM)</span></div>' +
     '<textarea id="pv-journal" style="width:100%;min-height:180px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.2);border-radius:8px;color:var(--parchment);font-family:Crimson Text,serif;font-size:16px;line-height:1.6;padding:12px;resize:vertical;box-sizing:border-box;">' + esc(pc.journal || '') + '</textarea>' +
     '<div style="display:flex;align-items:center;gap:10px;margin-top:8px;">' +
       '<button class="btn-pv" style="border-color:var(--gold);" onclick="_pvSaveJournal()">💾 Save Journal</button>' +
@@ -3343,6 +3509,7 @@ function renderMapPanel(d) {
     '<div class="card-section-label">Battle Map <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(live from your DM — each square is 5 ft)</span></div>' +
     (myTurn ? '<div style="font-size:13px;color:var(--gold-light);margin-bottom:8px;">⚔ Your turn: tap an <strong style=\"color:#ff9090;\">enemy</strong> to attack, or tap your token then a square to move (up to ' + pvSpeedFt(myCombatant(d) || {}, (myPC(d) || {}).speed || 30) + ' ft).</div>' : '') +
     '<div style="display:flex;gap:6px;justify-content:flex-end;margin-bottom:6px;">' +
+      (tableMode || !dmUid ? '' : '<a class="btn-pv" style="font-size:13px;padding:6px 14px;margin-right:auto;text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">🎬 Watch in 3D</a>') +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(-1)">−</button>' +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(0)">⤢ Fit</button>' +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(1)">＋</button>' +
@@ -3394,6 +3561,7 @@ function pvBgImage(m) {
   return null;
 }
 
+const pvCuts = d => (d.stage && d.stage.scene && d.stage.scene.bridge && d.stage.scene.bridge.cuts) || [];
 function drawPlayerMap(d) {
   const m = d.mapState;
   const canvas = document.getElementById('pv-map-canvas');
@@ -3426,6 +3594,9 @@ function drawPlayerMap(d) {
       }
     }
   }
+
+  if (m.gorge) drawGorge2D(ctx, m, pvCuts(d));
+  if (m.place) drawPlace2D(ctx, m, (d.stage && d.stage.scene && d.stage.scene.step) || 0);
 
   // Roads
   (m.roads || []).forEach(key => {
@@ -3479,6 +3650,7 @@ function drawPlayerMap(d) {
       ctx.fillText(b.name, bx + bw / 2, by + bh / 2);
     }
   });
+  if (m.place) drawPlace2D(ctx, m, (d.stage && d.stage.scene && d.stage.scene.step) || 0, true);
 
   // AoE templates (spell areas — spheres, cones, lines)
   (m.props || []).forEach(p => {
@@ -3741,7 +3913,17 @@ if (dmUid) {
   const statusEl = document.getElementById('pv-status');
   let firstLoad = true;
 
-  onSnapshot(doc(db, 'playerView', dmUid), snap => {
+  // Lost connection? Say so plainly, and keep trying.
+  const offline = on => {
+    let bar = document.getElementById('pv-offline');
+    if (on && !bar) { bar = document.createElement('div'); bar.id = 'pv-offline'; bar.className = 'pv-offline'; bar.setAttribute('role', 'status'); bar.textContent = 'Connection lost. Reconnecting…'; document.body.appendChild(bar); }
+    if (!on && bar) bar.remove();
+    if (on) { statusEl.textContent = 'Offline'; statusEl.style.color = '#e05050'; }
+  };
+  window.addEventListener('offline', () => offline(true));
+  window.addEventListener('online', () => offline(false));
+
+  const listen = () => onSnapshot(doc(db, 'playerView', dmUid), snap => {
     if (!snap.exists()) {
       statusEl.textContent = 'Waiting for DM...';
       document.getElementById('pv-root').innerHTML =
@@ -3756,30 +3938,10 @@ if (dmUid) {
     const nowMyTurn = selectedPcId ? isMyTurn(d) : false;
     if (nowMyTurn && !wasMyTurn) {
       pvSound('turn');
-      const meNow = myCombatant(d);
-      if (!tableMode && meNow && meNow.hp <= 0 && !meNow.isDead && !(meNow.conditions || []).includes('Stable')) {
-        const key = (d.currentRound || 0) + ':' + (d.currentTurn || 0);
-        if (lastDeathPrompt !== key) {
-          lastDeathPrompt = key;
-          pvSound('death');
-          const ds = meNow.deathSuccess || 0, df = meNow.deathFail || 0;
-          let pips = '<span style="color:#8fd050;letter-spacing:3px;">';
-          for (let i = 0; i < 3; i++) pips += i < ds ? '●' : '○';
-          pips += '</span> <span style="color:#e05050;letter-spacing:3px;">';
-          for (let i = 0; i < 3; i++) pips += i < df ? '●' : '○';
-          pips += '</span>';
-          showOverlay('<div style="text-align:center;">' +
-            '<div style="font-family:Cinzel,serif;font-size:20px;color:#ff8080;margin-bottom:6px;">💀 DEATH SAVE</div>' +
-            '<div style="font-size:13px;color:var(--text-dim);margin-bottom:8px;">You\'re dying. Roll a d20 — only you and the DM see this.</div>' +
-            '<div style="font-size:22px;margin-bottom:12px;">' + pips + '</div>' +
-            '<input id="pv-ds-roll" type="number" min="1" max="20" placeholder="d20" style="width:90px;font-size:22px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(224,80,80,0.5);border-radius:8px;color:var(--parchment);margin-bottom:12px;">' +
-            '<div><button class="btn-pv" style="border-color:#e05050;color:#ff8080;" onclick="_pvDeathSave();_pvCloseOverlay()">🎲 Roll Death Save</button></div>' +
-          '</div>');
-        }
-      }
     }
     wasMyTurn = nowMyTurn;
 
+    let rejectedNow = false;
     // 🚫 Your request was refused — show it HERE, not just on the DM screen
     if (d.lastRejection && selectedPcId) {
       const rej = d.lastRejection;
@@ -3787,128 +3949,14 @@ if (dmUid) {
       if (mineRej && String(rej.id) !== String(window._shownRejId)) {
         window._shownRejId = rej.id;
         if (Date.now() - new Date(rej.ts || 0).getTime() < 15000) {
-          closeOverlay(); // kill the "waiting..." spinner
+          closePassingOverlay(); // kill the "waiting..." spinner
           pvSound('miss');
+          rejectedNow = true;
           showOverlay('<div style="text-align:center;">' +
             '<div style="font-size:26px;margin-bottom:6px;">🚫</div>' +
             '<div style="font-size:15px;color:#ff8080;">' + esc(rej.msg) + '</div>' +
             '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:14px;" onclick="_pvCloseOverlay()">OK</button></div>');
         }
-      }
-    }
-
-    // ✨⚔ Divine Smite offer: you just connected — burn a slot?
-    if (!tableMode && d.pendingSmite && selectedPcId) {
-      const meS = myCombatant(d);
-      if (meS && d.pendingSmite.attackerId === meS.id && String(d.pendingSmite.id) !== String(window._shownSmiteId)) {
-        window._shownSmiteId = d.pendingSmite.id;
-        const ps = d.pendingSmite;
-        let shtml = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#ffe066;margin-bottom:4px;">✨⚔ DIVINE SMITE?</div>' +
-          '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:12px;">Your blade found ' + esc(ps.targetName) + (ps.crit ? ' — a CRIT (smite dice double!)' : '') + '. Burn a slot for radiant fury?</div>';
-        (ps.slots || []).forEach(o => {
-          const dice = Math.min(5, 1 + o.level) * (ps.crit ? 2 : 1);
-          shtml += '<button class="pv-target-btn" ' + (o.free <= 0 ? 'disabled' : '') + ' data-smite="' + o.level + '" style="border-color:rgba(255,224,102,0.4);">' +
-            '<span style="color:#ffe066;">Level ' + o.level + ' → +' + dice + 'd8 radiant</span>' +
-            '<span style="margin-left:auto;font-size:12px;color:' + (o.free > 0 ? '#8fd050' : '#555') + ';">' + o.free + '/' + o.max + '</span></button>';
-        });
-        shtml += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" id="pv-smite-pass">Save it</button>';
-        showOverlay(shtml);
-        document.querySelectorAll('[data-smite]').forEach(btn => btn.addEventListener('click', () => {
-          closeOverlay();
-          sendPlayerRequest({ type: 'smite', smiteId: ps.id, combatantId: meS.id, slotLevel: parseInt(btn.dataset.smite), ts: Date.now() });
-          showWaiting('✨⚔ SMITE!');
-        }));
-        const spass = document.getElementById('pv-smite-pass');
-        if (spass) spass.addEventListener('click', () => {
-          closeOverlay();
-          sendPlayerRequest({ type: 'smite', smiteId: ps.id, combatantId: meS.id, accept: false, ts: Date.now() });
-        });
-      }
-    }
-    if (!d.pendingSmite && window._shownSmiteId) {
-      const cardS = document.querySelector('.pv-overlay-card');
-      if (cardS && cardS.textContent.includes('DIVINE SMITE?')) { closeOverlay(); window._shownSmiteId = null; }
-    }
-
-    // 🎲 Saving throw — the player rolls their own d20
-    if (!tableMode && d.pendingSave && selectedPcId) {
-      const meSv = myCombatant(d);
-      if (meSv && d.pendingSave.combatantId === meSv.id && String(d.pendingSave.id) !== String(window._shownSaveId)) {
-        window._shownSaveId = d.pendingSave.id;
-        pvSound('turn');
-        showSavePrompt(d.pendingSave);
-      }
-    }
-    if (!d.pendingSave && window._shownSaveId) {
-      const cardV = document.querySelector('.pv-overlay-card');
-      if (cardV && cardV.textContent.includes('SAVING THROW')) closeOverlay();
-      window._shownSaveId = null;
-    }
-
-    // 🎲 Ability/skill check — the DM asked this player to roll
-    if (!tableMode && d.pendingCheck && selectedPcId) {
-      const meCk = myCombatant(d);
-      if (meCk && d.pendingCheck.combatantId === meCk.id && String(d.pendingCheck.id) !== String(window._shownCheckId)) {
-        window._shownCheckId = d.pendingCheck.id;
-        pvSound('turn');
-        showCheckPrompt(d.pendingCheck);
-      }
-    }
-    if (!d.pendingCheck && window._shownCheckId) {
-      const cardC = document.querySelector('.pv-overlay-card');
-      if (cardC && cardC.textContent.includes('ABILITY CHECK')) closeOverlay();
-      window._shownCheckId = null;
-    }
-
-    // 💥 Your attack HIT — roll your own damage
-    if (!tableMode && d.pendingDamage && selectedPcId) {
-      const meDmg = myCombatant(d);
-      if (meDmg && d.pendingDamage.combatantId === meDmg.id && String(d.pendingDamage.id) !== String(window._shownDamageId)) {
-        window._shownDamageId = d.pendingDamage.id;
-        pvSound(d.pendingDamage.crit ? 'crit' : 'hit');
-        showDamagePrompt(d.pendingDamage);
-      }
-    }
-    if (!d.pendingDamage && window._shownDamageId) {
-      const cardD = document.querySelector('.pv-overlay-card');
-      if (cardD && cardD.textContent.includes('ROLL DAMAGE')) closeOverlay();
-      window._shownDamageId = null;
-    }
-
-    // ⚡ Reaction offer: Shield / Hellish Rebuke on the victim's phone
-    if (!tableMode && d.pendingReaction && selectedPcId) {
-      const me2 = myCombatant(d);
-      if (me2 && d.pendingReaction.targetId === me2.id && String(d.pendingReaction.id) !== String(window._shownReactionId)) {
-        window._shownReactionId = d.pendingReaction.id;
-        pvSound('turn');
-        const pr = d.pendingReaction;
-        let rhtml = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#ffe066;margin-bottom:4px;">⚡ REACTION?</div>' +
-          '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:12px;">' + esc(pr.attackerName) + ' just hit you' + (pr.amount ? ' for ' + pr.amount : '') + '. Quick — before the next turn!</div>';
-        pr.offers.forEach(o => {
-          rhtml += '<button class="pv-target-btn" data-react="' + esc(o.spell) + '" style="border-color:rgba(255,224,102,0.4);">' +
-            '<span style="color:#ffe066;">✨ ' + esc(o.spell) + '</span>' +
-            '<span style="margin-left:auto;font-size:11px;color:var(--text-dim);max-width:60%;text-align:right;">' + esc(o.desc) + '</span></button>';
-        });
-        rhtml += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" id="pv-react-pass">Pass</button>';
-        showOverlay(rhtml);
-        document.querySelectorAll('[data-react]').forEach(btn => btn.addEventListener('click', () => {
-          closeOverlay();
-          sendPlayerRequest({ type: 'reaction', reactionId: pr.id, combatantId: me2.id, spell: btn.dataset.react, accept: true, ts: Date.now() });
-          showWaiting('⚡ ' + btn.dataset.react + '!');
-        }));
-        const pass = document.getElementById('pv-react-pass');
-        if (pass) pass.addEventListener('click', () => {
-          closeOverlay();
-          sendPlayerRequest({ type: 'reaction', reactionId: pr.id, combatantId: me2.id, accept: false, ts: Date.now() });
-        });
-      }
-    }
-    // Offer expired (someone else acted)? Close the popup — too late.
-    if (!d.pendingReaction && window._shownReactionId) {
-      const card = document.querySelector('.pv-overlay-card');
-      if (card && card.textContent.includes('REACTION?')) {
-        closeOverlay();
-        window._shownReactionId = null;
       }
     }
 
@@ -3919,17 +3967,20 @@ if (dmUid) {
       sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh) showActionResult(d.actionFeed);
     }
+    if (!rejectedNow) syncPrompts(d);
 
     const now = new Date();
     statusEl.textContent = (firstLoad ? 'Live ' : '') +
       now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     statusEl.style.color = '#8fd050';
     firstLoad = false;
+    offline(false);
   }, err => {
     console.error('Snapshot error:', err);
-    document.getElementById('pv-status').textContent = 'Connection lost';
-    document.getElementById('pv-status').style.color = '#e05050';
+    offline(true);
+    setTimeout(listen, 4000);
   });
+  listen();
 }
 </script>
 </body>

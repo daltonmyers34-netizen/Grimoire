@@ -25,6 +25,7 @@ function questCard(q) {
     buttons += '<button class="btn btn-gold btn-sm" onclick="setQuestStatus(' + q.id + ', \'active\')">↺ Reactivate</button>';
   }
   buttons += '<button class="btn btn-ghost btn-sm" onclick="editQuestNotes(' + q.id + ')">✎ Notes</button>';
+  if (q.notes) buttons += '<button class="btn btn-ghost btn-sm" onclick="toggleQuestNotes(' + q.id + ')" title="Click to switch">' + (q.notesHidden ? '🔒 Notes: only you' : '👁 Notes: players see them') + '</button>';
   buttons += '<button class="btn btn-blood btn-sm" onclick="deleteQuest(' + q.id + ')">🗑</button>';
 
   return '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-left:3px solid ' + accent + ';border-radius:6px;padding:12px;margin-bottom:10px;opacity:' + opacity + ';">' +
@@ -85,6 +86,14 @@ function addQuest() {
   renderQuests();
   if (window.cloudSave) window.cloudSave();
   showToast('Quest added: "' + title + '"', 'success');
+}
+
+function toggleQuestNotes(id) {
+  var q = quests.find(function(x) { return x.id === id; });
+  if (!q) return;
+  q.notesHidden = !q.notesHidden;
+  renderQuests();
+  if (window.cloudSave) window.cloudSave();
 }
 
 function setQuestStatus(id, status) {

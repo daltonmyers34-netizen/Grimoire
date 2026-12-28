@@ -386,9 +386,12 @@ function renderMap() {
   var ctx = canvas.getContext('2d');
 
   drawMapGround(ctx, m, false);
+  if (m.gorge) drawGorge2D(ctx, m, typeof stageCuts === 'function' ? stageCuts() : []);
+  if (m.place) drawPlace2D(ctx, m, typeof liveScene === 'function' && liveScene() ? liveScene().step || 0 : 0);
   drawMapRoads(ctx, m);
   drawMapWalls(ctx, m);
   drawMapBuildings(ctx, m);
+  if (m.place) drawPlace2D(ctx, m, typeof liveScene === 'function' && liveScene() ? liveScene().step || 0 : 0, true);
   drawMapAoE(ctx, m);
   drawMapProps(ctx, m);
   drawMapTokens(ctx, m, false);
@@ -647,7 +650,8 @@ function mapTokenList(forPlayers) {
       var tries = 0;
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
-               (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
+               cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
+               gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
       };
       while (tries < 80 && blocked(pos)) {
         pos.x = (pos.x + 1) % mapState.cols;
@@ -679,6 +683,12 @@ function drawMapTokens(ctx, m, forPlayers) {
   var tokens = mapTokenList(forPlayers);
   tokens.forEach(function(t) {
     var cx = (t.x + 0.5) * m.cell, cy = (t.y + 0.5) * m.cell, r = m.cell * 0.38;
+    // whose turn it is
+    if (combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id) {
+      ctx.beginPath(); ctx.arc(cx, cy, r + 9, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(255,208,80,0.22)'; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#ffd050'; ctx.stroke();
+    }
     // body
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI*2);
@@ -903,6 +913,8 @@ function mapMouseDown(e) {
   if (mapTool === 'move') {
     var t = mapHitToken(pt);
     if (t) { mapDrag = { kind: 'token', id: t.id, fromX: t.x, fromY: t.y }; return; }
+    var rope = typeof mapHitRope === 'function' && mapHitRope(e);
+    if (rope) { stageCutRope(rope); return; }
     var p = mapHitProp(pt);
     if (p) { mapDrag = { kind: 'prop', id: p.id }; return; }
     var b = mapHitBuilding(pt);
@@ -1334,6 +1346,7 @@ function mapGenForest() {
 // SAVED MAPS — prep maps ahead of the session
 // ============================================================
 function saveCurrentMap() {
+  if (mapState.gorge || mapState.place) { showToast('This place is already remembered. Find it under Living Table.', 'info'); return; }
   var name = prompt('Name this map:', '');
   if (name === null) return;
   name = name.trim() || 'Untitled Map';

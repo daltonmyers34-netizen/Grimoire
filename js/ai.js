@@ -523,7 +523,7 @@ function loadEncounterToInitiative() {
       });
     }
   });
-  combatants.sort((a, b) => b.init - a.init);
+  sortInitiative();
   renderCombatants();
   if (window.cloudSave) window.cloudSave();
   closeEncounterModal();
@@ -593,7 +593,7 @@ function loadSavedEncounter(idx) {
       });
     }
   });
-  combatants.sort(function(a, b) { return b.init - a.init; });
+  sortInitiative();
   renderCombatants();
   if (window.cloudSave) window.cloudSave();
   showToast('Encounter "' + enc.title + '" loaded into initiative!', 'success');
