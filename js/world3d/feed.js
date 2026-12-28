@@ -4,7 +4,7 @@ export function snapFromView(d) {
   const st = d.stage || {}, party = d.party || [], cur = (d.combatants || [])[d.currentTurn];
   const creatures = (d.combatants || []).map(c => {
     const pc = c.type === 'ally' ? party.find(p => p.name === c.name) : null, w = pc && (pc.weapon || ((pc.inventory || []).find(i => i.equipped && (i.type === 'weapon' || i.damage || i.dice)) || {}).name || ((pc.actions || [])[0] || {}).name);
-    return { id: c.id, name: String(c.name), type: c.type, hero: !!pc, hp: +c.hp || 0, maxHp: +c.maxHp || 1, tempHp: c.tempHp || 0, conditions: (c.conditions || []).map(String), concentrating: !!c.concentrating, isDead: !!c.isDead, deathSuccess: c.deathSuccess || 0, deathFail: c.deathFail || 0, creatureType: c.creatureType || '', cls: pc ? pc.cls || pc.class || '' : '', race: pc ? pc.race || '' : '', weapon: w || '', portrait: pc ? pc.portrait || '' : '' };
+    return { id: c.id, name: String(c.name), type: c.type, hero: !!pc, hp: +c.hp || 0, maxHp: +c.maxHp || 1, tempHp: c.tempHp || 0, conditions: (c.conditions || []).map(String), concentrating: !!c.concentrating, isDead: !!c.isDead, deathSuccess: c.deathSuccess || 0, deathFail: c.deathFail || 0, creatureType: c.creatureType || '', look: c.look || '', cls: pc ? pc.cls || pc.class || '' : '', race: pc ? pc.race || '' : '', weapon: w || '', portrait: pc ? pc.portrait || '' : '' };
   });
   return { scene: st.scene || null, camera: st.camera || 'auto', map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
 }

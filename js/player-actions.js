@@ -809,12 +809,13 @@ function logCombat(text, type) {
 // A stack, not a single slot: every step (HP, turns, attacks, the bridge) can be
 // walked back one at a time, and the button always says what it will undo.
 var undoStack = [];
-function snapshotBeforeAction(label) {
+// withMap: the whole map is about to be swapped, so undo has to bring it back too
+function snapshotBeforeAction(label, withMap) {
   try {
     undoStack.push({ label: label || 'the last action', data: JSON.stringify({
       combatants: combatants, tokens: mapState.tokens || {}, props: (mapState.props || []),
       party: party, round: round, currentTurn: currentTurn, combatActive: combatActive,
-      loot: battlefieldLoot, pendingXP: pendingXP, stage: typeof stage !== 'undefined' ? stage : null
+      loot: battlefieldLoot, pendingXP: pendingXP, stage: typeof stage !== 'undefined' ? stage : null, map: withMap ? mapState : null
     }) });
     if (undoStack.length > 15) undoStack.shift();
     renderUndo();
@@ -838,7 +839,7 @@ function undoLastAction() {
   if (!step) { showToast('Nothing to undo', 'info'); return; }
   var s = JSON.parse(step.data);
   combatants = s.combatants; round = s.round; currentTurn = s.currentTurn; combatActive = s.combatActive;
-  mapState.tokens = s.tokens; mapState.props = s.props;
+  if (s.map) mapState = s.map; else { mapState.tokens = s.tokens; mapState.props = s.props; }
   // Journals may have been written since: keep the newer text
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) p.journal = now.journal; });
   party = s.party; battlefieldLoot = s.loot; pendingXP = s.pendingXP;
@@ -2947,6 +2948,12 @@ function dmEditActions(combatantId) {
       '</select>' +
       '<span style="font-size:10px;color:#555;">slayer weapons (vs dragons/giants/undead…) key off this</span>' +
     '</div>' +
+    '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">' +
+      '<label for="ae-look" style="font-size:12px;color:var(--text-dim);">🎬 Looks like, on the 3D table:</label>' +
+      '<input id="ae-look" list="ae-looks" value="' + esc(c.look || '') + '" placeholder="' + esc(baseCreatureName(c.name)) + '" style="flex:1;min-width:150px;font-size:14px;padding:4px 8px;">' +
+      '<datalist id="ae-looks">' + MONSTER_DB.map(function(m) { return '<option value="' + esc(m.name) + '">'; }).join('') + '</datalist>' +
+      '<span style="font-size:10px;color:#777;">for homebrew or a disguise. Players see this shape.</span>' +
+    '</div>' +
     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">' +
       '<span style="font-size:12px;color:var(--text-dim);">⭐ Legendary actions per round:</span>' +
       '<input id="ae-legmax" type="number" min="0" max="5" value="' + ((c.legendary && c.legendary.max) || 0) + '" style="width:56px;font-size:14px;padding:4px;text-align:center;">' +
@@ -3025,6 +3032,7 @@ function dmSaveActions(combatantId) {
   var ownerVal = (ownerEl && ownerEl.value.trim()); if (ownerVal) c.owner = ownerVal; else delete c.owner;
   var ctEl = document.getElementById('ae-creaturetype');
   var ctVal = (ctEl && ctEl.value); if (ctVal) c.creatureType = ctVal; else delete c.creatureType;
+  var lookEl = document.getElementById('ae-look'), lookVal = lookEl && lookEl.value.trim(); if (lookVal) c.look = lookVal; else delete c.look;
   var multiEl = document.getElementById('ae-multi');
   var multi = multiEl ? parseInt(multiEl.value) || 1 : 1;
   c.multiattack = multi > 1 ? multi : undefined;

@@ -42,8 +42,9 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 | `js/sync-core.js` | Pure sync rules: `changedParts`/`mergeCampaign` (two devices), `looksWiped`, `projectForPlayers` (the ONLY thing phones/TV get), `sanitizeRequest` |
 | `js/roster.js` | `addCreature`, `addHero`, `removeCombatant`, `sortInitiative`: always use these, never push to `combatants` directly |
 | `js/stage.js` | Living Table, DM side: `stage` global (`liveId`, `camera`, `scenes{}`, `prevMap`), typed-scene reader (`readScene`, keywords, no AI), director panel, rope cuts, fall rulings, `tvView`/`tvPush`. Wraps `renderCombatants` and `renderMap` at load, so load it last |
+| `js/places.js` | The ready-made places (`PLACES`: tavern, town, crypt, lair, ship, swamp, forest), shared by the DM map, phones and TV: grid, props, start spots, and `steps[]` (the big moments: button, title, damage, save, `area`). `placeMap(k)`, `placeSolid`, `drawPlace2D(ctx,m,step,over)`. No regex lookbehind in here (old iPhones) |
 | `js/gorge2d.js` | Gorge + bridge on the flat map, shared by the DM map and phones (`drawGorge2D`, `gorgeBlocks`) |
-| `world.html`, `css/world.css`, `js/world3d/` | The TV. ES modules: `world.js` (snapshot in → scene in step), `bridge.js` (Rapier physics), `gorge.js` (sky, cliffs, plus `buildBoard` for any other battle map), `figures.js` (`cast()` picks a model per creature; add monsters there), `effects.js`, `camera.js`, `hud.js`, `feed.js` (BroadcastChannel first, Firestore fallback) |
+| `world.html`, `css/world.css`, `js/world3d/` | The TV. ES modules: `world.js` (snapshot in → scene in step), `bridge.js` (Rapier physics), `gorge.js` (sky, cliffs, plus `buildBoard` for any other battle map), `places.js` (3D side of `js/places.js`; set pieces are `piece(step, delay, dur, f(k), land)` so a reload lands on the same end state), `bestiary.js` (`castMonster(name,type,look)`: add monsters there, first matching rule wins), `bodies.js` (`PLANS`: dragon, beast, serpent, spider, ooze...), `sculpt.js` (shape kit), `figures.js` (KayKit people, dressing, animation), `effects.js`, `camera.js`, `hud.js`, `feed.js` (BroadcastChannel first, Firestore fallback) |
 | `vendor/`, `assets/3d/`, `assets/fonts/` | three.js, Rapier, KayKit CC0 models, OFL fonts. Licences sit beside them |
 | `player-view.html` | Entire player phone UI: `renderRoot(d)` renders from pvSnap, `sendPlayerRequest(payload)` → Firestore queue, map tap-to-move/attack, cast ghosts, reaction/smite/death popups |
 
@@ -52,6 +53,10 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 - The 3D view is **output only**. Physics never changes HP or conditions; the DM applies the fall from the ruling panel. The one thing the TV window may send back is a rope cut, over BroadcastChannel, never from the cloud.
 - One truth for the bridge: `liveScene().bridge.cuts` (ordered). Second cut = broken. `mapState.gorge` only says where the gorge is.
 - `stage.scenes[id].map` keeps each place; `stage.prevMap` holds the DM's own map while a gorge is on stage. Never drop it.
+- A place's moment is `scene.step` (0 = untouched). `scene.hit = {ids, done}` drives the ruling panel; damage lands only when the DM presses Apply. `mapState.place` says which place the map is; `mapState` minus secrets reaches phones.
+- Anything that swaps the whole map must call `snapshotBeforeAction(label, true)` so undo restores the map and the scene together.
+- `c.look` (monster editor, "Looks like") is the 3D shape for homebrew or a disguise. It is public. Creature type is not.
+- `world.html` also runs on phones (portrait, landscape, pinch to zoom); test at 390x844 and 844x390.
 - `stageForPlayers()` must not include the DM's typed text. No sound (the DM asked for none).
 - Firestore rejects arrays inside arrays; keep `stage` free of them.
 

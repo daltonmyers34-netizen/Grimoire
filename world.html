@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Living Table</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>The Living Table</title>
 <link rel="stylesheet" href="css/world.css"></head>
 <body>
 <canvas id="stage"></canvas><div id="hud"></div>
 <div id="lost" role="status" hidden></div>
 <button id="tip" type="button">Fill the screen (F)</button>
 <div id="veil"><div><h1>The Living Table</h1><p id="say">Setting the table</p></div></div>
+<script src="js/places.js"></script>
 <script type="module">
 const $ = id => document.getElementById(id), say = t => { $('say').textContent = t; };
 const full = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
-$('tip').onclick = full; addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') full(); });
-let hide; const wake = () => { document.body.style.cursor = ''; $('tip').classList.remove('gone'); clearTimeout(hide); hide = setTimeout(() => { $('tip').classList.add('gone'); document.body.style.cursor = 'none'; }, 4000); }; addEventListener('pointermove', wake); wake();
+$('tip').onclick = full; if (!document.documentElement.requestFullscreen) $('tip').hidden = true; else if (matchMedia('(pointer: coarse)').matches) $('tip').textContent = 'Fill the screen'; addEventListener('keydown', e => { if (e.key === 'f' || e.key === 'F') full(); });
+let hide; const wake = () => { document.body.style.cursor = ''; $('tip').classList.remove('gone'); clearTimeout(hide); hide = setTimeout(() => { $('tip').classList.add('gone'); document.body.style.cursor = 'none'; }, 4000); }; addEventListener('pointermove', wake); addEventListener('pointerdown', wake); wake();
 const gl = document.createElement('canvas').getContext('webgl2');
 if (!gl) say("This browser can't draw 3D. Try the latest Chrome or Edge, and make sure graphics acceleration is on in its settings.");
 else try {
@@ -18,7 +19,7 @@ else try {
   const W = window.W = new World($('stage'), $('hud')); await W.init();
   const link = window.link = listen({ uid: new URLSearchParams(location.search).get('dm'),
     onView: s => { if (!s.map && !s.scene) { $('veil').classList.remove('gone'); say('The map is hidden for now.'); return; } W.apply(s).then(() => $('veil').classList.add('gone')); },
-    onState: s => { if (s === 'waiting') say('Waiting for the Grimoire. Open it on this laptop and press Open the TV screen.'); $('lost').hidden = s !== 'offline'; $('lost').textContent = 'Lost the connection. Trying again.'; if (s === 'offline') say('Trying to reach the Grimoire.'); } });
+    onState: s => { if (s === 'waiting') say(matchMedia('(pointer: coarse)').matches ? 'Waiting for your DM. Open this from the link in your player page.' : 'Waiting for the Grimoire. Open it on this laptop and press Open the TV screen.'); $('lost').hidden = s !== 'offline'; $('lost').textContent = 'Lost the connection. Trying again.'; if (s === 'offline') say('Trying to reach the Grimoire.'); } });
   W.onRope = k => { if (link.isLocal()) link.cut(k); };
   W.onError = () => { $('lost').hidden = false; $('lost').textContent = 'Something went wrong drawing that. Refresh this window.'; };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {}); }); if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});

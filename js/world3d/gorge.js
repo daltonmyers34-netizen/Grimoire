@@ -5,7 +5,9 @@ export const MOODS = {
   day:   { top: 0x4d7fb0, mid: 0x9dbdd0, low: 0xdfe6dc, fog: 0xaebfc9, sun: 0xfff0d2, sunI: 3.4, hemiS: 0xbdd6ee, hemiG: 0x6a5f4c, hemiI: 1.35, stars: 0, torch: 0.35, exposure: 0.92 },
   dusk:  { top: 0x18213f, mid: 0x5d5a86, low: 0xf6a55c, fog: 0x5d6f92, sun: 0xffab66, sunI: 4.6, hemiS: 0xa6bbec, hemiG: 0x59443c, hemiI: 1.45, stars: 0.35, torch: 1, exposure: 1.02 },
   night: { top: 0x050a18, mid: 0x122041, low: 0x33507a, fog: 0x2b3f63, sun: 0x9fc0ff, sunI: 1.7, hemiS: 0x4a669e, hemiG: 0x1d1c2a, hemiI: 0.95, stars: 1, torch: 1.7, exposure: 1.12 },
-  storm: { top: 0x1a222c, mid: 0x3a4854, low: 0x77858c, fog: 0x5d6c76, sun: 0xb8cbd8, sunI: 1.3, hemiS: 0x8a9eb0, hemiG: 0x33343a, hemiI: 1.2, stars: 0, torch: 1.2, exposure: 1.05 }
+  storm: { top: 0x1a222c, mid: 0x3a4854, low: 0x77858c, fog: 0x5d6c76, sun: 0xb8cbd8, sunI: 1.3, hemiS: 0x8a9eb0, hemiG: 0x33343a, hemiI: 1.2, stars: 0, torch: 1.2, exposure: 1.05 },
+  under: { top: 0x05060a, mid: 0x0a0c13, low: 0x11141c, fog: 0x1c2836, sun: 0xa9c4e8, sunI: 1.5, hemiS: 0x5d7598, hemiG: 0x2b2422, hemiI: 1.0, stars: 0, torch: 1.5, exposure: 1.15, inside: 1 },
+  lair:  { top: 0x0a0606, mid: 0x160b08, low: 0x2a120a, fog: 0x3c1c12, sun: 0xffb98a, sunI: 1.7, hemiS: 0x8a6a62, hemiG: 0x6a2a14, hemiI: 1.15, stars: 0, torch: 1.4, exposure: 1.12, inside: 1 }
 };
 export const DEPTH = 17;
 
@@ -51,6 +53,7 @@ export class Sky {
     this.sun.color.set(m.sun); this.sun.intensity = m.sunI * lerp(1, 0.62, fog); this.hemi.color.set(m.hemiS); this.hemi.groundColor.set(m.hemiG); this.hemi.intensity = m.hemiI;
     this.scene.fog.color.set(m.fog); this.density = lerp(0.0022, 0.021, fog);
     const f = new T.Color(m.fog), far = new T.Color(m.mid);
+    this.ranges.forEach(r => { r.visible = !m.inside && !this.sea; });
     this.ranges.forEach((r, k) => r.material.color.copy(f).lerp(far, 0.25 + k * 0.28).multiplyScalar(0.62 + k * 0.15));
   }
   update(dt, t, focus) {
@@ -126,7 +129,7 @@ export async function buildGorge(scene, map, opt) {
   return { group: g, half, zc, width: bw, cx, ground, update: t => g.userData.water(t) };
 }
 
-async function plantTrees(g, at, n, snow) {
+export async function plantTrees(g, at, n, snow) {
   const src = await Promise.all(['tree_a', 'tree_b'].map(load));
   const M = new T.Matrix4(), Q = new T.Quaternion(), S = new T.Vector3(), V = new T.Vector3(), W = new T.Matrix4();
   const list = Array.from({ length: n }, (_, i) => at(i));
@@ -140,7 +143,7 @@ async function plantTrees(g, at, n, snow) {
     });
   });
 }
-function deadTree(x, z, k, r) {
+export function deadTree(x, z, k, r) {
   const mat = new T.MeshStandardMaterial({ color: 0x4b3b33, roughness: 1, flatShading: true }); mat.defines = Object.assign({}, mat.defines, { NEARCUT: '' }); const geos = [], out = -Math.sign(x);
   const limb = (p, dir, len, rad, d) => { const g = new T.CylinderGeometry(rad * 0.62, rad, len, 5); g.translate(0, len / 2, 0); g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir)); g.translate(p.x, p.y, p.z); geos.push(g); if (d <= 0) return; const e = p.clone().addScaledVector(dir, len * 0.96); for (let i = 0; i < 2 + (d > 2 ? 1 : 0); i++) limb(e, dir.clone().add(new T.Vector3((r() - 0.5) * 1.3 + out * 0.25, r() * 0.35 - 0.05, (r() - 0.5) * 1.3)).normalize(), len * (0.6 + r() * 0.2), rad * 0.6, d - 1); };
   limb(new T.Vector3(0, -0.4, 0), new T.Vector3(out * 0.35, 1, 0.1).normalize(), 2.3, 0.34, 4);
@@ -149,8 +152,8 @@ function deadTree(x, z, k, r) {
 
 // ── Any other battle map: ground, walls, props and buildings from the grid ──
 const GROUND = { stone: 0x77716a, grass: 0x5f7a3e, wood: 0x80583a, cave: 0x4c4644, sand: 0xb39a68, water: 0x3a6684, snow: 0xd7dde6 };
-const PROP = { '🌳': ['tree_a', 4.2], '🌲': ['tree_b', 4.6], '🏠': ['home_a', 4.6], '🏛': ['church', 4.6], '📦': ['crates', 0.75], '🛢': ['barrel', 0.85], '💰': ['chest', 0.9], '🪑': ['table', 0.8], '🕯': ['torch', 1.4], '🔥': ['torch', 1.8], '⚱': ['keg', 1] };
-const HOUSE = { inn: 'tavern', tavern: 'tavern', temple: 'church', church: 'church', smith: 'smith', blacksmith: 'smith', tower: 'tower', keep: 'tower' };
+export const PROP = { '🌳': ['tree_a', 4.2], '🌲': ['tree_b', 4.6], '🏠': ['home_a', 4.6], '🏛': ['church', 4.6], '📦': ['crates', 0.75], '🛢': ['barrel', 0.85], '💰': ['chest', 0.9], '🪑': ['table', 0.8], '🕯': ['torch', 1.4], '🔥': ['torch', 1.8], '⚱': ['keg', 1] };
+export const HOUSE = { inn: 'tavern', tavern: 'tavern', temple: 'church', church: 'church', smith: 'smith', blacksmith: 'smith', smithy: 'smith', tower: 'tower', keep: 'tower' };
 export async function buildBoard(scene, map) {
   const g = new T.Group(), W = map.cols * CELL, H = map.rows * CELL, r = rng(map.seed || 3), base = new T.Color(GROUND[map.ground] || GROUND.stone);
   const at = (x, y) => [(x + 0.5) * CELL - map.cols, (y + 0.5) * CELL - map.rows];

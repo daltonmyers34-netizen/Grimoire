@@ -1,6 +1,7 @@
 // The living table: takes a snapshot of the tracker, keeps a 3D world in step with it.
 import { T, CELL, clamp, lerp, damp, smooth, hash, load, disposeTree, SUN_DIR } from './kit.js';
 import { Sky, buildGorge, buildBoard, DEPTH } from './gorge.js';
+import { buildPlace } from './places.js';
 import { Bridge, Physics, initPhysics, STEP } from './bridge.js';
 import { Figure, loadClips } from './figures.js';
 import { Effects, Mist, Weather, Lurker, TINT } from './effects.js';
@@ -18,6 +19,7 @@ export class World {
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(34, 16 / 9, 0.3, 420);
     this.sky = new Sky(this.scene); this.fx = new Effects(this); this.dir = new Director(this); this.hud = new Hud(hudRoot); this.hud.camera = this.camera;
     this.figures = new Map(); this.time = 0; this.scale = 1; this.scaleTo = 1; this.jobs = []; this.torches = []; this.feedId = null; this.acc = 0;
+    this.phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900; if (this.phone) this.sky.sun.shadow.mapSize.set(1024, 1024);
     this.q = { dpr: Math.min(window.devicePixelRatio || 1, 1.5), bloom: true, ms: 16, n: 0, t: 0, level: 3 };
     this.post(); this.resize(); addEventListener('resize', () => this.resize());
     this.bindInput();
@@ -49,24 +51,25 @@ export class World {
   async drain() {
     while (this.next) {
       const s = this.next; this.next = null; const sc = s.scene || null, map = s.map;
-      const key = JSON.stringify(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, map.props, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
+      const key = JSON.stringify(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, map.props, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, map.props, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
       const fresh = key !== this.key; if (fresh) { this.key = key; await this.build(sc, map); }
       this.snap = s; this.map = map; this.mood(sc, fresh);
-      if (this.bridge) this.syncBridge(sc, fresh);
+      if (this.bridge) this.syncBridge(sc, fresh); if (this.place.setStep && fresh) { this.step3 = (sc && sc.step) || 0; this.place.setStep(this.step3, false); }
       await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
-      this.syncFeed(s, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
+      if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
       if (fresh && sc && sc.name && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sc.name, '', 4.2, 'scene'); }
       this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
     }
   }
   async build(sc, map) {
-    this.figures.forEach(f => { this.fx.drop(f); f.dispose(); }); this.figures.clear(); this.jobs = []; this.dir.shot = null; this.hud.letterbox(false);
+    this.figures.forEach(f => { this.fx.drop(f); f.dispose(); }); this.figures.clear(); this.jobs = []; this.sky.sea = false; this.dir.roll = 0; this.moodKey = ''; this.dir.shot = null; this.hud.letterbox(false);
     if (this.place) { this.scene.remove(this.place.group); disposeTree(this.place.group); } if (this.bridge) { this.scene.remove(this.bridge.group); disposeTree(this.bridge.group); this.bridge = null; } if (this.mist) { this.scene.remove(this.mist.group); this.mist.tex.dispose(); disposeTree(this.mist.group); } if (this.lurker) { this.scene.remove(this.lurker.g); disposeTree(this.lurker.g); } this.lurker = null; if (this.phys) this.phys.free(); this.phys = null; this.torches.forEach(t => { this.scene.remove(t.g, t.l); disposeTree(t.g); }); this.torches = [];
     const gorge = sc && sc.template === 'rope-bridge' && map && map.gorge;
     if (gorge) {
       this.place = await buildGorge(this.scene, map, sc); this.place.gorge = true; this.newBridge(); this.lurker = new Lurker(this.scene, this.place);
       if (sc.torches !== false) for (const s of [-1, 1]) await this.torch(s * (this.place.half + 1.6), this.place.zc - this.place.width / 2 - 1.0);
-    } else { this.place = await buildBoard(this.scene, map || { cols: 22, rows: 14, ground: 'grass', seed: 3 }); this.phys = new Physics(); }
+    } else if (map && map.place && window.PLACES && PLACES[map.place.k]) { this.sky.sea = map.place.k === 'ship'; this.moodKey = ''; this.place = await buildPlace(this.scene, map, sc, this); this.phys = new Physics(); }
+    else { this.place = await buildBoard(this.scene, map || { cols: 22, rows: 14, ground: 'grass', seed: 3 }); this.phys = new Physics(); }
     this.mist = new Mist(this.scene, this.place, DEPTH);
   }
   newBridge() {
@@ -78,12 +81,20 @@ export class World {
     const g = new T.Group(), pole = new T.Mesh(new T.CylinderGeometry(0.07, 0.1, 2.5, 6), new T.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 })); pole.position.y = 1.2; pole.castShadow = true; const cup = new T.Mesh(new T.CylinderGeometry(0.24, 0.12, 0.3, 8), new T.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.6, flatShading: true })); cup.position.y = 2.5; g.add(pole, cup); g.position.set(x, 0, z); const l = new T.PointLight(0xff9440, 30, 16, 1.7); l.position.set(x, 3.0, z + 0.2); this.scene.add(g, l); this.torches.push({ g, l, x, z });
   }
   mood(sc, fresh) {
-    sc = sc || { fog: 0.1, time: 'day' }; const fog = clamp(sc.fog === undefined ? 0.5 : sc.fog, 0, 1), time = sc.weather === 'storm' ? 'storm' : sc.time || 'dusk', k = time + fog;
+    sc = sc || { fog: 0.1, time: 'day' }; const fog = clamp(sc.fog === undefined ? 0.5 : sc.fog, 0, 1), time = (this.place && this.place.mood) || (sc.weather === 'storm' ? 'storm' : sc.time || 'dusk'), k = time + fog;
     if (k !== this.moodKey) { this.moodKey = k; this.sky.apply(time, fog); if (fresh) this.scene.fog.density = this.sky.density; }
     this.mist.amount = fog; if (fresh) this.mist.shown = fog;
-    const wk = sc.weather === 'snow' ? 'snow' : sc.weather === 'rain' || sc.weather === 'storm' ? 'rain' : ''; if ((this.weather ? this.weather.kind : '') !== wk) { if (this.weather) this.weather.dispose(this.scene); this.weather = wk ? new Weather(this.scene, wk) : null; } this.storm = sc.weather === 'storm';
+    const wk = this.place && this.place.mood ? '' : sc.weather === 'snow' ? 'snow' : sc.weather === 'rain' || sc.weather === 'storm' ? 'rain' : ''; if ((this.weather ? this.weather.kind : '') !== wk) { if (this.weather) this.weather.dispose(this.scene); this.weather = wk ? new Weather(this.scene, wk) : null; } this.storm = sc.weather === 'storm' && !(this.place && this.place.mood);
     if (this.lurker) { this.lurker.on = !!sc.lurker; if (!fresh && sc.stirs && sc.stirs !== this.stirs) this.stir(); this.stirs = sc.stirs; }
   }
+  // ── The big moment of a ready-made place ──
+  syncStep(sc) {
+    const n = (sc && sc.step) || 0, was = this.step3 || 0; if (n === was) return; this.step3 = n; if (n < was) { this.place.setStep(n, false); this.hud.letterbox(false); return; }
+    const P = this.place.P, st = P.steps[n - 1]; this.place.setStep(n, true); if (!st) return; let x = 0, z = 0, k = 0, m = this.map; for (let i = 0; i < m.cols; i++) for (let j = 0; j < m.rows; j++) if (P.area(i, j, n)) { x += (i + 0.5) * CELL - m.cols; z += (j + 0.5) * CELL - m.rows; k++; }
+    const at = new T.Vector3(x / (k || 1), 1.2, z / (k || 1)); this.hud.letterbox(true); this.dir.cue('look', 6.2, { at, el: 0.3, dist: 25, az: 0.24 }); this.dir.bump(0.6); this.slow(0.45, 0.9, 1.1); this.after(0.7, () => this.hud.title(st.title, '', 3.2)); this.after(6.2, () => this.hud.letterbox(false));
+    this.inArea(n).forEach((f, i) => this.after(1 + i * 0.07, () => { f.route = []; f.brace = 1.5; f.play('Block_Hit', 0.9); }, f));
+  }
+  inArea(n) { const m = this.map, P = this.place && this.place.P; return P ? [...this.figures.values()].filter(f => !f.isDown() && P.area(Math.floor((f.pos.x + m.cols) / CELL), Math.floor((f.pos.z + m.rows) / CELL), n)) : []; }
   stir() { this.lurker.stir(); this.dir.cue('look', 6.8, { at: new T.Vector3(0, -3.2, this.place.zc), el: 0.42, dist: 25, az: 0.16 }); this.after(3.0, () => { this.dir.bump(0.5); if (this.bridge) { this.bridge.shove(0, 1.1, 0.7); this.bridge.tremble = Math.max(this.bridge.tremble, 0.55); } this.onBridge().forEach(f => { f.brace = 0.9; }); }); }
 
   // ── The bridge ─────────────────────────────────────────────
@@ -135,7 +146,7 @@ export class World {
     const seen = new Set(), wait = [];
     for (const c of s.creatures || []) {
       if (!s.map || !s.map.tokens || !s.map.tokens[c.id]) continue; seen.add(c.id); let f = this.figures.get(c.id), born = false;
-      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race)) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
+      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
       if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
       const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const inG = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
       if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' ? 0 : Math.PI; f.mode = inG && broken ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
@@ -163,17 +174,19 @@ export class World {
     if (r.kind === 'attack') { const t = by(r.target); if (!t) return; this.strike(a, t, r); }
     else if (r.kind === 'heal') { const t = by(r.target); if (a && a !== t) { a.face(t ? t.pos : a.pos); a.play('Spellcast_Raise'); } if (t) this.after(0.5, () => this.fx.heal(t)); }
     else if (r.kind === 'spell') {
-      if (a) { a.play('Spellcast_Shoot'); } const col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const ts = (r.targets || []).map(t => [by(t.name), t]).filter(x => x[0]);
-      if (ts[0] && a) a.face(ts[0][0].pos); const area = r.aim && this.map; if (area) { const p = new T.Vector3((r.aim.x + 0.5) * CELL - this.map.cols, 0.6, (r.aim.y + 0.5) * CELL - this.map.rows); this.after(0.5, () => this.fx.bolt(a ? a.hand(v) : p, p, col, 0.5, () => this.boom(p, col, (r.radius || 20) / 5 * CELL))); }
-      ts.forEach(([f, t], i) => this.after(area ? 1.05 : 0.45 + i * 0.12, () => { const hit = () => { f.center(v); if (t.healed !== undefined) { this.fx.heal(f); return; } if (t.taken > 0) { f.hurt(t.taken > 12); this.fx.burst(v, col, 26, 5, 0.24); this.fx.flash(v, col, 60, 0.6); this.hud.float(f, '−' + t.taken, 'dmg'); this.dir.bump(0.45); } else { f.dodge(); this.hud.float(f, t.save ? 'Saved' : 'Miss', 'miss'); } }; if (area || !a || a === f) hit(); else this.fx.bolt(a.hand(v), f.center(w), col, clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), hit); }));
+      const breath = a && /breath/i.test(r.spellName || r.actionName || '') && (r.targets || []).length + (r.aim ? 1 : 0); if (a && !breath) { if (a.rig) a.attack(); else a.play('Spellcast_Shoot'); } const col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const ts = (r.targets || []).map(t => [by(t.name), t]).filter(x => x[0]);
+      if (ts[0] && a) a.face(ts[0][0].pos); const area = r.aim && this.map; if (breath) { const p = area ? new T.Vector3((r.aim.x + 0.5) * CELL - this.map.cols, 0.8, (r.aim.y + 0.5) * CELL - this.map.rows) : ts[0] ? ts[0][0].center(new T.Vector3()) : null; if (p) { this.breathe(a, p, r.damageType); this.dir.cue('look', 3.2, { at: a.pos.clone().lerp(p, 0.5).setY(1), el: 0.24, dist: clamp(a.pos.distanceTo(p) * 1.5 + 9, 13, 30), az: 0.3 }); } } else if (area) { const p = new T.Vector3((r.aim.x + 0.5) * CELL - this.map.cols, 0.6, (r.aim.y + 0.5) * CELL - this.map.rows); this.after(0.5, () => this.fx.bolt(a ? a.hand(v) : p, p, col, 0.5, () => this.boom(p, col, (r.radius || 20) / 5 * CELL))); }
+      ts.forEach(([f, t], i) => this.after(area || breath ? 1.05 : 0.45 + i * 0.12, () => { const hit = () => { f.center(v); if (t.healed !== undefined) { this.fx.heal(f); return; } if (t.taken > 0) { f.hurt(t.taken > 12); this.fx.burst(v, col, 26, 5, 0.24); this.fx.flash(v, col, 60, 0.6); this.hud.float(f, '−' + t.taken, 'dmg'); this.dir.bump(0.45); } else { f.dodge(); this.hud.float(f, t.save ? 'Saved' : 'Miss', 'miss'); } }; if (area || breath || !a || a === f) hit(); else this.fx.bolt(a.hand(v), f.center(w), col, clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), hit); }));
     }
   }
+  breathe(a, to, type) { const kind = String(type || '').toLowerCase() || (a.rig && a.rig.breath) || 'fire'; a.face(to); const wait = a.rig ? a.attack('breath') : 0.3; this.after(wait, () => { this.fx.breath(o => a.hand(o), to, kind); this.dir.bump(0.8); }); }
   boom(p, col, R) { this.fx.shock(p, col, R, 0.7); this.fx.burst(p, col, 90, R * 1.7, 0.6, { life: 0.9 }); this.fx.burst(p, 0xfff0c0, 40, R, 0.4); this.fx.puff(p, 26, R * 0.6, 2.4, 0x4a4040, 0.5); this.fx.flash(p, col, 220, 0.9); this.dir.bump(1.1); if (this.bridge && Math.abs(p.x) < this.place.half) this.bridge.shove(0, -0.6, 0.5); }
   strike(a, t, r) {
     const ranged = a && a.pos.distanceTo(t.pos) > 6.5, big = r.crit; if (a) { a.face(t.pos); if (!a.isDown()) t.face(a.pos); this.dir.cue('attack', big ? 3.4 : 2.5, { a, b: t, close: big }); if (big) this.slow(0.32, 0.9, 0.25); }
-    const magic = a && /staff|wand/.test(a.look.weapon), spell = /bolt|ray|blast|missile|fire|flame|orb|spark|frost|chill|beam/i.test(r.actionName || ''), col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const wait = a ? a.attack(ranged && !magic && a.look.kind !== 'giant' && a.look.weapon !== 'bow' ? 'bow' : undefined) : 0.1;
+    if (a && a.rig && /breath/i.test(r.actionName || '')) { this.breathe(a, t.center(new T.Vector3()), r.damageType); this.after(1.0, () => { t.center(v); if (r.hit) { t.hurt(true); this.fx.burst(v, TINT[String(r.damageType || '').toLowerCase()] || TINT.fire, 40, 6, 0.3); if (r.amount) this.hud.float(t, '−' + r.amount, 'dmg crit'); } else { t.dodge(); this.hud.float(t, 'Miss', 'miss'); } }); return; }
+    const magic = a && (/staff|wand/.test(a.look.weapon) || (a.rig && a.rig.ray)), spell = /bolt|ray|blast|missile|fire|flame|orb|spark|frost|chill|beam/i.test(r.actionName || ''), col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const wait = a ? a.attack(ranged && !magic && !a.big && !a.rig && a.look.weapon !== 'bow' ? 'bow' : undefined) : 0.1;
     const hit = () => {
-      t.center(v); if (r.hit) { const heavy = a && a.look.kind === 'giant'; t.hurt(big || heavy); if (!ranged && a) this.fx.slash(v, a.yaw, big ? 0xffd070 : 0xfff1d0); this.fx.burst(v, magic || spell ? col : 0xffb27a, big ? 46 : 20, big ? 7 : 4.4, big ? 0.3 : 0.18); this.fx.flash(v, magic || spell ? col : 0xffc890, big ? 90 : 34, 0.4); this.dir.bump(big ? 1 : heavy ? 0.75 : 0.35); if (heavy && this.bridge && this.inGorge(t.pos.x, t.pos.z)) this.bridge.shove(0, -0.5); if (big) this.hud.title('Critical hit', '', 1.7, 'crit'); if (r.amount) this.hud.float(t, '−' + r.amount, big ? 'dmg crit' : 'dmg'); }
+      t.center(v); if (r.hit) { const heavy = a && a.big; t.hurt(big || heavy); if (!ranged && a) this.fx.slash(v, a.yaw, big ? 0xffd070 : 0xfff1d0); this.fx.burst(v, magic || spell ? col : 0xffb27a, big ? 46 : 20, big ? 7 : 4.4, big ? 0.3 : 0.18); this.fx.flash(v, magic || spell ? col : 0xffc890, big ? 90 : 34, 0.4); this.dir.bump(big ? 1 : heavy ? 0.75 : 0.35); if (heavy && this.bridge && this.inGorge(t.pos.x, t.pos.z)) this.bridge.shove(0, -0.5); if (big) this.hud.title('Critical hit', '', 1.7, 'crit'); if (r.amount) this.hud.float(t, '−' + r.amount, big ? 'dmg crit' : 'dmg'); }
       else { t.dodge(); this.hud.float(t, 'Miss', 'miss'); }
     };
     this.after(wait, () => { if (!ranged || !a) return hit(); const time = clamp(a.pos.distanceTo(t.pos) / 34, 0.12, 0.6), from = a.hand(new T.Vector3()), to = t.center(new T.Vector3()); if (!r.hit) to.add(w.set(0.8, 0.9, -0.6)); if (magic || spell) this.fx.bolt(from, to, col, time, hit); else this.fx.arrow(from, to, time, hit); });
@@ -199,9 +212,9 @@ export class World {
     for (const f of this.figures.values()) {
       f.update(dt, t); this.fx.conditions(f, dt, t);
       if (f.downT > 0) { if (!this.snap.scene || this.snap.scene.settled !== false || f.downT > 1) f.downT -= dt; if (f.mode === 'floor' && !f.isDown() && !f.has('Prone')) { f.setBase('Lie_Idle', 0.1); if (f.downT <= 0) f.play('Lie_StandUp'); } }
-      if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.look.kind === 'giant' ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
+      if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.big ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
     }
-    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus); this.place.update(t); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
+    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
     if (this.storm && Math.random() < dt * 0.12) { this.sky.flash = 1; if (Math.random() < 0.5) this.after(0.13, () => { this.sky.flash = 0.7; }); }
     for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
     this.fx.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);
@@ -212,16 +225,20 @@ export class World {
   // ── Little portraits for the turn order, photographed from the models ──
   portrait(f) {
     if (f.c.portrait || !f.model) return; const S = 144; if (!this.booth) { const s = new T.Scene(), k = new T.DirectionalLight(0xffe2c0, 3.4), h = new T.HemisphereLight(0xbcd0ff, 0x4a3a3a, 1.6); k.position.set(-2, 3, 4); s.add(k, h); this.booth = { s, c: new T.PerspectiveCamera(24, 1, 0.1, 30), rt: new T.WebGLRenderTarget(S, S, { samples: 4 }), cv: Object.assign(document.createElement('canvas'), { width: S, height: S }) }; }
-    const b = this.booth, r = this.renderer, parent = f.lean, m = f.model, py = m.position.y; b.s.background = new T.Color(f.c.type === 'enemy' ? 0x4a1f1a : 0x1e3444); parent.remove(m); m.position.y = 0; const holder = new T.Group(); holder.rotation.y = -0.35; holder.add(m); b.s.add(holder); if (f.mixer) f.mixer.update(0); holder.updateMatrixWorld(true);
-    const head = f.bones && f.bones.head ? f.bones.head.getWorldPosition(new T.Vector3()) : new T.Vector3(0, f.height * 0.62, 0); const sc = f.look.scale; head.y += (f.look.kind === 'beast' ? 0.1 : 0.3) * sc; b.c.position.set(head.x, head.y + 0.1 * sc, head.z + (f.look.kind === 'beast' ? 6.4 : 3.7) * sc); b.c.lookAt(head);
+    const b = this.booth, r = this.renderer, parent = f.lean, m = f.model, py = m.position.y; b.s.background = new T.Color(f.c.type === 'enemy' ? 0x4a1f1a : 0x1e3444); parent.remove(m); m.position.y = 0; const holder = new T.Group(); holder.rotation.y = -0.35; holder.add(m); b.s.add(holder); if (f.mixer) f.mixer.update(0); b.c.far = 90; b.c.updateProjectionMatrix(); holder.updateMatrixWorld(true);
+    const rh = f.rig && f.rig.head, head = rh ? rh.getWorldPosition(new T.Vector3()) : f.bones && f.bones.head ? f.bones.head.getWorldPosition(new T.Vector3()) : new T.Vector3(0, f.height * 0.62, 0); const sc = f.look.scale * (f.rig ? f.rig.faceR : 1); if (!rh) head.y += (f.look.head ? 0.42 : 0.3) * sc; b.c.position.set(head.x, head.y + 0.1 * sc, head.z + (rh ? 5.2 : f.look.head || f.look.horns ? 4.6 : 3.7) * sc); b.c.lookAt(head);
     r.setRenderTarget(b.rt); r.clear(); r.render(b.s, b.c); const px = new Uint8Array(S * S * 4); r.readRenderTargetPixels(b.rt, 0, 0, S, S, px); r.setRenderTarget(null); b.s.remove(holder); holder.remove(m); m.position.y = py; parent.add(m);
     const g = b.cv.getContext('2d'), id = g.createImageData(S, S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = (y * S + x) * 4, o = ((S - 1 - y) * S + x) * 4; for (let k = 0; k < 3; k++) { const c = px[o + k] / 255; id.data[a + k] = 255 * Math.min(1, Math.pow(c, 1 / 2.2)); } id.data[a + 3] = 255; } g.putImageData(id, 0, 0); this.hud.face(f.id, b.cv.toDataURL('image/jpeg', 0.85)); if (this.snap) this.hud.sync(this.snap, this.figures);
   }
   // ── Pointer: drag to look around, tap a rope post to cut ──
   bindInput() {
     const c = this.canvas; let down = null; const ray = new T.Raycaster(), p = new T.Vector2(); const pick = e => { if (!this.bridge || this.bridge.broken) return null; const r = c.getBoundingClientRect(); p.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(p, this.camera); const h = ray.intersectObjects(Object.values(this.bridge.posts), true)[0]; let o = h && h.object; while (o && !o.userData.rope) o = o.parent; return o ? o.userData.rope : null; };
-    c.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, m: 0 }; }); addEventListener('pointerup', e => { if (down && down.m < 6 && e.target === c) { const k = pick(e); if (k && !this.bridge.cut[k] && this.onRope) this.onRope(k); } down = null; });
-    addEventListener('pointermove', e => { if (!down) { if (e.target === c && this.onRope) c.style.cursor = pick(e) ? 'pointer' : ''; return; } const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 6) this.dir.drag(dx, dy); }); c.addEventListener('wheel', e => { e.preventDefault(); this.dir.zoom(Math.sign(e.deltaY) * 0.08); }, { passive: false }); c.addEventListener('dblclick', () => this.dir.reset());
+    // One finger or the mouse looks around, two fingers zoom, a clean tap touches
+    const touch = new Map(); let pinch = 0; const span = () => { const [a, b] = [...touch.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    c.addEventListener('pointerdown', e => { touch.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (touch.size === 2) { pinch = span(); down = null; } else if (touch.size === 1) down = { x: e.clientX, y: e.clientY, m: 0 }; });
+    const lift = e => { touch.delete(e.pointerId); if (e.type === 'pointerup' && down && down.m < 10 && e.target === c) { const k = pick(e); if (k && !this.bridge.cut[k] && this.onRope) this.onRope(k); } down = null; }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+    addEventListener('pointermove', e => { const t = touch.get(e.pointerId); if (t) { t.x = e.clientX; t.y = e.clientY; } if (touch.size === 2) { const n = span(); if (pinch > 0 && n > 0) this.dir.zoom(pinch / n - 1); pinch = n; return; } if (!down) { if (e.pointerType === 'mouse' && e.target === c && this.onRope) c.style.cursor = pick(e) ? 'pointer' : ''; return; } const dx = e.clientX - down.x, dy = e.clientY - down.y; down.m += Math.abs(dx) + Math.abs(dy); down.x = e.clientX; down.y = e.clientY; if (down.m > 10) this.dir.drag(dx * (this.phone ? 1.7 : 1), dy * (this.phone ? 1.5 : 1)); });
+    c.addEventListener('wheel', e => { e.preventDefault(); this.dir.zoom(Math.sign(e.deltaY) * 0.08); }, { passive: false }); c.addEventListener('dblclick', () => this.dir.reset());
   }
 }
 export { DEPTH, SUN_DIR };

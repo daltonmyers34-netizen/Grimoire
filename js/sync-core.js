@@ -82,7 +82,7 @@ function publicCombatant(c) {
     conditions: (c.conditions || []).slice(),
     concentrating: c.concentrating ? (full ? c.concentrating : true) : undefined,
     isDead: c.isDead, allKnown: c.allKnown, typeKnown: c.typeKnown, acKnown: c.acKnown,
-    defsKnown: c.defsKnown, knownDefs: (c.knownDefs || []).slice(), owner: c.owner, size: c.size
+    defsKnown: c.defsKnown, knownDefs: (c.knownDefs || []).slice(), owner: c.owner, size: c.size, look: c.look
   };
   if (c.tempHp > 0) out.tempHp = full ? c.tempHp : 10;
   if (c.acKnown || full) out.ac = c.ac;

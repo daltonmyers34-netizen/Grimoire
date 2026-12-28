@@ -17,7 +17,8 @@ function migrateStage(s) {
   d.liveId = s.liveId || ''; d.camera = s.camera || 'auto'; d.prevMap = s.prevMap || null;
   Object.keys(s.scenes || {}).forEach(function(id) {
     var c = s.scenes[id]; if (!c || !c.template) return;
-    d.scenes[id] = Object.assign({ id: id, name: 'A place', text: '', fog: 0.4, time: 'dusk', weather: '', lurker: false, stirs: 0, torches: true, fates: {} }, c);
+    d.scenes[id] = Object.assign({ id: id, name: 'A place', text: '', fog: 0.4, time: 'dusk', weather: '', lurker: false, stirs: 0, torches: true, fates: {}, step: 0 }, c);
+    if (c.template !== 'rope-bridge' && c.template !== 'board' && !PLACES[c.template]) d.scenes[id].template = 'board';
     d.scenes[id].bridge = { cuts: ((c.bridge && c.bridge.cuts) || []).filter(function(k) { return ['nw', 'sw', 'ne', 'se'].indexOf(k) >= 0; }).slice(0, 4) };
   });
   if (!d.scenes[d.liveId]) d.liveId = '';
@@ -32,7 +33,7 @@ function stageForPlayers() {
   return { camera: stage.camera, scene: s ? {
     id: s.id, template: s.template, name: s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
-    settled: !s.fallen || !!s.fallen.done
+    step: s.step || 0, settled: !s.fallen || !!s.fallen.done
   } : null };
 }
 
@@ -42,9 +43,13 @@ var STAGE_WORDS = [
   ['torches', /torch|brazier|lantern|firelight/i]
 ];
 var STAGE_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, pair: 2, couple: 2 };
+var PLACE_ORDER = ['lair', 'ship', 'tavern', 'crypt', 'swamp', 'town', 'forest'];
+function placeLabel(k) { return k === 'rope-bridge' ? 'Rope bridge' : PLACES[k] ? PLACES[k].label : ''; }
 function readScene(text) {
-  var t = String(text || ''), out = { template: '', fog: 0.25, time: 'dusk', weather: '', lurker: false, torches: true, foes: [], heroes: true, name: '' };
+  var t = String(text || ''), out = { template: '', step: 0, fog: 0.25, time: 'dusk', weather: '', lurker: false, torches: true, foes: [], heroes: true, name: '' };
   if (STAGE_WORDS[0][1].test(t)) out.template = 'rope-bridge';
+  else { PLACE_ORDER.some(function(k) { if (PLACES[k].re.test(t.replace(/\bin ruins\b/i, ''))) { out.template = k; return true; } return false; }); }
+  var P = PLACES[out.template]; if (P) { out.fog = P.fog; out.time = P.time; if (/burn(ed|t)( down| out)?\b|in ruins|ruined|collapsed|destroyed/i.test(t)) out.step = P.steps.length; else if (/burning|on fire|ablaze|in flames/i.test(t) && P.steps[0].type === 'fire') out.step = 1; }
   out.lurker = STAGE_WORDS[1][1].test(t);
   if (/no (torch|light|fire)|unlit|pitch.?black/i.test(t)) out.torches = false;
   if (/no (fog|mist)|clear (sky|day|night|air)/i.test(t)) out.fog = 0; else if (/(heavy|thick|dense|deep|choking) (\w+ )?(fog|mist)/i.test(t)) out.fog = 0.85; else if (/(light|thin|faint) (fog|mist)|haze/i.test(t)) out.fog = 0.35; else if (/fog|mist/i.test(t)) out.fog = 0.6;
@@ -53,16 +58,19 @@ function readScene(text) {
   // Creatures the monster list knows, longest names first so "goblin boss" isn't "goblin"
   var rest = ' ' + t.toLowerCase().replace(/[^a-z0-9' ]/g, ' ') + ' ';
   MONSTER_DB.slice().sort(function(a, b) { return b.name.length - a.name.length; }).forEach(function(m) {
-    var n = m.name.toLowerCase(), re = new RegExp("\\b(?:(\\d+|an?|one|two|three|four|five|six|pair of|couple of)\\s+)?(?:\\w+\\s)?(" + n.replace(/[^a-z' ]/g, '.') + ")(e?s)?\\b");
+    var n = m.name.toLowerCase(), re = new RegExp("\\b(?:(\\d+|an?|one|two|three|four|five|six|pair of|couple of)\\s+)?(?:\\w+\\s)?(" + n.replace(/[^a-z' ]/g, '.').replace(/(l|r)f$/, '$1(?:f|ve)') + ")(e?s)?\\b");
     var hit = rest.match(re); if (!hit) return;
     var w = (hit[1] || '').split(' ')[0], count = parseInt(w, 10) || STAGE_NUM[w] || (hit[3] ? 2 : 1);
     out.foes.push({ name: m.name, count: Math.min(8, count) }); rest = rest.replace(hit[0], ' ');
   });
+  // "a red dragon" or just "a dragon": pick a grown one
+  var hue = rest.match(/\b(ancient|adult|young)?\s*(red|blue|green|black|white|brass|copper|gold|silver)\s+dragons?\b/) || (/\bdragons?\b/.test(rest) ? ['', '', 'red'] : null);
+  if (hue && !out.foes.some(function(f) { return /dragon/i.test(f.name); })) { var cap = function(w) { return w.charAt(0).toUpperCase() + w.slice(1); }, dn = [hue[1] || 'adult', 'adult', 'young', 'ancient'].map(function(a) { return cap(a) + ' ' + cap(hue[2]) + ' Dragon'; }).find(function(n) { return MONSTER_DB.some(function(m) { return m.name === n; }); }); if (dn) out.foes.push({ name: dn, count: 1 }); }
   var first = t.split(/[,.;\n]/)[0].trim().replace(/^(an?|the)\s+/i, '');
   out.name = first ? first.charAt(0).toUpperCase() + first.slice(1, 40) : '';
   return out;
 }
-function sceneDraft() { return Object.assign(readScene(stageDraft), stageOverride); }
+function sceneDraft() { return Object.assign(readScene(stageDraft), { clear: !combatActive }, stageOverride); }
 
 // ── Building a place ─────────────────────────────────────────
 function gorgeMap() {
@@ -71,70 +79,78 @@ function gorgeMap() {
 }
 var STAGE_SPOTS = { ally: [[7, 5], [6, 6], [5, 5], [4, 6], [5, 4], [4, 7], [3, 5], [3, 6]], foe: [[16, 6], [18, 5], [18, 7], [17, 4], [19, 6], [17, 8], [20, 5], [20, 7]] };
 function placeOnBanks(all) {
+  var P = placeOf(mapState), SP = P ? Object.assign({}, PLACE_SPOTS, P.spots) : STAGE_SPOTS;
   var used = {}, a = 0, f = 0;
   if (all) mapState.tokens = {};
   Object.keys(mapState.tokens).forEach(function(id) { var p = mapState.tokens[id]; used[p.x + ',' + p.y] = 1; });
   combatants.forEach(function(c) {
     if (mapState.tokens[c.id]) return;
-    var list = c.type === 'ally' ? STAGE_SPOTS.ally : STAGE_SPOTS.foe, i = c.type === 'ally' ? a : f, spot = null;
-    while (i < list.length && used[list[i].join(',')]) i++;
+    var list = c.type === 'ally' ? SP.ally : SP.foe, i = c.type === 'ally' ? a : f, spot = null;
+    while (i < list.length && (used[list[i].join(',')] || placeSolid(mapState, list[i][0], list[i][1]))) i++;
     if (i < list.length) { spot = list[i]; if (c.type === 'ally') a = i + 1; else f = i + 1; }
-    else for (var y = 0; y < mapState.rows && !spot; y++) for (var x = 0; x < 6 && !spot; x++) { var px = c.type === 'ally' ? x : mapState.cols - 1 - x; if (!used[px + ',' + y]) spot = [px, y]; }
+    else for (var y = 0; y < mapState.rows && !spot; y++) for (var x = 0; x < (P ? 11 : 6) && !spot; x++) { var px = c.type === 'ally' ? x : mapState.cols - 1 - x; if (!used[px + ',' + y] && !placeSolid(mapState, px, y)) spot = [px, y]; }
     if (spot) { used[spot.join(',')] = 1; mapState.tokens[c.id] = { x: spot[0], y: spot[1] }; }
   });
 }
+// Is this one of the Living Table's own maps, not one the DM drew?
+function onStage(m) { return !!(m && (m.gorge || m.place)); }
+function freshStageMap(k) { return k === 'rope-bridge' ? gorgeMap() : Object.assign(defaultMapState(), placeMap(k)); }
 // The map being left is put away so nothing the DM drew is lost
 function putMapAway() {
   var s = liveScene();
-  if (s && s.template === 'rope-bridge' && mapState.gorge) s.map = JSON.parse(JSON.stringify(mapState));
-  else if (!mapState.gorge) stage.prevMap = JSON.parse(JSON.stringify(mapState));
+  if (s && s.template !== 'board' && onStage(mapState)) s.map = JSON.parse(JSON.stringify(mapState));
+  else if (!onStage(mapState)) stage.prevMap = JSON.parse(JSON.stringify(mapState));
 }
+// Enemies left over from the last place. During a fight they stay unless you say so.
+function oldFoes(d) { return combatants.filter(function(c) { return c.type === 'enemy' && !d.foes.some(function(f) { return f.name.toLowerCase() === baseCreatureName(c.name).toLowerCase(); }); }); }
 function stageBuild() {
   var d = sceneDraft();
   if (!stageDraft.trim() && !d.template) { showToast('Type a scene first, like "rope bridge over a gorge, heavy fog"', 'info'); return; }
-  putMapAway();
-  var id = 's' + uniqueId(), s = { id: id, template: d.template || 'board', name: d.name || (d.template ? 'The Rope Bridge' : 'This Place'), text: stageDraft, fog: d.fog, time: d.time, weather: d.weather,
-    lurker: d.lurker, stirs: 0, torches: d.torches, bridge: { cuts: [] }, fates: {}, made: Date.now() };
-  if (s.template === 'board' && mapState.gorge) restorePrevMap();
+  snapshotBeforeAction('setting the scene', true); putMapAway();
+  var id = 's' + uniqueId(), s = { id: id, template: d.template || 'board', name: d.name || (PLACES[d.template] ? PLACES[d.template].name : d.template ? 'The Rope Bridge' : 'This Place'), text: stageDraft, fog: d.fog, time: d.time, weather: d.weather,
+    lurker: d.lurker, stirs: 0, torches: d.torches, bridge: { cuts: [] }, fates: {}, step: d.step || 0, made: Date.now() };
+  if (s.template === 'board' && onStage(mapState)) restorePrevMap();
   stage.scenes[id] = s; stage.liveId = id; stage.camera = 'auto';
+  var old = oldFoes(d); if (d.clear) { combatants = combatants.filter(function(c) { return old.indexOf(c) < 0; }); old.forEach(function(c) { if (mapState.tokens) delete mapState.tokens[c.id]; if (stage.prevMap && stage.prevMap.tokens) delete stage.prevMap.tokens[c.id]; }); }
   if (d.heroes) party.forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
   d.foes.forEach(function(f) {
     var have = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && baseCreatureName(c.name).toLowerCase() === f.name.toLowerCase(); }).length, m = knownMonster(f.name);
     for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: rollDiceExpr('1d20').total + (m.init || 0), cr: m.cr }, { batch: true });
   });
-  if (s.template === 'rope-bridge') { mapState = gorgeMap(); placeOnBanks(true); }
+  if (s.template !== 'board') { mapState = freshStageMap(s.template); placeOnBanks(true); }
   stageDraft = ''; stageOverride = {};
   stageRefresh(); finishRosterChange();
   logCombat('🎬 ' + s.name, 'round');
   showToast('🎬 ' + s.name + ' is on the table', 'success');
 }
 function restorePrevMap() {
-  if (!mapState.gorge) return;
+  if (!onStage(mapState)) return;
   mapState = stage.prevMap || defaultMapState(); stage.prevMap = null;
   mapState.tokens = mapState.tokens || {};
 }
 function stageGo(id) {
   var s = stage.scenes[id]; if (!s || stage.liveId === id) return;
-  putMapAway();
-  if (s.template === 'rope-bridge') { mapState = s.map ? JSON.parse(JSON.stringify(s.map)) : gorgeMap(); mapState.hiddenFromPlayers = false; keepLiveTokens(); placeOnBanks(false); }
+  snapshotBeforeAction('going to ' + s.name, true); putMapAway();
+  if (s.template !== 'board') { mapState = s.map ? JSON.parse(JSON.stringify(s.map)) : freshStageMap(s.template); mapState.hiddenFromPlayers = false; keepLiveTokens(); placeOnBanks(false); }
   else restorePrevMap();
   stage.liveId = id; stageRefresh();
-  showToast('🎬 Back to ' + s.name + (gorgeBroken(s.bridge.cuts) ? '. The bridge is still down.' : ''), 'success');
+  showToast('🎬 Back to ' + s.name + (gorgeBroken(s.bridge.cuts) ? '. The bridge is still down.' : s.step && PLACES[s.template] ? '. ' + PLACES[s.template].steps[s.step - 1].now + '.' : ''), 'success');
 }
 function keepLiveTokens() { Object.keys(mapState.tokens).forEach(function(id) { if (!combatants.some(function(c) { return String(c.id) === id; })) delete mapState.tokens[id]; }); }
-function stageLeave() {
-  if (!liveScene()) return;
+function stageLeave(quiet) {
+  if (!liveScene()) return; if (quiet !== true) snapshotBeforeAction('leaving ' + liveScene().name, true);
   putMapAway(); restorePrevMap(); stage.liveId = ''; stageRefresh();
   showToast('Your own battle map is back', 'info');
 }
 function stageForget(id) {
   var s = stage.scenes[id]; if (!s || !confirm('Forget "' + s.name + '" and everything that happened there?')) return;
-  if (stage.liveId === id) stageLeave();
+  snapshotBeforeAction('forgetting ' + s.name, true); if (stage.liveId === id) stageLeave(true);
   delete stage.scenes[id]; stageRefresh();
 }
 // A new, loaded or generated map replaced the gorge: the place is simply no longer on stage
 function stageCheckMap() {
-  var g = mapState && mapState.gorge; if (!g) { var s = liveScene(); if (s && s.template === 'rope-bridge') { stage.liveId = ''; renderDirector(); } return; }
+  var pl = mapState && mapState.place; if (pl) { var ls = liveScene(); if (ls && ls.template === pl.k && pl.cols === mapState.cols && pl.rows === mapState.rows && pl.seed === mapState.seed && !mapState.bgImage) return; delete mapState.place; if (ls && ls.template !== 'board') { stage.liveId = ''; stage.prevMap = null; } renderDirector(); return; }
+  var g = mapState && mapState.gorge; if (!g) { var s = liveScene(); if (s && s.template !== 'board') { stage.liveId = ''; renderDirector(); } return; }
   if (g.cols === mapState.cols && g.rows === mapState.rows && g.seed === mapState.seed && !mapState.bgImage) return;
   delete mapState.gorge; stage.liveId = ''; stage.prevMap = null; renderDirector();
 }
@@ -142,6 +158,8 @@ function stageCheckMap() {
 // ── The bridge ───────────────────────────────────────────────
 function onTheBridge() { return combatants.filter(function(c) { var p = mapState.tokens && mapState.tokens[c.id]; return p && gorgeOnBridge(mapState, p.x, p.y); }); }
 var ROPE_NAMES = { nw: 'the far left rope', sw: 'the near left rope', ne: 'the far right rope', se: 'the near right rope' };
+// Winged things start as "stayed up". It is only the default: the ruling is still the DM's.
+function canFly(c) { return c.hp > 0 && !(c.conditions || []).some(function(x) { return /prone|unconscious|paralyzed|stunned|restrained|petrified|incapacitated/i.test(x); }) && /\b(dragon|wyvern|drake|griffon|gryphon|hippogriff|pegasus|harpy|gargoyle|bat|raven|eagle|hawk|owl|vulture|roc|couatl|chimera|manticore|beholder|spectator|gazer|death tyrant|ghost|specter|spectre|wraith|will-o'-wisp|imp|quasit|sprite|pixie|stirge|vrock|balor|pit fiend|erinyes|succubus|incubus|deva|planetar|solar|air elemental|invisible stalker|nightmare|peryton|cockatrice|flameskull|flying sword|mephit|djinni|efreeti|demilich|cloaker|darkmantle)\b/i.test(c.look || c.name) && !/turtle|dragonborn/i.test(c.look || c.name); }
 function stageCutRope(k) {
   var s = liveScene(); if (!s || s.template !== 'rope-bridge' || s.bridge.cuts.indexOf(k) >= 0 || gorgeBroken(s.bridge.cuts)) return;
   snapshotBeforeAction('cutting ' + ROPE_NAMES[k]);
@@ -150,7 +168,7 @@ function stageCutRope(k) {
     var who = onTheBridge();
     window.saveQueue = (window.saveQueue || []).filter(function(q) { return q.tag !== 'bridge'; }); saveQueueChanged();
     s.fallen = { ids: who.map(function(c) { return c.id; }), done: !who.length, dmg: {} };
-    who.forEach(function(c) { if (!s.fates[c.id]) s.fates[c.id] = 'floor'; });
+    who.forEach(function(c) { if (!s.fates[c.id]) s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; });
     var fell = who.filter(function(c) { return s.fates[c.id] === 'floor'; }).map(function(c) { return c.name; });
     logCombat('💥 The bridge comes down' + (fell.length ? '. ' + fell.join(', ') + (fell.length > 1 ? ' fall' : ' falls') + ' into the gorge' : ''), 'damage');
   } else { s.fates = {}; logCombat('🪢 A rope is cut. The bridge lurches, and holds.', 'round'); }
@@ -173,7 +191,7 @@ function stageCallSaves() {
     function(r) { foes.forEach(function(c) { if (r[String(c.id)] !== undefined) resolveSaveOutcome(c, 'dex', dc, r[String(c.id)], { tag: 'bridge', source: 'The bridge is going' }); }); });
   stageRefresh();
 }
-function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (tag !== 'bridge' || !s) return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
+function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (!s) return; if (tag === 'place' && s.hit && !s.hit.done) { s.fates[c.id] = passed ? 'saved' : 'hit'; stageRefresh(); return; } if (tag !== 'bridge') return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
 function stageFate(id, f) { var s = liveScene(); if (!s) return; s.fates[id] = f; stageRefresh(); }
 function stageRollFall() {
   var r = rollDiceExpr('4d6'), i = document.getElementById('stage-fall-dmg'); if (i) i.value = r.total;
@@ -194,6 +212,53 @@ function stageApplyFall() {
   s.fallen.done = true; renderCombatants(); stageRefresh();
 }
 function stageSkipFall() { var s = liveScene(); if (s && s.fallen) { s.fallen.done = true; stageRefresh(); } }
+
+// ── The big moment of a ready-made place ─────────────────────
+function inTheArea(step) { var P = placeOf(mapState); return P ? combatants.filter(function(c) { var p = mapState.tokens && mapState.tokens[c.id]; return p && !c.isDead && P.area(p.x, p.y, step); }) : []; }
+function stageStep() {
+  var s = liveScene(), P = s && PLACES[s.template], st = P && P.steps[s.step || 0]; if (!st) return;
+  snapshotBeforeAction(st.go.toLowerCase());
+  s.step = (s.step || 0) + 1; var who = inTheArea(s.step);
+  window.saveQueue = (window.saveQueue || []).filter(function(q) { return q.tag !== 'place'; }); saveQueueChanged();
+  s.fates = {}; s.hit = { ids: who.map(function(c) { return c.id; }), done: !who.length };
+  logCombat(st.log, 'damage'); stageRefresh();
+}
+function stageStepBack() {
+  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.step || !confirm('Put ' + s.name + ' back as if it never happened?')) return;
+  snapshotBeforeAction('putting it back'); s.step = 0; s.hit = null; s.fates = {}; stageRefresh();
+}
+function stageHitSaves() {
+  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.hit || s.hit.done) return; var st = P.steps[s.step - 1], el = document.getElementById('stage-hit-dc'), dc = Math.max(1, Math.min(30, parseInt(el && el.value, 10) || st.dc)); s.hit.dc = dc; var foes = [];
+  s.hit.ids.map(function(id) { return combatants.find(function(c) { return c.id === id; }); }).filter(function(c) { return c && c.hp > 0; }).forEach(function(c) { if (c.type === 'ally' && party.some(function(p) { return p.name === c.name; })) promptSave(c, st.save, dc, { tag: 'place', source: st.title, prompt: st.title + '! Roll a d20.' }); else foes.push(c); });
+  if (foes.length) requestRolls(st.title, foes.map(function(c) { var b = saveBonusFor(c, st.save); return { id: String(c.id), label: c.name + ': ' + st.save.toUpperCase() + ' save', sub: 'DC ' + dc + ' · bonus ' + (b >= 0 ? '+' : '') + b, adv: saveAdvFor(c) }; }), function(r) { foes.forEach(function(c) { if (r[String(c.id)] !== undefined) resolveSaveOutcome(c, st.save, dc, r[String(c.id)], { tag: 'place', source: st.title }); }); });
+  stageRefresh();
+}
+function stageRollHit() { var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.step) return; var i = document.getElementById('stage-hit-dmg'); if (i) i.value = rollDiceExpr(P.steps[s.step - 1].dice).total; }
+function stageApplyHit(none) {
+  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.hit || s.hit.done) return; var st = P.steps[s.step - 1], n = parseInt((document.getElementById('stage-hit-dmg') || {}).value, 10);
+  if (!none && !(n >= 0)) { showToast('Roll ' + st.dice + ' and type it in, or press Roll for me', 'warn'); return; }
+  if (!none) { snapshotBeforeAction(st.title.toLowerCase()); s.hit.ids.forEach(function(id) {
+    var c = combatants.find(function(x) { return x.id === id; }), f = s.fates[id] || 'hit'; if (!c || f === 'safe' || (f === 'saved' && !st.half)) return;
+    var def = applyDamageWithDefenses(c, f === 'saved' ? Math.floor(n / 2) : n, st.type), res = applyHpDamage(c, def.taken, {}); if (def.taken > 0) checkConcentration(c, def.taken);
+    var notes = def.notes.concat(res.notes); logCombat(c.name + ' takes ' + def.taken + ' ' + st.type + (f === 'saved' ? ' (saved)' : '') + (notes.length ? ' · ' + notes.join(' · ') : ''), 'damage'); }); }
+  s.hit.done = true; renderCombatants(); stageRefresh();
+}
+function momentHTML(s) {
+  var P = PLACES[s.template]; if (!P) return ''; var n = s.step || 0, next = P.steps[n], cur = n && P.steps[n - 1], h = s.hit, out = '<div class="st-moment">' + (cur ? '<p class="st-say"><strong>' + cur.now + '.</strong> It stays that way until you say otherwise.</p>' : '');
+  if (next) { var c = inTheArea(n + 1).length; out += '<div class="st-row"><button class="btn btn-blood" onclick="stageStep()">' + next.go + '</button><span class="st-hint">' + (c ? c + ' in the way right now.' : 'Nobody is in the way right now.') + '</span></div>'; }
+  if (cur && h && !h.done) {
+    var who = h.ids.map(function(id) { return combatants.find(function(x) { return x.id === id; }); }).filter(Boolean), fates = [['hit', 'Hit'], ['saved', cur.half ? 'Saved: half' : 'Saved'], ['safe', 'Out of it']];
+    if (who.length) out += '<div class="st-ruling"><h3>Your ruling</h3><p class="st-hint">' + cur.hint + ' Nobody has lost any HP yet.</p><div class="st-row"><label for="stage-hit-dc">' + cur.save.toUpperCase() + ' save, DC</label><input id="stage-hit-dc" type="number" min="1" max="30" value="' + (h.dc || cur.dc) + '"><button class="btn btn-ghost btn-sm" onclick="stageHitSaves()">Call for saves</button></div>' +
+      '<div class="st-row"><label for="stage-hit-dmg">' + cur.dice + ' ' + cur.type + '</label><input id="stage-hit-dmg" data-step="' + n + '" type="number" min="0" inputmode="numeric" placeholder="' + cur.dice + '"><button class="btn btn-ghost btn-sm" onclick="stageRollHit()">Roll for me</button></div>' +
+      who.map(function(x) { var ft = s.fates[x.id] || 'hit'; return '<div class="st-row who"><strong>' + esc(x.name) + '</strong><div class="st-pick" role="group" aria-label="What happened to ' + esc(x.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + x.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div></div>'; }).join('') +
+      '<div class="st-row"><button class="btn btn-gold" onclick="stageApplyHit()">Apply damage</button><button class="btn btn-ghost btn-sm" onclick="stageApplyHit(true)">No damage</button></div></div>';
+  }
+  return out + (n ? '<div class="st-row"><button class="btn btn-ghost btn-sm" onclick="stageStepBack()">Put it back how it was</button></div>' : '') + '</div>';
+}
+function draftPlace(k) {
+  if (!stageDraft.trim()) { stageDraft = k === 'rope-bridge' ? 'Rope bridge over a gorge, heavy fog, something moving underneath, an ogre' : PLACES[k].example; stageOverride = {}; var t = document.getElementById('stage-text'); if (t) t.value = stageDraft; renderDraft(); return; }
+  var on = sceneDraft().template === k; stageOverride.template = on ? '' : k; stageOverride.step = 0; if (!on && PLACES[k]) { stageOverride.fog = PLACES[k].fog; stageOverride.time = PLACES[k].time; } renderDraft();
+}
 
 function stageSet(key, val) { var s = liveScene(); if (!s) return; s[key] = val; stageRefresh(key === 'fog'); }
 function stageStir() { var s = liveScene(); if (!s) return; s.stirs = (s.stirs || 0) + 1; stageRefresh(); }
@@ -249,24 +314,26 @@ function stageTime(v) { stageSet('time', v); } function stageSky(v) { stageSet('
 function draftFlip(k, v) { stageOverride[k] = v; renderDraft(); }
 function draftFoe(i) { var f = sceneDraft().foes.slice(); f.splice(i, 1); draftFlip('foes', f); }
 function draftType(v) { stageDraft = v; renderDraft(); }
-function draftExample() { stageDraft = 'Rope bridge over a gorge, heavy fog, something moving underneath, an ogre'; stageOverride = {}; var t = document.getElementById('stage-text'); if (t) t.value = stageDraft; renderDraft(); }
 function renderDraft() {
   var box = document.getElementById('stage-draft'); if (!box) return;
   var go = document.getElementById('stage-go'); if (go) go.disabled = !stageDraft.trim();
-  if (!stageDraft.trim()) { box.innerHTML = '<p class="st-hint">Try: <button type="button" class="st-link" onclick="draftExample()">rope bridge over a gorge, heavy fog, something moving underneath, an ogre</button></p>'; return; }
+  var cur = stageDraft.trim() ? sceneDraft().template : '', places = '<div class="st-pick st-places" role="group" aria-label="Ready-made places">' + ['rope-bridge'].concat(Object.keys(PLACES)).map(function(k) { return '<button type="button" aria-pressed="' + (cur === k) + '" onclick="draftPlace(\'' + k + '\')">' + placeLabel(k) + '</button>'; }).join('') + '</div>';
+  if (!stageDraft.trim()) { box.innerHTML = places + '<p class="st-hint">Pick a place, or describe one in your own words.</p>'; return; }
   var d = sceneDraft(), chip = function(on, label, fn) { return '<button type="button" class="st-chip" aria-pressed="' + !!on + '" onclick="' + fn + '">' + label + '</button>'; };
   var fogs = [[0, 'No fog'], [0.35, 'Light fog'], [0.6, 'Fog'], [0.85, 'Heavy fog']], fi = 0; fogs.forEach(function(f, i) { if (Math.abs(f[0] - d.fog) < Math.abs(fogs[fi][0] - d.fog)) fi = i; });
   var next = function(l, cur) { var i = l.findIndex(function(o) { return o[0] === cur; }); return l[(i + 1) % l.length][0]; };
   var newHeroes = party.filter(function(p) { return !combatants.some(function(c) { return c.name === p.name && c.type === 'ally'; }); }).length;
-  box.innerHTML = '<div class="st-chips">' +
-    chip(d.template, 'Rope bridge', "draftFlip('template','" + (d.template ? '' : 'rope-bridge') + "')") +
+  var under = PLACES[d.template] && PLACES[d.template].under, PD = PLACES[d.template];
+  box.innerHTML = places + '<div class="st-chips">' +
+    (PD ? chip(d.step, d.step ? PD.steps[d.step - 1].now : 'Untouched', "draftFlip('step'," + (d.step + 1) % (PD.steps.length + 1) + ')') : '') +
     chip(d.fog > 0, fogs[fi][1], "draftFlip('fog'," + fogs[(fi + 1) % 4][0] + ')') +
-    chip(true, STAGE_TIMES.find(function(o) { return o[0] === d.time; })[1], "draftFlip('time','" + next(STAGE_TIMES, d.time) + "')") +
-    chip(d.weather, STAGE_SKY.find(function(o) { return o[0] === d.weather; })[1], "draftFlip('weather','" + next(STAGE_SKY, d.weather) + "')") +
-    (d.template ? chip(d.lurker, 'Something below', "draftFlip('lurker'," + !d.lurker + ')') + chip(d.torches, 'Torches', "draftFlip('torches'," + !d.torches + ')') : '') +
+    (under ? '' : chip(true, STAGE_TIMES.find(function(o) { return o[0] === d.time; })[1], "draftFlip('time','" + next(STAGE_TIMES, d.time) + "')") +
+    chip(d.weather, STAGE_SKY.find(function(o) { return o[0] === d.weather; })[1], "draftFlip('weather','" + next(STAGE_SKY, d.weather) + "')")) +
+    (d.template === 'rope-bridge' ? chip(d.lurker, 'Something below', "draftFlip('lurker'," + !d.lurker + ')') + chip(d.torches, 'Torches', "draftFlip('torches'," + !d.torches + ')') : '') +
     d.foes.map(function(f, i) { return chip(true, 'Add ' + f.count + ' ' + esc(f.name), 'draftFoe(' + i + ')'); }).join('') +
+    (oldFoes(d).length && d.template ? chip(d.clear, d.clear ? 'Old enemies removed (' + oldFoes(d).length + ')' : 'Old enemies come along (' + oldFoes(d).length + ')', "draftFlip('clear'," + !d.clear + ')') : '') +
     (newHeroes ? chip(d.heroes, 'Bring the party (' + newHeroes + ')', "draftFlip('heroes'," + !d.heroes + ')') : '') + '</div>' +
-    '<p class="st-hint">' + (d.template ? 'Tap anything to change it. Your current battle map is put away and comes back when you leave.' : 'I can only build a rope bridge so far. This will put the weather and light over your current battle map instead.') + '</p>';
+    '<p class="st-hint">' + (d.template ? 'Tap anything to change it. Your current battle map is put away and comes back when you leave.' : 'No ready-made place in that, so this puts the weather and light over your current battle map. Pick a place above to build one.') + '</p>';
 }
 function bridgeSVG(s) {
   var cuts = s.bridge.cuts, down = gorgeBroken(cuts), g = mapState.gorge, P = { nw: [92, 34], sw: [92, 106], ne: [508, 34], se: [508, 106] };
@@ -293,7 +360,7 @@ function rulingHTML(s) {
 function renderDirector() {
   var el = document.getElementById('stage-panel'); if (!el) return;
   // Keep half-typed fall damage while the panel redraws
-  var s = liveScene(), keep = {}, act = document.activeElement, actId = act && el.contains(act) ? (act.id || (act.dataset.fall && '[data-fall="' + act.dataset.fall + '"]')) : '', shared = (document.getElementById('stage-fall-dmg') || {}).value || '', dc = (document.getElementById('stage-dc') || {}).value;
+  var s = liveScene(), keep = {}, act = document.activeElement, actId = act && el.contains(act) ? (act.id || (act.dataset.fall && '[data-fall="' + act.dataset.fall + '"]')) : '', shared = (document.getElementById('stage-fall-dmg') || {}).value || '', dc = (document.getElementById('stage-dc') || {}).value, hitEl = document.getElementById('stage-hit-dmg'), hitDmg = hitEl && hitEl.value, hitStep = hitEl && hitEl.dataset.step;
   if (s && s.fallen) el.querySelectorAll('[data-fall]').forEach(function(i) { if (i.value !== '') keep[i.dataset.fall] = i.value; });
   if (actId === 'stage-text') { renderDraft(); return; }
   var on = tvConnected(), others = Object.keys(stage.scenes).map(function(k) { return stage.scenes[k]; }).filter(function(x) { return x.id !== stage.liveId; }).sort(function(a, b) { return (b.made || 0) - (a.made || 0); });
@@ -309,13 +376,15 @@ function renderDirector() {
         onIt.map(function(c) { var ft = s.fates[c.id]; return '<div class="st-row who"><strong>' + esc(c.name) + '</strong><div class="st-pick" role="group" aria-label="If it falls, ' + esc(c.name) + '"><button type="button" aria-pressed="' + (ft !== 'cling' && ft !== 'hover') + '" onclick="stageFate(' + c.id + ',\'floor\')">Will fall</button><button type="button" aria-pressed="' + (ft === 'cling') + '" onclick="stageFate(' + c.id + ',\'cling\')">Will hang on</button></div></div>'; }).join('');
       html += rulingHTML(s);
     }
-    html += '<div class="st-mood"><div><label for="stage-fog">Fog</label><input id="stage-fog" type="range" min="0" max="1" step="0.05" value="' + s.fog + '" oninput="stageSet(\'fog\',+this.value)"></div><div><span>Light</span>' + stagePick(STAGE_TIMES, s.time, 'stageTime') + '</div><div><span>Sky</span>' + stagePick(STAGE_SKY, s.weather, 'stageSky') + '</div></div>' +
+    if (mapState.place) html += momentHTML(s);
+    html += '<div class="st-mood"><div><label for="stage-fog">Fog</label><input id="stage-fog" type="range" min="0" max="1" step="0.05" value="' + s.fog + '" oninput="stageSet(\'fog\',+this.value)"></div>' + (PLACES[s.template] && PLACES[s.template].under ? '' : '<div><span>Light</span>' + stagePick(STAGE_TIMES, s.time, 'stageTime') + '</div><div><span>Sky</span>' + stagePick(STAGE_SKY, s.weather, 'stageSky') + '</div>') + '</div>' +
       (bridge ? '<div class="st-row"><button class="btn btn-blood" onclick="stageStir()">Something moves below</button><label class="st-check"><input type="checkbox" ' + (s.lurker ? 'checked' : '') + ' onchange="stageSet(\'lurker\',this.checked)"> Eyes in the fog</label>' + (cuts.length ? '<button class="btn btn-ghost btn-sm" onclick="stageMendBridge()">Mend the bridge</button>' : '') + '</div>' : '') + '</div>';
   }
   html += '<div class="panel st-new"><div class="panel-title">' + (s ? 'Go somewhere else' : 'Set a scene') + '</div><label class="st-sr" for="stage-text">Describe the scene</label><textarea id="stage-text" rows="2" placeholder="Describe the place" oninput="draftType(this.value)">' + esc(stageDraft) + '</textarea><div id="stage-draft"></div><button class="btn btn-gold" id="stage-go" onclick="stageBuild()">Build it</button></div>';
-  if (others.length) html += '<div class="panel"><div class="panel-title">Places the world remembers</div>' + others.map(function(x) { return '<div class="st-place"><div><strong>' + esc(x.name) + '</strong><span>' + (x.template !== 'rope-bridge' ? 'Mood for your battle map' : gorgeBroken(x.bridge.cuts) ? 'The bridge is down' : x.bridge.cuts.length ? 'One rope is cut' : 'The bridge stands') + '</span></div><button class="btn btn-ghost btn-sm" onclick="stageGo(\'' + x.id + '\')">Go back there</button><button class="btn btn-ghost btn-sm" aria-label="Forget ' + esc(x.name) + '" onclick="stageForget(\'' + x.id + '\')">✕</button></div>'; }).join('') + '</div>';
+  if (others.length) html += '<div class="panel"><div class="panel-title">Places the world remembers</div>' + others.map(function(x) { return '<div class="st-place"><div><strong>' + esc(x.name) + '</strong><span>' + (PLACES[x.template] ? (x.step ? PLACES[x.template].steps[x.step - 1].now : 'As you left it') : x.template !== 'rope-bridge' ? 'Mood for your battle map' : gorgeBroken(x.bridge.cuts) ? 'The bridge is down' : x.bridge.cuts.length ? 'One rope is cut' : 'The bridge stands') + '</span></div><button class="btn btn-ghost btn-sm" onclick="stageGo(\'' + x.id + '\')">Go back there</button><button class="btn btn-ghost btn-sm" aria-label="Forget ' + esc(x.name) + '" onclick="stageForget(\'' + x.id + '\')">✕</button></div>'; }).join('') + '</div>';
   el.innerHTML = html; renderDraft(); renderUndo();
   Object.keys(keep).forEach(function(k) { var i = el.querySelector('[data-fall="' + k + '"]'); if (i) i.value = keep[k]; });
+  var hd = document.getElementById('stage-hit-dmg'); if (hd && hitDmg && hd.dataset.step === hitStep) hd.value = hitDmg;
   var sh = document.getElementById('stage-fall-dmg'); if (sh) sh.value = shared;
   if (actId) { var a2 = actId[0] === '[' ? el.querySelector(actId) : document.getElementById(actId); if (a2) a2.focus(); }
 }

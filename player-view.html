@@ -627,6 +627,7 @@
 <!-- Item library (read-only) so loot popups can show what a dropped item does -->
 <script src="js/data/item-library.js"></script>
 <script src="js/gorge2d.js"></script>
+<script src="js/places.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, doc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -3508,6 +3509,7 @@ function renderMapPanel(d) {
     '<div class="card-section-label">Battle Map <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(live from your DM — each square is 5 ft)</span></div>' +
     (myTurn ? '<div style="font-size:13px;color:var(--gold-light);margin-bottom:8px;">⚔ Your turn: tap an <strong style=\"color:#ff9090;\">enemy</strong> to attack, or tap your token then a square to move (up to ' + pvSpeedFt(myCombatant(d) || {}, (myPC(d) || {}).speed || 30) + ' ft).</div>' : '') +
     '<div style="display:flex;gap:6px;justify-content:flex-end;margin-bottom:6px;">' +
+      (tableMode || !dmUid ? '' : '<a class="btn-pv" style="font-size:13px;padding:6px 14px;margin-right:auto;text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">🎬 Watch in 3D</a>') +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(-1)">−</button>' +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(0)">⤢ Fit</button>' +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(1)">＋</button>' +
@@ -3594,6 +3596,7 @@ function drawPlayerMap(d) {
   }
 
   if (m.gorge) drawGorge2D(ctx, m, pvCuts(d));
+  if (m.place) drawPlace2D(ctx, m, (d.stage && d.stage.scene && d.stage.scene.step) || 0);
 
   // Roads
   (m.roads || []).forEach(key => {
@@ -3647,6 +3650,7 @@ function drawPlayerMap(d) {
       ctx.fillText(b.name, bx + bw / 2, by + bh / 2);
     }
   });
+  if (m.place) drawPlace2D(ctx, m, (d.stage && d.stage.scene && d.stage.scene.step) || 0, true);
 
   // AoE templates (spell areas — spheres, cones, lines)
   (m.props || []).forEach(p => {

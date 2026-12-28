@@ -54,6 +54,21 @@ body { font-size: clamp(12px, 1.06vw, 28px); color: var(--bone); font-family: 'C
 
 #veil { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: #0b0a10; transition: opacity 1.4s; z-index: 5; padding: 2em; }
 #veil.gone { opacity: 0; pointer-events: none; } #veil h1 { font: 700 3.4em 'Cinzel Decorative', Cinzel, serif; } #veil p { font-size: 1.5em; color: var(--dim); margin-top: .6em; max-width: 30em; }
+/* A soft shade so names and HP stay readable over lava, snow or sea */
+#hud::before { content: ''; position: fixed; inset: auto 0 0 0; height: 36%; background: linear-gradient(transparent, rgba(6,4,9,.62)); pointer-events: none; }
 #tip { position: fixed; top: 1.4em; right: 1.8em; z-index: 6; font: inherit; font-size: 1.1em; color: var(--bone); background: rgba(12,10,18,.78); border: 0; border-radius: .5em; padding: .6em 1em; cursor: pointer; transition: opacity .6s; } #tip.gone { opacity: 0; pointer-events: none; } #tip:focus-visible { outline: 2px solid var(--gold); }
+#tip[hidden] { display: none; }
 #lost { position: fixed; left: 50%; top: 1em; transform: translateX(-50%); z-index: 6; background: #5a1a14; padding: .5em 1.1em; border-radius: .4em; font-size: 1.15em; } #lost[hidden] { display: none; }
+/* Phones: upright and sideways. The TV never matches these. */
+@media (max-width: 620px) and (orientation: portrait) {
+  body { font-size: 11.5px; } .w-ribbon { top: calc(env(safe-area-inset-top) + 1.1em); } .w-ribbon .rd { display: none; } .w-chip:nth-child(n+8) { display: none; }
+  .w-chip .pic { width: 2.7em; height: 2.7em; } .w-chip.on .pic { width: 3.5em; height: 3.5em; } .w-chip.on .nm { font-size: 1.25em; max-width: 7.5em; overflow: hidden; text-overflow: ellipsis; }
+  .w-turn { left: 1.5em; bottom: calc(env(safe-area-inset-bottom) + 12.2em); max-width: 90%; } .w-turn .who { font-size: 2.6em; } .w-turn .sub { font-size: 1.45em; }
+  .w-party { left: 1.5em; right: 1.5em; bottom: calc(env(safe-area-inset-bottom) + 1.6em); width: auto; grid-template-columns: 1fr 1fr; gap: .7em 1.6em; } .hero { font-size: 1.3em; }
+  .w-card { padding: 0 1em; } .w-card .big { font-size: 3em; } .w-card.scene .big { font-size: 3.2em; } .w-card.scene, .w-card.crit { top: 18%; } .w-float { font-size: 2.2em; } .w-float.crit { font-size: 3em; }
+  #tip { top: auto; bottom: calc(env(safe-area-inset-bottom) + 20em); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  body { font-size: 9.5px; } .w-ribbon { top: 1em; } .w-turn { left: calc(env(safe-area-inset-left) + 1.8em); bottom: 1.5em; } .w-turn .who { font-size: 3em; } .w-turn .sub { font-size: 1.5em; } .w-party { right: calc(env(safe-area-inset-right) + 1.8em); bottom: 1.6em; width: 15em; gap: .4em; }
+}
 @media (prefers-reduced-motion: reduce) { .w-card.on .big, .w-turn.in .who, .w-turn.in .sub { animation: none; } }

@@ -387,9 +387,11 @@ function renderMap() {
 
   drawMapGround(ctx, m, false);
   if (m.gorge) drawGorge2D(ctx, m, typeof stageCuts === 'function' ? stageCuts() : []);
+  if (m.place) drawPlace2D(ctx, m, typeof liveScene === 'function' && liveScene() ? liveScene().step || 0 : 0);
   drawMapRoads(ctx, m);
   drawMapWalls(ctx, m);
   drawMapBuildings(ctx, m);
+  if (m.place) drawPlace2D(ctx, m, typeof liveScene === 'function' && liveScene() ? liveScene().step || 0 : 0, true);
   drawMapAoE(ctx, m);
   drawMapProps(ctx, m);
   drawMapTokens(ctx, m, false);
@@ -649,7 +651,7 @@ function mapTokenList(forPlayers) {
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
                cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
-               gorgeAt(mapState, p.x) || (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
+               gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
       };
       while (tries < 80 && blocked(pos)) {
         pos.x = (pos.x + 1) % mapState.cols;
@@ -1344,7 +1346,7 @@ function mapGenForest() {
 // SAVED MAPS — prep maps ahead of the session
 // ============================================================
 function saveCurrentMap() {
-  if (mapState.gorge) { showToast('This place is already remembered. Find it under Living Table.', 'info'); return; }
+  if (mapState.gorge || mapState.place) { showToast('This place is already remembered. Find it under Living Table.', 'info'); return; }
   var name = prompt('Name this map:', '');
   if (name === null) return;
   name = name.trim() || 'Untitled Map';
