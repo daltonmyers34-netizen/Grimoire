@@ -51,7 +51,7 @@ function setQuestStatus(id, status) {
   renderQuests(); questsChanged();
 }
 function deleteQuest(id) {
-  if (!confirm('Delete this quest?')) return;
+  var q = quests.filter(function(x) { return x.id === id; })[0]; if (!q || !confirm('Delete "' + q.title + '"?')) return;
   quests = quests.filter(function(x) { return x.id !== id; });
   editQuest(null); questsChanged();
 }

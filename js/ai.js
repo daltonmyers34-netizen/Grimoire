@@ -401,7 +401,7 @@ function renderSavedEncounters() {
 function loadSavedEncounter(idx) { if (savedEncounters[idx]) bringInEncounter(savedEncounters[idx]); }
 
 function deleteSavedEncounter(idx) {
-  if (!confirm('Delete this fight?')) return;
+  var e = savedEncounters[idx]; if (!e || !confirm('Delete "' + (e.name || e.title || 'this fight') + '"?')) return;
   savedEncounters.splice(idx, 1);
   renderSavedEncounters();
   if (window.cloudSave) window.cloudSave();

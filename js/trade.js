@@ -63,7 +63,7 @@ function createShop() {
   if (window.cloudSave) window.cloudSave();
 }
 function deleteShop(id) {
-  if (!confirm('Delete this shop?')) return;
+  var s = shops.filter(function(x) { return x.id === id; })[0]; if (!s || !confirm('Delete ' + (s.name || 'this shop') + ' and everything it sells?')) return;
   shops = shops.filter(function(s) { return s.id !== id; });
   renderShopsPanel();
   if (window.cloudSaveNow) window.cloudSaveNow();
@@ -266,8 +266,9 @@ function processTradeCounter(req) {
 function dmCounterTrade(id) {
   var t = trades.find(function(x) { return x.id === id; });
   if (!t || t.kind === 'p2p') return;
-  var suggested = window.prompt('Your price in gold, for ' + (t.get || []).map(function(g) { return g.name; }).join(', ') + ':', String(t.payGold || 0));
-  if (suggested === null) return;
+  askText('Your price in gold', { number: true, ok: 'Send', value: t.payGold || 0, note: 'For ' + sayNames((t.get || []).map(function(g) { return g.name; })) }, function(v) { counterTrade(t, v); });
+}
+function counterTrade(t, suggested) {
   t.status = 'countered';
   trades.push({ id: uniqueId(), origin: 'dm', status: 'awaiting-player', pcId: t.pcId, pcName: t.pcName,
     shopName: t.shopName || 'the DM', get: t.get, payGold: Math.max(0, parseInt(suggested) || 0), payItems: [], ts: Date.now() });

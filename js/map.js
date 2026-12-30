@@ -783,11 +783,7 @@ function initMapTab() {
       }
       var bhit = mapHitBuilding(pt);
       if (bhit) {
-        var name = prompt('What is this building?', bhit.name || '');
-        if (name === null) return;
-        bhit.name = name.trim();
-        renderMap();
-        syncMapState();
+        askText('What is this building?', { value: bhit.name || '' }, function(name) { bhit.name = name; renderMap(); syncMapState(); });
       }
     });
     // Build prop palette
@@ -982,9 +978,10 @@ function mapGenForest() {
 // ============================================================
 function saveCurrentMap() {
   if (mapState.gorge || mapState.place) { showToast('This place is already remembered. You can find it on the 3D table page.', 'info'); return; }
-  var name = prompt('Name this map:', '');
-  if (name === null) return;
-  name = name.trim() || 'Untitled Map';
+  askText('Name this map', {}, saveMapAs);
+}
+function saveMapAs(name) {
+  name = name || 'My map';
   var snapshot = {
     id: Date.now(),
     name: name,

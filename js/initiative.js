@@ -120,12 +120,13 @@ function setCombatantConc(id) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;
   if (c.concentrating) { var oldSpell = c.concentrating; c.concentrating = null; if (typeof dropLinkedConditions === 'function') dropLinkedConditions(c.name, oldSpell); renderCombatants(); syncCombatState(); showToast(c.name + ' stopped concentrating', 'info'); return; }
-  var spell = window.prompt(c.name + ' is concentrating on...', '');
-  if (spell === null) return;
-  c.concentrating = spell || 'a spell';
-  renderCombatants();
-  syncCombatState();
-  showToast(c.name + ' is concentrating on ' + c.concentrating, 'success');
+  var pc = party.find(function(p) { return p.name === c.name; }), s = pc ? null : statsFor(c), names = pc ? (pc.spells || []).map(function(x) { return x.name; }) : s && s.cast ? [].concat(s.cast.spells || []).map(function(x) { return x.name || x; }) : [];
+  askText('What is ' + c.name + ' concentrating on?', { ok: 'Set it', picks: names.filter(function(n) { var x = findSpell(n); return x && x.concentration; }) }, function(spell) {
+    c.concentrating = spell || 'a spell';
+    renderCombatants();
+    syncCombatState();
+    showToast(c.name + ' is concentrating on ' + c.concentrating, 'success');
+  });
 }
 
 // Check concentration on damage
@@ -938,7 +939,9 @@ function renderPresets() {
 
 function openSavePresetModal() {
   if (!combatants.length) { showToast('Put someone in the turn order first', 'info'); return; }
-  var name = prompt('Name this fight:', combatants.filter(function(c) { return c.type === 'enemy'; }).map(function(c) { return baseCreatureName(c.name); }).filter(function(n, i, a) { return a.indexOf(n) === i; }).join(' and '));
+  askText('Name this fight', { value: combatants.filter(function(c) { return c.type === 'enemy'; }).map(function(c) { return baseCreatureName(c.name); }).filter(function(n, i, a) { return a.indexOf(n) === i; }).join(' and ') }, savePreset);
+}
+function savePreset(name) {
   if (!name) return;
   // Heroes join a fight from the party list, so only the others are kept
   var keep = combatants.filter(function(c) { return !party.some(function(p) { return p.name === c.name; }); });

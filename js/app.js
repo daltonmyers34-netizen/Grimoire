@@ -325,5 +325,17 @@ function popup(id, width, z, html, onOutside) {
   document.body.appendChild(ov);
   return ov;
 }
+// Ask for one thing in words. o: { value, note, ok, long (a text box), picks (things to tap instead), number }
+var _askDone = null;
+function askText(title, o, done) {
+  _askDone = done;
+  popup('ask-modal', 440, 2900, '<h3>' + esc(title) + '</h3><form onsubmit="event.preventDefault();askAnswer(document.getElementById(\'ask-text\').value)">' +
+    ((o.picks || []).length ? '<div class="chips" style="margin-bottom:12px;">' + o.picks.map(function(p) { return '<button type="button" class="btn btn-ghost btn-sm" onclick="askAnswer(this.textContent)">' + esc(p) + '</button>'; }).join('') + '</div>' : '') +
+    (o.long ? '<textarea id="ask-text" rows="4" aria-label="' + esc(title) + '">' + esc(o.value || '') + '</textarea>' : '<input id="ask-text" autocomplete="off" aria-label="' + esc(title) + '"' + (o.number ? ' type="number" inputmode="numeric" min="0"' : '') + ' value="' + esc(o.value == null ? '' : o.value) + '">') +
+    (o.note ? '<p class="note mt-2">' + esc(o.note) + '</p>' : '') +
+    '<div class="modal-btns"><button class="btn btn-gold grow">' + esc(o.ok || 'Save') + '</button><button type="button" class="btn btn-ghost" onclick="shut(\'ask-modal\')">Cancel</button></div></form>');
+  var i = document.getElementById('ask-text'); i.focus(); if (i.select && !o.long) i.select();
+}
+function askAnswer(v) { var f = _askDone; _askDone = null; shut('ask-modal'); if (f) f(String(v).trim()); }
 function shut(id) { var el = document.getElementById(id); if (el) el.remove(); }
 function signed(n) { n = parseInt(n) || 0; return (n < 0 ? '−' : '+') + Math.abs(n); }

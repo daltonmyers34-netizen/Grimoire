@@ -170,19 +170,19 @@ function sendPlayerMessage(pcId) {
   var pc = party.find(function(p) { return p.id === pcId; });
   if (!pc) return;
   if (!window.pvMessages) window.pvMessages = {};
-  var msg = prompt('Message to ' + pc.name + ':', window.pvMessages[pcId] || '');
-  if (msg === null) return;
-  window.pvMessages[pcId] = msg;
-  if (window.cloudSave) window.cloudSave();
-  showToast(msg ? 'Sent to ' + pc.name : 'Message cleared', 'success');
+  askText('Message to ' + pc.name, { long: true, ok: 'Send', value: window.pvMessages[pcId] || '', note: 'Only they see it. Send it empty to take the last one back.' }, function(msg) {
+    window.pvMessages[pcId] = msg;
+    if (window.cloudSaveNow) window.cloudSaveNow();
+    showToast(msg ? 'Sent to ' + pc.name : 'Message taken back', 'success');
+  });
 }
 
 function sendPartyMessage() {
-  var msg = prompt('Message to everyone:', window.pvPartyMessage || '');
-  if (msg === null) return;
-  window.pvPartyMessage = msg;
-  if (window.cloudSave) window.cloudSave();
-  showToast('Sent to everyone', 'success');
+  askText('Message to everyone', { long: true, ok: 'Send', value: window.pvPartyMessage || '', note: 'Send it empty to take the last one back.' }, function(msg) {
+    window.pvPartyMessage = msg;
+    if (window.cloudSaveNow) window.cloudSaveNow();
+    showToast(msg ? 'Sent to everyone' : 'Message taken back', 'success');
+  });
 }
 
 function renderParty() {
@@ -547,7 +547,7 @@ function savePlayer() {
 }
 
 function deletePlayer(id) {
-  if (!confirm('Remove this character?')) return;
+  var pc = party.find(function(p) { return p.id === id; }); if (!pc || !confirm('Remove ' + pc.name + ' for good, with everything in their bag?')) return;
   party = party.filter(function(p) { return p.id !== id; });
   savePartyStorage();
   renderParty();
@@ -560,18 +560,14 @@ function closePlayerModal() {
 function addPCToInitiative(id) {
   var pc = party.find(function(p) { return p.id === id; });
   if (!pc) return;
-  var dexMod = Math.floor(((pc.dex || 10) - 10) / 2) + (pc.initBonus || 0);
-  var sign = dexMod >= 0 ? '+' + dexMod : '' + dexMod;
-  var roll = window.prompt('What did ' + pc.name + ' roll for initiative?\n\nJust the d20. ' + sign + ' is added for you, and blank rolls it.', '');
-  var init;
-  if (roll === null) return;
-  var parsed = parseInt(roll);
-  init = isNaN(parsed) ? Math.floor(Math.random() * 20) + 1 + dexMod : parsed + dexMod;
-  init = Math.max(1, init);
-  addHero(pc, init);
-  finishRosterChange();
-  switchTab('initiative');
-  showToast(pc.name + ' added with initiative ' + init, 'success');
+  var bonus = heroInitBonus(pc);
+  askText('What did ' + pc.name + ' roll for initiative?', { number: true, ok: 'Add them', note: 'Just the d20. ' + signed(bonus) + ' is added for you. Leave it empty and the app rolls.' }, function(roll) {
+    var init = Math.max(1, (parseInt(roll) || Math.floor(Math.random() * 20) + 1) + bonus);
+    addHero(pc, init);
+    finishRosterChange();
+    switchTab('initiative');
+    showToast(pc.name + ' added with initiative ' + init, 'success');
+  });
 }
 
 function addPartyToInitiative() {
