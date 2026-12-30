@@ -34,9 +34,9 @@ var CONDITION_EFFECTS = {
   'Hastened':     { extraAction: 1, acMod: 2, speedFactor: 2 },
   'Slowed':       { acMod: -2, halfSpeed: true },
   'Shielded':     { acMod: 5 }, // Shield spell — until the start of their next turn
-  'Blessed':      { attackMod: 2, saveMod: 2 },   // Bless (≈ +1d4)
-  'Baned':        { attackMod: -2, saveMod: -2 }, // Bane (≈ -1d4)
-  'Bardic Die':   {},                             // spend it at the table, DM removes
+  'Blessed':      { attackMod: 2, saveMod: 2 },   // a d4: players roll it (TABLE_DICE), everyone else gets 2
+  'Baned':        { attackMod: -2, saveMod: -2 },
+  'Bardic Die':   {}, 'Guided': {}, 'Warded': {}, // one roll, see TABLE_DICE
   'Half Cover':   { acMod: 2, dexSaveMod: 2 },
   '3/4 Cover':    { acMod: 5, dexSaveMod: 5 },
   'Disengaged':   {},
@@ -127,21 +127,21 @@ function conditionACMod(c) {
 // players AND monsters (a hasted enemy is just as real).
 var BUFF_LIBRARY = {
   'Hasted':        { rounds: 10, effects: { ac: 2, extraAction: 1, dexSaveAdv: true },       desc: '+2 AC, an extra action, advantage on Dex saves' },
-  'Blessed':       { rounds: 10, effects: { attack: 2, save: 2 },                            desc: '+1d4 (≈+2) to attacks and saves' },
-  'Baned':         { rounds: 10, effects: { attack: -2, save: -2 },                          desc: '−1d4 (≈−2) to attacks and saves' },
-  'Heroic':        { rounds: 10, effects: { tempHp: 10, conditionImmune: ['Frightened'] },   desc: '10 temp HP, immune to Frightened (Heroism)' },
+  'Blessed':       { rounds: 10, effects: { attack: 2, save: 2 },                            desc: '+2 to attacks and saves' },
+  'Baned':         { rounds: 10, effects: { attack: -2, save: -2 },                          desc: '−2 to attacks and saves' },
+  'Heroic':        { rounds: 10, effects: { tempHp: 10, conditionImmune: ['Frightened'] },   desc: '10 temporary HP, can\'t be frightened' },
   'Giant Might':   { rounds: 10, effects: { attack: 2, damage: 4, advStrength: true },        desc: 'Giant strength: hits harder' },
-  'Raging':        { rounds: 10, effects: { damage: 2, resist: ['slashing','piercing','bludgeoning'] }, desc: '+2 melee damage, resist physical' },
-  'Shielded':      { rounds: 1,  effects: { ac: 5 },                                          desc: '+5 AC until your next turn (Shield spell)' },
-  'Hexed':         { rounds: 10, effects: { extraDamageOnHit: '1d6' },                        desc: '+1d6 necrotic on your hits (Hex)' },
-  'Hunter’s Mark': { rounds: 10, effects: { extraDamageOnHit: '1d6' },                        desc: '+1d6 on your hits' },
-  'Fire Warded':   { rounds: 10, effects: { resist: ['fire'] },                              desc: 'Resistance to fire' },
-  'Cold Warded':   { rounds: 10, effects: { resist: ['cold'] },                              desc: 'Resistance to cold' },
-  'Mage Armor':    { rounds: 80, effects: { ac: 3 },                                          desc: '+3 AC (base 13+Dex, modeled as +3)' },
+  'Raging':        { rounds: 10, effects: { damage: 2, resist: ['slashing','piercing','bludgeoning'] }, desc: '+2 damage up close, half damage from weapons' },
+  'Shielded':      { rounds: 1,  effects: { ac: 5 },                                          desc: '+5 AC until their next turn' },
+  'Hexed':         { rounds: 10, effects: { extraDamageOnHit: '1d6' },                        desc: '+1d6 necrotic when they hit' },
+  'Hunter’s Mark': { rounds: 10, effects: { extraDamageOnHit: '1d6' },                        desc: '+1d6 when they hit' },
+  'Fire Warded':   { rounds: 10, effects: { resist: ['fire'] },                              desc: 'Half damage from fire' },
+  'Cold Warded':   { rounds: 10, effects: { resist: ['cold'] },                              desc: 'Half damage from cold' },
+  'Mage Armor':    { rounds: 80, effects: { ac: 3 },                                          desc: '+3 AC' },
   'Hasted (Speed)':{ rounds: 10, effects: { ac: 2, extraAction: 1, speed: 30 },               desc: 'Faster, harder to hit, one more action' },
   'Invisible':     { rounds: 10, effects: { advAttack: true },                               desc: 'Unseen until they attack or cast' },
-  'Flying':        { rounds: 10, effects: { speed: 20 },                                      desc: 'Flight (adds speed)' },
-  'Protected':     { rounds: 10, effects: { ac: 1, save: 1 },                                 desc: '+1 AC and saves (Shield of Faith / Protection)' }
+  'Flying':        { rounds: 10, effects: { speed: 20 },                                      desc: 'In the air, 20 ft faster' },
+  'Protected':     { rounds: 10, effects: { ac: 1, save: 1 },                                 desc: '+1 to AC and saves' }
 };
 
 // Aggregate every active buff on a combatant into flat combat modifiers.
@@ -520,7 +520,7 @@ function saveAdvFor(combatant, magic) {
 function resolveSaveOutcome(c, ability, dc, roll, meta) {
   meta = meta || {};
   var sb = saveBonusFor(c, ability);
-  var total = (parseInt(roll) || 10) + sb;
+  var total = (parseInt(roll) || 10) + sb + (meta.rolled || 0);
   var passed = total >= dc;
   if (!passed && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(c, ability)) passed = true;
   var kind = meta.kind || 'apply';
@@ -605,7 +605,7 @@ function checkBonusFor(combatant, checkKey) {
 function resolveCheckOutcome(c, checkKey, dc, roll, meta) {
   meta = meta || {};
   var b = checkBonusFor(c, checkKey);
-  var total = (parseInt(roll) || 10) + b;
+  var total = (parseInt(roll) || 10) + b + (meta.rolled || 0);
   var passed = total >= dc;
   var label = meta.label || checkLabel(checkKey);
   if (passed) {
@@ -662,7 +662,7 @@ function processPlayerSkillCheck(req) {
   if (!pending || String(pending.id) !== String(req.checkId)) return;
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   window.pendingCheck = null; showCheckWaitBar();
-  if (c) resolveCheckOutcome(c, pending.check, pending.dc, req.roll, { label: pending.label, source: pending.source });
+  if (c) resolveCheckOutcome(c, pending.check, pending.dc, req.roll, { label: pending.label, source: pending.source, rolled: addTableDice(c, 'check', req.extra) });
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -673,9 +673,9 @@ function processPlayerRoll(req) {
   if (!pc || !(save ? ABILITY[save] : ABILITY[key] || SKILL_ABILITY[key]) || !req.roll) return;
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
   var asked = window.pendingCheck, owed = save && c && (window.saveQueue || []).find(function(q) { return q.combatantId === c.id && q.ability === save; });
-  if (c && asked && asked.combatantId === c.id && asked.check === key) { processPlayerSkillCheck({ checkId: asked.id, combatantId: c.id, roll: req.roll }); return; }
-  if (owed) { processPlayerSaveRoll({ saveId: owed.id, combatantId: c.id, roll: req.roll }); return; }
-  var who = c || { name: pc.name, conditions: [] }, b = save ? saveBonusFor(who, save) : checkBonusFor(who, key), name = save ? ABILITY[save] + ' save' : SKILL_ABILITY[key] ? checkLabel(key) : ABILITY[key];
+  if (c && asked && asked.combatantId === c.id && asked.check === key) { processPlayerSkillCheck({ checkId: asked.id, combatantId: c.id, roll: req.roll, extra: req.extra }); return; }
+  if (owed) { processPlayerSaveRoll({ saveId: owed.id, combatantId: c.id, roll: req.roll, extra: req.extra }); return; }
+  var who = c || { name: pc.name, conditions: [] }, b = (save ? saveBonusFor(who, save) : checkBonusFor(who, key)) + addTableDice(c, save ? 'save' : 'check', req.extra), name = save ? ABILITY[save] + ' save' : SKILL_ABILITY[key] ? checkLabel(key) : ABILITY[key];
   logCombat(pc.name + ' rolled ' + name, 'info', (req.roll + b) + ', a ' + req.roll + ' on the die');
   showToast(pc.name + ' rolled ' + (req.roll + b) + ' on ' + name, 'info', 9000);
   if (window.cloudSave) window.cloudSave();
@@ -771,10 +771,37 @@ function dmRollPendingSave(id) {
 function processPlayerSaveRoll(req) {
   var ps = takeSave(function(s) { return s.combatantId === req.combatantId && (!req.saveId || String(s.id) === String(req.saveId)); });
   if (!ps) return;
-  finishSave(ps, combatants.find(function(x) { return x.id === req.combatantId; }), req.roll);
+  var c = combatants.find(function(x) { return x.id === req.combatantId; });
+  finishSave(Object.assign({}, ps, { rolled: addTableDice(c, 'save', req.extra) }), c, req.roll);
 }
 
-// Attack roll modifier from conditions (Bless +2, Bane -2) and timed buffs
+// ─── Dice a player adds to their own d20 ─────────────────────
+// Real dice at a real table: the phone asks for them next to the d20 and sends
+// `extra: { Blessed: 3 }`. Left out, `flat` counts instead. `once`: gone when used.
+var TABLE_DICE = {
+  'Blessed':    { on: ['attack', 'save'], name: 'Bless', die: 4, flat: 2 },
+  'Baned':      { on: ['attack', 'save'], name: 'Bane', die: 4, flat: -2, minus: true },
+  'Bardic Die': { on: ['attack', 'save', 'check'], name: 'Your bard\'s die', die: 6, once: true },
+  'Guided':     { on: ['check'], name: 'Guidance', die: 4, once: true },
+  'Warded':     { on: ['save'], name: 'Resistance', die: 4, once: true }
+};
+function tableDice(c) { // what this hero can add right now, for their phone
+  return (c.conditions || []).filter(function(k) { return TABLE_DICE[k]; }).map(function(k) { return Object.assign({ key: k }, TABLE_DICE[k], k === 'Bardic Die' && c.bardicDie ? { die: c.bardicDie } : {}); });
+}
+// How far the rolled dice are from what is already counted, using up the ones that only work once
+function addTableDice(c, kind, extra) {
+  var sum = 0;
+  if (c && extra && typeof extra === 'object') tableDice(c).forEach(function(d) {
+    var n = parseInt(extra[d.key], 10); if (!n || n < 1 || n > d.die || d.on.indexOf(kind) < 0) return;
+    sum += (d.minus ? -n : n) - (d.flat || 0);
+    if (!d.once) return;
+    var link = c.condMeta && c.condMeta[d.key]; c.conditions = c.conditions.filter(function(x) { return x !== d.key; }); if (link) delete c.condMeta[d.key];
+    logCombat(c.name + ' added ' + d.name.replace(/^Your b/, 'the b'), 'info', '+' + n);
+  });
+  return sum;
+}
+
+// Attack roll modifier from conditions and timed buffs
 function conditionAttackMod(c) {
   var m = 0;
   (c.conditions || []).forEach(function(cn) {
@@ -1408,6 +1435,7 @@ function processPlayerCombatAction(req) {
       resolveCombatAction(req.combatantId, req.targetId, a, { roll: req.roll, source: 'player' });
       return;
     }
+    if (req.extra) a = Object.assign({}, a, { rolled: addTableDice(attacker, 'attack', req.extra) });
     var hr = attackHitResult(attacker, target, a, req.roll);
     if (hr.hit) {
       window.pendingDamage = {
@@ -1530,7 +1558,7 @@ function dmDoAction(attackerId, targetId, a, actionIdx) {
 function attackHitResult(attacker, target, a, roll) {
   var ctx = computeAttackContext(attacker, target, a);
   roll = Math.max(1, Math.min(20, parseInt(roll) || 1));
-  var condMod = conditionAttackMod(attacker);
+  var condMod = conditionAttackMod(attacker) + (a.rolled || 0); // rolled: Bless and the like, on real dice
   var bonus = (parseInt(a.bonus) || 0) + condMod;
   var total = roll + bonus;
   var effAC = (target.ac || 10) + conditionACMod(target);
@@ -2454,6 +2482,7 @@ function processCastSpell(req) {
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
   var link = spell.concentration ? { caster: caster.name, spell: spell.name } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
   if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds, caster); targets = []; feed.at = null; }
+  var diceMod = null; // Bless and the like, once for the whole spell
   targets.forEach(function(t) {
     var entry = { name: t.name, type: t.type }, baseDamage = oneRoll;
     t.conditions = t.conditions || [];
@@ -2482,11 +2511,12 @@ function processCastSpell(req) {
       logCombat(caster.name + ' healed ' + t.name + ' for ' + entry.healed + ' with ' + spell.name, 'heal');
     } else if (spell.kind === 'attack') {
       var roll = spell.sure ? 10 : req.roll ? Math.max(1, Math.min(20, parseInt(req.roll))) : rollD20WithAdvState(0);
-      var bonus = spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc);
+      if (diceMod === null) diceMod = conditionAttackMod(caster) + addTableDice(caster, 'attack', req.extra);
+      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + diceMod, tAC = (t.ac || 10) + conditionACMod(t);
       var total = roll + bonus;
-      var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= (t.ac || 10);
+      var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= tAC;
       if (spell.sure) entry.sure = true;
-      entry.roll = roll; entry.bonus = bonus; entry.total = total; entry.ac = t.ac || 10; entry.hit = hit;
+      entry.roll = roll; entry.bonus = bonus; entry.total = total; entry.ac = tAC; entry.hit = hit;
       if (hit) {
         var amt = roll === 20 && !typed ? baseDamage + rollDiceExpr(dice.replace(/[+-]\s*\d+$/, '')).total : baseDamage;
         var def = applyDamageWithDefenses(t, amt, spell.damageType);
@@ -3014,6 +3044,7 @@ function processPlayerInspire(req) {
   spendUse(heroOf(bard), 'bardic');
   target.conditions = target.conditions || [];
   if (target.conditions.indexOf('Bardic Die') < 0) target.conditions.push('Bardic Die');
+  var bLv = (heroOf(bard) || {}).level || 1; target.bardicDie = bLv >= 15 ? 12 : bLv >= 10 ? 10 : bLv >= 5 ? 8 : 6;
   logCombat(bard.name + ' inspired ' + target.name + ', who can add that die to one roll', 'heal');
   showToast(target.name + ' has a Bardic Inspiration die', 'success');
   renderCombatants();

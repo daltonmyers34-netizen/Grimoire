@@ -47,7 +47,7 @@ function collectState() {
 function applyState(s) {
   if (s.combatants)  combatants = s.combatants;
   if (s.npcs)        { npcs = s.npcs; renderNPCs(); }
-  if (s.locations && s.locations.length) { locations = s.locations; if(typeof renderLocations==='function') renderLocations(); }
+  if (s.locations) { locations = s.locations; if(typeof renderLocations==='function') renderLocations(); }
   if (s.party)       { party = s.party; if (typeof migratePartyWeapons === 'function') try { migratePartyWeapons(); party.forEach(fixWarlockSlots); } catch(e){}; try { localStorage.setItem('dm_party', JSON.stringify(party)); } catch(e){}; renderParty(); }
   if (s.presets)     { battlePresets = s.presets; localStorage.setItem('dm_presets', JSON.stringify(s.presets)); renderPresets(); }
   if (s.worldTotalHours !== undefined) { worldTotalHours = s.worldTotalHours; worldSeason = s.worldSeason||0; var ws = document.getElementById('world-season'); if (ws) ws.value = worldSeason; updateWorldDisplay(); }
@@ -203,9 +203,7 @@ function newCampaign() {
   party = []; localStorage.setItem('dm_party', '[]');
   partyInventory = []; localStorage.setItem('dm-party-inventory', '[]');
 
-  // NPCs + locations back to the preloaded defaults
-  if (typeof PRELOADED_NPCS !== 'undefined') npcs = [].concat(PRELOADED_NPCS);
-  if (typeof PRELOADED_LOCATIONS !== 'undefined') locations = [].concat(PRELOADED_LOCATIONS);
+  npcs = []; locations = [];
 
   // XP, world clock, encounters, messages, map
   totalXP = 0; xpLog = [];

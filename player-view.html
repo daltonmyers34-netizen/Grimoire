@@ -290,19 +290,26 @@ const clearNote = () => { const n = el('pv-note'); if (n) n.remove(); };
 // ── Entering a real die ──────────────────────────────────────
 // o: title, sub, bonus, adv (1 or -1), why, go, send(n), sticky, auto
 const ON_A_HIT = /^(shield|hellish rebuke)$/i; // the phone offers these when somebody hits you
+// o.kind ('attack', 'save', 'check'): Bless, a bard's die and the like get their own row
 function rollSheet(o) {
+  const dice = o.kind ? ((o.who || myCombatant(latestData) || {}).dice || []).filter(x => x.on.includes(o.kind)) : [], extra = {};
   let n = 0;
   showOverlay(head(o.title, o.sub) +
     (o.adv ? '<p class="adv' + (o.adv < 0 ? ' dis' : '') + '"><b>' + (o.adv > 0 ? 'Advantage' : 'Disadvantage') + '</b>' + (o.why ? ', ' + esc(o.why) : '') + '. Roll two dice and tap the ' + (o.adv > 0 ? 'higher' : 'lower') + ' one.</p>'
       : '<p class="sub">' + (o.why ? cap(esc(o.why)) + ', so it evens out. ' : '') + 'Roll your d20 and tap the number.</p>') +
     '<div class="pad">' + Array.from({ length: 20 }, (_, i) => '<button type="button" data-n="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>' +
+    dice.map(x => '<p class="sub plus">' + esc(x.name) + (x.once ? ', if you want it' : '') + ': roll a d' + x.die + (x.minus ? ' and take it off' : '') + '</p><div class="pad plus" style="grid-template-columns:repeat(' + ({ 4: 4, 8: 4, 10: 5 }[x.die] || 6) + ',1fr)" data-k="' + esc(x.key) + '">' + Array.from({ length: x.die }, (_, i) => '<button type="button" data-d="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>').join('') +
     '<p class="total" id="pv-total"></p><button type="button" class="b go wide" id="pv-roll-go" disabled>' + o.go + '</button>' +
     btns(...['<button type="button" class="b" id="pv-roll-auto">Roll it for me</button>', o.sticky ? '' : btn('Cancel', CLOSE)].filter(Boolean)), o.sticky);
-  const pad = [...document.querySelectorAll('.pad button')], go = el('pv-roll-go'), b = o.bonus || 0;
+  const pad = [...document.querySelectorAll('.pad:not(.plus) button')], go = el('pv-roll-go'), b = o.bonus || 0;
   const mark = v => pad.forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === v));
-  const set = v => { n = v; mark(v); go.disabled = false; el('pv-total').innerHTML = o.bonus === undefined ? '' : '<b>' + (v + b) + '</b>' + v + ' on the die, ' + fmtMod(b); };
+  const plus = () => dice.reduce((s, x) => s + (extra[x.key] ? (x.minus ? -extra[x.key] : extra[x.key]) - (o.counted ? x.flat || 0 : 0) : o.counted ? 0 : x.flat || 0), 0);
+  const show = () => { el('pv-total').innerHTML = !n || o.bonus === undefined ? '' : '<b>' + (n + b + plus()) + '</b>' + n + ' on the die, ' + fmtMod(b + plus()); };
+  const set = v => { n = v; mark(v); go.disabled = false; show(); };
+  const more = (k, v) => { extra[k] = extra[k] === v ? 0 : v; document.querySelectorAll('.pad.plus[data-k="' + k + '"] button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.d === extra[k])); show(); };
+  document.querySelectorAll('.pad.plus button').forEach(x => x.addEventListener('click', () => more(x.parentNode.dataset.k, +x.dataset.d)));
   pad.forEach(x => x.addEventListener('click', () => set(+x.dataset.n)));
-  go.addEventListener('click', () => { if (n) o.send(n); });
+  go.addEventListener('click', () => { if (n) o.send(n, Object.keys(extra).some(k => extra[k]) ? extra : undefined, n + b + plus()); });
   const auto = el('pv-roll-auto'), die = () => Math.ceil(Math.random() * 20);
   auto.addEventListener('click', () => {
     auto.disabled = true; let t = 0;
@@ -311,6 +318,7 @@ function rollSheet(o) {
       const v = die();
       if (++t > 14) { // with advantage or disadvantage it really rolls two
         const two = o.adv ? die() : v; set(o.adv > 0 ? Math.max(v, two) : Math.min(v, two)); buzz('hit'); auto.disabled = false;
+        dice.forEach(x => { if (!x.once && !extra[x.key]) more(x.key, Math.ceil(Math.random() * x.die)); });
         if (o.adv) el('pv-total').insertAdjacentHTML('beforeend', '<br>Rolled ' + v + ' and ' + two); return;
       }
       mark(v); setTimeout(spin, 40 + t * t);
@@ -381,8 +389,8 @@ function useAction(i) {
 }
 function attackRoll(a, me, t) {
   const ctx = pvAttackContext(me, t, a);
-  rollSheet({ title: esc(a.name), sub: 'At ' + esc(t.name), bonus: a.bonus || 0, adv: ctx.net, why: ctx.notes.join(', '), go: 'Attack', send: roll => {
-    closeOverlay(); ask('action', { combatantId: me.id, targetId: t.id, action: a, roll }); note(a.name + ' at ' + t.name + '…', 8000);
+  rollSheet({ title: esc(a.name), sub: 'At ' + esc(t.name), bonus: a.bonus || 0, adv: ctx.net, why: ctx.notes.join(', '), go: 'Attack', kind: 'attack', who: me, send: (roll, extra) => {
+    closeOverlay(); ask('action', { combatantId: me.id, targetId: t.id, action: a, roll, extra }); note(a.name + ' at ' + t.name + '…', 8000);
   } });
 }
 
@@ -410,9 +418,10 @@ const PV_COND_INFO = {
   'Hastened': 'One extra action, +2 AC and double speed.',
   'Slowed': 'Half speed and 2 less AC.',
   'Shielded': '+5 AC until your next turn.',
-  'Blessed': '+2 on attacks and saves.',
-  'Baned': '2 less on attacks and saves.',
-  'Bardic Die': 'You hold a bard\'s die. Add it to one attack, check or save, and tell the table when you do.',
+  'Blessed': 'Roll a d4 with every attack and save and add it.',
+  'Baned': 'Roll a d4 with every attack and save and take it off.',
+  'Guided': 'Add a d4 to your next check.', 'Warded': 'Add a d4 to your next save.',
+  'Bardic Die': 'You hold a bard\'s die. Add it to one attack, check or save. You can decide after you see the d20.',
   'Half Cover': '+2 AC and +2 on Dexterity saves.',
   '3/4 Cover': '+5 AC and +5 on Dexterity saves.',
   'Stable': 'At 0 HP, but no longer dying.',
@@ -769,14 +778,14 @@ function placeAoECast(center) {
 }
 function finishCast(s, slotLevel, targeting, target, many) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), up = Math.max(0, slotLevel - (s.level || 0));
-  const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me.id, pcId: pc.id, spell: s, slotLevel, roll, damageRoll }, targeting)); note('Casting ' + s.name + '…', 8000); };
+  let extra; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me.id, pcId: pc.id, spell: s, slotLevel, roll, damageRoll, extra }, targeting)); note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
     if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
     amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '')), go: 'Cast it', send: v => send(roll, v), auto: () => send(roll, null) });
   };
   if (s.kind !== 'attack' || s.sure) { amount(null); return; }
   const ctx = target ? pvAttackContext(me, target, { name: s.name, range: s.range || 60 }) : { net: 0, notes: [] };
-  rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice ? 'Now the damage' : 'Cast it', send: amount });
+  rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice ? 'Now the damage' : 'Cast it', kind: 'attack', who: me, send: (roll, more) => { extra = more; amount(roll); } });
 }
 
 // ── Helping, inspiring, waiting for the moment ───────────────
@@ -807,7 +816,7 @@ window._pvScore = k => {
 window._pvRoll = key => {
   const pc = myPC(latestData), n = nums(pc), save = key.startsWith('save:') ? key.slice(5) : '', name = save ? ABILITY[save] + ' save' : SKILLS[key] ? skillName(key) : ABILITY[key] + ' check', b = save ? n.save[save] : n.check[key];
   const poor = ((myCombatant(latestData) || {}).conditions || []).find(c => c === 'Poisoned' || c === 'Frightened') || (n.tired > (save ? 2 : 0) ? 'exhausted' : '');
-  rollSheet({ title: name, bonus: b, adv: poor && !(save && poor !== 'exhausted') ? -1 : 0, why: poor && !(save && poor !== 'exhausted') ? 'you\'re ' + low(poor) : '', go: 'Tell the DM', send: roll => { closeOverlay(); ask('roll', { pcId: pc.id, key, roll }); note(name + ': ' + (roll + b)); } });
+  rollSheet({ title: name, bonus: b, adv: poor && !(save && poor !== 'exhausted') ? -1 : 0, why: poor && !(save && poor !== 'exhausted') ? 'you\'re ' + low(poor) : '', go: 'Tell the DM', kind: save ? 'save' : 'check', counted: true, send: (roll, extra, total) => { closeOverlay(); ask('roll', { pcId: pc.id, key, roll, extra }); note(name + ': ' + total); } });
 };
 
 // ── Questions the DM's app is waiting on ─────────────────────
@@ -854,13 +863,13 @@ const forWho = who => tableMode ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
   rollSheet({ title: forWho(who) + (ABILITY[low(ps.ability)] || ps.ability) + ' save', sub: (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.',
-    bonus: ps.bonus, adv: ps.adv < 0 ? -1 : 0, why: ps.adv < 0 ? 'you\'re exhausted' : '', go: 'Send it', sticky: true, send: roll => answer('saveRoll', it => ({ saveId: it.id, roll }), 'You rolled ' + (roll + ps.bonus)) });
+    bonus: ps.bonus, adv: ps.adv < 0 ? -1 : 0, why: ps.adv < 0 ? 'you\'re exhausted' : '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total) });
 }
 function showInitPrompt(pi, who) {
   rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
 }
 function showCheckPrompt(pk, who) {
-  rollSheet({ title: forWho(who) + esc(pk.label), sub: 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, go: 'Send it', sticky: true, send: roll => answer('skillCheck', it => ({ checkId: it.id, roll }), 'You rolled ' + (roll + pk.bonus)) });
+  rollSheet({ title: forWho(who) + esc(pk.label), sub: 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
 }
 function showDamagePrompt(pd, who) {
   amountSheet({ title: forWho(who) + (pd.crit ? 'Critical hit on ' : 'You hit ') + esc(pd.targetName), sub: 'Roll <b>' + esc(pd.dice) + '</b>' + (pd.damageType ? ' ' + esc(low(pd.damageType)) : '') + (pd.sneak ? ' and <b>' + esc(pd.sneak) + '</b> for Sneak Attack' : '') + ', then type the total.' + (pd.crit ? ' The dice are doubled already.' : ''),
@@ -1039,7 +1048,7 @@ function renderRoot(d) {
 function tags(c, small) {
   if (!c) return '';
   const meta = c.condMeta || {}, rounds = n => typeof n === 'number' ? ', ' + n + (n === 1 ? ' round' : ' rounds') : '', on = small ? 'span' : 'button type="button"', off = small ? 'span' : 'button';
-  const good = ['Raging', 'Reckless', 'Dodging', 'Disengaged', 'Hastened', 'Shielded', 'Blessed', 'Bardic Die', 'Half Cover', '3/4 Cover', 'Stable', 'Hidden', 'Helped', 'Invisible'];
+  const good = ['Raging', 'Reckless', 'Dodging', 'Disengaged', 'Hastened', 'Shielded', 'Blessed', 'Bardic Die', 'Guided', 'Warded', 'Half Cover', '3/4 Cover', 'Stable', 'Hidden', 'Helped', 'Invisible'];
   const out = (c.conditions || []).map(n => '<' + on + ' class="tag' + (good.includes(n) ? ' up' : '') + '"' + (small ? '' : ' data-c="' + esc(n) + '" onclick="_pvCond(this.dataset.c)"') + '>' + esc(n) + esc(rounds((meta[n] || {}).rounds)) + '</' + off + '>');
   if (!small) {
     (c.buffs || []).forEach(b => out.push('<span class="tag up">' + esc(b.name) + (b.rounds > 60 ? '' : rounds(b.rounds)) + '</span>'));

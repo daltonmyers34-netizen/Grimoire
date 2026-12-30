@@ -44,6 +44,8 @@ var SPELL_GIVES = {
     var h = heroOf(t); if (h && wornArmor(h)) return { no: t.name + ' is wearing armor, so it does nothing' };
     giveEffect(t, 'Mage Armor', A_LONG_TIME, { ac: h ? Math.max(0, 13 + hMod(effectiveAbility(h, 'dex')) - baseAC(h)) : 3 }); return 'wrapped in Mage Armor';
   },
+  'guidance': function(t, o) { sufferCondition(t, 'Guided', { duration: 10, link: o.link }); return 'guided on their next check'; },
+  'resistance': function(t, o) { sufferCondition(t, 'Warded', { duration: 10, link: o.link }); return 'warded for their next save'; },
   'shield of faith': function(t, o) { giveEffect(t, 'Shield of Faith', 100, { ac: 2 }, o.link); return 'shielded by faith'; },
   'barkskin': function(t, o) { giveEffect(t, 'Barkskin', 600, { ac: Math.max(0, 16 - (t.ac || 10) - conditionACMod(t)) }, o.link); return 'as tough as bark'; },
   'longstrider': function(t) { giveEffect(t, 'Longstrider', 600, { speed: 10 }); return 'faster'; },

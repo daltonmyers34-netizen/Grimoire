@@ -73,6 +73,7 @@ function publicCombatant(c) {
   if (c.type === 'ally') {
     var ally = Object.assign({}, c);
     delete ally.dropLoot; delete ally.xpBanked;
+    if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
     // How far they can really go this turn (boots, haste, exhaustion, Dash), so the phone never guesses
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return ally;

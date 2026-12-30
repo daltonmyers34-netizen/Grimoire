@@ -107,6 +107,7 @@ details summary { min-height: 40px; display: flex; align-items: center; cursor: 
 .pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin: 4px 0 12px; }
 .pad button { height: 52px; border-radius: 8px; border: 1px solid #4b3e31; background: var(--raise); font-size: 21px; font-weight: 700; text-align: center; }
 .pad button[aria-pressed=true] { background: var(--gold); border-color: var(--gold); color: #1b1408; }
+.pad.plus button { height: 44px; font-size: 18px; } .sub.plus { margin: 0 0 6px; }
 .total { min-height: 40px; margin-bottom: 10px; text-align: center; color: var(--soft); font-size: 17px; } .total b { font-size: 30px; color: var(--text); margin-right: 8px; vertical-align: -3px; }
 .adv { padding: 9px 12px; border-radius: 8px; margin-bottom: 10px; background: #1f3029; color: #b9e6d6; } .adv.dis { background: #37231c; color: #f6c0b1; }
 #pv-amount { font-size: 28px; font-weight: 700; text-align: center; min-height: 62px; }
