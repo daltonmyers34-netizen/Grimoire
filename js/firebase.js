@@ -276,7 +276,7 @@ function buildPlayerView(state) {
     pvMessages: state.pvMessages || {},
     pvPartyMessage: state.pvPartyMessage || '',
     mapState: pub.mapState,
-    worldMap: (state.worldMap && state.worldMap.image) ? state.worldMap : null,
+    worldMap: publicWorld(state.worldMap),
     actionFeed: publicFeed(window.lastActionResult),
     pendingReaction: window.pendingReaction || null,
     pendingSmite: window.pendingSmite || null,

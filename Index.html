@@ -6,6 +6,7 @@
 <title>The Dungeon Master's Grimoire</title>
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/pins.css">
 </head>
 <body data-area="play" data-tab="initiative">
 
@@ -229,11 +230,11 @@
 
   <div class="map-setup">
     <div class="set-row"><span>Draw a new one</span><div>
-      <button class="btn btn-ghost btn-sm" onclick="mapGenDungeon()">Dungeon</button>
-      <button class="btn btn-ghost btn-sm" onclick="mapGenTavern()">Tavern</button>
-      <button class="btn btn-ghost btn-sm" onclick="mapGenForest()">Forest</button>
-      <button class="btn btn-ghost btn-sm" onclick="mapGenTown()">Town</button>
-      <button class="btn btn-ghost btn-sm" onclick="mapNewMap()">Empty</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenDungeon)">Dungeon</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTavern)">Tavern</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenForest)">Forest</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTown)">Town</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapNewMap)">Empty</button>
     </div></div>
     <div class="set-row"><span>Your own picture</span><div>
       <label class="btn btn-ghost btn-sm">Upload<input type="file" accept="image/*" hidden onchange="if(this.files[0])uploadBattleMapImage(this.files[0]);this.value='';"></label>
@@ -635,7 +636,9 @@
 <script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
 <script src="js/board2d.js"></script>
+<script src="js/worldpaint.js"></script>
 <script src="js/map.js"></script>
+<script src="js/worldmap.js"></script>
 <script src="js/quests.js"></script>
 <script src="js/spell-text.js"></script>
 <script src="js/find.js"></script>

@@ -123,6 +123,11 @@ function projectForPlayers(state) {
   }
   return out;
 }
+// The world map without the places players haven't found, or the DM's links
+function publicWorld(w) {
+  if (!w || !(w.image || w.seed)) return null; var party = w.party || null;
+  return { image: w.image || null, seed: w.seed || null, name: w.name || '', party: party, pins: (w.pins || []).filter(function(p) { return !p.hidden; }).map(function(p) { return { id: p.id, name: p.name, kind: p.kind, x: p.x, y: p.y, note: p.note || '' }; }) };
+}
 // A character as the table may see it, with attacks already worked out by the
 // DM's rules engine so the phone never has to redo (and get wrong) the maths.
 function publicCharacter(pc) {

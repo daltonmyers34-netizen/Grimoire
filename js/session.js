@@ -63,7 +63,7 @@ function applyState(s) {
   if (s.savedEncounters) { savedEncounters = s.savedEncounters; if(typeof renderSavedEncounters==='function') renderSavedEncounters(); }
   if (s.mapState && typeof mapState !== 'undefined') { mapState = s.mapState; if(typeof renderMap==='function') renderMap(); }
   if (s.savedMaps && typeof savedMaps !== 'undefined') { savedMaps = s.savedMaps; if(typeof renderSavedMaps==='function') renderSavedMaps(); }
-  if (s.worldMap && typeof worldMap !== 'undefined') { worldMap = s.worldMap; }
+  if (s.worldMap && typeof worldMap !== 'undefined') { worldMap = s.worldMap; if (typeof renderWorldMapTab === 'function' && document.body.dataset.tab === 'worldmap') renderWorldMapTab(); }
   if (s.battlefieldLoot && typeof battlefieldLoot !== 'undefined') { battlefieldLoot = s.battlefieldLoot; }
   if (typeof shops !== 'undefined') { shops = s.shops || []; if (typeof renderShopsPanel === 'function') renderShopsPanel(); }
   if (typeof trades !== 'undefined') { trades = s.trades || []; if (typeof renderTradeInbox === 'function') renderTradeInbox(); }

@@ -239,7 +239,8 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; }
 .written { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; } .written h2 { font: 600 22px var(--display); } .written p { margin: 8px 0; max-width: 75ch; color: var(--soft); } .written p b { color: var(--text); }
 .find-big { font-size: 20px; min-height: 50px; } .find-row { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px 6px; } .find-row:hover, .find-row.on { background: var(--raise); } .find-row b { font-size: 18px; } .find-row span { color: var(--dim); margin-left: 8px; }
 .find-body { padding: 4px 6px 14px; border-bottom: 1px solid var(--line); color: var(--soft); } .find-body p { margin: 6px 0; } .find-body b { color: var(--text); } #find-out, #find-page-out { margin-top: 10px; } #find-page-out:not(:empty) { margin-bottom: 22px; } #find-out { max-height: 62vh; overflow-y: auto; }
-#worldmap-view img { max-width: 100%; max-height: 76vh; border-radius: 8px; display: block; margin: 0 auto; cursor: zoom-in; }
+#wm-scroll { overflow: auto; max-height: 76vh; border-radius: 8px; } #wm-map { position: relative; margin: 0 auto; cursor: crosshair; user-select: none; } #wm-map img { width: 100%; display: block; }
+.wm-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; } .pin:hover b { text-decoration: underline; }
 
 /* ===== Dice (in the top bar) ===== */
 .dice-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .die-btn { background: var(--raise); border: 1px solid #4b3e31; border-radius: 6px; min-height: 46px; font-size: 18px; font-weight: 700; } .die-btn:hover { border-color: var(--gold); }
