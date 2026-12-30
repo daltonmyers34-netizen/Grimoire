@@ -194,12 +194,12 @@ function closeModal(modalId) {
 // TOAST NOTIFICATIONS
 // ============================================================
 let _toastTimer = null;
-function showToast(msg, type) {
+function showToast(msg, type, ms) {
   let t = document.getElementById('dm-toast');
   if (!t) { t = document.createElement('div'); t.id = 'dm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
   t.className = type || 'info'; t.textContent = msg; t.style.opacity = '1';
   clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(function() { t.style.opacity = '0'; _toastTimer = setTimeout(function() { t.remove(); }, 350); }, Math.max(3000, String(msg).length * 55));
+  _toastTimer = setTimeout(function() { t.style.opacity = '0'; _toastTimer = setTimeout(function() { t.remove(); }, 350); }, ms || Math.max(3000, String(msg).length * 55));
 }
 
 // ============================================================

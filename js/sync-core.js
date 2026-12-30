@@ -135,7 +135,24 @@ function publicCharacter(pc) {
     out.spells = (pc.spells || []).map(function(s) { return spellCost(s) === 'bonus' ? Object.assign({}, s, { cost: 'bonus' }) : s; });
     out.cunning = hasCunningAction(pc);
   }
+  if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
+  if (typeof itemLine === 'function') out.inventory = (pc.inventory || []).map(function(i) {
+    return Object.assign({}, i, { line: itemLine(i), worth: itemValue(i), spot: equipGroupFor(i) });
+  });
   return out;
+}
+// Every number on the character sheet, with gear and spells counted in. The phone only shows these.
+function heroNumbers(pc) {
+  var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }) || { name: pc.name, conditions: [] };
+  var lv = parseInt(pc.level, 10) || 1, n = { score: {}, check: {}, save: {}, prof: getProfBonus(lv), saveProf: SAVE_PROFICIENCIES[pc.cls] || [] };
+  Object.keys(ABILITY).forEach(function(k) { n.score[k] = effectiveAbility(pc, k); n.check[k] = checkBonusFor(c, k); n.save[k] = saveBonusFor(c, k); });
+  Object.keys(SKILL_ABILITY).forEach(function(k) { n.check[k] = checkBonusFor(c, k); });
+  n.ac = effectiveAC(pc) + (buffMods(c).ac || 0);
+  n.speed = combatantSpeedFt(c, parseInt(pc.speed, 10) || 30);
+  n.tired = exhaustionLevel(c);
+  if (pc.cls in CASTING_ABILITY && (pc.spells || []).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
+  n.xp = heroXP(pc); n.xpNext = LEVEL_XP[lv] || 0;
+  return n;
 }
 
 // ── Cleaning what phones send ────────────────────────────────

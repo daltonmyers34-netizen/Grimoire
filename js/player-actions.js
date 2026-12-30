@@ -679,6 +679,21 @@ function processPlayerSkillCheck(req) {
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
+// A player tapped a skill, score or save on their own phone and typed in their d20.
+// If the DM had just asked for that very roll, this answers it.
+function processPlayerRoll(req) {
+  var pc = party.find(function(p) { return p.id === req.pcId; }), key = String(req.key || ''), save = key.indexOf('save:') === 0 ? key.slice(5) : '';
+  if (!pc || !(save ? ABILITY[save] : ABILITY[key] || SKILL_ABILITY[key]) || !req.roll) return;
+  var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
+  var asked = window.pendingCheck, owed = save && c && (window.saveQueue || []).find(function(q) { return q.combatantId === c.id && q.ability === save; });
+  if (c && asked && asked.combatantId === c.id && asked.check === key) { processPlayerSkillCheck({ checkId: asked.id, combatantId: c.id, roll: req.roll }); return; }
+  if (owed) { processPlayerSaveRoll({ saveId: owed.id, combatantId: c.id, roll: req.roll }); return; }
+  var who = c || { name: pc.name, conditions: [] }, b = save ? saveBonusFor(who, save) : checkBonusFor(who, key), name = save ? ABILITY[save] + ' save' : SKILL_ABILITY[key] ? checkLabel(key) : ABILITY[key];
+  logCombat(pc.name + ' rolled ' + name, 'info', (req.roll + b) + ', a ' + req.roll + ' on the die');
+  showToast(pc.name + ' rolled ' + (req.roll + b) + ' on ' + name, 'info', 9000);
+  if (window.cloudSave) window.cloudSave();
+}
+
 // DM: ask a creature for an ability/skill check. Player allies roll on their phone;
 // monsters roll in the DM modal. Opens a small picker for the skill + DC.
 function dmRequestCheck(combatantId) {
@@ -1234,6 +1249,7 @@ function processPlayerAction(req) {
     else if (req.type === 'ready') processPlayerReady(req);
     else if (req.type === 'saveRoll') processPlayerSaveRoll(req);
     else if (req.type === 'skillCheck') processPlayerSkillCheck(req);
+    else if (req.type === 'roll') processPlayerRoll(req);
     else if (req.type === 'pickupLoot') processPickupLoot(req);
     else if (req.type === 'partyNote') processPartyNote(req);
     else if (req.type === 'stashTake') processStashTake(req);
@@ -2449,7 +2465,7 @@ function processCastSpell(req) {
     var t = combatants.find(function(x) { return x.id === req.targetId; });
     if (t) targets.push(t);
   }
-  if (!targets.length) { showToast('Nobody is standing in ' + spell.name, 'info'); }
+  if (!targets.length) { if (spell.aoeFt) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name, 'info'); }
 
   // Upcast: +upcastDice per level above base
   var dice = spell.dice || '';

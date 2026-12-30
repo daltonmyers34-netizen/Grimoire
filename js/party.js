@@ -570,11 +570,7 @@ function addPCToInitiative(id) {
   init = Math.max(1, init);
   addHero(pc, init);
   finishRosterChange();
-  // Switch to initiative tab
-  document.querySelectorAll('.section').forEach(function(s) { s.classList.remove('active'); });
-  document.getElementById('tab-initiative').classList.add('active');
-  document.querySelectorAll('.nav-tab').forEach(function(t) { t.classList.remove('active'); });
-  document.querySelector('.nav-tab[onclick*="initiative"]').classList.add('active');
+  switchTab('initiative');
   showToast(pc.name + ' added with initiative ' + init, 'success');
 }
 
