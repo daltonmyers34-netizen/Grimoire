@@ -1075,7 +1075,7 @@ function turnBar(d) {
 }
 function renderNav(d, pc) {
   const nav = el('pv-nav'); if (tableMode || !pc) { nav.innerHTML = ''; return; }
-  const fight = (d.combatants || []).length > 0, map = !!(d.mapState && d.mapState.cols), offers = pvMyOffers(d).length + pvIncomingSwaps(d).length;
+  const fight = d.combatActive || (d.combatants || []).some(c => c.type === 'enemy' && c.hp > 0), map = !!(d.mapState && d.mapState.cols), offers = pvMyOffers(d).length + pvIncomingSwaps(d).length;
   const tabs = [['character', 'You'], ...(fight || map ? [['map', fight ? 'Fight' : 'Map']] : []), ['inventory', 'Bag'], ...(pvHasShopping(d) ? [['shop', 'Trade']] : []), ['journal', 'Party']];
   if (!tabs.some(t => t[0] === activeTab)) activeTab = 'character';
   nav.innerHTML = tabs.map(([k, name]) => '<button type="button" class="nav-b"' + (k === activeTab ? ' aria-current="page"' : '') + ' onclick="_pvTab(\'' + k + '\')">' + name + (k === 'shop' && offers ? '<i>' + offers + '</i>' : k === 'inventory' && onGround(d).length ? '<i>' + onGround(d).length + '</i>' : '') + '</button>').join('');
@@ -1286,7 +1286,8 @@ function useItemReq(id) {
 window._pvUse = useItemReq;
 
 // ── Shops and trades ─────────────────────────────────────────
-let pvShopId = null, pvCart = { items: [], tradeIns: [] }; // items: [{id, qty}], tradeIns: [item id]
+let pvShopId = null, pvCart = { items: [] }; // items: [{id, qty}]
+const picked = { give: {}, want: {}, sell: {} }; // item id: how many
 const pvMyOffers = d => (d.trades || []).filter(t => t.pcId && String(t.pcId) === selectedPcId && t.status === 'awaiting-player');
 const pvIncomingSwaps = d => (d.trades || []).filter(t => t.kind === 'p2p' && String(t.bPcId) === selectedPcId && t.status === 'pending');
 const pvMySwaps = d => (d.trades || []).filter(t => t.kind === 'p2p' && String(t.aPcId) === selectedPcId && t.status === 'pending');
@@ -1305,35 +1306,41 @@ function renderShop(d, pc) {
     ((shop.items || []).map(it => { const n = (pvCart.items.find(c => c.id === it.id) || {}).qty || 0; return '<div class="row"><span class="grow"><b>' + esc(it.name) + '</b><small>' + it.price + ' gold' + (it.per > 1 ? ' for ' + it.per : '') + (it.qty > 1 ? ', ' + it.qty + ' left' : '') + '</small></span>' + (n ? '<button type="button" class="b" aria-label="One less" onclick="_pvCart(' + it.id + ',-1)">−</button><b>' + n + '</b>' : '') + (n < (it.qty || 1) ? btn(n ? '+' : 'Add', '_pvCart(' + it.id + ',1)') : '') + '</div>'; }).join('') || '<p class="empty">Sold out.</p>') + '</div>';
   const cart = pvCart.items.map(c => ({ qty: c.qty, item: (shop.items || []).find(i => i.id === c.id) })).filter(c => c.item), sell = (pc.inventory || []).some(i => !i.equipped);
   if (!cart.length && !pvCart.sell) return h + (sell ? btn('Sell something', '_pvSell()', 'wide') : '');
-  const rate = shop.buyback ?? 0.5, total = cart.reduce((n, c) => n + c.item.price * c.qty, 0), spare = (pc.inventory || []).filter(i => !i.equipped), worth = i => Math.round((i.worth || 0) * rate), credit = spare.filter(i => pvCart.tradeIns.includes(i.id)).reduce((n, i) => n + worth(i), 0), owed = total - credit, back = -owed;
-  return h + '<div class="sec pay"><h3>' + (!cart.length ? 'What are you selling?' : shop.quick ? 'You\'re buying' : 'Your offer') + '</h3>' + (cart.length ? '<p>' + goods(cart.map(c => ({ name: c.item.name, qty: c.qty }))) + ', ' + total + ' gold</p>' : '') + (spare.length ? '<details' + (pvCart.fold || pvCart.sell ? ' open' : '') + ' ontoggle="_pvFold(this.open)"><summary>' + (cart.length ? 'Pay with things from your bag too' : 'They pay ' + Math.round(rate * 100) + '% of what it\'s worth') + '</summary><div class="picks">' + spare.map(i => btn(esc(i.name) + (i.qty > 1 ? ' (' + i.qty + ')' : '') + ' for ' + worth(i), '_pvTradeIn(' + i.id + ')', pvCart.tradeIns.includes(i.id) ? 'on' : '')).join('') + '</div></details>' : '') +
-    btns(btn('Never mind', '_pvCartClear()'), '<button type="button" class="b go" onclick="_pvOffer(' + owed + ')"' + (gold >= owed && (cart.length || pvCart.tradeIns.length) ? '' : ' disabled') + '>' + (gold < owed ? owed + ' gold is too much' : !cart.length ? (back > 0 ? 'Sell for ' + back + ' gold' : 'Pick something') : back > 0 ? 'Swap, get ' + back + ' gold back' : !owed ? 'Swap' : (shop.quick ? 'Buy for ' : 'Offer ') + owed + ' gold') + '</button>') + '</div>';
+  const rate = shop.buyback ?? 0.5, total = cart.reduce((n, c) => n + c.item.price * c.qty, 0), spare = spareOf(pc), some = (i, n) => i.qty > 1 ? (i.worth || 0) / (i.slot === 'ammo' ? Math.ceil(i.qty / 20) : i.qty) * (i.slot === 'ammo' ? Math.ceil(n / 20) : n) : i.worth || 0, worth = i => Math.round(some(i, picked.sell[i.id] || i.qty) * rate), handed = spare.filter(i => picked.sell[i.id]), credit = handed.reduce((n, i) => n + worth(i), 0), owed = total - credit, back = -owed;
+  return h + '<div class="sec pay"><h3>' + (!cart.length ? 'What are you selling?' : shop.quick ? 'You\'re buying' : 'Your offer') + '</h3>' + (cart.length ? '<p>' + goods(cart.map(c => ({ name: c.item.name, qty: c.qty }))) + ', ' + total + ' gold</p>' : '') + (spare.length ? '<details' + (pvCart.fold || pvCart.sell ? ' open' : '') + ' ontoggle="_pvFold(this.open)"><summary>' + (cart.length ? 'Pay with things from your bag too' : 'They pay ' + Math.round(rate * 100) + '% of what it\'s worth') + '</summary>' + picks('sell', pc, i => ' for ' + worth(i)) + '</details>' : '') +
+    btns(btn('Never mind', '_pvCartClear()'), '<button type="button" class="b go" onclick="_pvOffer(' + owed + ')"' + (gold >= owed && (cart.length || handed.length) ? '' : ' disabled') + '>' + (gold < owed ? owed + ' gold is too much' : !cart.length ? (back > 0 ? 'Sell for ' + back + ' gold' : 'Pick something') : back > 0 ? 'Swap, get ' + back + ' gold back' : !owed ? 'Swap' : (shop.quick ? 'Buy for ' : 'Offer ') + owed + ' gold') + '</button>') + '</div>';
 }
 const again = () => renderRoot(latestData);
-window._pvShop = id => { pvShopId = id; pvCart = { items: [], tradeIns: [] }; again(); };
+window._pvShop = id => { pvShopId = id; pvCart = { items: [] }; picked.sell = {}; again(); };
 window._pvCart = (id, by) => { const c = pvCart.items.find(x => x.id === id); if (c) c.qty += by; else pvCart.items.push({ id, qty: 1 }); pvCart.items = pvCart.items.filter(x => x.qty > 0); again(); };
-window._pvTradeIn = id => { const t = pvCart.tradeIns, i = t.indexOf(id); if (i >= 0) t.splice(i, 1); else t.push(id); again(); };
+// Things from a bag to hand over: tap to pick, and for a pile say how many
+const spareOf = pc => (pc.inventory || []).filter(i => !i.equipped), handing = key => Object.entries(picked[key]).map(([id, qty]) => ({ id: +id, qty }));
+const picks = (key, pc, tag) => { const spare = spareOf(pc), on = picked[key]; return '<div class="picks">' + (spare.map(i => btn(esc(i.name) + (i.qty > 1 ? ' (' + i.qty + ')' : '') + (tag ? tag(i) : ''), "_pvPick('" + key + "'," + i.id + ')', on[i.id] ? 'on' : '')).join('') || '<span class="dim">Nothing to spare</span>') + '</div>' +
+  spare.filter(i => on[i.id] && i.qty > 1).map(i => { const by = i.slot === 'ammo' ? 5 : 1, b = (l, n, off) => '<button type="button" class="b" aria-label="' + (n < 0 ? 'Fewer' : 'More') + '" onclick="_pvPick(\'' + key + '\',' + i.id + ',' + n + ')"' + (off ? ' disabled' : '') + '>' + l + '</button>'; return '<div class="row"><span class="grow">' + esc(i.name) + '<small>of ' + i.qty + '</small></span>' + b('−', -by, on[i.id] <= 1) + '<b>' + on[i.id] + '</b>' + b('+', by, on[i.id] >= i.qty) + '</div>'; }).join(''); };
+let picksOf = {}; // whose bag each list in the open sheet shows
+const pickList = (key, pc) => { picked[key] = {}; picksOf[key] = pc; return '<div id="pk-' + key + '">' + picks(key, pc) + '</div>'; };
+window._pvPick = (key, id, by) => {
+  const pc = key === 'sell' ? myPC(latestData) : picksOf[key], it = (pc.inventory || []).find(i => i.id === id), on = picked[key]; if (!it) return;
+  if (by) on[id] = Math.max(1, Math.min(it.qty || 1, on[id] === 1 && by > 1 ? by : on[id] + by)); else if (on[id]) delete on[id]; else on[id] = key === 'sell' || it.slot === 'ammo' ? it.qty || 1 : 1;
+  if (key === 'sell') again(); else el('pk-' + key).innerHTML = picks(key, pc);
+};
 window._pvFold = open => { pvCart.fold = open; };
 window._pvSell = () => { pvCart.sell = true; again(); };
 window._pvCartClear = () => window._pvShop(pvShopId);
-window._pvOffer = payGold => { const pc = myPC(latestData); if (!pc || !pvCart.items.length && !pvCart.tradeIns.length) return; ask('tradeOffer', { pcId: pc.id, shopId: pvShopId, get: pvCart.items, payGold, payItems: pvCart.tradeIns }); note(((latestData.shops || []).find(s => s.id === pvShopId) || {}).quick ? payGold < 0 ? 'You got ' + -payGold + ' gold' : payGold ? 'Paid ' + payGold + ' gold' : 'Swapped' : 'Your DM has your offer'); window._pvCartClear(); };
+window._pvOffer = payGold => { const pc = myPC(latestData); if (!pc || !pvCart.items.length && !handing('sell').length) return; ask('tradeOffer', { pcId: pc.id, shopId: pvShopId, get: pvCart.items, payGold, payItems: handing('sell') }); note(((latestData.shops || []).find(s => s.id === pvShopId) || {}).quick ? payGold < 0 ? 'You got ' + -payGold + ' gold' : payGold ? 'Paid ' + payGold + ' gold' : 'Swapped' : 'Your DM has your offer'); window._pvCartClear(); };
 window._pvDeal = (tradeId, yes) => { const pc = myPC(latestData); if (pc) ask(yes ? 'tradeAccept' : 'tradeDecline', { pcId: pc.id, tradeId }); };
 window._pvCounter = tradeId => {
-  const pc = myPC(latestData), t = (latestData.trades || []).find(x => x.id === tradeId), give = new Set(); if (!pc || !t) return;
-  showOverlay(head('Haggle', 'What would you give for ' + goods(t.get) + '?') + '<label class="fld">Gold<input id="pv-counter-gold" type="number" inputmode="numeric" min="0" value="' + (t.payGold || 0) + '"></label>' + swapPicks('give', pc, give) + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-counter-go">Make the offer</button>'), false, true);
-  onPick('give', id => togglePick('give', id, give));
-  el('pv-counter-go').addEventListener('click', () => { const payGold = Math.max(0, parseInt(el('pv-counter-gold').value, 10) || 0); closeOverlay(); ask('tradeCounter', { pcId: pc.id, tradeId, payGold, payItems: [...give] }); note('Your DM has your offer'); });
+  const pc = myPC(latestData), t = (latestData.trades || []).find(x => x.id === tradeId); if (!pc || !t) return;
+  showOverlay(head('Haggle', 'What would you give for ' + goods(t.get) + '?') + '<label class="fld">Gold<input id="pv-counter-gold" type="number" inputmode="numeric" min="0" value="' + (t.payGold || 0) + '"></label>' + pickList('give', pc) + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-counter-go">Make the offer</button>'), false, true);
+  el('pv-counter-go').addEventListener('click', () => { const payGold = Math.max(0, parseInt(el('pv-counter-gold').value, 10) || 0); closeOverlay(); ask('tradeCounter', { pcId: pc.id, tradeId, payGold, payItems: handing('give') }); note('Your DM has your offer'); });
 };
-const swapPicks = (key, pc) => { const spare = (pc.inventory || []).filter(i => !i.equipped); return '<div class="picks">' + (spare.map(i => '<button type="button" class="b" data-' + key + '="' + i.id + '">' + esc(i.name) + '</button>').join('') || '<span class="dim">Nothing to spare</span>') + '</div>'; };
-const togglePick = (key, id, set) => { const n = parseFloat(id); if (set.has(n)) set.delete(n); else set.add(n); document.querySelector('.pv-overlay [data-' + key + '="' + id + '"]').classList.toggle('on', set.has(n)); };
 window._pvSwap = toId => {
-  const d = latestData, me = myPC(d), others = (d.party || []).filter(p => p.id !== me.id), them = others.find(p => p.id === toId) || others[0], give = new Set(), want = new Set(); if (!them) return;
+  const d = latestData, me = myPC(d), others = (d.party || []).filter(p => p.id !== me.id), them = others.find(p => p.id === toId) || others[0]; if (!them) return;
   const gold = (id, label) => '<label class="fld">' + label + '<input id="' + id + '" type="number" inputmode="numeric" min="0" placeholder="0"></label>';
   showOverlay(head('Trade', 'Pick what changes hands. They have to say yes.') + (others.length > 1 ? '<div class="picks">' + others.map(p => btn(esc(p.name), '_pvSwap(' + p.id + ')', p === them ? 'on' : '')).join('') + '</div>' : '') +
-    '<p class="group">You give</p>' + swapPicks('give', me) + gold('pv-swap-give', 'Gold you give') + '<p class="group">' + esc(them.name) + ' gives</p>' + swapPicks('want', them) + gold('pv-swap-want', 'Gold ' + esc(them.name) + ' gives') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-swap-go">Ask ' + esc(them.name) + '</button>'));
-  onPick('give', id => togglePick('give', id, give)); onPick('want', id => togglePick('want', id, want));
-  el('pv-swap-go').addEventListener('click', () => { const g = id => Math.max(0, parseInt(el(id).value, 10) || 0), giveGold = g('pv-swap-give'), wantGold = g('pv-swap-want'); if (!give.size && !want.size && !giveGold && !wantGold) return;
-    closeOverlay(); ask('tradeP2P', { fromPcId: me.id, toPcId: them.id, giveItems: [...give], giveGold, wantItems: [...want], wantGold }); note('Asked ' + them.name); });
+    '<p class="group">You give</p>' + pickList('give', me) + gold('pv-swap-give', 'Gold you give') + '<p class="group">' + esc(them.name) + ' gives</p>' + pickList('want', them) + gold('pv-swap-want', 'Gold ' + esc(them.name) + ' gives') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-swap-go">Ask ' + esc(them.name) + '</button>'));
+  el('pv-swap-go').addEventListener('click', () => { const g = id => Math.max(0, parseInt(el(id).value, 10) || 0), giveGold = g('pv-swap-give'), wantGold = g('pv-swap-want'), giveItems = handing('give'), wantItems = handing('want'); if (!giveItems.length && !wantItems.length && !giveGold && !wantGold) return;
+    closeOverlay(); ask('tradeP2P', { fromPcId: me.id, toPcId: them.id, giveItems, giveGold, wantItems, wantGold }); note('Asked ' + them.name); });
 };
 
 let _pvFaceCache = {};

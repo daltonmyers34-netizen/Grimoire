@@ -118,7 +118,15 @@ function actionLine(a) {
 }
 function actRow(c, a, i) {
   var why = spentWhy(c, a);
-  return '<button class="pick-row' + (why ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>';
+  var near = why || a.kind !== 'attack' || a.area || a.forcesSave ? [] : inReach(c, a);
+  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
+    (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+}
+// The nearest few on the other side this can hit from here
+function inReach(c, a) {
+  var tok = mapState.tokens || {}, from = tok[c.id], reach = a.thrown || parseInt(a.range) || 5; if (!from) return [];
+  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id]; }).map(function(t) { return { t: t, ft: dmDistFt(from, tok[t.id]) }; })
+    .filter(function(x) { return x.ft <= reach; }).sort(function(x, y) { return x.ft - y.ft; }).slice(0, 4).map(function(x) { return x.t; });
 }
 function dmOpenActMenu(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });

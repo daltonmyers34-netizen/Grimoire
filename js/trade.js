@@ -196,24 +196,40 @@ function dmPushOffer() {
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
+// ─── Some of a pile ──────────────────────────────────────────
+// What a phone picked: [{ id, qty }] (or a bare id for the whole pile), checked against the bag
+function pickedFrom(pc, list) {
+  var seen = {};
+  return (list || []).map(function(x) {
+    var id = x && typeof x === 'object' ? x.id : x, it = (pc.inventory || []).find(function(i) { return i.id === id; }); if (!it || seen[id]) return null;
+    seen[id] = true; var have = Math.max(1, parseInt(it.qty) || 1), n = parseInt(x && x.qty) || have;
+    return { id: it.id, name: it.name, qty: Math.max(1, Math.min(have, n)) };
+  }).filter(Boolean);
+}
+function hasAll(pc, picks) { return (picks || []).every(function(x) { var it = (pc.inventory || []).find(function(i) { return i.id === x.id; }); return it && (parseInt(it.qty) || 1) >= (x.qty || 1); }); }
+function takeOut(pc, picks) {
+  return (picks || []).map(function(x) {
+    var it = pc.inventory.find(function(i) { return i.id === x.id; }), have = parseInt(it.qty) || 1, n = x.qty || have;
+    if (n < have) it.qty = have - n; else pc.inventory = pc.inventory.filter(function(i) { return i !== it; });
+    return Object.assign({}, it, { qty: n, equipped: false });
+  });
+}
+
 // ─── The transfer ────────────────────────────────────────────
 function executeTrade(t) {
   var pc = party.find(function(p) { return p.id === t.pcId; });
   if (!pc) return { ok: false, reason: 'player gone' };
   var cost = t.payGold || 0;
   if ((pc.gold || 0) < cost) return { ok: false, reason: pc.name + ' can\'t afford it (' + (pc.gold || 0) + '/' + cost + ' gold)' };
-  // Verify the payment items still exist
-  var payIds = (t.payItems || []).map(function(x) { return x.id; });
-  var payItemObjs = (pc.inventory || []).filter(function(i) { return payIds.indexOf(i.id) >= 0; });
-  if (payItemObjs.length !== payIds.length) return { ok: false, reason: 'a trade-in item is missing' };
+  if (!hasAll(pc, t.payItems)) return { ok: false, reason: 'a trade-in item is missing' };
   // Still on the shelf? (two players can ask for the last one)
   var shelf = t.shopId ? shops.find(function(s) { return s.id === t.shopId; }) : null;
   if (shelf && (t.get || []).some(function(g) { var si = shelf.items.find(function(x) { return x.id === g.id; }); return !si || (si.qty || 1) < (g.qty || 1); })) return { ok: false, reason: 'the shop has sold out of that' };
   // Take payment
   pc.gold = (pc.gold || 0) - cost;
   var shop = t.shopId ? shops.find(function(s) { return s.id === t.shopId; }) : null;
-  pc.inventory = (pc.inventory || []).filter(function(i) { return payIds.indexOf(i.id) < 0; });
-  if (shop) payItemObjs.forEach(function(it) { // onto the shelf, with others of its kind
+  var handed = takeOut(pc, t.payItems);
+  if (shop) handed.forEach(function(it) { // onto the shelf, with others of its kind
     var per = it.slot === 'ammo' ? 20 : 1, n = Math.max(1, Math.floor((parseInt(it.qty) || 1) / per)), same = !it.charges && shop.items.find(function(x) { return x.name === it.name && !x.charges && (x.per || 1) === per; });
     if (same) same.qty = (same.qty || 1) + n; else shop.items.push(Object.assign({}, it, { id: uniqueId(), equipped: false, per: per, qty: n, price: itemValue(it) }));
   });
@@ -235,17 +251,12 @@ function executeP2P(t) {
   if (!a || !b) return { ok: false, reason: 'a trader is gone' };
   if ((a.gold || 0) < (t.aGold || 0)) return { ok: false, reason: a.name + ' lacks the gold' };
   if ((b.gold || 0) < (t.bGold || 0)) return { ok: false, reason: b.name + ' lacks the gold' };
-  var aIds = (t.aItems || []).map(function(x) { return x.id; });
-  var bIds = (t.bItems || []).map(function(x) { return x.id; });
-  var aObjs = (a.inventory || []).filter(function(i) { return aIds.indexOf(i.id) >= 0; });
-  var bObjs = (b.inventory || []).filter(function(i) { return bIds.indexOf(i.id) >= 0; });
-  if (aObjs.length !== aIds.length || bObjs.length !== bIds.length) return { ok: false, reason: 'a traded item is missing' };
+  if (!hasAll(a, t.aItems) || !hasAll(b, t.bItems)) return { ok: false, reason: 'a traded item is missing' };
   a.gold = (a.gold || 0) - (t.aGold || 0) + (t.bGold || 0);
   b.gold = (b.gold || 0) - (t.bGold || 0) + (t.aGold || 0);
-  a.inventory = (a.inventory || []).filter(function(i) { return aIds.indexOf(i.id) < 0; });
-  b.inventory = (b.inventory || []).filter(function(i) { return bIds.indexOf(i.id) < 0; });
-  aObjs.forEach(function(it) { bagIt(b, it); });
-  bObjs.forEach(function(it) { bagIt(a, it); });
+  var fromA = takeOut(a, t.aItems), fromB = takeOut(b, t.bItems);
+  fromA.forEach(function(it) { bagIt(b, it); });
+  fromB.forEach(function(it) { bagIt(a, it); });
   if (typeof recomputePcCombat === 'function') { recomputePcCombat(a); recomputePcCombat(b); }
   if (typeof savePartyStorage === 'function') savePartyStorage();
   if (typeof renderParty === 'function') renderParty();
@@ -256,8 +267,7 @@ function processTradeProposeP2P(req) {
   var a = party.find(function(p) { return p.id === req.fromPcId; });
   var b = party.find(function(p) { return p.id === req.toPcId; });
   if (!a || !b || a.id === b.id) return;
-  var pick = function(pc, ids) { return (ids || []).map(function(iid) { var it = (pc.inventory || []).find(function(i) { return i.id === iid; }); return it ? { id: it.id, name: it.name } : null; }).filter(Boolean); };
-  var aItems = pick(a, req.giveItems), bItems = pick(b, req.wantItems);
+  var aItems = pickedFrom(a, req.giveItems), bItems = pickedFrom(b, req.wantItems);
   if (!aItems.length && !bItems.length && !req.giveGold && !req.wantGold) return;
   trades.push({ id: uniqueId(), kind: 'p2p', origin: 'player', status: 'pending',
     aPcId: a.id, aName: a.name, bPcId: b.id, bName: b.name,
@@ -275,7 +285,7 @@ function processTradeCounter(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; });
   if (!pc) return;
   orig.status = 'countered';
-  var payItems = (req.payItems || []).map(function(iid) { var it = (pc.inventory || []).find(function(i) { return i.id === iid; }); return it ? { id: it.id, name: it.name } : null; }).filter(Boolean);
+  var payItems = pickedFrom(pc, req.payItems);
   trades.push({ id: uniqueId(), origin: 'player', status: 'pending', pcId: pc.id, pcName: pc.name,
     shopId: orig.shopId, shopName: orig.shopName, get: orig.get, payGold: Math.max(0, parseInt(req.payGold) || 0), payItems: payItems, ts: Date.now() });
   showToast(pc.name + ' asked for a different deal', 'info');
@@ -309,7 +319,7 @@ function acceptTrade(id) {
     showToast(t.aName + ' and ' + t.bName + ' swapped', 'success');
     if (typeof logCombat === 'function') logCombat(t.aName + ' and ' + t.bName + ' swapped things', 'info');
   } else {
-    var got = (t.get || []).map(function(g) { return g.name; }), gave = (t.payItems || []).map(function(x) { return x.name; }), paid = t.payGold || 0;
+    var got = (t.get || []).map(function(g) { return g.name; }), gave = (t.payItems || []).map(function(x) { return x.name + (x.qty > 1 ? ' (' + x.qty + ')' : ''); }), paid = t.payGold || 0;
     var line = t.pcName + (got.length ? ' bought ' + sayNames(got) + (gave.length ? ' for ' + sayNames(gave.concat(paid > 0 ? [paid + ' gold'] : [])) + (paid < 0 ? ' and got ' + -paid + ' gold back' : '') : ' for ' + paid + ' gold') : ' sold ' + sayNames(gave) + ' for ' + -paid + ' gold');
     showToast(line, 'success'); logCombat(line, 'info');
   }
@@ -349,13 +359,10 @@ function processTradeOffer(req) {
     var si = shop.items.find(function(x) { return x.id === g.id; });
     return si ? Object.assign({}, si, { qty: Math.max(1, Math.min(si.qty || 1, parseInt(g.qty) || 1)) }) : null;
   }).filter(Boolean);
-  var payItems = (req.payItems || []).filter(function(id, i, a) { return a.indexOf(id) === i; }).map(function(iid) {
-    var it = (pc.inventory || []).find(function(i) { return i.id === iid; });
-    return it ? { id: it.id, name: it.name } : null;
-  }).filter(Boolean);
+  var payItems = pickedFrom(pc, req.payItems);
   if (!get.length && !payItems.length) return;
   // What the shop gives for the things handed in. More than the goods cost? Then the shop pays the rest
-  var asked = get.reduce(function(n, g) { return n + (g.price || 0) * g.qty; }, 0), credit = payItems.reduce(function(n, x) { return n + Math.round(pileValue(pc.inventory.find(function(i) { return i.id === x.id; })) * (shop.buyback || 0)); }, 0);
+  var asked = get.reduce(function(n, g) { return n + (g.price || 0) * g.qty; }, 0), credit = payItems.reduce(function(n, x) { return n + Math.round(pileValue(Object.assign({}, pc.inventory.find(function(i) { return i.id === x.id; }), { qty: x.qty })) * (shop.buyback || 0)); }, 0);
   var t = { id: uniqueId(), origin: 'player', status: 'pending', pcId: pc.id, pcName: pc.name,
     shopId: shop.id, shopName: shop.name, get: get, payGold: Math.max(Math.min(0, asked - credit), parseInt(req.payGold) || 0), payItems: payItems, ts: Date.now() };
   trades.push(t);

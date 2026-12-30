@@ -1521,8 +1521,8 @@ function dmDoAction(attackerId, targetId, a, actionIdx) {
   var ctx = (attacker && target) ? computeAttackContext(attacker, target, a) : { net: 0, notes: [] };
   requestRolls((attacker ? attacker.name : '?') + ', ' + a.name + ' on ' + (target ? target.name : '?'),
     [{ id: 'r', label: 'To hit', sub: [signed(a.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }],
-    function(results) {
-      dmShowHitReveal(attackerId, targetId, actionIdx, results.r);
+    function(results, auto) {
+      dmShowHitReveal(attackerId, targetId, actionIdx, results.r, auto);
     });
 }
 
@@ -1548,7 +1548,8 @@ function critDiceExpr(dice, crit) {
 function doubled(dice, crit) { return dice && crit ? critDiceExpr(dice, true) : dice || ''; }
 
 // Two-step attack: reveal HIT/MISS (neutral until it lands), then roll damage.
-function dmShowHitReveal(attackerId, targetId, actionIdx, roll) {
+// auto: the app rolled the hit, so it rolls the damage into the box as well
+function dmShowHitReveal(attackerId, targetId, actionIdx, roll, auto) {
   var a = (window.__dmActActions || [])[actionIdx];
   var attacker = combatants.find(function(x) { return x.id === attackerId; });
   var target = combatants.find(function(x) { return x.id === targetId; });
@@ -1567,7 +1568,7 @@ function dmShowHitReveal(attackerId, targetId, actionIdx, roll) {
       document.getElementById('dm-hit-body').innerHTML = '<button class="btn btn-gold" onclick="shut(\'dm-hit-modal\');resolveCombatAction(' + attackerId + ',' + targetId + ',window.__dmActActions[' + actionIdx + '],{roll:' + hr.roll + ',source:\'dm\',damageRoll:0});dmNextAttack(' + attackerId + ')">' + (a.applyCondition ? esc(target.name) + ' is ' + low(a.applyCondition) : 'OK') + '</button>';
       document.querySelector('#dm-hit-body button').focus(); return;
     }
-    if (hr.hit) return dmShowDamageStep(attackerId, targetId, actionIdx, hr.roll, hr.crit);
+    if (hr.hit) return dmShowDamageStep(attackerId, targetId, actionIdx, hr.roll, hr.crit, auto);
     document.getElementById('dm-hit-body').innerHTML = '<button class="btn btn-gold" onclick="shut(\'dm-hit-modal\');dmNextAttack(' + attackerId + ')">OK</button>';
     document.querySelector('#dm-hit-body button').focus();
     resolveCombatAction(attackerId, targetId, a, { roll: hr.roll, source: 'dm' });
@@ -1580,7 +1581,7 @@ function dmNextAttack(attackerId) {
 }
 
 // The damage-roll step: enter it, or animated auto-roll for suspense.
-function dmShowDamageStep(attackerId, targetId, actionIdx, roll, crit) {
+function dmShowDamageStep(attackerId, targetId, actionIdx, roll, crit, auto) {
   var a = (window.__dmActActions || [])[actionIdx], body = document.getElementById('dm-hit-body');
   if (!a || !body) return;
   var dice = critDiceExpr(a.dice, crit);
@@ -1590,21 +1591,24 @@ function dmShowDamageStep(attackerId, targetId, actionIdx, roll, crit) {
     '<button class="btn btn-gold mt-3" onclick="dmDamageApply(' + attackerId + ',' + targetId + ',' + actionIdx + ',' + roll + ')">Deal the damage</button>';
   var inp = document.getElementById('dm-dmg-input');
   inp.focus(); inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') dmDamageApply(attackerId, targetId, actionIdx, roll); });
+  if (auto) dmDamageAuto(dice.replace(/[^\dd+\- ]/gi, ''));
 }
 
 function dmDamageAuto(diceExpr) {
   var input = document.getElementById('dm-dmg-input'), total = rollDiceExpr(diceExpr).total, n = 0;
+  input.dataset.total = total; // what it will land on, in case they don't wait for it
+  input.oninput = function() { delete input.dataset.total; };
   (function spin() {
-    if (!input.isConnected) return;
+    if (!input.isConnected || !input.dataset.total) return;
     input.value = ++n >= 8 ? total : Math.max(1, Math.floor(Math.random() * (total + 6)));
-    if (n < 8) setTimeout(spin, 25 + n * 12); else input.focus();
+    if (n < 8) setTimeout(spin, 25 + n * 12); else { delete input.dataset.total; input.focus(); }
   })();
 }
 
 function dmDamageApply(attackerId, targetId, actionIdx, roll) {
   var a = (window.__dmActActions || [])[actionIdx];
   var input = document.getElementById('dm-dmg-input');
-  var dmgVal = input ? parseInt(input.value) : NaN;
+  var dmgVal = input ? parseInt(input.dataset.total || input.value) : NaN;
   var m = document.getElementById('dm-hit-modal');
   if (m) m.remove();
   if (!a) return;
@@ -2684,14 +2688,14 @@ function requestRolls(title, entries, onDone) {
 function dmRollAutoRow(btn) {
   var row = btn.closest('.dm-roll-row');
   var inp = row.querySelector('input');
-  inp.value = rollD20WithAdvState(parseInt(row.dataset.adv) || 0);
+  inp.value = row.dataset.auto = rollD20WithAdvState(parseInt(row.dataset.adv) || 0);
 }
 
 function dmRollAutoAll() {
   document.querySelectorAll('#dm-roll-rows .dm-roll-row').forEach(function(row) {
     var inp = row.querySelector('input');
     if (!inp.value) {
-      inp.value = rollD20WithAdvState(parseInt(row.dataset.adv) || 0);
+      inp.value = row.dataset.auto = rollD20WithAdvState(parseInt(row.dataset.adv) || 0);
     }
   });
   dmRollApply();
@@ -2704,15 +2708,15 @@ function dmRollApply() {
     if (row.dataset.skipped === '1') return; // deliberately skipped — caller sees no result
     var inp = row.querySelector('input');
     var v = parseInt(inp.value);
-    if (!v || v < 1 || v > 20) v = rollD20WithAdvState(parseInt(row.dataset.adv) || 0); // empty/invalid → auto
-    if (_rollGroups[gid]) _rollGroups[gid].results[eid] = v;
+    if (!v || v < 1 || v > 20) v = row.dataset.auto = rollD20WithAdvState(parseInt(row.dataset.adv) || 0); // empty/invalid → auto
+    if (_rollGroups[gid]) { _rollGroups[gid].results[eid] = v; if (String(v) === row.dataset.auto) _rollGroups[gid].auto = true; }
   });
   var modal = document.getElementById('dm-roll-modal');
   if (modal) modal.remove();
   Object.keys(_rollGroups).forEach(function(gid) {
     var g = _rollGroups[gid];
     delete _rollGroups[gid];
-    try { g.onDone(g.results); } catch(e) { console.error('roll group', e); }
+    try { g.onDone(g.results, g.auto); } catch(e) { console.error('roll group', e); }
   });
 }
 
