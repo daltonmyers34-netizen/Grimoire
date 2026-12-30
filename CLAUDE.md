@@ -54,6 +54,7 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 | `js/sync-core.js` | Pure sync rules: `changedParts`/`mergeCampaign` (two devices), `looksWiped`, `projectForPlayers` (the ONLY thing phones/TV get), `sanitizeRequest` |
 | `js/roster.js` | `addCreature`, `addHero`, `removeCombatant`, `sortInitiative`: always use these, never push to `combatants` directly |
 | `js/stage.js` | Living Table, DM side: `stage` global (`liveId`, `camera`, `scenes{}`, `prevMap`), typed-scene reader (`readScene`, keywords, no AI), director panel, rope cuts, fall rulings, `tvView`/`tvPush`. Wraps `renderCombatants` and `renderMap` at load, so load it last |
+| `js/story.js` | "Last time" (Story area). `watchStory()` compares the campaign with its last look (after every `renderCombatants` and every 2 s) and `remember`s moments as `story.beats`; `writeRecap(beats)` turns them into plain sentences; the DM edits, then `showRecap()` puts `story.recap` on the phones (`pvSnap.recap`) and `tellOnTV()` on the TV. After swapping in state from elsewhere call `storyBaseline()`, or old news is noted again. Anything the watcher can't see: `remember('scene', { text })`, past tense, only what players know |
 | `js/places.js` | The ready-made places (`PLACES`: tavern, town, crypt, lair, ship, swamp, forest), shared by the DM map, phones and TV: grid, props, start spots, and `steps[]` (the big moments: button, title, damage, save, `area`). `placeMap(k)`, `placeSolid`, `drawPlace2D(ctx,m,step,over)`. No regex lookbehind in here (old iPhones) |
 | `js/avatar.js`, `js/world3d/creator.js` | "Design your 3D look". `AVATAR` lists every option, `cleanAvatar` is the whitelist for what phones send, `guessAvatar(pc)` the starting point. The editor (`openCreator({pc,onSave})`) opens from the phone's character card and the DM's party cards. Saved as `pc.avatar` + `pc.avatarFace` (small head shot, used when there is no portrait). Drawn by `fromAvatar` in `figures.js`: a new option needs an entry in both files |
 | `js/tokens2d.js` | Token names on the flat map (steady size on screen, never overlapping) and the cross over the fallen, shared by the DM map and phones |
@@ -146,7 +147,7 @@ git checkout <branch>
 
 1. ~~**XP auto-award on kill**~~ ✅ DONE — CR-based XP (`XP_BY_CR`, world.js) banks to `pendingXP` on enemy death; one button (`awardPendingXP`) splits to party. Shown on the Experience page and in the Play screen's Loot column.
 2. ~~**Boss mechanics**~~ ✅ DONE — legendary resistances, lair actions on initiative 20, HP-threshold phase prompts. See `js/boss.js`.
-3. **Session recap generator** — combat log + loot log + quest updates → "Previously on..." paragraph, shown on player phones next session.
+3. ~~**Session recap**~~ ✅ DONE — `js/story.js`, no AI needed (an AI rewrite is offered when there is a key).
 4. ~~Ambient sound~~ removed: the DM asked for no sound at all.
 5. **Clickable towns on generated world map** — tap a town → create/open Location entry; generate its battle map on demand.
 6. ~~**Death-save drama on Table Mode**~~ ✅ DONE — `renderTableDeathDrama(d)` in player-view.html shows dying allies' portraits + ●●○ save/fail pips on the shared table screen (`?table=1`); private per-phone death card suppressed in table mode.

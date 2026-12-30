@@ -31,7 +31,7 @@ function stageCuts() { var s = liveScene(); return s && s.bridge ? s.bridge.cuts
 function stageForPlayers() {
   var s = liveScene();
   var e = entrance && combatants.find(function(c) { return c.id === entrance.id; });
-  return { camera: stage.camera, enter: e && !e.hidden ? Object.assign({}, entrance) : null, scene: s ? {
+  return { camera: stage.camera, enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
     id: s.id, template: s.template, name: s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
     step: s.step || 0, settled: !s.fallen || !!s.fallen.done
@@ -172,6 +172,7 @@ function stageCutRope(k) {
     s.fallen = { ids: who.map(function(c) { return c.id; }), done: !who.length, dmg: {} };
     who.forEach(function(c) { if (!s.fates[c.id]) s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; });
     var fell = who.filter(function(c) { return s.fates[c.id] === 'floor'; }).map(function(c) { return c.name; });
+    remember('scene', { text: 'The bridge came down' + (fell.length ? ', and ' + sayNames(fell) + ' fell into the gorge' : '') });
     logCombat('The bridge comes down' + (fell.length ? '. ' + fell.join(', ') + (fell.length > 1 ? ' fall' : ' falls') + ' into the gorge' : ''), 'damage');
     stageRefresh(); if (late.length) stageAskSaves(late, 'dex', s.dc || 12, 'bridge', 'The bridge is going', 'Grab a rope!');
     return;
@@ -239,7 +240,7 @@ function stageStep() {
   s.step = (s.step || 0) + 1; var who = inTheArea(s.step);
   dropStageSaves('place');
   s.fates = {}; s.hit = { ids: who.map(function(c) { return c.id; }), done: !who.length };
-  logCombat(st.log, 'damage'); stageRefresh();
+  logCombat(st.log, 'damage'); remember('scene', { text: st.past }); stageRefresh();
   if (who.length) stageHitSaves(); else showToast('Nobody was in the way. If someone should be, add them on the 3D table page.', 'info');
 }
 // The DM says someone else was caught in it too

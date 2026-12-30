@@ -104,7 +104,7 @@ const AREAS = {
   play:   { label: 'Play',    tabs: { initiative: 'Fight', map: 'Map', stage: '3D table' } },
   party:  { label: 'Party',   tabs: { party: 'Party' } },
   world:  { label: 'World',   tabs: { npcs: 'People', locations: 'Places', worldmap: 'Map', world: 'Time and weather' } },
-  story:  { label: 'Story',   tabs: { quests: 'Quests', notes: 'Notes' } },
+  story:  { label: 'Story',   tabs: { quests: 'Quests', story: 'Last time', notes: 'Notes' } },
   loot:   { label: 'Loot',    tabs: { loot: 'Loot and shops', xp: 'Experience' } },
   lookup: { label: 'Look up', tabs: { reference: 'Rules' } }
 };
@@ -135,6 +135,7 @@ function switchTab(name) {
   closePops();
   if (!fight) window.scrollTo(0, 0);
   if (fight && typeof initMapTab === 'function') initMapTab();
+  if (name === 'story') renderStory();
   if (name === 'worldmap' && typeof renderWorldMapTab === 'function') renderWorldMapTab();
   if (name === 'loot') { if (typeof renderShopsPanel === 'function') renderShopsPanel(); if (typeof renderTradeInbox === 'function') renderTradeInbox(); }
 }

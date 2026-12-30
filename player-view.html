@@ -908,6 +908,10 @@ function renderRoot(d) {
   root.innerHTML = tableMode ? renderTable(d, hasMap) : messages(d, pc) + ({ map: renderFight, inventory: renderBag, shop: renderShop, journal: renderParty }[activeTab] || renderYou)(d, pc);
   restoreInputs(root, keep);
   if (el('pv-map-canvas')) { drawPlayerMap(d); bindMapInteraction(); fitPvMap(d); }
+  // The story so far, once, when everyone sits down
+  if (d.recap && !d.combatActive && !tableMode && store.get('recap') !== String(d.recap.id) && !document.querySelector('.pv-overlay')) {
+    store.set('recap', String(d.recap.id)); showOverlay(head('Last time') + '<p class="msg tale">' + esc(d.recap.text) + '</p>' + btn('Close', CLOSE, 'wide'));
+  }
 }
 
 function tags(c, small) {
@@ -1059,6 +1063,7 @@ function renderParty(d, pc) {
   const open = (d.quests || []).filter(q => q.status === 'active'), done = (d.quests || []).filter(q => q.status === 'resolved'), stash = d.partyInventory || [];
   let h = heroesHTML(d);
   h += '<div class="sec"><h3>Quests</h3>' + (open.map(q => '<div class="row"><span class="grow"><b>' + esc(q.title) + '</b>' + (q.giver ? '<small>From ' + esc(q.giver) + '</small>' : '') + (q.notes ? '<span class="msg" style="display:block;margin-top:3px;">' + esc(q.notes) + '</span>' : '') + '</span></div>').join('') || '<p class="empty">Nothing to do yet.</p>') + (done.length ? '<p class="dim" style="margin-top:8px;">Done: ' + esc(done.map(q => q.title).join(', ')) + '</p>' : '') + '</div>';
+  if (d.recap) h += '<div class="sec"><h3>Last time</h3><p class="msg tale">' + esc(d.recap.text) + '</p></div>';
   h += '<div class="sec"><h3>Shared stash</h3>' + (stash.length > 7 ? '<input id="pv-stash-search" type="search" value="' + esc(stashQuery) + '" oninput="_pvStashSearch(this.value)" placeholder="Search" aria-label="Search the stash" style="margin-bottom:6px;">' : '') +
     (stash.length ? '<div class="rows" id="pv-stash-list">' + stashRows(d) + '</div>' : '<p class="empty">Empty. Open something in your bag to put it here for anyone to take.</p>') + '</div>';
   h += '<div class="sec"><h3>Group notes<span id="pv-notes-state">Everyone can write here</span></h3><textarea id="pv-party-notes" rows="4" aria-label="Group notes" placeholder="Plans, clues, who owes who gold">' + esc(d.partyNotes) + '</textarea></div>';

@@ -55,7 +55,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .empty { color: var(--dim); }
 .center { text-align: center; padding: 56px 20px; color: var(--soft); font-size: 18px; }
 .strip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 13px; margin-bottom: 12px; border-radius: 10px; border: 1px solid var(--gold-dim); background: #2a2114; } .strip small { display: block; font-size: 16px; color: var(--soft); }
-.msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg { white-space: pre-wrap; overflow-wrap: anywhere; } .tale { line-height: 1.5; } .pv-overlay .tale { font-size: 18px; margin-bottom: 16px; }
 
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--text); }
 .sec > .row:first-of-type, .rows > .row:first-child { border-top: 0; }

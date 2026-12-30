@@ -328,6 +328,7 @@ function cvGiveGold(lootId) {
     cvCheckEnemyXP();
     cvCheckEnemyDrops();
     checkBossPhases();
+    if (typeof watchStory === 'function') watchStory();
     cvUpdateHeader();
     var a = document.activeElement;
     if (sideShown === 'loot' && !(a && a.tagName === 'INPUT' && a.closest('#cv-slot-loot'))) renderCvLoot();

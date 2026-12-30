@@ -248,7 +248,7 @@ function longRest() {
   savePartyStorage();
   renderParty();
   renderCombatants();
-  logCombat('The party took a long rest', 'round');
+  logCombat('The party took a long rest', 'round'); remember('rest', { text: 'You took a long rest' });
   renderCombatLog();
   syncCombatState();
   showToast('Long rest taken. HP and spell slots are back.', 'success');

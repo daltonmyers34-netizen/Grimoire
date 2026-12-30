@@ -808,7 +808,7 @@ function snapshotBeforeAction(label, withMap) {
     undoStack.push({ label: label || 'the last action', data: JSON.stringify({
       combatants: combatants, tokens: mapState.tokens || {}, props: (mapState.props || []),
       party: party, round: round, currentTurn: currentTurn, combatActive: combatActive,
-      loot: battlefieldLoot, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, map: withMap ? mapState : null
+      loot: battlefieldLoot, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null
     }) });
     if (undoStack.length > 15) undoStack.shift();
     renderUndo();
@@ -847,6 +847,7 @@ function undoLastAction() {
   window.saveQueue = []; if (typeof _stageFoes !== 'undefined') _stageFoes = {};
   ['save-wait-bar', 'damage-wait-bar', 'check-wait-bar', 'dm-roll-modal'].forEach(function(id) { var el = document.getElementById(id); if (el) el.remove(); });
   _rollGroups = {};
+  if (typeof story !== 'undefined') { story.beats = s.beats || []; storyBaseline(); renderStory(); }
   if (typeof savePartyStorage === 'function') savePartyStorage();
   renderParty();
   updateRoundDisplay();

@@ -33,6 +33,7 @@ function collectState() {
     partyNotes: (typeof partyNotes !== 'undefined') ? partyNotes : '',
     partyInventory: partyInventory || [],
     stage: (typeof stage !== 'undefined') ? stage : null,
+    story: (typeof story !== 'undefined') ? story : null,
     pvMessages: window.pvMessages || {},
     pvPartyMessage: window.pvPartyMessage || '',
     notes: {
@@ -71,11 +72,13 @@ function applyState(s) {
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
   if (s.pvPartyMessage !== undefined) { window.pvPartyMessage = s.pvPartyMessage; }
   if (typeof stage !== 'undefined') { stage = migrateStage(s.stage); if (typeof renderMap === 'function') renderMap(); if (typeof renderDirector === 'function') renderDirector(); }
+  if (typeof story !== 'undefined') { story = Object.assign(defaultStory(), s.story); renderStory(); }
   if (s.partyInventory) { partyInventory = s.partyInventory; try { localStorage.setItem('dm-party-inventory', JSON.stringify(s.partyInventory)); } catch(e){}; if (typeof renderPartyInventory==='function') try { renderPartyInventory(); } catch(e){} }
   if (s.notes) {
     var sn = document.getElementById('session-notes'); if(sn) sn.value = s.notes.session||'';
     var pn = document.getElementById('plot-notes');   if(pn) pn.value = s.notes.plot||'';
   }
+  if (typeof storyBaseline === 'function') storyBaseline(); // what came with the save is not news
 }
 
 
@@ -213,6 +216,7 @@ function newCampaign() {
   battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null;
   worldMap = { image: null, name: '' };
   if (typeof stage !== 'undefined') stage = defaultStage();
+  if (typeof story !== 'undefined') { story = defaultStory(); telling = null; storyBaseline(); renderStory(); }
   window.saveQueue = [];
   ['pendingSave','pendingCheck','pendingDamage','pendingReaction','pendingSmite','lastActionResult','lastRejection'].forEach(function(k) { window[k] = null; });
   var gn = document.getElementById('party-notes'); if (gn) gn.value = '';

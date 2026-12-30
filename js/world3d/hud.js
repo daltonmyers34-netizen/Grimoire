@@ -9,6 +9,12 @@ export class Hud {
   }
   letterbox(on, alone) { this.root.classList.toggle('cine', on); this.root.classList.toggle('alone', !!alone); }
   title(big, small, secs = 3.4, cls = '') { this.card.className = 'w-card ' + cls; this.card.innerHTML = ''; if (small) el('small', this.card, small); el('big', this.card, big); void this.card.offsetWidth; this.card.classList.add('on'); clearTimeout(this.queue); this.queue = setTimeout(() => this.card.classList.remove('on'), secs * 1000); }
+  // "Last time", read out loud: the lines come up at about the speed of a voice
+  tell(t) {
+    const was = this.told; this.root.classList.toggle('telling', !!t); if (!t) { this.told = null; return; } if (was && was.id === t.id && was.text === t.text) return; this.told = t;
+    const p = this.story || (this.story = el('w-tell', this.root)), still = was && was.id === t.id; let at = 1.2; p.innerHTML = ''; p.style.fontSize = t.text.length < 420 ? '2.5em' : t.text.length < 850 ? '2em' : '1.55em';
+    t.text.split(/\n+/).forEach(par => { const d = el('', p); (par.match(/[^.!?]+[.!?]*[”"']*\s*/g) || [par]).forEach(s => { const x = document.createElement('span'); x.textContent = s; if (!still) x.style.animationDelay = at.toFixed(1) + 's'; else x.style.animation = 'none'; at += s.split(/\s+/).length / 3 + 0.35; d.appendChild(x); }); });
+  }
   face(id, url) { this.faces.set(id, url); this.key = ''; }
   chip(f, active) {
     const d = el('w-chip ' + (f.c.type === 'enemy' ? 'foe' : f.c.type === 'ally' ? 'ally' : 'other') + (active ? ' on' : '') + (f.isDown() ? ' down' : '')), pic = el('pic', d), src = f.c.portrait || this.faces.get(f.id); if (src) pic.style.backgroundImage = 'url("' + src + '")'; else pic.textContent = f.c.name.slice(0, 1); if (active) el('nm', d, f.c.name); return d;

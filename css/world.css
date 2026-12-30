@@ -46,6 +46,9 @@ body { font-size: clamp(12px, 1.06vw, 28px); color: var(--bone); font-family: 'A
 .w-card { position: absolute; left: 0; right: 0; top: 34%; text-align: center; opacity: 0; transition: opacity .9s; } .w-card.on { opacity: 1; transition: opacity .5s; }
 .w-card .big { font: 700 5.6em/1.1 Cinzel, serif; } .w-card.on .big { animation: settle 1.5s cubic-bezier(.1,.8,.2,1); } .w-card.scene { top: 30%; } .w-card.scene .big { font-size: 6.6em; } .w-card.crit { top: 16%; } .w-card.crit .big { color: var(--gold); } /* A spell's name: up out of the way, over what it does */
 .w-card.boss { top: auto; bottom: 13%; } .w-card.boss .big { font-size: 7em; } #hud.alone .w-labels { opacity: 0; } .w-card.spell { top: 18%; } .w-card.spell .big { font-size: 3.4em; } .w-card.spell .small { font-size: 1.7em; color: var(--bone); } .w-card.spell.on .big { animation: none; } .w-card.grim .big { color: #ff9a88; } .w-card .small { font-size: 1.8em; color: var(--dim); }
+.w-tell { position: absolute; inset: 0; display: grid; align-content: center; gap: .9em; padding: 0 max(12%, calc(50% - 17em)); line-height: 1.45; background: rgba(8,6,10,.72); opacity: 0; transition: opacity 1.2s; } .telling .w-tell { opacity: 1; }
+.w-tell span { animation: said 1.1s backwards; } @keyframes said { from { opacity: 0; } }
+#hud.telling .w-labels, #hud.telling .w-ribbon, #hud.telling .w-turn, #hud.telling .w-party, #hud.telling .w-card { opacity: 0; }
 @keyframes settle { from { transform: scale(1.12); filter: blur(.12em); } }
 .w-pain { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s; background: radial-gradient(ellipse at center, transparent 48%, rgba(120,12,8,.62)); }
 
