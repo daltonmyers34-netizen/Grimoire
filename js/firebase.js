@@ -285,6 +285,8 @@ function buildPlayerView(state) {
     pendingSave: window.pendingSave || null,
     pendingSaves: (window.saveQueue || []).slice(),
     pendingCheck: window.pendingCheck || null,
+    pendingInit: window.initAsk || null,
+    pendingRest: window.restAsk || null,
     pendingDamage: window.pendingDamage || null,
     battlefieldLoot: (state.battlefieldLoot || []).map(e => ({ id: e.id, from: e.from, items: (e.items || []).slice(), gp: e.gp || 0, given: e.given || {}, gpGiven: !!e.gpGiven })),
     shops: (state.shops || []).filter(s => s.open).map(s => ({ id: s.id, name: s.name, npcName: s.npcName, buyback: s.buyback, items: s.items })),

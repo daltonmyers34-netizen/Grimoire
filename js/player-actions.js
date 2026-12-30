@@ -41,6 +41,7 @@ var CONDITION_EFFECTS = {
   '3/4 Cover':    { acMod: 5, dexSaveMod: 5 },
   'Disengaged':   {},
   'Hidden':       { selfAdv: true, attackersDis: true }, // unseen: adv to attack, attackers have dis (revealed on attack)
+  'Turned':       { cantAct: true }, // Turn Undead: it can only run. Damage ends it
   'Asleep':       { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true }, // any damage wakes them
   'Blurred':      { attackersDis: true },
   'Outlined':     { attackersAdv: true },                // Faerie Fire: everyone sees them clearly
@@ -316,6 +317,7 @@ function applyHpDamage(target, taken, opts) {
   opts = opts || {};
   var notes = [];
   taken = Math.max(0, Math.round(taken));
+  if (taken > 0 && (target.conditions || []).indexOf('Turned') >= 0) { target.conditions = target.conditions.filter(function(x) { return x !== 'Turned'; }); if (target.condMeta) delete target.condMeta.Turned; }
   if (taken > 0 && (target.conditions || []).indexOf('Asleep') >= 0) { target.conditions = target.conditions.filter(function(x) { return x !== 'Asleep'; }); if (target.condMeta) delete target.condMeta.Asleep; if (target.hp > taken) notes.push(target.name + ' wakes up'); }
   var dyingAlly = target.hp <= 0 && target.type === 'ally' && !target.isDead &&
                   (target.conditions || []).indexOf('Stable') < 0;
@@ -347,12 +349,12 @@ function applyHpDamage(target, taken, opts) {
   var overkill = taken - prevHp; // damage that spills past 0
   if (taken > 0 && overkill >= (target.maxHp || 1) && prevHp > 0) {
     target.hp = 0;
-    if (target.type === 'ally') target.isDead = true;
-    notes.push('that much damage kills outright');
+    if (target.type === 'ally') { target.isDead = true; notes.push('that much damage kills outright'); }
     return { realTaken: prevHp, absorbed: absorbed, notes: notes, instantDeath: true };
   }
   target.hp = Math.max(0, prevHp - taken);
-  if (prevHp > 0 && target.hp === 0) notes.push(target.name + ' drops to 0 HP!');
+  if (prevHp > 0 && target.hp === 0 && usesLeft(heroOf(target), 'endure')) { target.hp = 1; spendUse(heroOf(target), 'endure'); notes.push(target.name + ' refuses to go down'); }
+  if (prevHp > 0 && target.hp === 0) notes.push(target.name + ' goes down');
   return { realTaken: prevHp - target.hp, absorbed: absorbed, notes: notes };
 }
 
@@ -1063,6 +1065,7 @@ function publicFeed(r) {
 // otherwise a note such as "attack 1 of 2". The DM is never stopped by an action already used.
 function payFor(attacker, a, source) {
   var cost = a.cost === 'bonus' ? 'bonus' : 'action', note = '', player = source === 'player';
+  if (a.flurry && combatActive && ensureTurnUsed(attacker).flurry > 0) { attacker.turnUsed.flurry--; return 'Flurry of Blows'; }
   if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !a.withAttacks) {
     // Extra Attack and multiattack: several weapon swings to one action
     var per = a.kind === 'attack' && cost === 'action' && !a.forcesSave && !a.spell ? attacksPerActionFor(attacker) : 1;
@@ -1134,7 +1137,16 @@ function resolveForcedSave(attacker, target, a, opts) {
 // ============================================================
 var REACTION_SPELLS = { 'Shield': 'hit', 'Hellish Rebuke': 'damaged' };
 
-function clearPendingReaction() { window.pendingReaction = null; }
+function clearPendingReaction() { window.pendingReaction = null; showReactBar(); }
+// So the DM knows to wait a moment
+function showReactBar() {
+  var p = window.pendingReaction, bar = document.getElementById('react-wait-bar');
+  if (!p) { if (bar) bar.remove(); return; }
+  if (bar && bar.dataset.id === String(p.id)) return;
+  if (!bar) { bar = document.createElement('div'); bar.id = 'react-wait-bar'; bar.className = 'wait-bar'; document.body.appendChild(bar); }
+  bar.dataset.id = p.id;
+  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(p.targetName) + '</strong> can answer with ' + esc(p.offers.map(function(o) { return o.spell; }).join(' or ')) + '</span><button class="btn btn-ghost btn-sm" onclick="clearPendingReaction();cloudSaveNow&&cloudSaveNow()">Don\'t wait</button></div>';
+}
 
 function offerReaction(target, result, attacker) {
   if (!combatActive || target.reactionUsed) return;
@@ -1252,6 +1264,8 @@ function processPlayerAction(req) {
     else if (req.type === 'endTurn') processPlayerEndTurn(req);
     else if (req.type === 'addCharacter') processPlayerAddCharacter(req);
     else if (req.type === 'setSpells') processPlayerSetSpells(req);
+    else if (req.type === 'levelUp') processPlayerLevelUp(req);
+    else if (req.type === 'usePower') processUsePower(req);
     else if (req.type === 'deathSave') processPlayerDeathSave(req);
     else if (req.type === 'toggleFeature') processToggleFeature(req);
     else if (req.type === 'equipItem') processEquipItem(req);
@@ -1274,6 +1288,7 @@ function processPlayerAction(req) {
     else if (req.type === 'stashTake') processStashTake(req);
     else if (req.type === 'stashContribute') processStashContribute(req);
     else if (req.type === 'damageRoll') processPlayerDamageRoll(req);
+    else if (req.type === 'initiative') processInitiativeRoll(req);
     else if (req.type === 'recategorize') processRecategorizeItem(req);
     else if (req.type === 'dropItem') processDropItem(req);
     else if (req.type === 'tradeOffer') processTradeOffer(req);
@@ -1389,7 +1404,7 @@ function processPlayerCombatAction(req) {
     var per = attacksPerActionFor(attacker);
     var tuE = ensureTurnUsed(attacker);
     var midSwing = per > 1 && (tuE.attacksMade || 0) > 0;
-    if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !midSwing && !actionAvailable(attacker, cost)) {
+    if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !midSwing && !(a.flurry && tuE.flurry > 0) && !actionAvailable(attacker, cost)) {
       resolveCombatAction(req.combatantId, req.targetId, a, { roll: req.roll, source: 'player' });
       return;
     }
@@ -1570,7 +1585,7 @@ function dmShowDamageStep(attackerId, targetId, actionIdx, roll, crit) {
   if (!a || !body) return;
   var dice = critDiceExpr(a.dice, crit);
   body.innerHTML = '<div>Roll <b>' + esc(dice) + '</b>' + (crit ? ', dice doubled' : '') + '</div>' +
-    '<div class="fold-row mt-2" style="justify-content:center;"><input id="dm-dmg-input" type="number" min="0" aria-label="Damage" style="flex:0 0 110px;font-size:28px;text-align:center;">' +
+    '<div class="fold-row mt-2" style="justify-content:center;align-items:center;"><input id="dm-dmg-input" type="number" min="0" aria-label="Damage" style="flex:0 0 110px;font-size:28px;text-align:center;">' +
     '<button class="btn btn-ghost" onclick="dmDamageAuto(\'' + dice.replace(/[^\dd+\- ]/gi, '') + '\')">Roll for me</button></div>' +
     '<button class="btn btn-gold mt-3" onclick="dmDamageApply(' + attackerId + ',' + targetId + ',' + actionIdx + ',' + roll + ')">Deal the damage</button>';
   var inp = document.getElementById('dm-dmg-input');
@@ -1728,19 +1743,19 @@ function processPlayerDeathSave(req) {
 function featureCost(c, req) {
   return req.asBonus && CUNNING[req.feature] && hasCunningAction(party.find(function(p) { return p.name === c.name; })) ? 'bonus' : FEATURE_TOGGLES[req.feature].cost;
 }
-function processToggleFeature(req) {
+function processToggleFeature(req, costs) { // costs: a monk pays Dodge or Dash with ki and the bonus action; true when it worked
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   var ft = FEATURE_TOGGLES[req.feature];
   if (!c || c.type !== 'ally' || !ft || !Object.prototype.hasOwnProperty.call(FEATURE_TOGGLES, req.feature)) return;
   if (ft.instant === 'secondWind') {
     if (!requireTurn(c)) return;
-    if (c.secondWindUsed) { showToast(c.name + ' has no Second Wind left until a rest', 'warn'); rejectPlayer(c, 'Second Wind comes back on a rest'); return; }
+    if (!usesLeft(heroOf(c), 'wind')) { showToast(c.name + ' has no Second Wind left until a rest', 'warn'); rejectPlayer(c, 'Second Wind comes back on a rest'); return; }
     if (combatActive && !actionAvailable(c, 'bonus')) { showToast(c.name + ' has used their bonus action', 'warn'); rejectPlayer(c, 'Already used your bonus action'); return; }
     var swPc = party.find(function(p) { return p.name === c.name; });
-    var heal = rollDiceExpr('1d10').total + ((swPc && swPc.level) || 1);
+    var heal = (parseInt(req.roll) > 0 ? Math.min(10, parseInt(req.roll)) : rollDiceExpr('1d10').total) + ((swPc && swPc.level) || 1);
     var prevSW = c.hp;
     c.hp = Math.min(c.maxHp, c.hp + heal);
-    c.secondWindUsed = true;
+    spendUse(swPc, 'wind');
     if (combatActive) spendActionFor(c, 'bonus');
     logCombat(c.name + ' used Second Wind and healed ' + (c.hp - prevSW), 'heal', prevSW + ' to ' + c.hp + ' HP');
     showToast(c.name + ' healed ' + (c.hp - prevSW), 'success');
@@ -1752,7 +1767,7 @@ function processToggleFeature(req) {
   if (ft.instant === 'dash') {
     if (!requireTurn(c)) return;
     var canDash = combatantCanAct(c); if (!canDash.ok) { rejectPlayer(c, 'You can\'t dash: ' + low(canDash.reason)); return; }
-    var dashCost = featureCost(c, req);
+    var dashCost = costs || featureCost(c, req);
     if (combatActive && !actionAvailable(c, dashCost)) { rejectPlayer(c, 'Already used your ' + dashCost + ' this turn'); return; }
     snapshotBeforeAction(c.name + "'s Dash");
     if (combatActive) spendActionFor(c, dashCost);
@@ -1761,13 +1776,13 @@ function processToggleFeature(req) {
     showToast(c.name + ' is dashing', 'info');
     renderCombatants();
     if (window.cloudSave) window.cloudSave();
-    return;
+    return true;
   }
   // Instant features (Action Surge): grant now, no stance
   if (ft.instant === 'extraAction') {
     if (!requireTurn(c)) return;
-    if (c.actionSurgeUsed) { showToast(c.name + ' has no Action Surge left until a rest', 'warn'); rejectPlayer(c, 'Action Surge comes back on a rest'); return; }
-    c.actionSurgeUsed = true;
+    if (!usesLeft(heroOf(c), 'surge')) { showToast(c.name + ' has no Action Surge left until a rest', 'warn'); rejectPlayer(c, 'Action Surge comes back on a rest'); return; }
+    spendUse(heroOf(c), 'surge');
     c._surgeExtra = (c._surgeExtra || 0) + 1;
     logCombat(c.name + ' used Action Surge and gets another action', 'round');
     showToast(c.name + ' gets another action', 'success');
@@ -1787,7 +1802,8 @@ function processToggleFeature(req) {
     if (!requireTurn(c)) return;
     var can = combatantCanAct(c);
     if (!can.ok) { showToast(c.name + ' can\'t use ' + req.feature + ': ' + low(can.reason), 'warn'); return; }
-    var cost = featureCost(c, req);
+    var cost = costs || featureCost(c, req);
+    if (req.feature === 'Rage' && !usesLeft(heroOf(c), 'rage')) { showToast(c.name + ' has no Rage left until a long rest', 'warn'); rejectPlayer(c, 'No Rage left. It comes back on a long rest'); return; }
     if (combatActive && cost !== 'free') {
       if (!actionAvailable(c, cost)) {
         showToast(c.name + ' already used their ' + cost + ' this turn', 'warn');
@@ -1796,12 +1812,13 @@ function processToggleFeature(req) {
       }
       spendActionFor(c, cost);
     }
-    c.conditions.push(ft.condition);
+    c.conditions.push(ft.condition); if (req.feature === 'Rage') spendUse(heroOf(c), 'rage');
     logCombat(c.name + ' used ' + req.feature, 'info');
     showToast(c.name + ' used ' + req.feature, 'success');
   }
   renderCombatants();
   if (window.cloudSave) window.cloudSave();
+  return true;
 }
 
 // ============================================================
@@ -2031,13 +2048,15 @@ function migratePartyWeapons() {
 // damage = dice + ability mod + magic + weapon/equip flat bonuses
 // plus rider damage, on-hit saves, crit range, and vs-type bonuses passed through.
 function isLight(it) { return /dagger|shortsword|short sword|scimitar|handaxe|light hammer|sickle|\bclub|kukri|knife/i.test((it && it.name) || '') && !/greatclub/i.test(it.name); }
+// Light blades can use Dexterity. Characters typed in by hand keep the better of the two, as they always have
+function quickHands(pc, it) { return !pc.acAuto || it.finesse || pc.cls === 'Monk' && !/great|maul|halberd|glaive|pike|lance/i.test(it.name || '') || /dagger|short ?sword|rapier|scimitar|whip|dart|kukri|knife|stiletto/i.test(it.name || ''); }
 function isThrown(it) { return /dagger|handaxe|javelin|spear|trident|light hammer/i.test((it && it.name) || ''); } // thrown with the same arm you stab with
 function weaponToAction(pc, item, offHand) {
   hydrateWeaponStats(item); // ensure a "+1 Longsword" carries 1d8 + its magic bonus
   var strMod = Math.floor((effectiveAbility(pc, 'str') - 10) / 2);
   var dexMod = Math.floor((effectiveAbility(pc, 'dex') - 10) / 2);
   var thrown = isThrown(item), isRanged = (item.range || 5) > 20 && !thrown, styles = pc.features || [];
-  var abilityMod = isRanged ? dexMod : Math.max(strMod, dexMod); // melee uses best (finesse-friendly)
+  var abilityMod = isRanged ? dexMod : quickHands(pc, item) ? Math.max(strMod, dexMod) : strMod;
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
   var magic = weaponMagicBonus(item); // +X adds to attack AND damage
   var equip = typeof equipmentMods === 'function' ? equipmentMods(pc) : { attack: 0, damage: 0, critRange: 20 };
@@ -2085,6 +2104,12 @@ function applyWeaponRiders(act, item, critRange) {
 // Full action list: manual sheet actions + equipped weapons
 function effectiveActions(pc) {
   var acts = (pc.actions || []).slice();
+  // A monk's fists: an attack, and one more as the bonus action (two after Flurry of Blows)
+  if (pc.cls === 'Monk' && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
+    var mlv = parseInt(pc.level, 10) || 1, hand = Math.max(effectiveAbility(pc, 'dex'), effectiveAbility(pc, 'str')), fm = Math.floor((hand - 10) / 2), gear = equipmentMods(pc);
+    var fist = { name: 'Unarmed strike', kind: 'attack', range: 5, bonus: fm + getProfBonus(mlv) + (gear.attack || 0), dice: '1d' + (mlv >= 17 ? 10 : mlv >= 11 ? 8 : mlv >= 5 ? 6 : 4) + signedOrNot(fm), damageType: 'Bludgeoning' };
+    acts.push(fist, Object.assign({}, fist, { name: 'Unarmed strike, bonus', cost: 'bonus', flurry: true }));
+  }
   // Two-weapon fighting: a second equipped melee weapon becomes an off-hand
   // bonus-action attack. Find equipped melee weapons to know which is off-hand.
   var held = (pc.inventory || []).filter(function(it) { return it.equipped && it.slot === 'weapon' && it.dice && ((it.range || 5) <= 5 || isThrown(it)); });
@@ -2425,7 +2450,7 @@ function processCastSpell(req) {
   var typed = parseInt(req.damageRoll) > 0, oneRoll = typed ? parseInt(req.damageRoll) : rollDiceExpr(dice).total;
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
   var link = spell.concentration ? { caster: caster.name, spell: spell.name } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
-  if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds); targets = []; feed.at = null; }
+  if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds, caster); targets = []; feed.at = null; }
   targets.forEach(function(t) {
     var entry = { name: t.name, type: t.type }, baseDamage = oneRoll;
     t.conditions = t.conditions || [];
@@ -2631,13 +2656,14 @@ function requestRolls(title, entries, onDone) {
   _rollGroups[gid] = { entries: entries, onDone: onDone, results: {} };
   var modal = document.getElementById('dm-roll-modal');
   if (!modal) {
-    modal = popup('dm-roll-modal', 440, 2700, '<div id="dm-roll-rows"></div><div class="modal-btns"><button class="btn btn-gold" onclick="dmRollApply()">Done</button><button class="btn btn-ghost" onclick="dmRollAutoAll()">Roll it for me</button></div>' +
-      '<div class="note mt-2">Type what the d20 shows. Bonuses are added for you, and anything left empty is rolled.</div>', function() {});
+    modal = popup('dm-roll-modal', 440, 2700, '<div id="dm-roll-rows"></div><div class="note mt-2">Type what the d20 shows. Bonuses are added for you.</div><div class="modal-btns"><button class="btn btn-gold" onclick="dmRollApply()">Done</button><button class="btn btn-ghost" id="dm-roll-auto" onclick="dmRollAutoAll()">Roll it for me</button></div>', function() {});
     modal.addEventListener('keydown', function(e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); dmRollApply(); } });
   }
   var rows = document.getElementById('dm-roll-rows'), head = document.createElement('h3');
-  head.textContent = title; if (rows.children.length) head.className = 'mt-3';
+  // "Ilse's Sacred Flame: Dexterity saves, DC 13" is a name and a line under it
+  var cut = title.indexOf(': '); head.textContent = cut > 0 ? title.slice(0, cut) : title; if (rows.children.length) head.className = 'mt-3';
   rows.appendChild(head);
+  if (cut > 0) { var under = document.createElement('p'); under.className = 'note'; under.style.margin = '-6px 0 6px'; under.textContent = cap(title.slice(cut + 2)); rows.appendChild(under); }
   entries.forEach(function(en) {
     var row = document.createElement('div');
     row.className = 'dm-roll-row item-row';
@@ -2645,10 +2671,13 @@ function requestRolls(title, entries, onDone) {
     row.innerHTML = '<div class="grow"><b>' + esc(en.label) + '</b>' + (en.sub ? '<small>' + esc(en.sub) + '</small>' : '') +
       (en.adv > 0 ? '<small class="good">Advantage: roll two, type the higher</small>' : en.adv < 0 ? '<small class="foe">Disadvantage: roll two, type the lower</small>' : '') + '</div>' +
       '<input type="number" min="1" max="20" inputmode="numeric" placeholder="d20" aria-label="d20 for ' + esc(en.label) + '" class="dm-roll-input">' +
-      '<button class="btn btn-ghost btn-sm" onclick="dmRollAutoRow(this)">Roll</button>' +
+      '<button class="btn btn-ghost btn-sm dm-roll-one" onclick="dmRollAutoRow(this)">Roll</button>' +
       (en.skippable ? '<button class="btn btn-ghost btn-sm" onclick="var r=this.closest(\'.dm-roll-row\');r.dataset.skipped=\'1\';r.style.opacity=\'.4\';this.disabled=true;this.textContent=\'Skipped\'">Skip</button>' : '');
     rows.appendChild(row);
   });
+  var all = rows.querySelectorAll('.dm-roll-row'), one = all.length === 1; // one die needs one roll button
+  all.forEach(function(r) { r.querySelector('.dm-roll-one').hidden = one; });
+  document.getElementById('dm-roll-auto').textContent = one ? 'Roll it for me' : 'Roll the rest for me';
   var first = Array.from(rows.querySelectorAll('.dm-roll-row input')).find(function(i) { return !i.value; });
   if (first) first.focus();
 }
@@ -2976,10 +3005,10 @@ function processPlayerInspire(req) {
   var bard = combatants.find(function(x) { return x.id === req.combatantId; });
   var target = combatants.find(function(x) { return x.id === req.targetId; });
   if (!bard || !target || !requireTurn(bard)) return;
-  if (bard.bardicUsed) { rejectPlayer(bard, 'Bardic Inspiration comes back on a rest'); return; }
+  if (!usesLeft(heroOf(bard), 'bardic')) { rejectPlayer(bard, 'Bardic Inspiration comes back on a rest'); return; }
   if (combatActive && !actionAvailable(bard, 'bonus')) { rejectPlayer(bard, 'Already used your bonus action'); return; }
   if (combatActive) spendActionFor(bard, 'bonus');
-  bard.bardicUsed = true;
+  spendUse(heroOf(bard), 'bardic');
   target.conditions = target.conditions || [];
   if (target.conditions.indexOf('Bardic Die') < 0) target.conditions.push('Bardic Die');
   logCombat(bard.name + ' inspired ' + target.name + ', who can add that die to one roll', 'heal');

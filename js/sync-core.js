@@ -157,6 +157,7 @@ function heroNumbers(pc) {
   n.speed = combatantSpeedFt(c, parseInt(pc.speed, 10) || 30);
   n.tired = exhaustionLevel(c);
   if (pc.cls in CASTING_ABILITY && (pc.spells || []).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
+  if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);
   n.xp = heroXP(pc); n.xpNext = LEVEL_XP[lv] || 0;
   return n;
 }

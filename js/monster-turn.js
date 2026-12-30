@@ -130,9 +130,8 @@ function dmOpenActMenu(combatantId) {
   window.__dmActActions = all;
   var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
   if (combatActive) {
-    info.push(left ? left + (left === 1 ? ' action' : ' actions') : 'No action left');
+    info.push(turnLeft(c));
     if (per > 1 && left) info.push(tu.attacksMade ? per - tu.attacksMade + ' more ' + (per - tu.attacksMade === 1 ? 'attack' : 'attacks') + ' in it' : per + ' attacks each');
-    info.push(tu.bonus ? 'bonus action used' : 'bonus action free');
   }
   var rows = function(test) { return all.map(function(a, i) { return test(a) ? actRow(c, a, i) : ''; }).join(''); };
   var leg = c.legendary && all.some(function(a) { return a.cost === 'legendary'; }) ? '<div class="act-head">Legendary actions, ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' of ' + c.legendary.max + ' left</div>' + rows(function(a) { return a.cost === 'legendary'; }) : '';

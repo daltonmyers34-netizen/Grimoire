@@ -68,6 +68,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .dots { display: inline-flex; gap: 5px; } .dots i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid #5d5044; } .dots i.f { background: var(--magic); border-color: var(--magic); } .dots.ok i.f { background: var(--good); border-color: var(--good); } .dots.ko i.f { background: var(--bad); border-color: var(--bad); }
 .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .score { text-align: center; padding: 9px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--well); line-height: 1.2; } .score b { display: block; font-size: 25px; } .score small { font-size: 15px; color: var(--soft); }
+.score.p { border-color: var(--gold); } .score.p b { color: var(--gold-light); } .lv-h { margin: 20px 0 6px; font-size: 18px; } .lv-h + .sub { margin-bottom: 10px; }
 .score:active, .skill:active { border-color: var(--gold); background: var(--raise); }
 .skills { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .skill { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-bottom: 1px solid var(--line); color: var(--soft); font-size: 16px; } .skill b { font-size: 18px; } .skill.p { color: var(--text); font-weight: 700; } .skill.p b { color: var(--gold-light); }
@@ -120,7 +121,7 @@ details summary { min-height: 40px; display: flex; align-items: center; cursor: 
 @keyframes pvIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .in { opacity: 0; animation: pvIn .35s ease-out forwards; }
 .sum { font-weight: 700; font-size: 34px; margin: 8px 0 2px; } .sum .big { font-size: 46px; } .verdict { font-size: 29px; font-weight: 800; margin-top: 6px; } .verdict small { display: block; font-size: 19px; font-weight: 500; color: var(--text); }
-.pv-result-card .lines { text-align: left; margin-top: 12px; font-size: 16px; color: var(--soft); } .pv-result-card .lines div { padding: 3px 0; }
+.pv-result-card .lines { text-align: left; margin-top: 12px; font-size: 16px; color: var(--soft); } .pv-result-card .lines div { padding: 3px 0; } .pv-result-card .sum ~ .lines { text-align: center; }
 
 /* ===== One shared tablet (?table=1) ===== */
 body.table-mode #pv-root { max-width: none; padding: 16px 20px; } body.table-mode { font-size: 19px; }

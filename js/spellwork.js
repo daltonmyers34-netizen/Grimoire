@@ -84,7 +84,8 @@ function raise(t, hp) {
 }
 
 // Sleep and Color Spray: weakest first, until the dice run out. Anyone it can't touch is passed over
-function poolSpell(name, targets, total, rounds) {
+function poolSpell(name, targets, total, rounds, caster) {
+  if (caster) logCombat(caster.name + ' cast ' + name, 'info', total + ' HP worth');
   var cond = workOf(name).pool, left = total, out = [];
   targets.filter(function(t) { return t.hp > 0 && t.conditions.indexOf(cond) < 0 && t.conditions.indexOf('Unconscious') < 0; }).sort(function(a, b) { return a.hp - b.hp; }).forEach(function(t) {
     var h = heroOf(t), kind = low(t.creatureType || (t.type !== 'ally' && typeof inferCreatureType === 'function' ? inferCreatureType(t.name) : '') || ''), e = { name: t.name, type: t.type };
@@ -94,7 +95,7 @@ function poolSpell(name, targets, total, rounds) {
     if (sufferCondition(t, cond, { duration: rounds || 10 })) { e.buffed = low(cond); logCombat(t.name + (cond === 'Asleep' ? ' fell asleep' : ' was blinded') + ' from ' + name, 'damage'); } else e.buffed = 'not affected';
     out.push(e);
   });
-  if (!out.length) logCombat(name + ' reached nobody', 'info', total + ' HP worth'); else logCombat(name + ' ran out', 'info', total + ' HP worth');
+  if (!out.length) logCombat(name + ' reached nobody', 'info');
   return out;
 }
 

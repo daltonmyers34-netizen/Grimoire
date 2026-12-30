@@ -189,6 +189,7 @@ function sendPartyMessage() {
 }
 
 function renderParty() {
+  if (!combatants.length && document.getElementById('combatant-list')) renderCombatants(); // the empty Play screen offers the next step
   var grid = document.getElementById('party-grid'); if (!grid) return;
   if (!party.length) {
     grid.innerHTML = '<div class="party-empty">No heroes yet. Add one here, or invite the players and let them make their own on their phones.<div class="chips" style="justify-content:center;margin-top:16px;"><button class="btn btn-gold" onclick="addCharacter()">Add a character</button><button class="btn btn-ghost" onclick="openPlayerView()">Invite players</button></div></div>';
@@ -374,31 +375,50 @@ function levelUp(id) {
 
 function commitLevelUp(id) {
   var pc = party.find(function(p) { return p.id === id; }), el = document.getElementById('lu-hproll'); if (!pc || !el) return;
-  var die = HIT_DIE[pc.cls] || 8, roll = parseInt(el.value);
+  var die = HIT_DIE[pc.cls] || 8, roll = parseInt(el.value), set = {};
   if (!(roll >= 1 && roll <= die)) { el.focus(); showToast('Type the d' + die + ' first, or take the average', 'info'); return; }
+  ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(function(k) { var v = parseInt(document.getElementById('lu-' + k).value); if (v > 0) set[k] = v; });
+  shut('levelup-modal'); applyLevel(pc, { roll: roll, set: set });
+}
+// One more level, by whoever filled it in. o: { roll, set: {str: 16}, sub, style, twice: [skill] }
+function applyLevel(pc, o) {
   snapshotBeforeAction(pc.name + '\'s new level');
   var mod = function(v) { return Math.floor(((v || 10) - 10) / 2); }, was = mod(pc.con), lv = (parseInt(pc.level) || 1) + 1;
-  ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(function(k) { var v = parseInt(document.getElementById('lu-' + k).value); if (v > 0) pc[k] = v; });
+  Object.assign(pc, o.set || {});
+  if (o.sub) pc.sub = o.sub;
+  pc.features = pc.features || []; if (o.style && pc.features.indexOf(o.style) < 0) pc.features.push(o.style);
+  (o.twice || []).forEach(function(k) { pc.skills[k] = 2; });
   // A better Constitution counts for every level already gained
-  var gain = Math.max(1, roll + mod(pc.con)) + (mod(pc.con) - was) * (lv - 1);
+  var gain = Math.max(1, o.roll + mod(pc.con)) + (mod(pc.con) - was) * (lv - 1);
   var news = heroPowers(Object.assign({}, pc, { level: lv })).filter(function(p) { return !heroPowers(pc).some(function(q) { return q.name === p.name; }); }).map(function(p) { return p.name; });
-  engineFeatures(pc.cls, lv).forEach(function(f) { if (engineFeatures(pc.cls, lv - 1).indexOf(f) < 0 && (pc.features = pc.features || []).indexOf(f) < 0) pc.features.push(f); });
+  engineFeatures(pc.cls, lv).forEach(function(f) { if (engineFeatures(pc.cls, lv - 1).indexOf(f) < 0 && pc.features.indexOf(f) < 0) pc.features.push(f); });
+  if (pc.cls === 'Barbarian' && lv === 5 || pc.cls === 'Monk' && lv === 2) pc.speed = (parseInt(pc.speed) || 30) + 10; if (pc.cls === 'Monk' && lv > 2 && lv % 4 === 2) pc.speed = (parseInt(pc.speed) || 30) + 5;
   pc.level = lv; pc.xp = heroXP(pc);
   pc.maxhp = (parseInt(pc.maxhp) || 10) + gain;
   if (typeof pc.currentHp === 'number' && pc.currentHp > 0) pc.currentHp += gain;
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
   if (c) { c.maxHp += gain; if (c.hp > 0) c.hp += gain; }
   // New spell slots by the book; anything the DM set higher stays
-  var book = pc.spellSlots && pc.spellSlots.length ? getDefaultSlots(pc.cls, lv) : null, slots = '';
+  var book = getDefaultSlots(pc.cls, lv) || [], slots = ''; if (!(pc.spellSlots || []).length) { if (!book.some(function(s) { return s.max > 0; }) || !pc.acAuto) book = null; pc.spellSlots = pc.spellSlots || []; }
   if (book && pc.cls !== 'Warlock') book.forEach(function(s, i) {
     var have = pc.spellSlots[i];
     if (!have) { pc.spellSlots[i] = s; slots = ' and new spell slots'; } else if (s.max > have.max) { have.max = s.max; slots = ' and new spell slots'; }
   });
   else if (book) { var used = pc.spellSlots.reduce(function(n, s) { return n + (s.used || 0); }, 0); pc.spellSlots = book; var top = book[book.length - 1]; top.used = Math.min(top.max, used); }
   recomputePcCombat(pc); savePartyStorage(); renderParty(); renderXP(); renderCombatants();
-  document.getElementById('levelup-modal').remove();
+  logCombat(pc.name + ' reached level ' + lv, 'round');
   showToast(pc.name + ' is level ' + lv + ', with ' + gain + ' more HP' + slots + (news.length ? '. New: ' + news.join(', ') : ''), 'success');
   if (window.cloudSaveNow) window.cloudSaveNow();
+}
+// The player did it on their phone. Everything is checked again here
+function processPlayerLevelUp(req) {
+  var pc = party.find(function(p) { return p.id === req.pcId; }); if (!pc || !canLevelUp(pc)) return;
+  var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
+  if (combatActive && c) { rejectPlayer(c, 'Level up after the fight'); return; }
+  var a = levelAsks(pc, (parseInt(pc.level) || 1) + 1), set = {}, left = 2;
+  if (a.raise) Object.keys(ABILITY).forEach(function(k) { var n = Math.max(0, Math.min(left, parseInt((req.raise || {})[k]) || 0)), v = parseInt(pc[k]) || 10; n = Math.min(n, Math.max(0, 20 - v)); if (n) { set[k] = v + n; left -= n; } });
+  applyLevel(pc, { roll: Math.max(1, Math.min(a.die, parseInt(req.roll) || 1)), set: set, sub: a.sub ? cleanText(String(req.sub || '').trim(), 40) : '', style: a.styles.indexOf(req.style) >= 0 ? req.style : '',
+    twice: (Array.isArray(req.twice) ? req.twice : []).filter(function(k, i, z) { return (pc.skills || {})[k] === 1 && z.indexOf(k) === i; }).slice(0, a.twice) });
 }
 
 function editPlayer(id) {
@@ -582,11 +602,11 @@ function addPCToInitiative(id) {
 
 function addPartyToInitiative() {
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
-  popup('init-roll-modal', 420, 2500, '<h3>Party initiative</h3>' + party.map(function(pc) {
-    return '<div class="item-row"><input type="checkbox" id="ichk-' + pc.id + '" checked aria-label="' + esc(pc.name) + ' is in this fight" style="width:22px;height:22px;"><div class="grow"><b>' + esc(pc.name) + '</b><small>' + signed(heroInitBonus(pc)) + '</small></div>' +
+  window.initAsk = { id: uniqueId(), heroes: party.map(function(pc) { return { pcId: pc.id, bonus: heroInitBonus(pc) }; }), got: {} }; if (window.cloudSaveNow) cloudSaveNow(); // every phone says "Roll initiative"
+  popup('init-roll-modal', 420, 2500, '<h3>Party initiative</h3><p class="note" style="margin-bottom:8px;">Every phone is asking for a roll now. You can also type what a d20 shows here. Bonuses are added for you.</p>' + party.map(function(pc) {
+    return '<div class="item-row"><input type="checkbox" id="ichk-' + pc.id + '" checked aria-label="' + esc(pc.name) + ' is in this fight" style="width:22px;height:22px;"><div class="grow"><b>' + esc(pc.name) + '</b><small id="inote-' + pc.id + '">' + signed(heroInitBonus(pc)) + '</small></div>' +
       '<input type="number" id="ival-' + pc.id + '" class="dm-roll-input" placeholder="d20" aria-label="d20 for ' + esc(pc.name) + '" min="1" max="20" inputmode="numeric" onkeydown="if(event.key===\'Enter\')commitInitRolls()"><button class="btn btn-ghost btn-sm" onclick="rollPartyInit(' + pc.id + ')">Roll</button></div>';
-  }).join('') + '<div class="modal-btns"><button class="btn btn-gold" onclick="commitInitRolls()">Add them</button><button class="btn btn-ghost" onclick="rollAllPartyInit()">Roll the empty ones</button><span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'init-roll-modal\')">Cancel</button></div>' +
-    '<div class="note mt-2">Type what each d20 shows. Bonuses are added for you.</div>', function() {});
+  }).join('') + '<div class="modal-btns"><button class="btn btn-gold" onclick="commitInitRolls()">Add them</button><button class="btn btn-ghost" onclick="rollAllPartyInit()">Roll the empty ones</button><span class="grow"></span><button class="btn btn-ghost" onclick="doneAskingInit()">Cancel</button></div>', function() {});
   document.querySelector('#init-roll-modal input[type=number]').focus();
 }
 
@@ -603,6 +623,16 @@ function rollAllPartyInit() {
   });
 }
 
+function doneAskingInit() { window.initAsk = null; shut('init-roll-modal'); if (window.cloudSaveNow) cloudSaveNow(); }
+// A player rolled on their phone: it lands in the box, and the last one in starts things off
+function processInitiativeRoll(req) {
+  var pc = window.initAsk && party.find(function(p) { return p.id === req.pcId; }), el = pc && document.getElementById('ival-' + pc.id); if (!el || !req.roll) return;
+  el.value = req.roll; window.initAsk.got[pc.id] = 1; document.getElementById('inote-' + pc.id).textContent = signed(heroInitBonus(pc)) + ', rolled on their phone';
+  if (window.cloudSaveNow) cloudSaveNow();
+  var ask = window.initAsk.id, all = party.every(function(p) { var c = document.getElementById('ichk-' + p.id), v = document.getElementById('ival-' + p.id); return !c || !c.checked || v.value; });
+  if (all) setTimeout(function() { if (window.initAsk && window.initAsk.id === ask && document.getElementById('init-roll-modal')) commitInitRolls(); }, 900);
+}
+
 function commitInitRolls() {
   var added = 0, updated = 0;
   party.forEach(function(pc) {
@@ -613,8 +643,7 @@ function commitInitRolls() {
     if (isNaN(raw)) raw = Math.floor(Math.random() * 20) + 1;
     if (addHero(pc, Math.max(1, raw + heroInitBonus(pc))).added) added++; else updated++;
   });
-  finishRosterChange();
-  var m = document.getElementById('init-roll-modal'); if (m) m.remove();
+  finishRosterChange(); doneAskingInit();
   showToast('' + (added ? added + (added === 1 ? ' hero joins' : ' heroes join') + ' the fight' : '') + (added && updated ? ', ' : '') + (updated ? updated + ' initiative updated' : ''), 'success');
 }
 

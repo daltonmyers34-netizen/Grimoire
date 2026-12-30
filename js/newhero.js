@@ -94,6 +94,16 @@ function buildHero(ch) {
   return pc;
 }
 // The other way round, for changing spells later: an existing character as the maker's choices
+// What reaching level lv asks of a hero: phones build the sheet from it, the DM's app checks the answers with it
+function levelAsks(pc, lv) {
+  var c = CLASSES[pc.cls], now = Object.assign({}, pc, { level: lv }), had = heroPowers(pc).map(function(p) { return p.name; }), st = STYLE_FROM[pc.cls];
+  var twice = heroLimits(Object.assign(heroChoices(pc), { level: lv })).twice - Object.keys(pc.skills || {}).filter(function(k) { return pc.skills[k] === 2; }).length;
+  return { level: lv, die: c ? c.die : 8, raise: [4, 8, 12, 16, 19].concat(pc.cls === 'Fighter' ? [6, 14] : pc.cls === 'Rogue' ? [10] : []).indexOf(lv) >= 0,
+    sub: c && !pc.sub && lv >= c.sub[0] ? c.sub[1] : '', known: c ? c.srd : '',
+    styles: st && lv >= st[0] && !(pc.features || []).some(function(f) { return FIGHT_STYLES[f]; }) ? st.slice(1) : [],
+    twice: Math.max(0, Math.min(2, twice, Object.keys(pc.skills || {}).filter(function(k) { return pc.skills[k] === 1; }).length)),
+    news: heroPowers(now).filter(function(p) { return had.indexOf(p.name) < 0; }) };
+}
 function heroChoices(pc) { var ch = { cls: pc.cls, level: pc.level, race: 'Other', counted: true, roll: {}, skills: {}, picks: [], kit: 'none', spells: [] }; Object.keys(HERO_AB).forEach(function(k) { ch.roll[k] = pc[k]; }); var L = heroLimits(ch), can = classSpells(pc.cls, L.top); ch.spells = can.filter(function(n) { return (pc.spells || []).some(function(s) { return low2(s.name) === low2(n); }); }); return ch; }
 function engineFeatures(cls, lv) { return (ENGINE_FEATURES[cls] || []).filter(function(f) { return f[0] <= lv; }).map(function(f) { return f[1]; }); }
 
@@ -188,7 +198,7 @@ function openHeroMaker(o) {
       if (!v) { if (Object.keys(ch.skills).length >= L.skills) return say('That\'s all ' + L.skills + '. Tap one off first.'); ch.skills[d.skill] = 1; } else if (v === 1 && two < L.twice) ch.skills[d.skill] = 2; else delete ch.skills[d.skill];
     }
     if (d.spell) { L = heroLimits(ch); var at = ch.spells.indexOf(d.spell), zero = !spellLevel(d.spell), max = zero ? L.cantrips : L.spells; if (at >= 0) ch.spells.splice(at, 1); else if (count(zero) >= max) return say('That\'s all ' + max + '. Tap one off first.'); else ch.spells.push(d.spell); }
-    if (d.auto === 'skills') { L = heroLimits(ch); var sc = heroScores(ch), best = function(a, b2) { return sc[HERO_SKILLS[b2]] - sc[HERO_SKILLS[a]]; }; c().skills.slice(1).sort(best).slice(0, L.skills - 2).concat(['perception', 'stealth', 'persuasion', 'athletics', 'survival', 'insight', 'history', 'medicine']).forEach(function(k) { if (!ch.skills[k] && L.given.indexOf(k) < 0 && Object.keys(ch.skills).length < L.skills) ch.skills[k] = 1; }); }
+    if (d.auto === 'skills') { L = heroLimits(ch); var sc = heroScores(ch), best = function(a, b2) { return sc[HERO_SKILLS[b2]] - sc[HERO_SKILLS[a]]; }; c().skills.slice(1).sort(best).slice(0, L.skills - 2).concat(['perception', 'stealth', 'persuasion', 'athletics', 'survival', 'insight', 'history', 'medicine']).forEach(function(k) { if (!ch.skills[k] && L.given.indexOf(k) < 0 && Object.keys(ch.skills).length < L.skills) ch.skills[k] = 1; }); ['stealth', 'perception'].concat(Object.keys(ch.skills)).forEach(function(k) { if (ch.skills[k] === 1 && Object.keys(ch.skills).filter(function(x) { return ch.skills[x] === 2; }).length < (L.twice || 0)) ch.skills[k] = 2; }); }
     if (d.auto === 'spells') { L = heroLimits(ch); var can = classSpells(ch.cls, L.top); (GOOD_SPELLS[ch.cls] || []).concat(can.slice().reverse()).forEach(function(n) { var z = !spellLevel(n); if (can.indexOf(n) >= 0 && ch.spells.indexOf(n) < 0 && count(z) < (z ? L.cantrips : L.spells)) ch.spells.push(n); }); }
     if (d.read) {
       var row = b.parentElement, open = row.nextElementSibling; if (open && open.className === 'mk-text') { open.remove(); return; }

@@ -193,7 +193,7 @@ function stageAskSaves(who, ability, dc, tag, title, shout) {
   heroes.forEach(function(c) { promptSave(c, ability, dc, { tag: tag, source: title, prompt: shout + ' Roll a d20.' }); });
   if (foes.length) {
     var s = liveScene(), step = s && s.step; foes.forEach(function(c) { _stageFoes[tag + ':' + c.id] = 1; });
-    requestRolls(title, foes.map(function(c) { var b = saveBonusFor(c, ability); return { id: String(c.id), label: c.name + ': ' + ability.toUpperCase() + ' save', sub: 'DC ' + dc + ' · bonus ' + (b >= 0 ? '+' : '') + b, adv: saveAdvFor(c) }; }),
+    requestRolls(title, foes.map(function(c) { var b = saveBonusFor(c, ability); return { id: String(c.id), label: c.name + ', ' + ABILITY[ability] + ' save', sub: 'DC ' + dc + ', ' + signed(b), adv: saveAdvFor(c) }; }),
       function(r) { foes.forEach(function(f) { delete _stageFoes[tag + ':' + f.id]; }); var now = liveScene(); if (!now || !s || now.id !== s.id || now.step !== step) return;
         foes.forEach(function(f) { var c = combatants.find(function(x) { return x.id === f.id; }); if (c && r[String(c.id)] !== undefined) resolveSaveOutcome(c, ability, dc, r[String(c.id)], { tag: tag, source: title }); }); stageRefresh(); });
   }

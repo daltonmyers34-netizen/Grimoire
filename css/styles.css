@@ -280,7 +280,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; } input[
 .ab-table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; text-align: center; } .ab-table th { color: var(--dim); font-weight: 400; font-size: 14px; } .ab-table td { font-size: 16px; padding: 2px 0; }
 .wait-bar { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 990; min-width: min(440px, 94vw); background: #33291f; border: 1px solid var(--gold-dim); border-radius: 10px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
 #check-wait-bar { bottom: 100px; } .wait-title { font-weight: 700; margin-bottom: 4px; } .wait-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; } .wait-row span { flex: 1; }
-.hd-modal { max-width: 440px; width: 95%; } .hd-modal p { color: var(--soft); margin-bottom: 10px; } .hd-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); } .hd-row > div { flex: 1; } .hd-row span { display: block; font-size: 15px; color: var(--dim); } .hd-row input { width: 80px; font-size: 20px; text-align: center; }
 
 /* ===== 3D table: the director panel ===== */
 #stage-panel { max-width: 860px; margin: 0 auto; display: grid; gap: 14px; }

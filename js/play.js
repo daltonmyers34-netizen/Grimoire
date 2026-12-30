@@ -12,7 +12,11 @@ function playSide(name) {
   document.querySelectorAll('.side-tabs button').forEach(function(b) { b.classList.toggle('active', b.dataset.side === name); });
   ['order', 'add', 'loot', 'log'].forEach(function(k) { document.getElementById('side-' + k).hidden = k !== name; });
   if (name === 'loot') renderCvLoot();
-  if (name === 'add') { renderPresets(); document.getElementById('new-name').focus(); }
+  if (name === 'add') {
+    // Once everyone is in, the same button is only for rolling again
+    var b = document.getElementById('add-party-btn'), all = party.length && party.every(function(p) { return combatants.some(function(c) { return c.pcId === p.id || c.name === p.name; }); });
+    b.className = 'btn ' + (all ? 'btn-ghost' : 'btn-gold'); b.textContent = all ? 'Roll initiative again' : 'Add the party';
+    renderPresets(); document.getElementById('new-name').focus(); }
 }
 function lootWaiting() {
   return battlefieldLoot.reduce(function(n, e) {
@@ -23,23 +27,23 @@ function cvUpdateHeader() { var b = document.getElementById('cv-loot-badge'); if
 
 // ─── Drop loot: what an enemy's pockets hold ─────────────────
 var CV_LOOT_THEMES = [
-  { match: /wizard|mage|sorcer|warlock|necromancer|lich|apprentice|enchanter|conjurer|archmage/i,
-    items: ['Spell scroll', 'Arcane focus (crystal)', 'Component pouch', 'Ink & quill', 'Spellbook (partially burned)'],
-    rare: ['Wand of the war mage', 'Staff (arcane, unidentified)', 'Potion of Greater Healing'] },
+  { match: /wizard|mage|sorcer|warlock|necromancer|lich|apprentice|enchanter|conjurer/i,
+    items: ['Arcane focus', 'Component pouch', 'Ink and quill', 'Half-burned spellbook', 'Letter in a code nobody knows'],
+    rare: ['Wand of Magic Missiles', 'Potion of Greater Healing'] },
   { match: /priest|cleric|acolyte|cult|fanatic|prophet/i,
-    items: ['Holy symbol', 'Prayer beads', 'Healer\'s kit', 'Vial of holy water', 'Ritual candle'],
-    rare: ['Potion of Greater Healing', 'Scroll of Revivify'] },
-  { match: /bandit|thug|guard|soldier|mercenary|captain|knight|veteran|gladiator/i,
-    items: ['Whetstone', 'Dice set (loaded)', 'Rations (2 days)', 'Rope (50 ft)', 'Stolen locket'],
-    rare: ['Potion of Greater Healing', 'Well-made weapon (+1 to be identified)'] },
-  { match: /goblin|kobold|orc|hobgoblin|gnoll|bugbear/i,
-    items: ['Shiny trinket', 'Crude knife', 'Teeth on a string', 'Half-eaten rations', 'Someone else\'s boot'],
-    rare: ['Stolen silver ring'] },
-  { match: /wolf|bear|boar|spider|snake|rat|bat|lion|tiger|beast|dire/i,
-    items: ['Pelt (sellable)', 'Fangs ×1d4', 'Claws'], rare: ['Pristine hide (fine leather)'], noCoins: true },
+    items: ['Holy symbol', 'Prayer beads', 'Healer\'s kit', 'Holy water', 'Black candle'],
+    rare: ['Potion of Greater Healing', 'Amulet of Health'] },
+  { match: /bandit|thug|guard|soldier|mercenary|captain|knight|veteran|gladiator|scout/i,
+    items: ['Whetstone', 'Loaded dice', 'Rations', 'Rope', 'Stolen locket', 'Wanted poster'],
+    rare: ['Potion of Greater Healing', '+1 Shield'] },
+  { match: /goblin|kobold|orc|gnoll|bugbear|ogre|troll|giant/i,
+    items: ['Shiny button', 'Crude knife', 'Teeth on a string', 'Half-eaten rations', 'Someone else\'s boot', 'Map with no names on it'],
+    rare: ['Stolen silver ring', '+1 Dagger'] },
+  { match: /wolf|bear|boar|lion|tiger|panther|deer|elk/i,
+    items: ['Pelt', 'Fangs', 'Claws'], rare: ['Perfect hide'], noCoins: true },
   { match: /noble|aristocrat|merchant|spy/i,
     items: ['Signet ring', 'Perfumed letter', 'Fine cloak', 'Silvered dagger'],
-    rare: ['Gem (100 gp garnet)'] }
+    rare: ['Garnet worth 100 gold'] }
 ];
 
 function cvCrNum(c) {
@@ -79,39 +83,29 @@ function cvMaybeMagicDrop(cr) {
 }
 // Ordinary gear a defeated foe might have been carrying (non-magical).
 var CV_MUNDANE_DROPS = ['Dagger','Shortsword','Longsword','Handaxe','Mace','Spear','Shortbow','Light Crossbow',
-  'Leather Armor','Studded Leather','Shield','Torch','Rope (50 ft)','Rations (1 day)','Grappling Hook',
-  'Thieves’ Tools', 'Healer’s Kit', 'Crowbar', 'Whetstone', 'Bedroll', 'Waterskin'];
+  'Leather Armor','Studded Leather','Shield','Torch','Rope','Rations','Grappling hook',
+  'Thieves\' tools', 'Healer\'s kit', 'Crowbar', 'Whetstone', 'Bedroll', 'Waterskin'];
 
 function generateDropLoot(c) {
-  var cr = cvCrNum(c);
-  var theme = CV_LOOT_THEMES.find(function(t) { return t.match.test(c.name || ''); });
-  var pick = function(arr) { return arr[Math.floor(Math.random() * arr.length)]; };
-  var items = [];
-
-  // Their weapon — but only a real, lootable one. Natural weapons (a wolf's
-  // Bite, a bear's Claws) aren't items you can pick up.
-  var weapon = (c.actions || []).find(function(a) {
-    return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || '');
-  });
-  if (weapon && !(theme && theme.noCoins) && Math.random() < 0.7) items.push(weapon.name);
-
-  if (theme) {
-    items.push(pick(theme.items));
-    if (cr >= 2 && Math.random() < 0.5) items.push(pick(theme.items.filter(function(i) { return items.indexOf(i) < 0; })) || pick(theme.items));
-    if (cr >= 4 && theme.rare.length && Math.random() < 0.35 + cr * 0.04) items.push(pick(theme.rare));
-  }
-  // Anyone humanoid-ish might carry a potion; the tougher, the likelier
-  if (!(theme && theme.noCoins) && Math.random() < 0.25 + cr * 0.06) items.push('Potion of Healing');
-  if (cr >= 3 && Math.random() < 0.2) items.push('Gem (10 gp)');
-  // A bit of ordinary gear (skip for beasts/oozes that carry nothing)
-  if (!(theme && theme.noCoins) && Math.random() < 0.3) items.push(pick(CV_MUNDANE_DROPS));
-  // …and, very rarely, a real magic item scaled to how dangerous this foe was
-  var magic = cvMaybeMagicDrop(cr);
-  if (magic) items.push(magic);
-
-  var gp = (theme && theme.noCoins) ? 0 : Math.max(0, Math.round((Math.random() * 6 + 2) * (cr * 2.5 + 1)));
-  return { items: items.filter(Boolean).slice(0, 5), gp: gp };
+  var cr = cvCrNum(c), theme = CV_LOOT_THEMES.find(function(t) { return t.match.test(c.name || ''); });
+  var pick = function(arr) { return arr[Math.floor(Math.random() * arr.length)]; }, items = [];
+  // Animals, slimes and walking statues have no pockets
+  var bare = theme ? !!theme.noCoins : /beast|ooze|plant|elemental|construct|swarm/i.test(c.creatureType || inferCreatureType(c.name) || '') || /swarm/i.test(c.name);
+  // Their weapon, but only one you could pick up: a bite isn't an item
+  var weapon = (c.actions || []).find(function(a) { return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || ''); });
+  if (weapon && !bare && Math.random() < 0.4) items.push(weapon.name);
+  if (theme && Math.random() < 0.6) items.push(pick(theme.items));
+  if (theme && cr >= 4 && Math.random() < 0.35 + cr * 0.04) items.push(pick(theme.rare));
+  if (!bare && Math.random() < 0.12 + cr * 0.06) items.push('Potion of Healing');
+  if (!bare && cr >= 3 && Math.random() < 0.25) items.push('Gem worth 10 gold');
+  if (!bare && Math.random() < 0.12) items.push(pick(CV_MUNDANE_DROPS));
+  // Very rarely a real magic item, scaled to how dangerous this foe was
+  var magic = bare ? null : cvMaybeMagicDrop(cr); if (magic) items.unshift(magic);
+  return { items: items.slice(0, 5), gp: bare ? 0 : Math.round((Math.random() * 6 + 2) * (cr * 2.5 + 1)) };
 }
+// Whatever dies drops something by itself, unless the DM switched that off or packed its pockets already
+var autoLoot = true; try { autoLoot = localStorage.getItem('dm_auto_loot') !== '0'; } catch (e) {}
+function setAutoLoot(on) { autoLoot = on; try { localStorage.setItem('dm_auto_loot', on ? '1' : '0'); } catch (e) {} renderCvLoot(); }
 
 function cvRollLootFor(id) {
   var c = combatants.find(function(x) { return x.id === id; });
@@ -166,6 +160,7 @@ function cvCheckEnemyXP() {
   combatants.forEach(function(c) {
     if (c.type !== 'enemy' || c.hp > 0 || c._xpBanked) return;
     c._xpBanked = true;
+    if (autoLoot && c.loot === undefined && !c.lootGp) { var l = generateDropLoot(c); c.loot = l.items; c.lootGp = l.gp; }
     bankMonsterXP(c);
   });
 }
@@ -183,7 +178,7 @@ function cvCheckEnemyDrops() {
       given: {}, gpGiven: false
     };
     battlefieldLoot.push(entry);
-    var summary = entry.items.concat(entry.gp ? [entry.gp + ' gp'] : []).join(', ');
+    var summary = entry.items.concat(entry.gp ? [entry.gp + ' gold'] : []).join(', ');
     if (typeof logCombat === 'function') logCombat(c.name + ' dropped ' + summary, 'info');
     showToast(c.name + ' dropped ' + summary, 'info');
   });
@@ -199,7 +194,8 @@ function renderCvLoot() {
       '<div class="chips" style="margin:8px 0;"><button class="btn btn-gold btn-sm" onclick="awardPendingXP()">Give ' + (party.length ? Math.floor(xp / party.length).toLocaleString() + ' to each hero' : 'it out') + '</button><button class="btn btn-ghost btn-sm" onclick="clearPendingXP()">Throw it away</button></div>';
   }
   var open = battlefieldLoot.slice().reverse(), waiting = open.filter(function(e) { return (e.gp && !e.gpGiven) || e.items.some(function(it, i) { return !(e.given || {})[i]; }); });
-  html += '<h3>On the ground</h3>' + (open.length ? '' : '<div class="note">When an enemy dies, whatever it carried lands here. Players can also pick it up from the map on their phones.</div>');
+  html += '<h3>On the ground</h3>' + (open.length ? '' : '<div class="note">When an enemy dies, whatever it carried lands here and in everyone\'s Bag on their phones.</div>') +
+    '<label class="st-check" style="margin-top:10px;"><input type="checkbox"' + (autoLoot ? ' checked' : '') + ' onchange="setAutoLoot(this.checked)">Fallen enemies drop something by themselves</label>';
   waiting.concat(open.filter(function(e) { return waiting.indexOf(e) < 0; }).slice(0, 4)).forEach(function(e) {
     html += '<div class="loot-card"><b class="foe">' + esc(e.from) + '</b>';
     e.items.forEach(function(it, i) {
@@ -245,6 +241,15 @@ function cvGiveItem(lootId, idx) {
 
 // A player tapped a corpse on the map and grabbed an item (or its gold).
 function processPickupLoot(req) {
+  // "Share out the gold": everything on the ground, split evenly, odd coins to the first in line
+  if (req.idx === 'share') {
+    var pot = battlefieldLoot.filter(function(x) { return x.gp && !x.gpGiven; }), sum = pot.reduce(function(n, x) { return n + x.gp; }, 0), each = Math.floor(sum / (party.length || 1));
+    if (!sum || !party.length) return;
+    party.forEach(function(p, i) { p.gold = (p.gold || 0) + each + (i < sum % party.length ? 1 : 0); });
+    pot.forEach(function(x) { x.gpGiven = 'everyone'; });
+    logCombat('The party shared out ' + sum + ' gold', 'info'); showToast('The party shared out ' + sum + ' gold', 'success');
+    savePartyStorage(); renderParty(); renderCvLoot(); cvUpdateHeader(); if (window.cloudSaveNow) cloudSaveNow(); return;
+  }
   var e = battlefieldLoot.find(function(x) { return String(x.id) === String(req.lootId); });
   var pc = party.find(function(p) { return p.id === req.pcId; });
   if (!e || !pc) return;
@@ -304,7 +309,7 @@ function cvGiveGold(lootId) {
     if (!living.length) return;
     var share = Math.floor(e.gp / living.length);
     living.forEach(function(p, i) { p.gold = (p.gold || 0) + share + (i < e.gp % living.length ? 1 : 0); });
-    e.gpGiven = 'party (' + share + ' gp each)';
+    e.gpGiven = 'everyone, ' + share + ' each';
     showToast('Split. That\'s ' + share + ' gold each', 'success');
   } else {
     var pc = party.find(function(p) { return p.id === parseInt(sel.value); });

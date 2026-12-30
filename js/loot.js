@@ -170,7 +170,7 @@ function openGrantItemModal() {
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   popup('grant-item-modal', 420, 2600, '<h3>Give someone an item</h3><div class="field-group"><label for="gi-name">What</label><input id="gi-name" list="all-items-datalist" autocomplete="off" placeholder="Flame Tongue Longsword" onkeydown="if(event.key===\'Enter\')grantItemConfirm()"></div>' +
     '<div class="fold-row mt-2"><div class="field-group" style="flex:3;"><label for="gi-player">Who gets it</label><select id="gi-player">' + party.map(function(p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join('') + '</select></div><div class="field-group" style="flex:0 0 90px;"><label for="gi-qty">How many</label><input id="gi-qty" type="number" min="1" value="1"></div></div>' +
-    '<div class="modal-btns"><button class="btn btn-gold" onclick="grantItemConfirm()">Give it</button><button class="btn btn-ghost" onclick="grantItemConfirm(true)">Give it and set its powers</button></div><div class="note mt-2">It turns up in their bag. Nobody is told.</div>');
+    '<div class="note">It turns up in their bag. Nobody is told.</div><div class="modal-btns"><button class="btn btn-gold" onclick="grantItemConfirm()">Give it</button><button class="btn btn-ghost" onclick="grantItemConfirm(true)">Give it and set its powers</button></div>');
   document.getElementById('gi-name').focus();
 }
 

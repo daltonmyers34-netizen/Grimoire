@@ -169,65 +169,8 @@ function restoreItemCharges(restType) {
   });
 }
 
-function shortRest() {
-  if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
-  var warlockCount = 0;
-  party.forEach(function(pc) {
-    // Warlocks recover all spell slots on short rest
-    if (pc.cls === 'Warlock' && pc.spellSlots) {
-      pc.spellSlots.forEach(function(s) { s.used = 0; });
-      warlockCount++;
-    }
-    pc.lastRest = 'short';
-  });
-  combatants.forEach(function(c) { if (c.type === 'ally') { c.actionSurgeUsed = false; c.secondWindUsed = false; c.bardicUsed = false; } });
-  restoreItemCharges('short');
-  savePartyStorage();
-  renderParty();
-  renderCombatants();
-  logCombat('The party took a short rest', 'round');
-  renderCombatLog();
-  syncCombatState();
-  showToast('Short rest taken' + (warlockCount ? '. Warlock slots are back' : ''), 'success');
-  openHitDice();
-}
-
-// Players roll their own Hit Dice; type the total each one healed.
-function openHitDice() {
-  var hdMap = {Barbarian:12,Fighter:10,Paladin:10,Ranger:10,Monk:8,Bard:8,Cleric:8,Druid:8,Rogue:8,Warlock:8,Sorcerer:6,Wizard:6};
-  var hurt = party.filter(function(pc) { return typeof pc.currentHp === 'number' && pc.currentHp < pc.maxhp; });
-  if (!hurt.length) return;
-  var old = document.getElementById('hit-dice-modal'); if (old) old.remove();
-  var ov = document.createElement('div');
-  ov.id = 'hit-dice-modal'; ov.className = 'modal-overlay show'; ov.style.zIndex = '2700';
-  ov.innerHTML = '<div class="modal hd-modal"><h3>Spend Hit Dice</h3>' +
-    '<p>Each player rolls as many as they want to spend. Type the total healed, or leave it blank.</p>' +
-    hurt.map(function(pc) {
-      var con = Math.floor((effectiveAbility(pc, 'con') - 10) / 2);
-      return '<div class="hd-row"><div><strong>' + esc(pc.name) + '</strong><span>' + pc.currentHp + ' of ' + pc.maxhp + ' HP · each die is 1d' + (hdMap[pc.cls] || 8) + (con >= 0 ? '+' : '') + con + '</span></div>' +
-        '<input type="number" min="0" inputmode="numeric" data-hd="' + pc.id + '" placeholder="0"></div>';
-    }).join('') +
-    '<div class="modal-btns"><button class="btn btn-gold" onclick="applyHitDice()">Heal</button><button class="btn btn-ghost" onclick="document.getElementById(\'hit-dice-modal\').remove()">Skip</button></div></div>';
-  ov.addEventListener('keydown', function(e) { if (e.key === 'Enter') applyHitDice(); });
-  document.body.appendChild(ov);
-  ov.querySelector('input').focus();
-}
-function applyHitDice() {
-  snapshotBeforeAction('spending Hit Dice');
-  document.querySelectorAll('[data-hd]').forEach(function(inp) {
-    var n = Math.max(0, parseInt(inp.value) || 0); if (!n) return;
-    var pc = party.find(function(p) { return String(p.id) === inp.dataset.hd; }); if (!pc) return;
-    pc.currentHp = Math.min(pc.maxhp, pc.currentHp + n);
-    var c = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
-    if (c) healCreature(c, n);
-    logCombat(pc.name + ' spent Hit Dice and healed ' + n, 'heal');
-  });
-  document.getElementById('hit-dice-modal').remove();
-  savePartyStorage(); renderParty(); renderCombatants(); syncCombatState();
-}
-
 function longRest() {
-  if (!confirm('Take a long rest? Everyone gets their HP and spell slots back.')) return;
+  if (!confirm('Take a long rest? Everyone gets their HP, spell slots and powers back.')) return;
   snapshotBeforeAction('the long rest');
   party.forEach(function(pc) {
     pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
@@ -237,20 +180,19 @@ function longRest() {
   });
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
-    c.actionSurgeUsed = false; c.secondWindUsed = false; c.bardicUsed = false;
     if (c.isDead) { var dead = party.find(function(p) { return p.name === c.name; }); if (dead) dead.currentHp = 0; return; }
     c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
     c.tempHp = 0; (c.buffs || []).slice().forEach(function(b) { endEffect(c, b); });
     healCreature(c, c.maxHp);
   });
-  restoreItemCharges('long');
+  restPowers('long'); restoreItemCharges('long');
   savePartyStorage();
   renderParty();
   renderCombatants();
   logCombat('The party took a long rest', 'round'); remember('rest', { text: 'You took a long rest' });
   renderCombatLog();
   syncCombatState();
-  showToast('Long rest taken. HP and spell slots are back.', 'success');
+  showToast('Long rest taken. HP, spell slots and powers are back.', 'success');
 }
 
 // Edit initiative inline (second/correct definition — uses init-disp-{id})
@@ -313,6 +255,10 @@ function startCombat() {
   if (combatants.length === 0) { playSide('add'); showToast('Add the party and some enemies first', 'info'); return; }
   if (combatActive && !confirm('The fight is on round ' + round + '. Start again from round 1?')) return;
   snapshotBeforeAction('starting the fight');
+  if (!combatActive) combatants = combatants.filter(function(c) { // the last fight's bodies
+    if (c.type !== 'enemy' || c.hp > 0) return true;
+    delete mapState.tokens[c.id]; return false;
+  });
   openRow = null;
   combatActive = true;
   round = 1;
@@ -470,14 +416,14 @@ function updateRoundDisplay() {
   var el = document.getElementById('fight-now'); if (!el) return;
   var cur = combatActive ? combatants[currentTurn] : null, go = document.getElementById('fight-go');
   var name = function(c) { return '<b class="' + (c.type === 'enemy' ? 'foe' : c.type === 'ally' ? 'ally' : '') + '">' + esc(c.name) + '</b>'; };
-  var foes = combatants.filter(function(c) { return c.type === 'enemy'; }), won = !!cur && foes.length > 0 && foes.every(function(c) { return c.hp <= 0; });
+  var foes = combatants.filter(function(c) { return c.type === 'enemy'; }), beaten = foes.length > 0 && foes.every(function(c) { return c.hp <= 0; }), won = !!cur && beaten;
   if (cur) {
     var next = null;
     for (var i = 1; i < combatants.length && !next; i++) { var n = combatants[(currentTurn + i) % combatants.length]; if (!n.hidden && (n.hp > 0 || (n.type === 'ally' && !n.isDead && n.conditions.indexOf('Stable') < 0))) next = n; }
     el.innerHTML = 'Round ' + round + name(cur) + (won ? 'Every enemy is down.' : next ? 'then ' + esc(next.name) : '');
-  } else el.textContent = combatants.length ? 'No fight running' : '';
+  } else el.textContent = combatants.length ? (beaten ? 'The fight is over' : 'No fight running') : '';
   go.textContent = won ? 'End the fight' : combatActive ? 'Next turn' : 'Start the fight';
-  go.hidden = !combatants.length;
+  go.hidden = !combatants.length || (!cur && beaten); // nobody left to fight
   document.getElementById('fight-back').hidden = !combatActive;
   document.getElementById('fight-end').hidden = !combatActive;
 }
@@ -496,9 +442,11 @@ function rowOpen(id) {
 }
 // "Action used, bonus action left, 15 ft left"
 function turnLeft(c) {
+  var can = combatantCanAct(c); if (!can.ok) return cap(low(can.reason)) + ', so no turn. Press Next turn';
   var u = c.turnUsed || {}, max = maxActionsFor(c), left = Math.max(0, max - (u.actions || 0));
   var ft = Math.max(0, combatantSpeedFt(c, parseInt(c.speed) || 30) * dashFactor(c) - (u.movedFt || 0));
-  return (left ? (left > 1 ? left + ' actions' : 'Action') : 'No action') + ', ' + (u.bonus ? 'no bonus action' : 'bonus action') + ' and ' + Math.floor(ft / 5) * 5 + ' ft of movement left' + (c.reactionUsed ? '. Reaction used' : '');
+  var has = [left > 1 ? left + ' actions' : left ? 'action' : '', u.bonus ? '' : 'bonus action', ft >= 5 ? Math.floor(ft / 5) * 5 + ' ft of movement' : ''].filter(Boolean);
+  return (has.length ? cap(sayNames(has)) + ' left' : 'Nothing left this turn') + (c.reactionUsed ? '. Reaction used' : '');
 }
 function rowHTML(c, i) {
   var turn = combatActive && i === currentTurn, down = c.hp <= 0, open = openRow === null ? turn : openRow === c.id;
@@ -529,7 +477,7 @@ function rowHTML(c, i) {
   return html + '<div class="c-more">' +
     (turn && !down ? '<div class="c-left">' + turnLeft(c) + '</div>' : '') +
     (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
-    '<div class="c-btns"><button class="btn btn-sm ' + (turn ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' +
+    '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="openHPModal(' + id + ')">Damage or heal</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="openCondModal(' + id + ')">Conditions</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>' +
@@ -544,7 +492,11 @@ function rowHTML(c, i) {
     (stats ? '<details' + (statRow === id ? ' open' : '') + ' ontoggle="statRow=this.open?' + id + ':(statRow===' + id + '?null:statRow)"><summary>Attacks and traits</summary>' + stats + '</details>' : '') +
   '</div></li>';
 }
+// The map shows whose turn it is, who is down and who is hurt, so it follows the list
+var _mapSoon = 0;
 function renderCombatants() {
+  showReactBar();
+  if (!_mapSoon) _mapSoon = requestAnimationFrame(function() { _mapSoon = 0; try { renderMap(); } catch (e) {} });
   rememberHeroHp();
   try { ensureTokensPlaced(); } catch(e) {}
   updateRoundDisplay();
@@ -642,7 +594,7 @@ function closeHPModal() {
   closeModal('hp-modal');
 }
 
-var COND_LIST = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
+var COND_LIST = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
 function openCondModal(id) {
   condTargetId = id;
   var c = combatants.find(function(x) { return x.id === id; }); if (!c) return;

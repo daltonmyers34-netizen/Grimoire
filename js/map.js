@@ -277,8 +277,14 @@ function mapTokenList(forPlayers) {
     if (forPlayers && c.hidden) return;
     var pos = mapState.tokens[c.id];
     if (!pos) {
-      // First sighting: allies enter bottom-left, enemies top-right
-      if (c.type === 'ally') {
+      // First sighting: on open ground the two sides face each other, about 40 ft apart.
+      // Anywhere with walls, allies enter bottom-left and enemies top-right.
+      var open = !(mapState.walls || []).length && !mapState.place && !mapState.gorge && !mapState.bgImage && mapState.cols >= 14 && mapState.rows >= 8;
+      if (open) {
+        var mine = c.type === 'ally', n = mine ? placedAllies : placedEnemies, side = Math.floor(n / 5), row = n % 5, gap = mapState.rows >= 12 ? 2 : 1; // every other square, so names have room
+        var mid = Math.floor(mapState.cols / 2), down = Math.floor(mapState.rows / 2) + (row % 2 ? -1 : 1) * Math.ceil(row / 2) * gap;
+        pos = { x: Math.max(1, Math.min(mapState.cols - 2, mine ? mid - 4 - side : mid + 4 + side)), y: down };
+      } else if (c.type === 'ally') {
         pos = { x: 1 + (placedAllies % (mapState.cols - 2)), y: mapState.rows - 2 };
       } else {
         pos = { x: mapState.cols - 2 - (placedEnemies % (mapState.cols - 2)), y: 1 };
@@ -386,7 +392,7 @@ function drawMapTokens(ctx, m, forPlayers) {
     }
     ctx.globalAlpha = 1;
   });
-  drawTokenNames(ctx, tokens.map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: tokenRadius(m, t), name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
+  drawTokenNames(ctx, tokens.filter(function(t) { return !t.dead || t.type === 'ally'; }).map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: tokenRadius(m, t), name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
 }
 
 function drawMapFog(ctx, m, forPlayers) {
