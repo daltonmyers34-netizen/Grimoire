@@ -108,6 +108,18 @@ export class World {
     cuts.slice(have.length).forEach(k => this.cut(k)); this.cutList = cuts.slice();
   }
   // Someone goes over the edge on their own: start them above the drop, not inside the bank
+  // Shoved off the cliff: slide past the lip, hang there for a blink, and go
+  pushedOff(f, at) {
+    const from = f.pos.clone(), n = 7; f.route = []; f.mode = 'shoved'; f.play('Block_Hit', 0.9); this.hud.letterbox(true); this.mist.holeAt.set(at.x, at.z); this.mist.holeTo = 0.85; this.dir.bump(0.5);
+    this.dir.cue('look', 2.6, { at: at.clone().setY(-1.5), el: 0.5, dist: 20, az: 0.3 }); this.hud.title(f.c.name + ' goes over', '', 2.6, f.c.type === 'ally' ? 'grim' : '');
+    for (let i = 1; i <= n; i++) this.after(i * 0.035, () => { if (f.mode === 'shoved') { f.pos.lerpVectors(from, at, i / n); f.root.position.copy(f.pos); } }, f);
+    this.after(0.3, () => { this.slow(0.3, 0.9); this.jump(f, at); }, f); this.after(2.6, () => this.dir.cue('aftermath', 4.5, { who: [f] })); this.after(7, () => { this.hud.letterbox(false); this.mist.holeTo = 0; });
+  }
+  // Someone alive at the bottom while the rest fight on above: keep the mist open between them and the camera
+  seeBelow() {
+    const low = [...this.figures.values()].filter(f => f.mode === 'floor' && !f.isDown()), m = this.mist; if (!low.length || this.held) { if (m.low) { m.low = false; m.holeTo = 0; } return; }
+    if (m.holeTo && !m.low) return; const c = v.set(0, 0, 0); low.forEach(f => c.add(f.root.position)); c.divideScalar(low.length); const p = this.camera.position, k = clamp((-6 - c.y) / (p.y - c.y || 1), 0, 1); m.low = true; m.holeTo = 0.8; m.holeAt.set(lerp(c.x, p.x, k), lerp(c.z, p.z, k));
+  }
   jump(f, at) { f.pos.set(at.x, 0.4, at.z); f.root.position.copy(f.pos); this.drop(f); }
   onBridge() { if (!this.bridge) return []; return [...this.figures.values()].filter(f => f.mode === 'stand' && Math.abs(f.pos.x) < this.place.half + 0.05 && Math.abs(f.pos.z - this.place.zc) < this.place.width / 2 + 0.6); }
   cut(k) {
@@ -151,10 +163,10 @@ export class World {
       if (!s.map || !s.map.tokens || !s.map.tokens[c.id]) continue; seen.add(c.id); let f = this.figures.get(c.id), born = false;
       if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
       if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
-      const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const inG = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
-      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG && broken ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
+      const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const over = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, g = s.map.gorge, tk = s.map.tokens[c.id], edge = over && !broken && g && (tk.y < g.y0 || tk.y > g.y1), inG = over && (broken || edge), moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
+      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
       else {
-        if (inG && broken && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
+        if (inG && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (edge && f.mode === 'stand') this.pushedOff(f, w.clone()); else if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
         if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else f.goTo(w); }
         this.changes(f, was, c);
       }
@@ -261,7 +273,7 @@ export class World {
       if (f.downT > 0) { if (!this.snap.scene || this.snap.scene.settled !== false || f.downT > 1) f.downT -= dt; if (f.mode === 'floor' && !f.isDown() && !f.has('Prone')) { f.setBase('Lie_Idle', 0.1); if (f.downT <= 0) f.play('Lie_StandUp'); } }
       if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.big ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
     }
-    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus, this.dir.dist); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
+    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; if (this.place.gorge) this.seeBelow(); this.sky.update(dt, t, this.dir.focus, this.dir.dist); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
     if (this.storm && Math.random() < dt * 0.12) { this.sky.flash = 1; if (Math.random() < 0.5) this.after(0.13, () => { this.sky.flash = 0.7; }); }
     for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
     this.fx.update(dt); this.zones.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);

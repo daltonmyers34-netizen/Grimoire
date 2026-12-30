@@ -16,6 +16,7 @@ var CONDITION_EFFECTS = {
   'Blinded':      { attackersAdv: true, selfDis: true },
   'Restrained':   { attackersAdv: true, selfDis: true, speedZero: true },
   'Grappled':     { speedZero: true },
+  'Grappling':    { halfSpeed: true }, // they come along (grapple.js)
   'Paralyzed':    { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true },
   'Stunned':      { attackersAdv: true, cantAct: true, speedZero: true },
   'Unconscious':  { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true },
@@ -440,7 +441,7 @@ function isMeleeAttack(attacker, target, action) {
   if (range <= 5) return true;
   if (!(action.melee || range <= 10 || (THROWN_WEAPON.test(action.name || '') && !/^darts?$/i.test(action.name || '')))) return false;
   var ap = (mapState.tokens || {})[attacker.id], tp = (mapState.tokens || {})[target.id];
-  return !ap || !tp || dmDistFt(ap, tp) <= (range <= 10 ? range : 5);
+  return !ap || !tp || gapFt(ap, tp) <= (range <= 10 ? range : 5);
 }
 function computeAttackContext(attacker, target, action) {
   var isMelee = isMeleeAttack(attacker, target, action);
@@ -453,7 +454,7 @@ function computeAttackContext(attacker, target, action) {
       var crowded = combatants.some(function(en) {
         if (en.id === attacker.id || en.hp <= 0 || en.type === attacker.type) return false;
         var ep = mapState.tokens[en.id];
-        return ep && dmDistFt(aPos, ep) <= 5;
+        return ep && gapFt(aPos, ep) <= 5;
       });
       if (crowded) { dis = true; notes.push('someone is too close to shoot well (disadvantage)'); }
     }
@@ -608,6 +609,7 @@ function resolveCheckOutcome(c, checkKey, dc, roll, meta) {
   var total = (parseInt(roll) || 10) + b + (meta.rolled || 0);
   var passed = total >= dc;
   var label = meta.label || checkLabel(checkKey);
+  if (meta.contest) { contestAnswered(meta.contest, passed, total); return passed; }
   if (passed) {
     logCombat(c.name + ' passed ' + label, 'heal', total + ' against DC ' + dc);
     showToast(c.name + ' passed ' + label + ' with ' + total, 'success');
@@ -628,7 +630,7 @@ function promptCheck(target, checkKey, dc, meta) {
     window.pendingCheck = {
       id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()),
       combatantId: target.id, pcName: target.name, check: checkKey, label: label,
-      dc: dc, bonus: b, source: meta.source || ''
+      dc: dc, bonus: b, source: meta.source || '', contest: meta.contest || null
     };
     logCombat(target.name + ' was asked for ' + label, 'info', 'DC ' + dc);
     showCheckWaitBar();
@@ -654,7 +656,7 @@ function dmRollPendingCheck() {
   requestRolls(p.label, [{ id: 'r', label: p.pcName, sub: 'DC ' + p.dc + ', ' + signed(p.bonus) }], function(res) {
     if (window.pendingCheck !== p) return;
     window.pendingCheck = null; showCheckWaitBar();
-    if (c) resolveCheckOutcome(c, p.check, p.dc, res.r, { label: p.label, source: p.source });
+    if (c) resolveCheckOutcome(c, p.check, p.dc, res.r, { label: p.label, source: p.source, contest: p.contest });
   });
 }
 function processPlayerSkillCheck(req) {
@@ -662,7 +664,7 @@ function processPlayerSkillCheck(req) {
   if (!pending || String(pending.id) !== String(req.checkId)) return;
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   window.pendingCheck = null; showCheckWaitBar();
-  if (c) resolveCheckOutcome(c, pending.check, pending.dc, req.roll, { label: pending.label, source: pending.source, rolled: addTableDice(c, 'check', req.extra) });
+  if (c) resolveCheckOutcome(c, pending.check, pending.dc, req.roll, { label: pending.label, source: pending.source, contest: pending.contest, rolled: addTableDice(c, 'check', req.extra) });
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -1022,6 +1024,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
           promptSave(target, a.saveAbility, a.saveDC, { kind: 'apply', condition: a.applyCondition, source: a.name, duration: a.saveDuration });
         } else if (sufferCondition(target, a.applyCondition, { duration: a.saveDuration })) {
           result.appliedCondition = a.applyCondition;
+          if (a.applyCondition === 'Grappled') holdOn(attacker, target, parseInt((String(a.text || '').match(/escape DC (\d+)/) || [])[1], 10) || 0);
           result.notes.push(target.name + ' is ' + low(a.applyCondition));
         }
       }
@@ -1306,6 +1309,7 @@ function processPlayerAction(req) {
     else if (req.type === 'useInspiration') processUseInspiration(req);
     else if (req.type === 'standUp') processPlayerStandUp(req);
     else if (req.type === 'help') processPlayerHelp(req);
+    else if (req.type === 'wrestle') processWrestle(req);
     else if (req.type === 'ready') processPlayerReady(req);
     else if (req.type === 'saveRoll') processPlayerSaveRoll(req);
     else if (req.type === 'skillCheck') processPlayerSkillCheck(req);
@@ -1392,6 +1396,7 @@ function processPlayerMove(req) {
   if (combatActive) ensureTurnUsed(c).movedFt += dist;
   mapState.tokens[c.id] = { x: x, y: y };
   if (from) checkOpportunityAttacks(c, from, { x: x, y: y });
+  dragAlong(c, from);
   carveFogAroundParty();
   if (typeof renderMap === 'function') renderMap();
   logCombat(c.name + ' moved', 'info');
@@ -1524,7 +1529,7 @@ function dmExecuteAction(attackerId, targetId, actionIdx) {
     if (sAtk && sTgt && typeof mapState !== 'undefined' && mapState.tokens) {
       var sap = mapState.tokens[sAtk.id], stp = mapState.tokens[sTgt.id];
       if (sap && stp && typeof dmDistFt === 'function') {
-        var sd = dmDistFt(sap, stp);
+        var sd = gapFt(sap, stp);
         var reach = parseInt(a.range) || 5;
         if (sd > reach) {
           dmOverrule('<strong>' + esc(sTgt.name) + '</strong> is ' + sd + ' ft away and ' + esc(a.name) + ' reaches ' + reach + ' ft. Allow it?', proceed);
@@ -1729,6 +1734,9 @@ function dmDistFt(a, b) {
   var diag = Math.min(dx, dy), straight = Math.max(dx, dy) - diag;
   return straight * 5 + diag * 5 + Math.floor(diag / 2) * 5;
 }
+
+// How far apart two creatures are, the drop into the gorge included
+function gapFt(a, b) { return Math.max(dmDistFt(a, b), gorgeDrop(mapState, liveScene(), a, b)); }
 
 // ─── Player-entered death saves (private: that player + DM) ──
 function applyDeathSaveRoll(c, roll) {
@@ -2926,7 +2934,7 @@ function processUseItem(req) {
       if (!tgt) return;
       var myPos2 = (typeof mapState !== 'undefined' && mapState.tokens) ? mapState.tokens[c.id] : null;
       var tPos2 = (typeof mapState !== 'undefined' && mapState.tokens) ? mapState.tokens[tgt.id] : null;
-      if (myPos2 && tPos2 && dmDistFt(myPos2, tPos2) > 5) { rejectPlayer(c, 'Too far. Get within 5 ft to give them the potion.'); return; }
+      if (myPos2 && tPos2 && gapFt(myPos2, tPos2) > 5) { rejectPlayer(c, 'Too far. Get within 5 ft to give them the potion.'); return; }
       drinker = tgt;
       feeding = true;
     }

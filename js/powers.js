@@ -86,7 +86,7 @@ function processUsePower(req) {
   if (plain) { if (c && processToggleFeature({ combatantId: c.id, feature: plain }, 'bonus')) { spendUse(pc, p.key, n); done(); } else if (!c) no('Only in a fight'); return; }
   var friend = w.ask === 'friend' ? party.find(function(x) { return x.id === req.target; }) : null, fc = friend && combatants.find(function(x) { return x.type === 'ally' && x.name === friend.name; }), foe = w.ask === 'foe' ? combatants.find(function(x) { return x.id === req.target && x.type !== 'ally' && x.hp > 0; }) : null;
   if (w.ask === 'friend' && !friend || w.ask === 'foe' && !foe) return;
-  var tooFar = function(t) { return combatActive && c && t && t !== c && mapState.tokens && mapState.tokens[c.id] && mapState.tokens[t.id] && dmDistFt(mapState.tokens[c.id], mapState.tokens[t.id]) > 5; };
+  var tooFar = function(t) { return combatActive && c && t && t !== c && mapState.tokens && mapState.tokens[c.id] && mapState.tokens[t.id] && gapFt(mapState.tokens[c.id], mapState.tokens[t.id]) > 5; };
   if (tooFar(fc) || tooFar(foe)) { no('You need to be next to them'); return; }
   if (fc && fc.isDead) { no(friend.name + ' is dead'); return; }
   if (w.id === 'turn' && !turnable(pc, c).length) { no('Nothing within 30 ft fears a holy symbol, so you still have it'); return; }
@@ -109,7 +109,7 @@ function processUsePower(req) {
 // Preserve Life: the worst off first, one HP at a time, nobody above half
 function shareHealing(pc, c, pool, say) {
   var at = function(p) { return combatants.find(function(x) { return x.type === 'ally' && x.name === p.name; }); };
-  var near = party.filter(function(p) { var x = at(p); return !(x && x.isDead) && (!c || !x || x === c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || dmDistFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
+  var near = party.filter(function(p) { var x = at(p); return !(x && x.isDead) && (!c || !x || x === c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || gapFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
   var row = near.map(function(p) { var x = at(p), hp = x ? x.hp : typeof p.currentHp === 'number' ? p.currentHp : p.maxhp; return { p: p, hp: hp, was: hp, cap: Math.floor((x ? x.maxHp : p.maxhp) / 2) }; });
   while (pool > 0) { var low1 = row.filter(function(r) { return r.hp < r.cap; }).sort(function(a, b) { return a.hp - b.hp; })[0]; if (!low1) break; low1.hp++; pool--; }
   row = row.filter(function(r) { return r.hp > r.was; }); row.forEach(function(r) { healHero(r.p, r.hp - r.was); });
@@ -117,7 +117,7 @@ function shareHealing(pc, c, pool, say) {
 }
 function turnable(pc, c) {
   var kinds = pc.cls === 'Paladin' ? /undead|fiend/i : /undead/i;
-  return combatants.filter(function(x) { return x.type !== 'ally' && x.hp > 0 && kinds.test(x.creatureType || inferCreatureType(x.name) || '') && (!c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || dmDistFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
+  return combatants.filter(function(x) { return x.type !== 'ally' && x.hp > 0 && kinds.test(x.creatureType || inferCreatureType(x.name) || '') && (!c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || gapFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
 }
 function turnUnholy(pc, c) {
   var lv = parseInt(pc.level, 10) || 1, dc = spellSaveDC(pc, {}), crMax = pc.cls === 'Cleric' ? [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]].filter(function(x) { return lv >= x[0]; })[0] : null;

@@ -444,7 +444,7 @@ function rowOpen(id) {
 function turnLeft(c) {
   var can = combatantCanAct(c); if (!can.ok) return cap(low(can.reason)) + ', so no turn. Press Next turn';
   var u = c.turnUsed || {}, max = maxActionsFor(c), left = Math.max(0, max - (u.actions || 0));
-  var ft = Math.max(0, combatantSpeedFt(c, parseInt(c.speed) || 30) * dashFactor(c) - (u.movedFt || 0));
+  var ft = Math.max(0, combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c) - (u.movedFt || 0));
   var has = [left > 1 ? left + ' actions' : left ? 'action' : '', u.bonus ? '' : 'bonus action', ft >= 5 ? Math.floor(ft / 5) * 5 + ' ft of movement' : ''].filter(Boolean);
   return (has.length ? cap(sayNames(has)) + ' left' : 'Nothing left this turn') + (c.reactionUsed ? '. Reaction used' : '');
 }

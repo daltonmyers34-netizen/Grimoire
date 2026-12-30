@@ -254,7 +254,7 @@ export class Figure {
   }
   // Point an arm straight up at the plank, whatever the body is doing
   reach(b) { b.parent.updateWorldMatrix(true, false); b.parent.getWorldQuaternion(q2).invert(); v.set(0, 1, 0).applyQuaternion(q2); b.quaternion.setFromUnitVectors(UP, v.normalize()); const f = b.children[0]; if (f) f.quaternion.identity(); }
-  aloft() { const W = this.world; return this.mode === 'stand' && W.bridge && W.bridge.broken && W.inGorge(this.pos.x, this.pos.z); }
+  aloft() { const W = this.world; return this.mode === 'stand' && W.bridge && (W.bridge.broken || Math.abs(this.pos.z - W.place.zc) > W.place.width / 2 + 0.6) && W.inGorge(this.pos.x, this.pos.z); }
   poseRig(dt, speed, gone, prone) {
     const s = this.st, k = this.frozen() ? 0 : dt, r = this.rig; if (!k && !gone) return; const slow = lerp(1, 0.55, this.limp); s.t += k * slow; s.dt = k; s.move = this.moving; s.run = this.running ? 1 : 0; s.phase += k * speed * 2.6 / Math.sqrt(this.look.scale); s.limp = this.limp;
     s.down = damp(s.down, gone || prone || (this.brace > 0.4 && !r.flies) ? (gone || prone ? 1 : 0.35) : 0, 5, dt); s.dead = damp(s.dead, gone ? 1 : 0, 4.5, dt); s.air = damp(s.air, this.aloft() ? 1 : 0, 4, dt); s.fall = this.mode === 'fall' || this.mode === 'cling' ? 1 : 0; s.look = this.has('Blinded') ? Math.sin(s.t * 1.7) * 1.4 : Math.sin(this.t * 0.37 + this.id) * 0.35 * (1 - this.moving);

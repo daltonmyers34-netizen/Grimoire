@@ -134,7 +134,7 @@ function sneakDice(attacker, target, a, ctx) {
   if (/great|maul|mace|hammer|\baxe|battleaxe|handaxe|longsword|glaive|halberd|pike|club|staff|flail|morningstar|spear|javelin|trident|unarmed|fist/i.test(a.name)) return ''; // needs a light, quick weapon or a ranged one
   if (ctx.net === 0) {
     var tok = mapState.tokens || {}, at = tok[target.id];
-    if (!combatants.some(function(c) { return c.id !== attacker.id && c.id !== target.id && c.type !== target.type && c.hp > 0 && combatantCanAct(c).ok && (!at || tok[c.id] && dmDistFt(at, tok[c.id]) <= 5); })) return '';
+    if (!combatants.some(function(c) { return c.id !== attacker.id && c.id !== target.id && c.type !== target.type && c.hp > 0 && combatantCanAct(c).ok && (!at || tok[c.id] && gapFt(at, tok[c.id]) <= 5); })) return '';
   }
   return Math.ceil((parseInt(pc.level, 10) || 1) / 2) + 'd6';
 }
@@ -170,7 +170,7 @@ function drawCastFor() {
     (F.kept || F.free.length < 2 || !s.level ? '' : '<div class="chips" style="margin-bottom:12px;">' + F.free.map(function(x) { return '<button class="btn btn-sm ' + (x.l === F.slot ? 'btn-on' : 'btn-ghost') + '" onclick="_castFor.slot=' + x.l + ';drawCastFor()">Level ' + x.l + ' slot</button>'; }).join('') + '</div>') +
     (F.aims.length > 1 ? '<div class="chips" style="margin-bottom:12px;">' + F.aims.map(function(m, n) { return '<button class="btn btn-sm ' + (m.at === F.at ? 'btn-on' : 'btn-ghost') + '" onclick="castForAt(' + n + ')">' + esc(m.name) + (m.far ? ', too far' : '') + '</button>'; }).join('') + '</div>' : '') +
     (list.length ? '<div class="act-head">' + (most > 1 ? 'Up to ' + most : most ? 'On whom' : 'Who it catches') + '</div><div class="aim-list">' + list.map(function(t) {
-      return '<label class="aim-row' + (F.on[t.id] ? ' on' : '') + '"><input type="' + (most === 1 ? 'radio' : 'checkbox') + '" name="cf-who"' + (F.on[t.id] ? ' checked' : '') + ' onchange="castForTick(' + t.id + ',this.checked,' + most + ')"><b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><span>' + [t.hp + ' of ' + t.maxHp + ' HP', from && tok[t.id] ? dmDistFt(from, tok[t.id]) + ' ft' : ''].filter(Boolean).join(', ') + '</span></label>';
+      return '<label class="aim-row' + (F.on[t.id] ? ' on' : '') + '"><input type="' + (most === 1 ? 'radio' : 'checkbox') + '" name="cf-who"' + (F.on[t.id] ? ' checked' : '') + ' onchange="castForTick(' + t.id + ',this.checked,' + most + ')"><b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><span>' + [t.hp + ' of ' + t.maxHp + ' HP', from && tok[t.id] ? gapFt(from, tok[t.id]) + ' ft' : ''].filter(Boolean).join(', ') + '</span></label>';
     }).join('') + '</div>' : '') +
     (s.kind === 'attack' && !s.sure && !(F.kept && s.sureAgain) ? num('cf-roll', 'Their d20') : '') + (/d/.test(dice) ? num('cf-dice', 'Dice, <b>' + esc(dice) + '</b>') : '') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="castForGo()">Cast it</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');

@@ -139,6 +139,8 @@ function isMyTurn(d) {
   const cur = (d.combatants || [])[d.currentTurn >= 0 ? d.currentTurn : 0];
   return !!cur && cur.id === me.id;
 }
+// How far apart two creatures are, the drop into the gorge included
+function gapFt(a, b) { return Math.max(distFt(a, b), gorgeDrop(latestData.mapState, latestData.stage && latestData.stage.scene, a, b)); }
 function distFt(a, b) {
   // 5-10-5 rule, same math as the DM's measure tool
   const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
@@ -153,6 +155,7 @@ const PV_CONDITION_EFFECTS = {
   'Blinded':      { attackersAdv: true, selfDis: true },
   'Restrained':   { attackersAdv: true, selfDis: true, speedZero: true },
   'Grappled':     { speedZero: true },
+  'Grappling':    { halfSpeed: true },
   'Paralyzed':    { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true },
   'Stunned':      { attackersAdv: true, cantAct: true, speedZero: true },
   'Unconscious':  { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true },
@@ -225,7 +228,7 @@ function pvMoveLeft(d, me) { return Math.max(0, pvSpeedNow(d, me) - ((me && me.t
 // Advantage/disadvantage preview so the player knows HOW to roll
 function pvAttackContext(attacker, target, action) {
   const toks = (latestData && latestData.mapState && latestData.mapState.tokens) || {};
-  const near = toks[attacker.id] && toks[target.id] && distFt(toks[attacker.id], toks[target.id]) <= 5;
+  const near = toks[attacker.id] && toks[target.id] && gapFt(toks[attacker.id], toks[target.id]) <= 5;
   const isMelee = (parseInt(action.range) || 5) <= 5 || (near && /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet/i.test(action.name || ''));
   let adv = false, dis = false;
   const notes = [];
@@ -355,7 +358,7 @@ const withCond = c => state(c) + ((c.conditions || []).length ? ', ' + esc(c.con
 function chooseTarget(o) { // title, sub, who[], from, range, then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
   const rows = o.who.map(c => {
-    const at = whereIs(d, c), ft = from && at ? distFt(from, at) : null, far = ft !== null && o.range !== undefined && ft > o.range;
+    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, far = ft !== null && o.range !== undefined && ft > o.range;
     return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
@@ -363,7 +366,7 @@ function chooseTarget(o) { // title, sub, who[], from, range, then(target)
 }
 function chooseMany(o) { // the same list, but tap up to o.max of them
   const d = latestData, from = o.from && whereIs(d, o.from), on = new Set(o.picked ? [String(o.picked.id)] : []);
-  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? distFt(from, at) : null, far = ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
+  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, far = ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-many-go"></button>'));
   const go = el('pv-many-go'), show = () => { go.disabled = !on.size; go.textContent = on.size > 1 ? 'Cast it on ' + on.size : on.size ? 'Cast it' : 'Pick someone'; };
   onPick('many', id => { const b = document.querySelector('.pv-overlay [data-many="' + id + '"]'); if (on.has(id)) on.delete(id); else if (on.size < o.max) on.add(id); else return; b.classList.toggle('on', on.has(id)); b.setAttribute('aria-pressed', on.has(id)); show(); });
@@ -400,7 +403,8 @@ const PV_COND_INFO = {
   'Poisoned': 'Disadvantage on attacks and ability checks.',
   'Blinded': 'You can\'t see. Your attacks have disadvantage and attacks against you have advantage.',
   'Restrained': 'You can\'t move. Your attacks and Dexterity saves have disadvantage, and attacks against you have advantage.',
-  'Grappled': 'You can\'t move until you break free.',
+  'Grappled': 'Someone is holding you, so you can\'t move. Use your action to break free.',
+  'Grappling': 'You\'re holding someone. They can\'t get away, and they come along when you walk, at half speed.',
   'Paralyzed': 'You can\'t act or move. Attacks against you have advantage, and any hit from up close is a critical.',
   'Stunned': 'You can\'t act or move. Attacks against you have advantage.',
   'Unconscious': 'Out cold. Attacks against you have advantage and hits from up close are criticals. Any healing wakes you.',
@@ -489,7 +493,7 @@ function showMonsterInfo(c) {
 // Tap an enemy on the map: what do you hit it with?
 function openMapAttack(target) {
   const d = latestData, pc = myPC(d), me = activeUnit(d) || myCombatant(d); if (stopped(me)) return;
-  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? distFt(from, at) : null;
+  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null;
   const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = ft !== null && ft > (a.range || 5); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? 'too far' : '', far); });
   if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s)) return; const far = ft !== null && !s.aoeFt && ft > (s.range || 60); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? 'too far' : '', far)); });
   showOverlay(head('<span class="foe name">' + esc(target.name) + '</span>', looks(target)[0] + (ft !== null ? ', ' + ft + ' ft away' : '')) + (rows.join('') || '<p class="sub">You have no attacks yet. Ask your DM to add some.</p>') +
@@ -509,6 +513,7 @@ const PV_DO = {
   'Disengage': 'Walk away without anyone getting a free swing at you.', 'Hide': 'Slip out of sight. Your next attack has advantage.',
   'Help': 'Give a friend advantage on their next attack.', 'Ready': 'Pick something to do later, when a trigger happens.',
   'Rage': 'Hit harder and shrug off weapon damage.', 'Second Wind': 'Heal 1d10 plus your level.', 'Bardic Inspiration': 'Give a friend a bonus die.',
+  'Grab': 'Hold someone so they can\'t move. You can drag them along.', 'Shove': 'Knock someone down, or push them 5 ft. Mind the edges.', 'Break free': 'Get out of someone\'s grip.', 'Let go': 'Stop holding them.',
   'Action Surge': 'Take one more action this turn. Free, once per rest.', 'Reckless Attack': 'Advantage on your attacks, and on attacks against you. Free.'
 };
 function pvTurnOptions(d, kind) {
@@ -516,7 +521,7 @@ function pvTurnOptions(d, kind) {
   const spent = bonus ? tu.bonus : pvActionsUsed(me) >= pvMaxActions(me), can = pvCanAct(me), feats = pc.features || [];
   const stop = !can.ok ? 'You are ' + low(can.reason) : spent ? (bonus ? 'Bonus action used' : 'Action used') : '';
   const add = (group, name, text, run, why) => out.push({ group, name, text, run, why: why || stop });
-  const here = whereIs(d, me), near = (ft, kindOf) => !here || (d.combatants || []).some(c => c.id !== me.id && kindOf(c) && (!whereIs(d, c) || distFt(here, whereIs(d, c)) <= ft));
+  const here = whereIs(d, me), near = (ft, kindOf) => !here || (d.combatants || []).some(c => c.id !== me.id && kindOf(c) && (!whereIs(d, c) || gapFt(here, whereIs(d, c)) <= ft));
   pvActions(pc).forEach((a, i) => {
     if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = a.range || 5;
     if (a.flurry && tu.flurry > 0) { out.unshift({ group: 'Keep going', name: 'Unarmed strike', text: tu.flurry + ' left from Flurry of Blows. ' + attackText(a), run: () => useAction(i), why: can.ok ? '' : stop }); return; }
@@ -540,6 +545,10 @@ function pvTurnOptions(d, kind) {
   const free = (f, why) => out.push({ group: 'Free', name: f, text: PV_DO[f], run: () => toggleFeature(f), why: why || (can.ok ? '' : stop) });
   if (!bonus) {
     ['Dash', 'Dodge', 'Disengage', 'Hide'].forEach(f => feat(f));
+    const close = near(5, c => c.type !== 'ally' && c.hp > 0) ? '' : 'No enemy within 5 ft', has = n => (me.conditions || []).includes(n);
+    if (has('Grappled')) out.unshift({ group: 'You\'re being held', name: 'Break free', text: PV_DO['Break free'], run: () => wrestle('escape'), why: stop });
+    if (has('Grappling')) out.push({ group: 'Free', name: 'Let go', text: PV_DO['Let go'], run: () => ask('wrestle', { combatantId: me.id, what: 'release' }), why: '' });
+    add(other, 'Grab', PV_DO.Grab, () => wrestle('grapple'), close); add(other, 'Shove', PV_DO.Shove, () => wrestle('shove'), close);
     add(other, 'Help', PV_DO.Help, helpReq); add(other, 'Ready', PV_DO.Ready, readyReq);
     if (feats.includes('Action Surge')) free('Action Surge', gone('surge'));
     if (feats.includes('Reckless Attack')) free('Reckless Attack', (me.conditions || []).includes('Reckless') ? 'Already on' : '');
@@ -549,7 +558,7 @@ function pvTurnOptions(d, kind) {
     if (feats.includes('Second Wind')) add(other, 'Second Wind', PV_DO['Second Wind'], secondWind, gone('wind'));
     if (feats.includes('Bardic Inspiration')) add(other, 'Bardic Inspiration', PV_DO['Bardic Inspiration'], inspireReq, gone('bardic'));
   }
-  const friendNear = here && friendsOf(d).some(c => c.id !== me.id && whereIs(d, c) && distFt(here, whereIs(d, c)) <= 5);
+  const friendNear = here && friendsOf(d).some(c => c.id !== me.id && whereIs(d, c) && gapFt(here, whereIs(d, c)) <= 5);
   (pc.inventory || []).filter(i => i.slot === 'potion' && (i.qty === undefined || i.qty > 0)).forEach(it => {
     if (bonus) add('Drink', it.name, (it.qty > 1 ? it.qty + ' left. ' : '') + (it.healDice ? 'Heals ' + it.healDice : it.buff ? it.buff : 'Heals 2d4+2'), () => useItemReq(it.id));
     else if (friendNear) add('Give a potion', it.name, 'Pour it into a friend next to you.', () => useItemReq(it.id));
@@ -587,7 +596,7 @@ function startPower(key, wayId) {
   else if (w.ask === 'foe') chooseTarget({ title: esc(w.name), sub: 'Who did you just hit?', who: (d.combatants || []).filter(c => c.type !== 'ally' && c.hp > 0 && !c.hidden), from: me, range: 5, then: t => send({ target: t.id }) });
   else if (w.ask === 'friend') {
     const state = f => (d.combatants || []).find(c => c.type === 'ally' && c.name === f.name) || { hp: typeof f.currentHp === 'number' ? f.currentHp : f.maxhp, maxHp: f.maxhp };
-    const at = me && d.combatActive && whereIs(d, me), far = f => { const c = state(f), y = at && c.id && whereIs(d, c); return !!y && f.id !== pc.id && distFt(at, y) > 5; };
+    const at = me && d.combatActive && whereIs(d, me), far = f => { const c = state(f), y = at && c.id && whereIs(d, c); return !!y && f.id !== pc.id && gapFt(at, y) > 5; };
     showOverlay(head(esc(w.name), 'You need to touch them.') + (d.party || []).filter(f => !state(f).isDead).map(f => { const c = state(f); return pick('data-friend="' + f.id + '"', esc(f.name) + (f.id === pc.id ? ' (you)' : ''), c.hp + ' of ' + c.maxHp + ' HP' + (far(f) ? ', too far' : ''), '', far(f) || w.amount && c.hp >= c.maxHp); }).join('') + btn('Cancel', CLOSE, 'wide'));
     onPick('friend', id => {
       const f = (d.party || []).find(x => String(x.id) === id), c = state(f), most = Math.min(p.left, c.maxHp - c.hp); if (!w.amount) return send({ target: f.id });
@@ -797,6 +806,19 @@ function helpReq() {
 function inspireReq() {
   const d = latestData, me = myCombatant(d); if (!me || !isMyTurn(d)) return;
   chooseTarget({ title: 'Inspire who?', sub: 'They get a bonus die to add to one roll.', who: mates(d), from: me, range: 60, then: t => ask('inspire', { combatantId: me.id, targetId: t.id }) });
+}
+// Grab, shove, break free: your Athletics against theirs. The DM rolls for the other side.
+function wrestle(what) {
+  const d = latestData, pc = myPC(d), me = myCombatant(d), n = nums(pc).check; if (!me || !isMyTurn(d)) return;
+  const roll = (kind, t) => { const key = kind === 'escape' && n.acrobatics > n.athletics ? 'acrobatics' : 'athletics', has = c => (me.conditions || []).includes(c), adv = (has('Raging') && key === 'athletics' ? 1 : 0) - (has('Poisoned') || has('Frightened') || nums(pc).tired > 0 ? 1 : 0);
+    rollSheet({ title: { grapple: 'Grab ', down: 'Knock down ', push: 'Push ', escape: 'Break free' }[kind] + (t ? esc(t.name) : ''), sub: 'Your ' + (key === 'athletics' ? 'Athletics' : 'Acrobatics') + ' against theirs.', bonus: n[key], adv, why: adv > 0 ? 'you\'re raging' : adv < 0 ? 'you\'re not at your best' : '', go: 'Go', kind: 'check', counted: true, who: me,
+      send: (r, extra, total) => { closeOverlay(); ask('wrestle', { combatantId: me.id, targetId: t ? t.id : me.id, what: kind, roll: r, extra }); note('You got ' + total + '. Now they roll.', 8000); } }); };
+  if (what === 'escape') { roll('escape'); return; }
+  chooseTarget({ title: what === 'grapple' ? 'Grab who?' : 'Shove who?', sub: what === 'grapple' ? 'You need a free hand.' : '', who: foesOf(d, me), from: me, range: 5, then: t => {
+    if (what === 'grapple') { roll('grapple', t); return; }
+    showOverlay(head('Shove ' + esc(t.name), 'Which way?') + pick('data-way="down"', 'Knock them down', 'Attacks from up close get advantage') + pick('data-way="push"', 'Push them back 5 ft', 'Away from you, whatever is behind them') + btn('Cancel', CLOSE, 'wide'));
+    onPick('way', k => roll(k, t));
+  } });
 }
 function readyReq() {
   const me = myCombatant(latestData); if (!me || !isMyTurn(latestData)) return;
@@ -1287,7 +1309,7 @@ window._pvEquip = (id, on, sure) => {
 function useItemReq(id) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), it = itemById(id); if (!it) return;
   const send = targetId => { closeOverlay(); ask('useItem', { pcId: pc.id, itemId: id, targetId }); note('Drinking ' + it.name); };
-  const here = me && d.combatActive && whereIs(d, me), near = here ? friendsOf(d).filter(c => c.id !== me.id && whereIs(d, c) && distFt(here, whereIs(d, c)) <= 5) : [];
+  const here = me && d.combatActive && whereIs(d, me), near = here ? friendsOf(d).filter(c => c.id !== me.id && whereIs(d, c) && gapFt(here, whereIs(d, c)) <= 5) : [];
   if (it.slot !== 'potion' || !near.length) { send(); return; }
   showOverlay(head(esc(it.name), 'Who drinks it?') + pick('data-drink=""', 'You', 'Uses your bonus action') + near.map(c => pick('data-drink="' + c.id + '"', '<span class="ally">' + esc(c.name) + '</span>', 'Uses your action', c.hp <= 0 ? 'Down' : '')).join('') + btn('Cancel', CLOSE, 'wide'));
   onPick('drink', t => send(t ? parseFloat(t) : undefined));

@@ -125,7 +125,7 @@ function actRow(c, a, i) {
 // The nearest few on the other side this can hit from here
 function inReach(c, a) {
   var tok = mapState.tokens || {}, from = tok[c.id], reach = a.thrown || parseInt(a.range) || 5; if (!from) return [];
-  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id]; }).map(function(t) { return { t: t, ft: dmDistFt(from, tok[t.id]) }; })
+  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id]; }).map(function(t) { return { t: t, ft: gapFt(from, tok[t.id]) }; })
     .filter(function(x) { return x.ft <= reach; }).sort(function(x, y) { return x.ft - y.ft; }).slice(0, 4).map(function(x) { return x.t; });
 }
 function dmOpenActMenu(combatantId) {
@@ -153,7 +153,7 @@ function dmOpenActMenu(combatantId) {
     (pc ? '' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'dm-act-modal\');dmEditActions(' + combatantId + ')">Edit</button>') + '</div>' +
     (info.length ? '<div class="note" style="margin-bottom:10px;">' + info.join(', ') + (s && s.multiText && mine ? '. ' + esc(s.multiText) : '') + '</div>' : '') +
     '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') +
-    (combatActive ? '<div class="chips mt-3">' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
+    (combatActive ? '<div class="chips mt-3">' + ((c.conditions || []).indexOf('Grappled') >= 0 ? '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'escape\')">Break free</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'grapple\')">Grab</button><button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'shove\')">Shove</button>' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
       : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
     '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
     (combatActive ? '<button class="btn btn-ghost" onclick="dmGrantAction(' + combatantId + ')">One more action</button><button class="btn btn-ghost" onclick="dmResetEconomy(' + combatantId + ')">Start turn over</button>' : '') +
@@ -198,7 +198,7 @@ function dmPickTarget(attackerId, actionIdx) {
   var from = (mapState.tokens || {})[attackerId], reach = a.thrown || parseInt(a.range) || 5, heal = a.kind === 'heal';
   // Whoever they'd most likely pick comes first: the other side, in reach, nearest
   var list = combatants.filter(function(t) { return heal ? t.type === attacker.type || t.type === 'ally' : t.id !== attackerId && t.hp > 0; }).map(function(t) {
-    var to = (mapState.tokens || {})[t.id], ft = from && to ? dmDistFt(from, to) : null;
+    var to = (mapState.tokens || {})[t.id], ft = from && to ? gapFt(from, to) : null;
     return { t: t, ft: ft, far: ft !== null && ft > reach, same: t.type === attacker.type };
   }).sort(function(x, y) { return (heal ? y.same - x.same : x.same - y.same) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
   popup('dm-act-modal', 440, 2600, '<h3>' + esc(a.name) + ' on whom?</h3>' + list.map(function(x) {
@@ -242,7 +242,7 @@ function dmAimArea(id, i, targetId) {
 }
 function drawAim() {
   var a = _aim.a, c = combatants.find(function(x) { return x.id === _aim.id; }), tok = mapState.tokens || {}, from = tok[c.id], old = document.getElementById('area-dmg'), typed = old ? old.value : '';
-  var list = combatants.filter(function(t) { return t.hp > 0 && (t.id !== c.id); }).map(function(t) { return { t: t, on: !!_aim.on[t.id], ft: from && tok[t.id] ? dmDistFt(from, tok[t.id]) : null }; })
+  var list = combatants.filter(function(t) { return t.hp > 0 && (t.id !== c.id); }).map(function(t) { return { t: t, on: !!_aim.on[t.id], ft: from && tok[t.id] ? gapFt(from, tok[t.id]) : null }; })
     .sort(function(x, y) { return (y.on - x.on) || (x.t.type === c.type) - (y.t.type === c.type) || (x.ft || 0) - (y.ft || 0); });
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(cap(actionLine(a))) + '.</p>' +
@@ -328,7 +328,7 @@ function dmSuggestTactics(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; }), box = document.getElementById('dm-tactics-box'); if (!c || !box) return;
   var acts = window.__dmActActions || [], pos = (mapState.tokens || {})[combatantId], mult = Math.max(1, c.multiattack || 1), best = null;
   var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
-  var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? dmDistFt(pos, p) : null; };
+  var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? gapFt(pos, p) : null; };
   acts.forEach(function(a, i) {
     if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || spentWhy(c, a)) return;
     if (a.area) {

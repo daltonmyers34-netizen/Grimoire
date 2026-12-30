@@ -177,7 +177,7 @@ function stageCutRope(k) {
     stageRefresh(); if (late.length) stageAskSaves(late, 'dex', s.dc || 12, 'bridge', 'The bridge is going', 'Grab a rope!');
     return;
   }
-  s.fates = {}; logCombat('A rope is cut. The bridge lurches, and holds.', 'round'); stageRefresh();
+  s.fates = keepFallen(s); logCombat('A rope is cut. The bridge lurches, and holds.', 'round'); stageRefresh();
   stageCallSaves(true);
 }
 // Everyone in danger rolls: heroes on their own phones, the rest in the DM's roll box
@@ -202,7 +202,7 @@ function stageAskSaves(who, ability, dc, tag, title, shout) {
 }
 function stageMendBridge() {
   var s = liveScene(); if (!s || !s.bridge.cuts.length || !confirm('Put the bridge back as if it was never cut?')) return;
-  snapshotBeforeAction('mending the bridge'); s.bridge.cuts = []; s.fates = {}; s.fallen = null; stageRefresh();
+  snapshotBeforeAction('mending the bridge'); s.bridge.cuts = []; s.fates = keepFallen(s); s.fallen = null; stageRefresh();
 }
 // The held breath: everyone on the bridge gets one chance to grab a rope
 function stageCallSaves(auto) {
@@ -211,7 +211,26 @@ function stageCallSaves(auto) {
   var s = liveScene(); s.dc = dc; dropStageSaves('bridge'); stageAskSaves(who, 'dex', dc, 'bridge', 'The bridge is going', 'Grab a rope!');
 }
 function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (!s) return; if (tag === 'place' && s.hit && !s.hit.done) { s.fates[c.id] = passed ? 'saved' : 'hit'; stageRefresh(); if (s.hit.ids.every(function(id) { return !savePending('place', id); })) showToast('All the saves are in. Roll the damage and press Apply on the 3D table page.', 'success'); return; } if (tag !== 'bridge' || (s.fallen && s.fallen.done)) return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
-function stageFate(id, f) { var s = liveScene(); if (!s) return; s.fates[id] = f; stageRefresh(); }
+function stageFate(id, f) { var s = liveScene(); if (!s) return; s.fates[id] = f; stageRefresh(); if (document.getElementById('dm-fall')) askAboutTheFall(); }
+// Off the cliff while the bridge still stands: shoved, dragged there by the DM, or thrown
+function inTheDrop(c) { var p = mapState.tokens && mapState.tokens[c.id]; return !!p && gorgeAt(mapState, p.x) && !gorgeOnBridge(mapState, p.x, p.y); }
+function keepFallen(s) { var out = {}; Object.keys(s.over || {}).forEach(function(id) { if (s.fates[id]) out[id] = s.fates[id]; }); return out; }
+function overTheEdge(by) {
+  var s = liveScene(); if (!s || !mapState.gorge || !s.bridge || gorgeBroken(s.bridge.cuts)) return;
+  s.over = s.over || {};
+  Object.keys(s.over).forEach(function(id) { var c = combatants.find(function(x) { return String(x.id) === id; }); if (!c || !inTheDrop(c)) { delete s.over[id]; delete s.fates[id]; } }); // climbed out
+  var gone = combatants.filter(function(c) { return inTheDrop(c) && !s.over[c.id]; }); if (!gone.length) return;
+  gone.forEach(function(c) { s.over[c.id] = 1; s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; });
+  var fell = gone.filter(function(c) { return s.fates[c.id] === 'floor' && !c.hidden && c.hp > 0; }); if (!fell.length) return;
+  var names = sayNames(fell.map(function(c) { return c.name; })), line = by ? by.name + ' shoved ' + names + ' into the gorge' : names + ' fell into the gorge';
+  s.fallen = { ids: (s.fallen && s.fallen.edge && !s.fallen.done ? s.fallen.ids : []).concat(fell.map(function(c) { return c.id; })), done: false, dmg: {}, edge: true };
+  logCombat(line, 'damage'); remember('scene', { text: line }); askAboutTheFall();
+}
+function askAboutTheFall() {
+  var s = liveScene(); if (!s || !s.fallen || s.fallen.done) return; var old = document.getElementById('stage-fall-dmg'), typed = old ? old.value : '';
+  shut('dm-fall'); popup('dm-fall', 440, 2700, '<div id="dm-fall-body"></div>'); document.getElementById('dm-fall-body').innerHTML = rulingHTML(s, true);
+  if (typed) { document.querySelectorAll('#dm-fall input').forEach(function(i) { i.value = typed; }); }
+}
 function stageRollFall() {
   var r = rollDiceExpr('4d6'), i = document.getElementById('stage-fall-dmg'); if (i) i.value = r.total;
   document.querySelectorAll('[data-fall]').forEach(function(x) { x.value = r.total; });
@@ -228,9 +247,9 @@ function stageApplyFall() {
     if (n > 0) { c.conditions = c.conditions || []; if (c.conditions.indexOf('Prone') < 0) c.conditions.push('Prone'); }
     logCombat(c.name + ' hit the rocks for ' + def.taken + also(def.notes.concat(res.notes)), 'damage');
   });
-  s.fallen.done = true; renderCombatants(); stageRefresh();
+  s.fallen.done = true; shut('dm-fall'); renderCombatants(); stageRefresh();
 }
-function stageSkipFall() { var s = liveScene(); if (s && s.fallen) { s.fallen.done = true; stageRefresh(); } }
+function stageSkipFall() { var s = liveScene(); shut('dm-fall'); if (s && s.fallen) { s.fallen.done = true; stageRefresh(); } }
 
 // ── The big moment of a ready-made place ─────────────────────
 function inTheArea(step) { var P = placeOf(mapState); return P ? combatants.filter(function(c) { var p = mapState.tokens && mapState.tokens[c.id]; return p && !c.isDead && P.area(p.x, p.y, step); }) : []; }
@@ -373,12 +392,12 @@ function bridgeSVG(s) {
     who.map(function(c) { var p = mapState.tokens[c.id]; if (!p || !gorgeAt(mapState, p.x)) return ''; var y = p.y <= g.y0 ? 55 : 85; return '<g class="who ' + (c.type === 'enemy' ? 'foe' : '') + (s.fates[c.id] === 'cling' ? ' cling' : '') + '"><circle cx="' + X(p.x) + '" cy="' + y + '" r="14"/><text x="' + X(p.x) + '" y="' + (y + 5) + '">' + esc(c.name.slice(0, 2)) + '</text></g>'; }).join('') +
     Object.keys(P).map(function(k) { var cut = cuts.indexOf(k) >= 0, off = cut || down; return '<g class="post' + (cut ? ' cut' : '') + (off ? ' off' : '') + '"' + (off ? '' : ' tabindex="0" role="button" aria-label="Cut ' + ROPE_NAMES[k] + '" onclick="stageCutRope(\'' + k + '\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();stageCutRope(\'' + k + '\')}"') + '><rect x="' + (P[k][0] - (k[1] === 'w' ? 74 : 8)) + '" y="' + (P[k][1] - 26) + '" width="82" height="52" fill="transparent"/><circle cx="' + P[k][0] + '" cy="' + P[k][1] + '" r="11"/><text x="' + (P[k][0] + (k[1] === 'w' ? -20 : 20)) + '" y="' + (P[k][1] + 5) + '" text-anchor="' + (k[1] === 'w' ? 'end' : 'start') + '">' + (cut ? 'Severed' : down ? '' : 'Cut') + '</text></g>'; }).join('') + '</svg>';
 }
-function rulingHTML(s) {
-  var f = s.fallen; if (!f || !gorgeBroken(s.bridge.cuts)) return '';
+function rulingHTML(s, pop) {
+  var f = s.fallen; if (!f || !(f.edge || gorgeBroken(s.bridge.cuts)) || (!pop && document.getElementById('dm-fall'))) return '';
   var who = f.ids.map(function(id) { return combatants.find(function(c) { return c.id === id; }); }).filter(Boolean);
   if (!who.length) return '';
-  var fates = [['floor', 'Fell'], ['cling', 'Caught a rope'], ['hover', 'Stayed up']];
-  return '<div class="st-ruling"><h3>' + (f.done ? 'Where they ended up' : 'Your ruling') + '</h3>' + (f.done ? '' : '<p class="st-hint">Nobody has lost any HP yet. A 40 ft fall is 4d6. Type the roll, change anyone who should differ, then apply.</p>' +
+  var fates = [['floor', 'Fell'], ['cling', 'Caught a rope'], ['hover', 'Stayed up']].filter(function(x) { return !f.edge || x[0] !== 'cling'; });
+  return '<div class="' + (pop ? '' : 'st-ruling') + '"><h3>' + (pop ? 'Over the edge' : f.done ? 'Where they ended up' : 'Your ruling') + '</h3>' + (f.done ? '' : '<p class="st-hint">Nobody has lost any HP yet. A 40 ft fall is 4d6. Type the roll, change anyone who should differ, then apply.</p>' +
     '<div class="st-row"><label for="stage-fall-dmg">Fall damage</label><input id="stage-fall-dmg" type="number" min="0" inputmode="numeric" placeholder="4d6" oninput="document.querySelectorAll(\'[data-fall]\').forEach(i=>i.value=this.value)"><button class="btn btn-ghost btn-sm" onclick="stageRollFall()">Roll for me</button></div>') +
     who.map(function(c) { var ft = s.fates[c.id] || 'floor'; return '<div class="st-row who"><strong>' + esc(c.name) + (savePending('bridge', c.id) ? ' <span class="st-wait">rolling…</span>' : '') + '</strong>' + '<div class="st-pick" role="group" aria-label="What happened to ' + esc(c.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + c.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>' + (!f.done && ft === 'floor' ? '<input type="number" min="0" data-fall="' + c.id + '" aria-label="Damage for ' + esc(c.name) + '" value="' + esc(String(f.dmg[c.id] === undefined ? '' : f.dmg[c.id])) + '">' : '') + '</div>'; }).join('') +
     (f.done ? '' : '<div class="st-row"><button class="btn btn-gold" onclick="stageApplyFall()">Apply damage and knock prone</button><button class="btn btn-ghost btn-sm" onclick="stageSkipFall()">No damage</button></div>') +
@@ -427,6 +446,6 @@ function mapHitRope(e) {
 (function() {
   var rc = renderCombatants, rm = renderMap;
   renderCombatants = function() { var r = rc.apply(this, arguments); if (liveScene()) { var t = document.activeElement; if (!(t && t.id === 'stage-fog')) renderDirector(); } tvPush(); return r; };
-  renderMap = function() { stageCheckMap(); var r = rm.apply(this, arguments); tvPush(); return r; };
+  renderMap = function() { stageCheckMap(); overTheEdge(); var r = rm.apply(this, arguments); tvPush(); return r; };
   tvStart(); renderDirector();
 })();

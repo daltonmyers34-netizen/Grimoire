@@ -327,6 +327,7 @@ function cvGiveGold(lootId) {
 (function() {
   var draw = renderCombatants;
   renderCombatants = function() {
+    tidyGrips();
     draw.apply(this, arguments);
     cvCheckEnemyXP();
     cvCheckEnemyDrops();

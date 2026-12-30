@@ -675,6 +675,7 @@ function mapMouseUp() {
         mapState.tokens[mapDrag.id] = { x: mapDrag.fromX, y: mapDrag.fromY };
         snapshotBeforeAction('moving ' + (dragged ? dragged.name : 'a token'));
         mapState.tokens[mapDrag.id] = np;
+        if (dragged) dragAlong(dragged, { x: mapDrag.fromX, y: mapDrag.fromY });
       }
       // Rules Assist: advise (don't block) when a DM map-move breaks turn order or
       // speed — pop an Overrule and let the DM wave it through.
@@ -686,12 +687,12 @@ function mapMouseUp() {
           var drag = { id: mapDrag.id, fromX: mapDrag.fromX, fromY: mapDrag.fromY };
           var isTheirTurn = cur && (cur.id === mv.id || (mv.owner && cur.name === mv.owner));
           var dist = (typeof dmDistFt === 'function') ? dmDistFt({ x: drag.fromX, y: drag.fromY }, np2) : 0;
-          var base = (typeof combatantSpeedFt === 'function') ? combatantSpeedFt(mv, parseInt(mv.speed) || 30) : (parseInt(mv.speed) || 30);
+          var base = combatantSpeedFt(mv, heroBaseSpeed(mv));
           var tu = mv.turnUsed || (mv.turnUsed = { actions: 0, bonus: false, movedFt: 0 });
           base *= dashFactor(mv); // Dash action doubles movement this turn
           var revert = function() {
             dropSnapshot();
-            mapState.tokens[drag.id] = { x: drag.fromX, y: drag.fromY };
+            mapState.tokens[drag.id] = { x: drag.fromX, y: drag.fromY }; dragAlong(mv, np2);
             renderMap();
             if (mapNeedsSync) { mapNeedsSync = false; syncMapState(); }
           };

@@ -7,6 +7,14 @@
 function gorgeAt(m, x) { return !!(m && m.gorge && x >= m.gorge.x0 && x <= m.gorge.x1); }
 function gorgeOnBridge(m, x, y) { return gorgeAt(m, x) && y >= m.gorge.y0 && y <= m.gorge.y1; }
 function gorgeBroken(cuts) { return !!cuts && cuts.length >= 2; }
+// Is whoever stands here down at the river? `sc` is the scene: ropes cut, and who caught a rope or flew
+function gorgeLow(m, sc, p) {
+  if (!p || !gorgeAt(m, p.x) || (gorgeOnBridge(m, p.x, p.y) && !gorgeBroken(sc && sc.bridge && sc.bridge.cuts))) return false;
+  var fates = (sc && sc.fates) || {};
+  return !Object.keys(m.tokens || {}).some(function(id) { var t = m.tokens[id]; return t.x === p.x && t.y === p.y && /hover|cling/.test(fates[id] || ''); });
+}
+// The river is 40 ft down: from the bank you can shoot at someone there, not stab them
+function gorgeDrop(m, sc, a, b) { return m && m.gorge && gorgeLow(m, sc, a) !== gorgeLow(m, sc, b) ? 40 : 0; }
 // Rope posts in map squares, for drawing and for tapping
 function gorgePosts(m) {
   var g = m.gorge;
@@ -16,6 +24,8 @@ function gorgePosts(m) {
 function gorgeBlocks(m, cuts, from, x, y) {
   if (!m || !m.gorge) return '';
   var g = m.gorge, down = gorgeBroken(cuts), toG = gorgeAt(m, x), side = function(cx) { return cx < g.x0 ? -1 : cx > g.x1 ? 1 : 0; };
+  var pit = !down && from && gorgeAt(m, from.x) && !gorgeOnBridge(m, from.x, from.y); // went over the edge
+  if (pit) return toG && !gorgeOnBridge(m, x, y) ? '' : 'You need to climb out. Ask your DM.';
   if (toG && !down && !gorgeOnBridge(m, x, y)) return "That's a long way down. Stay on the bridge.";
   if (down && from) {
     if (side(from.x) !== side(x)) return side(from.x) === 0 ? 'You need to climb out. Ask your DM.' : 'The bridge is gone. Ask your DM for another way.';
