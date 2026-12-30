@@ -1,4 +1,6 @@
-// The camera operator: always knows whose turn it is and where the danger is.
+// The camera operator. House rule: every hero and every foe the table may see stays
+// in the picture. `to.all` lists who must fit; fit() works out the closest shot that
+// holds them. Only the bridge fall, and the DM's "Close-ups" camera, may leave people out.
 import { T, clamp, damp, lerp, smooth, noise } from './kit.js';
 const v = new T.Vector3(), w = new T.Vector3();
 export class Director {
@@ -12,7 +14,42 @@ export class Director {
   zoom(d) { const m = this.manual || (this.manual = { az: 0, el: 0, zoom: 1, idle: 0 }); m.zoom = clamp(m.zoom * (1 + d), 0.45, 2.4); m.idle = 0; }
   reset() { this.manual = null; }
   group(list, pad) { v.set(0, 0, 0); let n = 0; list.forEach(f => { v.add(f.center(w)); n++; }); if (!n) return null; v.divideScalar(n); let r = 0; list.forEach(f => { r = Math.max(r, f.center(w).distanceTo(v)); }); return { c: v.clone(), r: r + pad }; }
+  // Closest camera, looking along az/el, that keeps every point inside the picture and clear of the HUD
+  fit(pts, az, el, fov) {
+    const up = this.cam.aspect < 0.9, ty = Math.tan(fov * Math.PI / 360), tx = ty * this.cam.aspect, M = up ? { l: 0.86, r: 0.86, t: 0.72, b: 0.46 } : { l: 0.9, r: 0.88, t: 0.72, b: 0.66 };
+    const sa = Math.sin(az), ca = Math.cos(az), se = Math.sin(el), ce = Math.cos(el); let A = -1e9, B = -1e9, C = -1e9, D = -1e9, sum = 0;
+    const tr = tx * M.r, tl = tx * M.l, tt = ty * M.t, tb = ty * M.b;
+    for (let i = 0; i < pts.length; i += 3) { const px = pts[i], py = pts[i + 1], pz = pts[i + 2], x = px * ca - pz * sa, y = -px * sa * se + py * ce - pz * ca * se, z = -(px * sa * ce + py * se + pz * ca * ce); A = Math.max(A, x - tr * z); B = Math.max(B, -x - tl * z); C = Math.max(C, y - tt * z); D = Math.max(D, -y - tb * z); sum += z; }
+    const mid = sum / (pts.length / 3), cz = Math.min(-(A + B) / (tr + tl), -(C + D) / (tt + tb), mid - this.to.min), cx = (A + tr * cz - B - tl * cz) / 2, cy = (C + tt * cz - D - tb * cz) / 2, dist = mid - cz;
+    return { x: cx * ca - cy * sa * se - mid * sa * ce, y: cy * ce - mid * se, z: -cx * sa - cy * ca * se - mid * ca * ce, dist };
+  }
+  // Is anyone about to leave the picture right now? Then the camera hurries
+  slipping(pts) { for (let i = 0; i < pts.length; i += 3) { v.set(pts[i], pts[i + 1], pts[i + 2]).project(this.cam); if (v.z > 1 || Math.abs(v.x) > 0.96 || Math.abs(v.y) > 0.9) return true; } return false; }
+  points(figs, out = []) { figs.forEach(f => { const r = Math.max(f.radius || 0.6, 0.6) * (f.rig ? 1.35 : 1) + 0.25, h = (f.isDown() ? 0.7 : f.height * 1.1) + 0.5; [f.root.position, f.mode === 'stand' ? f.target : null].forEach(p => { if (!p) return; const y = p === f.target ? f.root.position.y : p.y; out.push(p.x - r, y, p.z, p.x + r, y, p.z, p.x, y, p.z + r, p.x - r * 0.6, y + h, p.z, p.x + r * 0.6, y + h, p.z); }); }); return out; }
   frame(dt) {
+    this.to.all = null; this.to.min = 11; this.to.out = 1; if (this.mode === 'close' || this.mode === 'hold') return this.closeups(dt);
+    const W = this.world, to = this.to, pl = W.place, gorge = pl && pl.gorge, figs = [...W.figures.values()].filter(f => f.model && f.root.visible && !f.leaving), s = this.shot;
+    if (s && (s.type === 'held' || s.type === 'break' || s.type === 'aftermath') || !figs.length) return this.closeups(dt);
+    if (s) { s.t += dt; if (s.t > s.secs) this.shot = null; }
+    // Fallen foes stop pulling the camera back; fallen heroes never do
+    let who = figs.filter(f => !(f.c.type === 'enemy' && f.c.hp <= 0) || (s && (f === s.b || f === s.a))); if (!who.length) who = figs;
+    const up = this.cam.aspect < 0.9, act = W.active(), drift = Math.sin(this.t * 0.09); to.k = 1.9; to.fov = 34; to.all = this.points(who);
+    const mid = side => { let x = 0, z = 0, n = 0; who.forEach(f => { if ((f.c.type === 'enemy') === side) { x += f.root.position.x; z += f.root.position.z; n++; } }); return n ? { x: x / n, z: z / n } : null; };
+    const us = mid(false), them = mid(true), deep = gorge && who.some(f => f.root.position.y < -6), high = who.some(f => f.root.position.y > -6);
+    let r = 0; const g = this.group(who, 0); who.forEach(f => { r = Math.max(r, Math.hypot(f.root.position.x - g.c.x, f.root.position.z - g.c.z)); });
+    to.el = clamp(0.25 + r * 0.013, 0.27, 0.56) + Math.sin(this.t * 0.11) * 0.02;
+    if (us && them) to.az = up ? clamp(Math.atan2(us.x - them.x, us.z - them.z), -1, 1) : clamp((us.x - them.x) * 0.02, -0.4, 0.4) + drift * 0.12; else to.az = drift * 0.3;
+    if (act && !up) to.az += clamp((act.root.position.x - g.c.x) * 0.015, -0.2, 0.2);
+    if (up) to.el = Math.max(to.el, 0.42);
+    if (s && s.type === 'attack' && s.a && s.a.model && s.b.model) { s.a.center(v); s.b.center(w); let az = Math.atan2(w.x - v.x, w.z - v.z) + Math.PI * (up ? 0.86 : 0.62); az = Math.atan2(Math.sin(az), Math.cos(az)); if (Math.cos(az) < 0.2) az = Math.atan2(Math.sin(az), 0.35); to.az = clamp(az, -0.8, 0.8); to.el = Math.max(0.24, to.el - 0.08); to.min = 9; to.k = 3; }
+    else if (s && s.type === 'look') { const q = (s.dist || 20) * 0.2; to.az = s.az || 0.1; to.el = Math.max(to.el, s.el || 0.3); to.all.push(s.at.x - q, s.at.y, s.at.z, s.at.x + q, s.at.y, s.at.z, s.at.x, s.at.y + q, s.at.z); to.k = 1.8; }
+    else if (s && s.type === 'arrive') { const p = s.t / s.secs; to.az = lerp(-0.75, 0.12, smooth(p)); to.out = lerp(1.5, 1, smooth(p)); to.k = 2.5; }
+    if (this.mode === 'wide' && W.map) { const c = W.map.cols, d = W.map.rows; to.all.push(-c, 0, -d, c, 0, -d, -c, 0, d, c, 0, d); to.el = Math.max(to.el, 0.5); if (!s) to.az = drift * 0.25; }
+    if (this.mode === 'low') to.el = 0.12;
+    if (this.mode === 'top') { to.el = 1.25; to.az = 0; }
+    if (deep) { to.az = clamp(to.az, -0.22, 0.22); if (high) to.el = Math.max(to.el, 0.74); else to.el = Math.max(to.el, 0.4); }
+  }
+  closeups(dt) {
     const W = this.world, to = this.to, pl = W.place, gorge = pl && pl.gorge; to.k = 1.9; to.fov = 34;
     const figs = [...W.figures.values()].filter(f => f.model && f.root.visible), act = W.active(), drift = Math.sin(this.t * 0.09), up = this.cam.aspect < 0.9; // a phone held upright
     const wide = () => { to.f.set(0, gorge ? -1.2 : 0, gorge ? pl.zc : 0); to.az = drift * 0.3; to.el = 0.3 + Math.sin(this.t * 0.06) * 0.05; to.dist = gorge ? 34 : clamp((W.map ? Math.max(W.map.cols, W.map.rows * 1.5) : 22) * 1.5, 18, 58); };
@@ -41,9 +78,12 @@ export class Director {
   }
   update(dt, raw) {
     this.t += dt; this.frame(dt); const o = this.to, k = o.k; const m = this.manual; if (m) { m.idle += raw; if (m.idle > 14) { this.manual = null; } }
-    this.focus.x = damp(this.focus.x, o.f.x, k, raw); this.focus.y = damp(this.focus.y, o.f.y, k, raw); this.focus.z = damp(this.focus.z, o.f.z, k, raw);
+    if (!o.all) { this.focus.x = damp(this.focus.x, o.f.x, k, raw); this.focus.y = damp(this.focus.y, o.f.y, k, raw); this.focus.z = damp(this.focus.z, o.f.z, k, raw); }
     const az = o.az + (m ? m.az : 0), el = clamp(o.el + (m ? m.el : 0), -0.1, 1.45), tall = clamp(1.25 / (this.cam.aspect || 1.78), 1, 2.6), d = o.dist * (m ? m.zoom : 1) * (1 + (tall - 1) * 0.2);
-    const kk = m ? 9 : k * 0.72; this.az = damp(this.az, az, kk, raw); this.el = damp(this.el, el, kk, raw); this.dist = damp(this.dist, d, kk, raw); this.fov = damp(this.fov, o.fov + (tall - 1) * 11, 2, raw);
+    const kk = m ? 9 : k * 0.72; this.az = damp(this.az, az, kk, raw); this.el = damp(this.el, el, kk, raw);
+    if (o.all) { const slip = this.slipping(o.all) ? 4 : 1, q = this.fit(o.all, this.az, this.el, o.fov + (tall - 1) * 11), want = q.dist * o.out * (m ? m.zoom : 1), quick = Math.max(kk, k * 1.3) * slip; this.focus.x = damp(this.focus.x, q.x, quick, raw); this.focus.y = damp(this.focus.y, q.y, quick, raw); this.focus.z = damp(this.focus.z, q.z, quick, raw); this.dist = damp(this.dist, want, want > this.dist ? Math.max(kk, 4) * slip : kk, raw); } // step back fast, lean in slowly
+    else this.dist = damp(this.dist, d, kk, raw);
+    this.fov = damp(this.fov, o.fov + (tall - 1) * 11, 2, raw);
     this.apply(raw);
   }
   apply(raw = 0) {

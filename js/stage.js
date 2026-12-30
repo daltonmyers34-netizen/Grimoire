@@ -166,12 +166,35 @@ function stageCutRope(k) {
   s.bridge.cuts.push(k);
   if (gorgeBroken(s.bridge.cuts)) {
     var who = onTheBridge();
-    window.saveQueue = (window.saveQueue || []).filter(function(q) { return q.tag !== 'bridge'; }); saveQueueChanged();
+    var late = who.filter(function(c) { return c.hp > 0 && !canFly(c) && !s.fates[c.id] && !savePending('bridge', c.id); });
     s.fallen = { ids: who.map(function(c) { return c.id; }), done: !who.length, dmg: {} };
     who.forEach(function(c) { if (!s.fates[c.id]) s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; });
     var fell = who.filter(function(c) { return s.fates[c.id] === 'floor'; }).map(function(c) { return c.name; });
     logCombat('💥 The bridge comes down' + (fell.length ? '. ' + fell.join(', ') + (fell.length > 1 ? ' fall' : ' falls') + ' into the gorge' : ''), 'damage');
-  } else { s.fates = {}; logCombat('🪢 A rope is cut. The bridge lurches, and holds.', 'round'); }
+    stageRefresh(); if (late.length) stageAskSaves(late, 'dex', s.dc || 12, 'bridge', 'The bridge is going', 'Grab a rope!');
+    return;
+  }
+  s.fates = {}; logCombat('🪢 A rope is cut. The bridge lurches, and holds.', 'round'); stageRefresh();
+  stageCallSaves(true);
+}
+// Everyone in danger rolls: heroes on their own phones, the rest in the DM's roll box
+function savePending(tag, id) { return (window.saveQueue || []).some(function(q) { return q.tag === tag && (id === undefined || q.combatantId === id); }) || !!_stageFoes[tag + ':' + id]; }
+var _stageFoes = {}; // monsters whose roll box is still open
+function dropStageSaves(tag) {
+  window.saveQueue = (window.saveQueue || []).filter(function(q) { return q.tag !== tag; }); saveQueueChanged();
+  Object.keys(_stageFoes).forEach(function(k) { if (k.indexOf(tag + ':') === 0) delete _stageFoes[k]; });
+}
+function stageAskSaves(who, ability, dc, tag, title, shout) {
+  var foes = [], heroes = [];
+  who.forEach(function(c) { if (c.type === 'ally' && party.some(function(p) { return p.name === c.name; })) heroes.push(c); else foes.push(c); });
+  heroes.forEach(function(c) { promptSave(c, ability, dc, { tag: tag, source: title, prompt: shout + ' Roll a d20.' }); });
+  if (foes.length) {
+    var s = liveScene(), step = s && s.step; foes.forEach(function(c) { _stageFoes[tag + ':' + c.id] = 1; });
+    requestRolls(title, foes.map(function(c) { var b = saveBonusFor(c, ability); return { id: String(c.id), label: c.name + ': ' + ability.toUpperCase() + ' save', sub: 'DC ' + dc + ' · bonus ' + (b >= 0 ? '+' : '') + b, adv: saveAdvFor(c) }; }),
+      function(r) { foes.forEach(function(f) { delete _stageFoes[tag + ':' + f.id]; }); var now = liveScene(); if (!now || !s || now.id !== s.id || now.step !== step) return;
+        foes.forEach(function(f) { var c = combatants.find(function(x) { return x.id === f.id; }); if (c && r[String(c.id)] !== undefined) resolveSaveOutcome(c, ability, dc, r[String(c.id)], { tag: tag, source: title }); }); stageRefresh(); });
+  }
+  if (heroes.length) showToast('🎲 ' + heroes.map(function(c) { return c.name; }).join(', ') + ': ' + ability.toUpperCase() + ' save, DC ' + dc + '. Their phones are asking now.', 'info');
   stageRefresh();
 }
 function stageMendBridge() {
@@ -179,19 +202,12 @@ function stageMendBridge() {
   snapshotBeforeAction('mending the bridge'); s.bridge.cuts = []; s.fates = {}; s.fallen = null; stageRefresh();
 }
 // The held breath: everyone on the bridge gets one chance to grab a rope
-function stageCallSaves() {
-  var dc = Math.max(1, Math.min(30, parseInt(document.getElementById('stage-dc').value, 10) || 12)), who = onTheBridge().filter(function(c) { return c.hp > 0; });
-  if (!who.length) { showToast('Nobody is on the bridge', 'info'); return; }
-  var s = liveScene(); s.dc = dc; var foes = [];
-  who.forEach(function(c) {
-    if (c.type === 'ally' && party.some(function(p) { return p.name === c.name; })) promptSave(c, 'dex', dc, { tag: 'bridge', source: 'The bridge is going', prompt: 'Grab a rope! Roll a d20.' });
-    else foes.push(c);
-  });
-  if (foes.length) requestRolls('The bridge is going', foes.map(function(c) { var b = saveBonusFor(c, 'dex'); return { id: String(c.id), label: c.name + ': DEX save', sub: 'DC ' + dc + ' · bonus ' + (b >= 0 ? '+' : '') + b, adv: saveAdvFor(c) }; }),
-    function(r) { foes.forEach(function(c) { if (r[String(c.id)] !== undefined) resolveSaveOutcome(c, 'dex', dc, r[String(c.id)], { tag: 'bridge', source: 'The bridge is going' }); }); });
-  stageRefresh();
+function stageCallSaves(auto) {
+  var box = document.getElementById('stage-dc'), dc = Math.max(1, Math.min(30, parseInt(box && box.value, 10) || 12)), who = onTheBridge().filter(function(c) { return c.hp > 0 && !(auto === true && canFly(c)); });
+  if (!who.length) { if (auto !== true) showToast('Nobody is on the bridge', 'info'); return; }
+  var s = liveScene(); s.dc = dc; dropStageSaves('bridge'); stageAskSaves(who, 'dex', dc, 'bridge', 'The bridge is going', 'Grab a rope!');
 }
-function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (!s) return; if (tag === 'place' && s.hit && !s.hit.done) { s.fates[c.id] = passed ? 'saved' : 'hit'; stageRefresh(); return; } if (tag !== 'bridge') return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
+function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (!s) return; if (tag === 'place' && s.hit && !s.hit.done) { s.fates[c.id] = passed ? 'saved' : 'hit'; stageRefresh(); if (s.hit.ids.every(function(id) { return !savePending('place', id); })) showToast('All the saves are in. Roll the damage and press Apply on the Living Table tab.', 'success'); return; } if (tag !== 'bridge' || (s.fallen && s.fallen.done)) return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
 function stageFate(id, f) { var s = liveScene(); if (!s) return; s.fates[id] = f; stageRefresh(); }
 function stageRollFall() {
   var r = rollDiceExpr('4d6'), i = document.getElementById('stage-fall-dmg'); if (i) i.value = r.total;
@@ -219,24 +235,32 @@ function stageStep() {
   var s = liveScene(), P = s && PLACES[s.template], st = P && P.steps[s.step || 0]; if (!st) return;
   snapshotBeforeAction(st.go.toLowerCase());
   s.step = (s.step || 0) + 1; var who = inTheArea(s.step);
-  window.saveQueue = (window.saveQueue || []).filter(function(q) { return q.tag !== 'place'; }); saveQueueChanged();
+  dropStageSaves('place');
   s.fates = {}; s.hit = { ids: who.map(function(c) { return c.id; }), done: !who.length };
   logCombat(st.log, 'damage'); stageRefresh();
+  if (who.length) stageHitSaves(); else showToast('Nobody was in the way. If someone should be, add them on the Living Table tab.', 'info');
+}
+// The DM says someone else was caught in it too
+function stageCatch(id) {
+  var s = liveScene(), P = s && PLACES[s.template], c = combatants.find(function(x) { return x.id === id; }); if (!P || !s.step || !c) return; var st = P.steps[s.step - 1];
+  if (!s.hit || s.hit.done) s.hit = { ids: [], done: false, dc: s.hit && s.hit.dc }; if (s.hit.ids.indexOf(id) >= 0) return; s.hit.ids.push(id); delete s.fates[id];
+  stageRefresh(); if (c.hp > 0) stageAskSaves([c], st.save, s.hit.dc || st.dc, 'place', st.title, st.title + '!');
 }
 function stageStepBack() {
   var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.step || !confirm('Put ' + s.name + ' back as if it never happened?')) return;
   snapshotBeforeAction('putting it back'); s.step = 0; s.hit = null; s.fates = {}; stageRefresh();
 }
 function stageHitSaves() {
-  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.hit || s.hit.done) return; var st = P.steps[s.step - 1], el = document.getElementById('stage-hit-dc'), dc = Math.max(1, Math.min(30, parseInt(el && el.value, 10) || st.dc)); s.hit.dc = dc; var foes = [];
-  s.hit.ids.map(function(id) { return combatants.find(function(c) { return c.id === id; }); }).filter(function(c) { return c && c.hp > 0; }).forEach(function(c) { if (c.type === 'ally' && party.some(function(p) { return p.name === c.name; })) promptSave(c, st.save, dc, { tag: 'place', source: st.title, prompt: st.title + '! Roll a d20.' }); else foes.push(c); });
-  if (foes.length) requestRolls(st.title, foes.map(function(c) { var b = saveBonusFor(c, st.save); return { id: String(c.id), label: c.name + ': ' + st.save.toUpperCase() + ' save', sub: 'DC ' + dc + ' · bonus ' + (b >= 0 ? '+' : '') + b, adv: saveAdvFor(c) }; }), function(r) { foes.forEach(function(c) { if (r[String(c.id)] !== undefined) resolveSaveOutcome(c, st.save, dc, r[String(c.id)], { tag: 'place', source: st.title }); }); });
-  stageRefresh();
+  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.hit || s.hit.done) return; var st = P.steps[s.step - 1], el = document.getElementById('stage-hit-dc'), dc = Math.max(1, Math.min(30, parseInt(el && el.value, 10) || st.dc)); s.hit.dc = dc; dropStageSaves('place'); s.hit.ids.forEach(function(id) { if (s.fates[id] !== 'safe') delete s.fates[id]; });
+  stageAskSaves(s.hit.ids.map(function(id) { return combatants.find(function(c) { return c.id === id; }); }).filter(function(c) { return c && c.hp > 0 && s.fates[c.id] !== 'safe'; }), st.save, dc, 'place', st.title, st.title + '!');
 }
 function stageRollHit() { var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.step) return; var i = document.getElementById('stage-hit-dmg'); if (i) i.value = rollDiceExpr(P.steps[s.step - 1].dice).total; }
 function stageApplyHit(none) {
   var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.hit || s.hit.done) return; var st = P.steps[s.step - 1], n = parseInt((document.getElementById('stage-hit-dmg') || {}).value, 10);
   if (!none && !(n >= 0)) { showToast('Roll ' + st.dice + ' and type it in, or press Roll for me', 'warn'); return; }
+  var owe = s.hit.ids.filter(function(id) { return savePending('place', id); }).map(function(id) { return (combatants.find(function(c) { return c.id === id; }) || {}).name; });
+  if (!none && owe.length && !confirm('Still waiting on a save from ' + owe.join(', ') + '. Apply now and count them as hit?')) return;
+  dropStageSaves('place');
   if (!none) { snapshotBeforeAction(st.title.toLowerCase()); s.hit.ids.forEach(function(id) {
     var c = combatants.find(function(x) { return x.id === id; }), f = s.fates[id] || 'hit'; if (!c || f === 'safe' || (f === 'saved' && !st.half)) return;
     var def = applyDamageWithDefenses(c, f === 'saved' ? Math.floor(n / 2) : n, st.type), res = applyHpDamage(c, def.taken, {}); if (def.taken > 0) checkConcentration(c, def.taken);
@@ -248,11 +272,12 @@ function momentHTML(s) {
   if (next) { var c = inTheArea(n + 1).length; out += '<div class="st-row"><button class="btn btn-blood" onclick="stageStep()">' + next.go + '</button><span class="st-hint">' + (c ? c + ' in the way right now.' : 'Nobody is in the way right now.') + '</span></div>'; }
   if (cur && h && !h.done) {
     var who = h.ids.map(function(id) { return combatants.find(function(x) { return x.id === id; }); }).filter(Boolean), fates = [['hit', 'Hit'], ['saved', cur.half ? 'Saved: half' : 'Saved'], ['safe', 'Out of it']];
-    if (who.length) out += '<div class="st-ruling"><h3>Your ruling</h3><p class="st-hint">' + cur.hint + ' Nobody has lost any HP yet.</p><div class="st-row"><label for="stage-hit-dc">' + cur.save.toUpperCase() + ' save, DC</label><input id="stage-hit-dc" type="number" min="1" max="30" value="' + (h.dc || cur.dc) + '"><button class="btn btn-ghost btn-sm" onclick="stageHitSaves()">Call for saves</button></div>' +
+    if (who.length) out += '<div class="st-ruling"><h3>Your ruling</h3><p class="st-hint">' + cur.hint + ' Nobody has lost any HP yet.</p><div class="st-row"><label for="stage-hit-dc">' + cur.save.toUpperCase() + ' save, DC</label><input id="stage-hit-dc" type="number" min="1" max="30" value="' + (h.dc || cur.dc) + '"><button class="btn btn-ghost btn-sm" onclick="stageHitSaves()">Ask again</button></div>' +
       '<div class="st-row"><label for="stage-hit-dmg">' + cur.dice + ' ' + cur.type + '</label><input id="stage-hit-dmg" data-step="' + n + '" type="number" min="0" inputmode="numeric" placeholder="' + cur.dice + '"><button class="btn btn-ghost btn-sm" onclick="stageRollHit()">Roll for me</button></div>' +
-      who.map(function(x) { var ft = s.fates[x.id] || 'hit'; return '<div class="st-row who"><strong>' + esc(x.name) + '</strong><div class="st-pick" role="group" aria-label="What happened to ' + esc(x.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + x.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div></div>'; }).join('') +
+      who.map(function(x) { var wait = savePending('place', x.id), ft = s.fates[x.id] || (wait ? '' : 'hit'); return '<div class="st-row who"><strong>' + esc(x.name) + (wait ? ' <span class="st-wait">rolling…</span>' : '') + '</strong><div class="st-pick" role="group" aria-label="What happened to ' + esc(x.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + x.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div></div>'; }).join('') +
       '<div class="st-row"><button class="btn btn-gold" onclick="stageApplyHit()">Apply damage</button><button class="btn btn-ghost btn-sm" onclick="stageApplyHit(true)">No damage</button></div></div>';
   }
+  if (cur) { var also = combatants.filter(function(c) { return !c.isDead && !(h && h.ids.indexOf(c.id) >= 0); }); if (also.length && !(h && h.done && h.ids.length)) out += '<div class="st-row"><span class="st-hint">Anyone else caught in it?</span>' + also.map(function(c) { return '<button class="btn btn-ghost btn-sm" onclick="stageCatch(' + c.id + ')">+ ' + esc(c.name) + '</button>'; }).join('') + '</div>'; }
   return out + (n ? '<div class="st-row"><button class="btn btn-ghost btn-sm" onclick="stageStepBack()">Put it back how it was</button></div>' : '') + '</div>';
 }
 function draftPlace(k) {
@@ -276,7 +301,7 @@ function tvView() {
   var feed = window.lastActionResult ? Object.assign({}, window.lastActionResult) : null;
   if (feed) { delete feed.targetAC; delete feed.reaction; var secret = combatants.filter(function(c) { return isSecret(c, mapState); }).map(function(c) { return c.name; }); if (secret.indexOf(feed.attacker) >= 0) delete feed.attacker; if (secret.indexOf(feed.caster) >= 0) delete feed.caster; if (secret.indexOf(feed.target) >= 0) feed = null; }
   return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(),
-    party: party.map(function(x) { return { name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
+    party: party.map(function(x) { return { name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
 }
 function heldWeapon(pc) {
   var w = (pc.inventory || []).filter(function(i) { return i.equipped && (i.type === 'weapon' || i.damage || i.dice); })[0];
@@ -307,7 +332,7 @@ async function openTV() {
 }
 
 // ── The director's panel ─────────────────────────────────────
-var STAGE_CAMS = [['auto', 'Follow the turn'], ['wide', 'Whole scene'], ['low', 'Down low'], ['top', 'From above'], ['hold', 'Hold still']];
+var STAGE_CAMS = [['auto', 'Everyone in view'], ['close', 'Close-ups'], ['wide', 'Whole map'], ['low', 'Down low'], ['top', 'From above'], ['hold', 'Hold still']];
 var STAGE_TIMES = [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']], STAGE_SKY = [['', 'Dry'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow']];
 function stagePick(list, cur, fn) { return '<div class="st-pick" role="group">' + list.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === cur) + '" onclick="' + fn + '(\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>'; }
 function stageTime(v) { stageSet('time', v); } function stageSky(v) { stageSet('weather', v); }
@@ -353,7 +378,7 @@ function rulingHTML(s) {
   var fates = [['floor', 'Fell'], ['cling', 'Caught a rope'], ['hover', 'Stayed up']];
   return '<div class="st-ruling"><h3>' + (f.done ? 'Where they ended up' : 'Your ruling') + '</h3>' + (f.done ? '' : '<p class="st-hint">Nobody has lost any HP yet. A 40 ft fall is 4d6. Type the roll, change anyone who should differ, then apply.</p>' +
     '<div class="st-row"><label for="stage-fall-dmg">Fall damage</label><input id="stage-fall-dmg" type="number" min="0" inputmode="numeric" placeholder="4d6" oninput="document.querySelectorAll(\'[data-fall]\').forEach(i=>i.value=this.value)"><button class="btn btn-ghost btn-sm" onclick="stageRollFall()">Roll for me</button></div>') +
-    who.map(function(c) { var ft = s.fates[c.id] || 'floor'; return '<div class="st-row who"><strong>' + esc(c.name) + '</strong>' + '<div class="st-pick" role="group" aria-label="What happened to ' + esc(c.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + c.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>' + (!f.done && ft === 'floor' ? '<input type="number" min="0" data-fall="' + c.id + '" aria-label="Damage for ' + esc(c.name) + '" value="' + esc(String(f.dmg[c.id] === undefined ? '' : f.dmg[c.id])) + '">' : '') + '</div>'; }).join('') +
+    who.map(function(c) { var ft = s.fates[c.id] || 'floor'; return '<div class="st-row who"><strong>' + esc(c.name) + (savePending('bridge', c.id) ? ' <span class="st-wait">rolling…</span>' : '') + '</strong>' + '<div class="st-pick" role="group" aria-label="What happened to ' + esc(c.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + c.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>' + (!f.done && ft === 'floor' ? '<input type="number" min="0" data-fall="' + c.id + '" aria-label="Damage for ' + esc(c.name) + '" value="' + esc(String(f.dmg[c.id] === undefined ? '' : f.dmg[c.id])) + '">' : '') + '</div>'; }).join('') +
     (f.done ? '' : '<div class="st-row"><button class="btn btn-gold" onclick="stageApplyFall()">Apply damage and knock prone</button><button class="btn btn-ghost btn-sm" onclick="stageSkipFall()">No damage</button></div>') +
     '<p class="st-hint">To climb out, drag them onto a bank on the map.</p></div>';
 }
@@ -368,12 +393,12 @@ function renderDirector() {
   var html = '<div class="panel st-top"><div class="st-tv ' + (on ? 'on' : '') + '"><span class="dot"></span>' + (on ? 'The TV is showing the table' : 'The TV screen is not open') + '</div><button class="btn ' + (on ? 'btn-ghost' : 'btn-gold') + '" onclick="openTV()">' + (on ? 'Find the TV window' : 'Open the TV screen') + '</button>' +
     (on ? '' : '<p class="st-hint">Set the TV as a second screen (not a copy), drag the window over, press F to fill it.</p>') + '<div class="st-cam"><span>Camera</span>' + stagePick(STAGE_CAMS, stage.camera, 'stageCamera') + '</div></div>';
   if (s) {
-    html += '<div class="panel st-live"><div class="st-head"><h2>' + esc(s.name) + '</h2><button class="btn btn-ghost btn-sm" data-undo="long" onclick="undoLastAction()" style="display:none;">Undo</button><button class="btn btn-ghost btn-sm" onclick="stageLeave()">Leave this place</button></div>';
+    html += '<div class="panel st-live"><div class="st-head"><h2>' + esc(s.name) + '</h2><button class="btn btn-ghost btn-sm" data-undo="long" onclick="undoLastAction()">Undo</button><button class="btn btn-ghost btn-sm" onclick="stageLeave()">Leave this place</button></div>';
     if (bridge) {
       html += bridgeSVG(s);
       html += '<p class="st-say">' + (!cuts.length ? (onIt.length ? onIt.length + ' on the bridge. Tap a rope to cut it. The first makes it lurch, the second brings it down.' : 'Nobody is on the bridge yet. Tap a rope to cut it: the first makes it lurch, the second brings it down.') : cuts.length === 1 ? '<strong>It\'s holding by one strand.</strong> Let them sweat. The next rope drops it.' : '') + '</p>';
-      if (cuts.length === 1 && onIt.length) html += '<div class="st-row"><label for="stage-dc">DEX save to grab a rope, DC</label><input id="stage-dc" type="number" min="1" max="30" value="' + esc(String(dc || s.dc || 12)) + '"><button class="btn btn-gold btn-sm" onclick="stageCallSaves()">Call for saves</button></div>' +
-        onIt.map(function(c) { var ft = s.fates[c.id]; return '<div class="st-row who"><strong>' + esc(c.name) + '</strong><div class="st-pick" role="group" aria-label="If it falls, ' + esc(c.name) + '"><button type="button" aria-pressed="' + (ft !== 'cling' && ft !== 'hover') + '" onclick="stageFate(' + c.id + ',\'floor\')">Will fall</button><button type="button" aria-pressed="' + (ft === 'cling') + '" onclick="stageFate(' + c.id + ',\'cling\')">Will hang on</button></div></div>'; }).join('');
+      if (cuts.length === 1 && onIt.length) html += '<div class="st-row"><label for="stage-dc">DEX save to grab a rope, DC</label><input id="stage-dc" type="number" min="1" max="30" value="' + esc(String(dc || s.dc || 12)) + '"><button class="btn btn-gold btn-sm" onclick="stageCallSaves()">Ask again</button></div>' +
+        onIt.map(function(c) { var ft = s.fates[c.id]; return '<div class="st-row who"><strong>' + esc(c.name) + (savePending('bridge', c.id) ? ' <span class="st-wait">rolling…</span>' : '') + '</strong><div class="st-pick" role="group" aria-label="If it falls, ' + esc(c.name) + '"><button type="button" aria-pressed="' + (ft !== 'cling' && ft !== 'hover') + '" onclick="stageFate(' + c.id + ',\'floor\')">Will fall</button><button type="button" aria-pressed="' + (ft === 'cling') + '" onclick="stageFate(' + c.id + ',\'cling\')">Will hang on</button></div></div>'; }).join('');
       html += rulingHTML(s);
     }
     if (mapState.place) html += momentHTML(s);

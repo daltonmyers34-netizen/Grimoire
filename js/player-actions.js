@@ -52,8 +52,18 @@ var FEATURE_TOGGLES = {
   'Action Surge':    { instant: 'extraAction', cost: 'free'  }, // fighter: one more action, once per rest
   'Second Wind':     { instant: 'secondWind',  cost: 'bonus' }, // fighter: self-heal 1d10+level, once per rest
   'Disengage':       { condition: 'Disengaged', cost: 'action' }, // no opportunity attacks until your next turn
+  'Dash':            { instant: 'dash',        cost: 'action' }, // your speed again, this turn
   'Hide':            { condition: 'Hidden',    cost: 'action' }   // Stealth — unseen until you attack or are found
 };
+
+// Rogues (level 2+) may Dash, Disengage or Hide as a bonus action
+function hasCunningAction(pc) { return !!pc && /rogue/i.test(pc.cls || '') && (parseInt(pc.level, 10) || 1) >= 2; }
+var CUNNING = { Dash: 1, Disengage: 1, Hide: 1 };
+// Spells the rules cast as a bonus action
+var BONUS_SPELLS = /^(mass )?healing word$|^misty step$|^spiritual weapon$|^shield of faith$|^hex$|^hunter.s mark$|^sanctuary$|^divine favor$|^expeditious retreat$|^magic weapon$|^flame blade$|^shillelagh$|^(branding|searing|thunderous|wrathful|blinding|staggering|banishing) smite$|^ensnaring strike$|^hail of thorns$|^zephyr strike$|^holy weapon$|^compelled duel$|^kinetic jaunt$|^dragon.s breath$/i;
+function spellCost(s) { return s.cost === 'bonus' || (s.cost === undefined && BONUS_SPELLS.test(String(s.name || '').trim())) ? 'bonus' : 'action'; }
+// Dashing adds your whole speed again; Action Surge can do it twice
+function dashFactor(c) { return 1 + (Number(c.turnUsed && c.turnUsed.dashed) || 0); }
 
 // ─── Action economy ──────────────────────────────────────────
 function ensureTurnUsed(c) {
@@ -830,10 +840,16 @@ function dropSnapshot() { undoStack.pop(); renderUndo(); }
 function renderUndo() {
   var top = undoStack[undoStack.length - 1];
   document.querySelectorAll('[data-undo]').forEach(function(btn) {
-    btn.style.display = top ? 'inline-flex' : 'none';
-    if (top) { btn.title = 'Undo ' + top.label; btn.textContent = btn.dataset.undo === 'short' ? '↶ Undo' : '↶ Undo ' + top.label; }
+    btn.disabled = !top; btn.title = top ? 'Undo ' + top.label + ' (Ctrl+Z)' : 'Nothing to undo yet';
+    btn.textContent = '↶ Undo' + (top && btn.dataset.undo !== 'short' ? ' ' + top.label : '');
   });
 }
+document.addEventListener('keydown', function(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'z') return;
+  var t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; // let typing undo itself
+  if (document.getElementById('login-screen') && document.getElementById('login-screen').offsetParent) return;
+  e.preventDefault(); undoLastAction();
+});
 function undoLastAction() {
   var step = undoStack.pop();
   if (!step) { showToast('Nothing to undo', 'info'); return; }
@@ -841,11 +857,11 @@ function undoLastAction() {
   combatants = s.combatants; round = s.round; currentTurn = s.currentTurn; combatActive = s.combatActive;
   if (s.map) mapState = s.map; else { mapState.tokens = s.tokens; mapState.props = s.props; }
   // Journals may have been written since: keep the newer text
-  s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) p.journal = now.journal; });
+  s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
   party = s.party; battlefieldLoot = s.loot; pendingXP = s.pendingXP;
   if (typeof stage !== 'undefined' && s.stage) { stage = s.stage; if (typeof renderDirector === 'function') renderDirector(); }
   ['lastActionResult', 'pendingSave', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite'].forEach(function(k) { window[k] = null; });
-  window.saveQueue = [];
+  window.saveQueue = []; if (typeof _stageFoes !== 'undefined') _stageFoes = {};
   ['save-wait-bar', 'damage-wait-bar', 'check-wait-bar', 'dm-roll-modal'].forEach(function(id) { var el = document.getElementById(id); if (el) el.remove(); });
   _rollGroups = {};
   if (typeof savePartyStorage === 'function') savePartyStorage();
@@ -1218,6 +1234,7 @@ function processPlayerAction(req) {
     else if (req.type === 'toggleFeature') processToggleFeature(req);
     else if (req.type === 'equipItem') processEquipItem(req);
     else if (req.type === 'journal') processJournal(req);
+    else if (req.type === 'setLook') processSetLook(req);
     else if (req.type === 'castSpell') processCastSpell(req);
     else if (req.type === 'useItem') processUseItem(req);
     else if (req.type === 'reaction') processPlayerReaction(req);
@@ -1266,7 +1283,7 @@ function processPlayerMove(req) {
   if (!c || c.type !== 'ally') return;
   if (!requireTurn(c)) return;
   var can = combatantCanAct(c);
-  var speed = combatantSpeedFt(c, heroBaseSpeed(c));
+  var speed = combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c);
   if (speed === 0 || !can.ok) {
     showToast('🚫 ' + c.name + ' can\'t move (' + ((c.conditions || []).join(', ') || can.reason) + ')', 'warn');
     rejectPlayer(c, "You can't move — " + ((c.conditions || []).join(', ') || can.reason));
@@ -1483,7 +1500,7 @@ function dmMonsterAction(combatantId, key) {
     if (!spend('action')) return; addCond('Disengaged');
     logCombat('🏃 ' + c.name + ' Disengages — no opportunity attacks', 'info'); showToast('🏃 ' + c.name + ' Disengaged', 'info');
   } else if (key === 'Dash') {
-    if (!spend('action')) return; var tu = ensureTurnUsed(c); tu.dashed = true;
+    if (!spend('action')) return; var tu = ensureTurnUsed(c); tu.dashed = (Number(tu.dashed) || 0) + 1;
     logCombat('💨 ' + c.name + ' Dashes — movement doubled this turn', 'info'); showToast('💨 ' + c.name + ' is Dashing', 'info');
   } else if (key === 'Ready') {
     var act = window.prompt('Ready what action? (e.g. "Bite the first creature that comes close")', '');
@@ -1923,6 +1940,9 @@ function processPlayerDeathSave(req) {
 }
 
 // ─── Toggleable class features (Rage / Reckless / Dodge) ────
+function featureCost(c, req) {
+  return req.asBonus && CUNNING[req.feature] && hasCunningAction(party.find(function(p) { return p.name === c.name; })) ? 'bonus' : FEATURE_TOGGLES[req.feature].cost;
+}
 function processToggleFeature(req) {
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   var ft = FEATURE_TOGGLES[req.feature];
@@ -1940,6 +1960,20 @@ function processToggleFeature(req) {
     logCombat('💨 ' + c.name + ' SECOND WIND — heals ' + (c.hp - prevSW) + ' (' + prevSW + '→' + c.hp + ' HP)', 'heal');
     showToast('💨 ' + c.name + ' — Second Wind! +' + (c.hp - prevSW), 'success');
     window.lastActionResult = { id: Date.now(), kind: 'heal', attacker: c.name, target: c.name, actionName: 'Second Wind', amount: c.hp - prevSW, hit: true, notes: [], ts: new Date().toISOString() };
+    renderCombatants();
+    if (window.cloudSave) window.cloudSave();
+    return;
+  }
+  if (ft.instant === 'dash') {
+    if (!requireTurn(c)) return;
+    var canDash = combatantCanAct(c); if (!canDash.ok) { rejectPlayer(c, "You can't Dash: " + canDash.reason); return; }
+    var dashCost = featureCost(c, req);
+    if (combatActive && !actionAvailable(c, dashCost)) { rejectPlayer(c, 'Already used your ' + dashCost + ' this turn'); return; }
+    snapshotBeforeAction(c.name + "'s Dash");
+    if (combatActive) spendActionFor(c, dashCost);
+    ensureTurnUsed(c).dashed = (Number(ensureTurnUsed(c).dashed) || 0) + 1;
+    logCombat('💨 ' + c.name + ' Dashes: ' + (combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c)) + ' ft this turn', 'info');
+    showToast('💨 ' + c.name + ' is Dashing', 'info');
     renderCombatants();
     if (window.cloudSave) window.cloudSave();
     return;
@@ -1968,13 +2002,14 @@ function processToggleFeature(req) {
     if (!requireTurn(c)) return;
     var can = combatantCanAct(c);
     if (!can.ok) { showToast('🚫 ' + c.name + ' can\'t use ' + req.feature + ' — ' + can.reason, 'warn'); return; }
-    if (combatActive && ft.cost !== 'free') {
-      if (!actionAvailable(c, ft.cost)) {
-        showToast('🚫 ' + c.name + ' already used their ' + ft.cost + ' this turn', 'warn');
-        rejectPlayer(c, 'Already used your ' + ft.cost + ' this turn');
+    var cost = featureCost(c, req);
+    if (combatActive && cost !== 'free') {
+      if (!actionAvailable(c, cost)) {
+        showToast('🚫 ' + c.name + ' already used their ' + cost + ' this turn', 'warn');
+        rejectPlayer(c, 'Already used your ' + cost + ' this turn');
         return;
       }
-      spendActionFor(c, ft.cost);
+      spendActionFor(c, cost);
     }
     c.conditions.push(ft.condition);
     logCombat('⚡ ' + c.name + ' uses ' + req.feature + '!', 'info');
@@ -2371,6 +2406,17 @@ function processDropItem(req) {
   if (window.cloudSaveNow) window.cloudSaveNow(); // flush so the player's bag updates now
 }
 
+// A player designed how their hero looks in 3D
+function processSetLook(req) { var pc = party.find(function(p) { return p.id === req.pcId; }); if (pc) setHeroLook(pc, req.avatar, req.face); }
+function setHeroLook(pc, avatar, face) {
+  var a = cleanAvatar(avatar); if (!a) return;
+  pc.avatar = a; pc.avatarFace = cleanFace(face) || undefined;
+  if (typeof savePartyStorage === 'function') savePartyStorage();
+  if (typeof renderParty === 'function') renderParty();
+  if (typeof renderMap === 'function') renderMap();
+  showToast('🎨 ' + pc.name + ' has a new look', 'success');
+  if (window.cloudSave) window.cloudSave();
+}
 function processJournal(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; });
   if (!pc) return;
@@ -2470,7 +2516,7 @@ function processCastSpell(req) {
       return;
     }
   }
-  var castCost = spell.cost === 'bonus' ? 'bonus' : 'action';
+  var castCost = spellCost(spell);
   if (combatActive && !actionAvailable(caster, castCost)) {
     showToast('🚫 ' + caster.name + ' already used their ' + castCost, 'warn');
     rejectPlayer(caster, 'Already used your ' + castCost + ' this turn');
@@ -3320,7 +3366,7 @@ function processPlayerStandUp(req) {
   if (!c || !requireTurn(c)) return;
   if ((c.conditions || []).indexOf('Prone') < 0) return;
   var base = parseInt(req.baseSpeed) || 30;
-  var cost = Math.floor(base / 2);
+  var cost = Math.floor(base / 2); base *= dashFactor(c);
   if (combatActive) {
     var tu = ensureTurnUsed(c);
     if (tu.movedFt + cost > base) { rejectPlayer(c, 'Not enough movement left to stand (needs ' + cost + ' ft)'); return; }

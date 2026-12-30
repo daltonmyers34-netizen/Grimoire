@@ -7,6 +7,8 @@ import { Figure, loadClips } from './figures.js';
 import { Effects, Mist, Weather, Lurker, TINT } from './effects.js';
 import { Director } from './camera.js';
 import { Hud } from './hud.js';
+// Firestore gives objects back with their keys in another order: compare what they say, not how they are written
+const same = o => JSON.stringify(o || null, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : v);
 
 const v = new T.Vector3(), w = new T.Vector3(), UP = new T.Vector3(0, 1, 0);
 const LANE = 0.62;
@@ -51,7 +53,7 @@ export class World {
   async drain() {
     while (this.next) {
       const s = this.next; this.next = null; const sc = s.scene || null, map = s.map;
-      const key = JSON.stringify(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, map.props, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, map.props, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
+      const key = same(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, map.props, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, map.props, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
       const fresh = key !== this.key; if (fresh) { this.key = key; await this.build(sc, map); }
       this.snap = s; this.map = map; this.mood(sc, fresh);
       if (this.bridge) this.syncBridge(sc, fresh); if (this.place.setStep && fresh) { this.step3 = (sc && sc.step) || 0; this.place.setStep(this.step3, false); }
@@ -146,10 +148,10 @@ export class World {
     const seen = new Set(), wait = [];
     for (const c of s.creatures || []) {
       if (!s.map || !s.map.tokens || !s.map.tokens[c.id]) continue; seen.add(c.id); let f = this.figures.get(c.id), born = false;
-      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
+      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
       if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
       const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const inG = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
-      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' ? 0 : Math.PI; f.mode = inG && broken ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
+      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG && broken ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
       else {
         if (inG && broken && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
         if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else f.goTo(w); }
@@ -214,12 +216,12 @@ export class World {
       if (f.downT > 0) { if (!this.snap.scene || this.snap.scene.settled !== false || f.downT > 1) f.downT -= dt; if (f.mode === 'floor' && !f.isDown() && !f.has('Prone')) { f.setBase('Lie_Idle', 0.1); if (f.downT <= 0) f.play('Lie_StandUp'); } }
       if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.big ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
     }
-    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
+    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus, this.dir.dist); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
     if (this.storm && Math.random() < dt * 0.12) { this.sky.flash = 1; if (Math.random() < 0.5) this.after(0.13, () => { this.sky.flash = 0.7; }); }
     for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
     this.fx.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);
   }
-  render() { if (!this.place) return; this.renderer.info.reset(); this.comp.render(); this.hud.place(this.figures); }
+  render() { if (!this.place) return; this.renderer.info.reset(); this.comp.render(); this.hud.far = this.dir.dist; this.hud.place(this.figures); }
   loop() { let last = performance.now(); const tick = now => { requestAnimationFrame(tick); const ms = now - last; last = now; this.step(ms / 1000); this.render(); if (ms < 500) this.tune(ms); }; requestAnimationFrame(tick); }
 
   // ── Little portraits for the turn order, photographed from the models ──

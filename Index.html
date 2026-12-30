@@ -43,11 +43,14 @@
     </div>
   </div>
 
+  <!-- Undo: always here, always says what it will take back -->
+  <button class="undo-btn undo-top" data-undo="long" onclick="undoLastAction()" disabled title="Nothing to undo yet">↶ Undo</button>
+
   <!-- Session save/load buttons -->
   <div style="display:flex;gap:4px;flex-shrink:0;margin-left:8px;">
     <button onclick="openSessionsModal()" title="Sessions" style="padding:4px 8px;background:rgba(212,175,55,0.15);border:1px solid rgba(212,175,55,0.3);border-radius:5px;color:var(--gold);font-size:11px;cursor:pointer;font-family:Cinzel,serif;">📂</button>
     <button onclick="saveSession()" title="Quick save" style="padding:4px 8px;background:rgba(212,175,55,0.1);border:1px solid rgba(212,175,55,0.2);border-radius:5px;color:var(--gold);font-size:11px;cursor:pointer;font-family:Cinzel,serif;">💾</button>
-    <button onclick="loadSession()" title="Load last session" style="padding:4px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:var(--text-dim);font-size:11px;cursor:pointer;font-family:Cinzel,serif;">↩</button>
+    <button onclick="loadSession()" title="Load last session" style="padding:4px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:var(--text-dim);font-size:11px;cursor:pointer;font-family:Cinzel,serif;">📥</button>
     <button onclick="promptAPIKey()" title="Set API key for AI features" style="padding:4px 8px;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:5px;color:var(--text-dim);font-size:11px;cursor:pointer;font-family:Cinzel,serif;">🔑</button>
   </div>
 
@@ -277,7 +280,7 @@
     <button class="btn btn-ghost" onclick="rollInitiativeAll()" title="Roll initiative for every combatant that doesn't have one set">🎲 Roll All Init</button>
     <button class="btn btn-ghost" id="turn-timer-btn" onclick="toggleTurnTimer()" title="Time how long each turn takes — resets every turn">⏱ Turn Timer</button>
     <span id="turn-timer-display" style="display:none;font-family:'Cinzel',serif;font-size:13px;color:var(--gold-light);align-self:center;">Turn: <span id="turn-timer-value">0s</span></span>
-    <button class="btn btn-ghost" id="undo-action-btn" data-undo="long" onclick="undoLastAction()" style="display:none;border-color:rgba(255,180,80,0.4);color:#ffb450;">↶ Undo Action</button>
+    <button class="btn btn-ghost" id="undo-action-btn" data-undo="long" onclick="undoLastAction()" disabled style="border-color:rgba(255,180,80,0.4);color:#ffb450;">↶ Undo</button>
     <button class="btn btn-ghost" onclick="resetCombat()">↺ Reset</button>
     <button class="btn btn-ghost" onclick="calcEncounterDifficulty()" title="Rate this encounter vs the party's level (easy → deadly)">⚖ Difficulty</button>
     <button class="btn btn-ghost" onclick="shortRest()" title="Short rest — spend Hit Dice, recharge Second Wind / Action Surge / Bardic">🌗 Short Rest</button>
@@ -407,10 +410,14 @@
       <button class="btn btn-ghost btn-sm" onclick="endCombat()">⏹ End</button>
       <span id="map-turn-indicator" style="font-family:Cinzel,serif;font-size:13px;color:var(--gold-light);margin-left:6px;"></span>
       <span style="margin-left:auto;font-size:11px;color:var(--text-dim);font-style:italic;">click a token to act as it, drag to move it</span>
+      <button class="btn btn-ghost btn-sm map-setup-btn" onclick="toggleMapSetup(this)" aria-expanded="false">Map setup</button>
+      <button class="btn btn-ghost btn-sm" onclick="mapZoomBy(-1)" aria-label="Zoom out">−</button>
+      <button class="btn btn-ghost btn-sm" onclick="mapZoomBy(0)">See everyone</button>
+      <button class="btn btn-ghost btn-sm" onclick="mapZoomBy(1)" aria-label="Zoom in">+</button>
     </div>
 
-    <!-- Toolbar row: generators + save -->
-    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+    <!-- Toolbar row: generators + save (.map-setup rows fold away in Combat View) -->
+    <div class="map-setup" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
       <span style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);">GENERATE:</span>
       <button class="btn btn-ghost btn-sm" onclick="mapGenDungeon()">⚒ Dungeon</button>
       <button class="btn btn-ghost btn-sm" onclick="mapGenTavern()">🍺 Tavern</button>
@@ -427,6 +434,7 @@
       <button class="btn btn-ghost btn-sm" onclick="toggleMapGrid()" title="Grid on/off">▦ Grid</button>
       <button class="btn btn-ghost btn-sm" id="map-vis-btn" onclick="toggleMapVisibility()" title="Hide the battle map from players (they still see the world map)">👁 Players see it</button>
       <span style="width:1px;height:22px;background:var(--border);margin:0 4px;"></span>
+      <button class="btn btn-ghost btn-sm undo-btn" data-undo="long" onclick="undoLastAction()" disabled>↶ Undo</button>
       <button class="btn btn-ghost btn-sm" onclick="switchTab('worldmap')" title="The world/town map lives in its own tab now">🌍 World/Town Map</button>
     </div>
 
@@ -442,7 +450,7 @@
     </div>
 
     <!-- Toolbar row 2: ground + size -->
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;">
+    <div class="map-setup" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;">
       <div class="field-group" style="margin:0;">
         <label>Ground</label>
         <select id="map-ground" onchange="setMapGround(this.value)" style="min-width:140px;"></select>
@@ -461,8 +469,8 @@
     <div id="map-prop-palette" style="display:none;flex-wrap:wrap;gap:4px;margin-bottom:8px;padding:8px;background:rgba(0,0,0,0.25);border:1px solid var(--border);border-radius:6px;"></div>
 
     <!-- Canvas -->
-    <div style="overflow-x:auto;border:2px solid var(--border);border-radius:8px;background:#0a0603;">
-      <canvas id="battle-map-canvas" style="display:block;max-width:none;"></canvas>
+    <div style="overflow:auto;max-height:80vh;border:2px solid var(--border);border-radius:8px;background:#0a0603;">
+      <canvas id="battle-map-canvas" style="display:block;max-width:none;margin:0 auto;height:auto;"></canvas>
     </div>
     <div style="margin-top:6px;font-size:11px;color:var(--text-dim);font-style:italic;">
       Tokens come from the Initiative tracker automatically — allies start at the bottom, enemies at the top. Right-click a prop to delete it. Each square = 5 ft.
@@ -1646,6 +1654,7 @@ Use this space freely during your session. Notes auto-save in your browser."></t
 <script src="js/app.js"></script>
 <script src="js/sync-core.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/avatar.js"></script>
 <script src="js/roster.js"></script>
 <script src="js/initiative.js"></script>
 <script src="js/npc.js"></script>

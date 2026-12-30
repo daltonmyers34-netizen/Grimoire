@@ -73,6 +73,8 @@ function publicCombatant(c) {
   if (c.type === 'ally') {
     var ally = Object.assign({}, c);
     delete ally.dropLoot; delete ally.xpBanked;
+    // How far they can really go this turn (boots, haste, exhaustion, Dash), so the phone never guesses
+    if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return ally;
   }
   var full = !!c.allKnown;
@@ -127,6 +129,12 @@ function publicCharacter(pc) {
   if (typeof effectiveActions === 'function') {
     try { out.computedActions = effectiveActions(pc); } catch (e) {}
   }
+  if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
+  delete out.avatarFace;
+  if (typeof spellCost === 'function') {
+    out.spells = (pc.spells || []).map(function(s) { return spellCost(s) === 'bonus' ? Object.assign({}, s, { cost: 'bonus' }) : s; });
+    out.cunning = hasCunningAction(pc);
+  }
   return out;
 }
 
@@ -134,7 +142,7 @@ function publicCharacter(pc) {
 // Anyone holding the link can send anything, so nothing here is trusted:
 // markup characters are swapped for look-alikes, numbers are clamped, and
 // oversized or deeply nested junk is dropped.
-var REQUEST_LONG_TEXT = { journal: ['text'], partyNote: ['text'] };
+var REQUEST_LONG_TEXT = { journal: ['text'], partyNote: ['text'], setLook: ['face'] };
 function cleanText(s, max) {
   return String(s).slice(0, max)
     .replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”').replace(/`/g, '’')
@@ -154,7 +162,7 @@ function cleanValue(v, max, depth) {
   return out;
 }
 var REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
-var STALE_OK = { journal: 1, partyNote: 1, addCharacter: 1 };
+var STALE_OK = { journal: 1, partyNote: 1, addCharacter: 1, setLook: 1 };
 function sanitizeRequest(raw, now) {
   if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string') return null;
   // A sword swing from last week must not land when the app next opens

@@ -519,6 +519,19 @@
     color: #555;
     cursor: not-allowed;
   }
+  .look-btn { width: 100%; justify-content: center; min-height: 44px; margin-bottom: 10px; }
+  .turn-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .turn-chip { min-height: 58px; padding: 8px 4px; border-radius: 8px; border: 1px solid rgba(143,208,80,0.6); background: rgba(143,208,80,0.12); color: #a8e06a; font-family: 'Cinzel', serif; cursor: pointer; letter-spacing: 0.04em; box-shadow: 0 0 14px rgba(143,208,80,0.22); touch-action: manipulation; }
+  .turn-chip b { display: block; font-size: 16px; } .turn-chip small { display: block; margin-top: 3px; font: 400 13px 'Crimson Text', serif; letter-spacing: 0; color: #cfe8b4; }
+  .turn-chip:active { background: rgba(143,208,80,0.28); } .turn-chip.spent { border-color: rgba(255,255,255,0.14); background: rgba(0,0,0,0.3); color: #8d8578; box-shadow: none; } .turn-chip.spent small { color: #8d8578; }
+  .turn-end { width: 100%; justify-content: center; margin-top: 8px; min-height: 44px; border-color: var(--gold); }
+  .pv-do-title { font-family: 'Cinzel', serif; font-size: 20px; font-weight: 700; color: var(--gold-light); } .pv-do-sub { margin: 2px 0 12px; font-size: 15px; color: #cbbd9f; } .pv-do-none { font-size: 16px; color: #cbbd9f; margin: 0 0 12px; }
+  .pv-do-group { font-family: 'Cinzel', serif; font-size: 13px; color: var(--gold); margin: 14px 0 6px; }
+  .pv-do { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.4); background: rgba(212,175,55,0.1); color: var(--parchment, #f0e6cc); text-align: left; cursor: pointer; font-family: 'Crimson Text', serif; touch-action: manipulation; }
+  .pv-do i { font-style: normal; font-size: 22px; width: 28px; text-align: center; flex-shrink: 0; } .pv-do b { display: block; font-size: 17px; font-weight: 600; } .pv-do small { display: block; font-size: 14px; color: #cbbd9f; line-height: 1.25; }
+  .pv-do:active { background: rgba(212,175,55,0.25); } .pv-do:disabled { border-color: rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); cursor: default; } .pv-do:disabled b, .pv-do:disabled small { color: #968c7c; } .pv-do:disabled i { opacity: 0.4; }
+  .pv-do-close { width: 100%; justify-content: center; min-height: 44px; margin-top: 10px; }
+  .move-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--gold); border-radius: 8px; background: rgba(212,175,55,0.14); font-size: 16px; } .move-bar span { flex: 1; min-width: 160px; } .move-bar .btn-pv { min-height: 44px; }
   .pv-overlay {
     position: fixed; inset: 0; z-index: 9000;
     background: rgba(0,0,0,0.7);
@@ -626,6 +639,7 @@
 
 <!-- Item library (read-only) so loot popups can show what a dropped item does -->
 <script src="js/data/item-library.js"></script>
+<script src="js/avatar.js"></script>
 <script src="js/gorge2d.js"></script>
 <script src="js/places.js"></script>
 <script type="module">
@@ -862,6 +876,15 @@ function pvSpeedFt(c, baseFt) {
   if (ex >= 2) speed = Math.floor(speed / 2);
   return speed;
 }
+// Feet left this turn. The DM's app works out the real speed (boots, haste, Dash).
+function pvSpeedNow(d, me) {
+  if (!me) return 0;
+  if (typeof me.speedNow === 'number') return me.speedNow;
+  const pc = myPC(d); let base = me.owner ? 30 : (parseInt(pc && pc.speed, 10) || 30);
+  if (!me.owner) ((pc && pc.inventory) || []).forEach(it => { if (it.equipped && it.speedBonus) base += it.speedBonus; });
+  return pvSpeedFt(me, base) * (1 + (Number(me.turnUsed && me.turnUsed.dashed) || 0));
+}
+function pvMoveLeft(d, me) { return Math.max(0, pvSpeedNow(d, me) - ((me && me.turnUsed && me.turnUsed.movedFt) || 0)); }
 
 // Advantage/disadvantage preview so the player knows HOW to roll
 function pvAttackContext(attacker, target, action) {
@@ -1294,13 +1317,77 @@ function sendDeathSave(inputId) {
 }
 window._pvDeathSave = sendDeathSave;
 
-function toggleFeature(f) {
+function toggleFeature(f, asBonus) {
   const d = latestData;
   const me = myCombatant(d);
   if (!me) return;
-  sendPlayerRequest({ type: 'toggleFeature', combatantId: me.id, feature: f, ts: Date.now() });
+  sendPlayerRequest({ type: 'toggleFeature', combatantId: me.id, feature: f, asBonus: asBonus === true || undefined, ts: Date.now() });
 }
 window._pvToggleFeature = toggleFeature;
+
+// ── Your turn: tap Action, Bonus or Move and see what you can do with it ──
+const PV_DO = {
+  'Dash': ['💨', 'Move your whole speed again this turn.'], 'Dodge': ['🛡', 'Attacks against you have disadvantage until your next turn.'],
+  'Disengage': ['🏃', 'Walk away without anyone getting a free swing at you.'], 'Hide': ['🥷', 'Slip out of sight. Your next attack has advantage.'],
+  'Help': ['🤝', 'Give a friend advantage on their next attack.'], 'Ready': ['⏳', 'Pick something to do later, when a trigger happens.'],
+  'Rage': ['😤', 'Hit harder and shrug off weapon damage.'], 'Second Wind': ['💚', 'Heal 1d10 plus your level.'], 'Bardic Inspiration': ['🎵', 'Give a friend a bonus die.'],
+  'Action Surge': ['⚡', 'Take one more action this turn. Free, once per rest.'], 'Reckless Attack': ['⚔', 'Advantage on your attacks, and on attacks against you. Free.']
+};
+function pvTurnOptions(d, kind) {
+  const pc = myPC(d), me = myCombatant(d), tu = me.turnUsed || {}, bonus = kind === 'bonus', out = [];
+  const spent = bonus ? tu.bonus : pvActionsUsed(me) >= pvMaxActions(me), can = pvCanAct(me), feats = pc.features || [];
+  const stop = !can.ok ? 'You are ' + can.reason : spent ? (bonus ? 'Bonus action used' : 'Action used') : '';
+  const add = (group, icon, name, text, run, why) => out.push({ group, icon, name, text, run, why: why || stop });
+  const toks = (d.mapState && d.mapState.tokens) || {}, here = toks[me.id];
+  const near = (ft, kindOf) => !here || (d.combatants || []).some(c => c.id !== me.id && kindOf(c) && (!toks[c.id] || distFt(here, toks[c.id]) <= ft));
+  pvEffectiveActions(pc).forEach((a, i) => {
+    if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = a.range || 5;
+    add(heal ? 'Heal' : 'Attack', heal ? '❤' : '⚔', a.name, (heal ? 'Heals ' + (a.dice || '') : '+' + (a.bonus || 0) + ' to hit, ' + (a.dice || '') + ' damage') + ', reach ' + r + ' ft', () => useAction(i), !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
+  });
+  (pc.spells || []).forEach((s, i) => {
+    if ((s.cost === 'bonus') !== bonus) return; const lvl = s.level || 0, slot = !lvl || (pc.spellSlots || []).some((sl, k) => k + 1 >= lvl && sl.max > sl.used);
+    add('Cast a spell', '✨', s.name, [lvl ? 'Level ' + lvl : 'Cantrip', s.kind === 'heal' ? 'heals ' + (s.dice || '') : s.kind === 'save' ? (s.saveAbility || 'dex').toUpperCase() + ' save' + (s.dice ? ', ' + s.dice : '') : s.dice ? 'attack, ' + s.dice : '', (s.range || 60) + ' ft', s.concentration ? 'concentration' : ''].filter(Boolean).join(', '), () => castSpell(i), slot ? '' : 'No spell slots left');
+  });
+  const other = 'Something else', feat = (f, asB) => { const on = (me.conditions || []).includes(PV_FEATURES[f]); add(other, PV_DO[f][0], f, PV_DO[f][1], () => toggleFeature(f, asB), on ? 'Already on' : ''); };
+  if (!bonus) {
+    ['Dash', 'Dodge', 'Disengage', 'Hide'].forEach(f => feat(f));
+    add(other, PV_DO.Help[0], 'Help', PV_DO.Help[1], helpReq); add(other, PV_DO.Ready[0], 'Ready', PV_DO.Ready[1], readyReq);
+    if (feats.includes('Action Surge')) out.push({ group: 'Free', icon: '⚡', name: 'Action Surge', text: PV_DO['Action Surge'][1], run: () => toggleFeature('Action Surge'), why: me.actionSurgeUsed ? 'Used. Comes back on a rest' : !can.ok ? stop : '' });
+    if (feats.includes('Reckless Attack')) out.push({ group: 'Free', icon: '⚔', name: 'Reckless Attack', text: PV_DO['Reckless Attack'][1], run: () => toggleFeature('Reckless Attack'), why: (me.conditions || []).includes('Reckless') ? 'Already on' : !can.ok ? stop : '' });
+  } else {
+    if (pc.cunning) ['Dash', 'Disengage', 'Hide'].forEach(f => feat(f, true));
+    if (feats.includes('Rage')) feat('Rage');
+    if (feats.includes('Second Wind')) add(other, PV_DO['Second Wind'][0], 'Second Wind', PV_DO['Second Wind'][1], () => toggleFeature('Second Wind'), me.secondWindUsed ? 'Used. Comes back on a rest' : '');
+    if (feats.includes('Bardic Inspiration')) add(other, PV_DO['Bardic Inspiration'][0], 'Bardic Inspiration', PV_DO['Bardic Inspiration'][1], inspireReq, me.bardicUsed ? 'Used. Comes back on a rest' : '');
+  }
+  const friendNear = here && (d.combatants || []).some(c => c.type === 'ally' && c.id !== me.id && toks[c.id] && distFt(here, toks[c.id]) <= 5);
+  (pc.inventory || []).filter(i => i.slot === 'potion' && (i.qty === undefined || i.qty > 0)).forEach(it => {
+    if (bonus) add('Drink', '🧪', it.name, (it.qty > 1 ? it.qty + ' left. ' : '') + (it.healDice ? 'Heals ' + it.healDice : it.buff ? it.buff : 'Heals 2d4+2'), () => useItemReq(it.id));
+    else if (friendNear) add('Give a potion', '🧪', it.name, 'Pour it into a friend next to you.', () => useItemReq(it.id));
+  });
+  return out;
+}
+function turnMenu(kind) {
+  const d = latestData; if (!d || !isMyTurn(d) || !myPC(d) || !myCombatant(d)) return;
+  if (kind === 'move') { startMove(); return; }
+  const opts = pvTurnOptions(d, kind), groups = []; opts.forEach(o => { if (!groups.includes(o.group)) groups.push(o.group); });
+  const row = o => '<button type="button" class="pv-do" data-do="' + opts.indexOf(o) + '"' + (o.why ? ' disabled' : '') + '><i>' + o.icon + '</i><span><b>' + esc(o.name) + '</b><small>' + esc(o.why || o.text) + '</small></span></button>';
+  showOverlay('<div class="pv-do-title">' + (kind === 'bonus' ? 'Your bonus action' : 'Your action') + '</div><p class="pv-do-sub">' + (kind === 'bonus' ? 'One small extra thing this turn.' : 'The main thing you do this turn.') + '</p>' +
+    (opts.length ? groups.map(g => '<div class="pv-do-group">' + g + '</div>' + opts.filter(o => o.group === g).sort((a, b) => !!a.why - !!b.why).map(row).join('')).join('') : '<p class="pv-do-none">You have nothing that uses a bonus action right now. That\'s normal: most turns don\'t need one.</p>') +
+    '<button class="btn-pv pv-do-close" onclick="_pvCloseOverlay()">Close</button>');
+  document.querySelectorAll('[data-do]').forEach(b => b.addEventListener('click', () => { closeOverlay(); opts[+b.dataset.do].run(); }));
+}
+window._pvTurnMenu = turnMenu;
+function startMove() {
+  const d = latestData, me = activeUnit(d) || myCombatant(d), left = pvMoveLeft(d, me), m = d.mapState, prone = (me.conditions || []).includes('Prone');
+  const say = (t, extra) => showOverlay('<div class="pv-do-title">Move</div><p class="pv-do-sub">' + t + '</p>' + (extra || '') + '<button class="btn-pv pv-do-close" onclick="_pvCloseOverlay()">Close</button>');
+  const stand = prone ? '<button class="pv-do" onclick="_pvCloseOverlay();_pvStandUp()"><i>🧍</i><span><b>Stand up</b><small>Costs half your movement.</small></span></button>' : '';
+  if (left <= 0) { const dash = pvActionsUsed(me) < pvMaxActions(me) && pvSpeedNow(d, me) > 0; say(pvSpeedNow(d, me) > 0 ? 'You have used all your movement this turn.' : 'You can\'t move right now' + ((me.conditions || []).length ? ': ' + esc(me.conditions.join(', ')) : '') + '.', stand + (dash ? '<button class="pv-do" onclick="_pvCloseOverlay();_pvToggleFeature(\'Dash\')"><i>💨</i><span><b>Dash</b><small>Use your action to move your whole speed again.</small></span></button>' : '')); return; }
+  if (!m || !m.cols || !(m.tokens || {})[me.id]) { say('You can move up to ' + left + ' ft. There\'s no map up right now, so tell your DM where you\'re going.', stand); return; }
+  pendingCast = null; moveSelecting = true; pvMapAuto = true; activeTab = 'map'; renderRoot(d);
+  const c = document.getElementById('pv-map-scroll'); if (c) c.scrollIntoView({ block: 'center' });
+}
+window._pvCancelMove = () => { moveSelecting = false; renderRoot(latestData); };
 
 // ── Spellcasting flow ────────────────────────────────────────
 let pendingCast = null; // { spell, slotLevel } while placing an AoE on the map
@@ -1417,13 +1504,43 @@ function pvShapeHits(spell, origin, aim, d) {
 }
 
 let pvCastHover = null; // cell under the finger/cursor while aiming a spell
-let pvZoomLevel = 1;    // 1 = fit width, 2 = 200%, 3 = 300%
+let pvZoomLevel = 1;    // 1 = the map is as wide as the screen
+let pvMapAuto = true;   // the map frames everyone by itself until you zoom or drag it
 function pvZoom(dir) {
-  pvZoomLevel = dir === 0 ? 1 : Math.max(1, Math.min(3, pvZoomLevel + dir));
-  const c = document.getElementById('pv-map-canvas');
-  if (c) c.style.width = (pvZoomLevel * 100) + '%';
+  const c = document.getElementById('pv-map-canvas'), box = document.getElementById('pv-map-scroll');
+  if (!c || !box) return;
+  if (dir === 0) { pvMapAuto = true; fitPvMap(latestData); return; }
+  pvMapAuto = false;
+  const cx = (box.scrollLeft + box.clientWidth / 2) / c.clientWidth, cy = (box.scrollTop + box.clientHeight / 2) / c.clientHeight;
+  pvZoomLevel = Math.max(0.4, Math.min(5, pvZoomLevel * (dir > 0 ? 1.4 : 1 / 1.4)));
+  c.style.width = (pvZoomLevel * 100) + '%';
+  box.scrollLeft = cx * c.clientWidth - box.clientWidth / 2; box.scrollTop = cy * c.clientHeight - box.clientHeight / 2;
 }
 window._pvZoom = pvZoom;
+// Frame every hero and every foe you can see (and, while moving, everywhere you could go)
+function fitPvMap(d) {
+  const c = document.getElementById('pv-map-canvas'), box = document.getElementById('pv-map-scroll'), m = d && d.mapState;
+  if (!c || !box || !m) return;
+  if (!box._bound) {
+    box._bound = true;
+    const own = () => { pvMapAuto = false; };
+    box.addEventListener('touchmove', own, { passive: true }); box.addEventListener('wheel', own, { passive: true });
+    box.addEventListener('pointerdown', e => { if (e.target === box) own(); }); // dragging the scrollbar
+  }
+  if (!pvMapAuto || !box.clientWidth) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  const add = (x, y, r) => { x0 = Math.min(x0, x - r); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + 1 + r); y1 = Math.max(y1, y + 1 + r); };
+  (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, 1.5); });
+  if (moveSelecting) { const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id]; if (p) add(p.x, p.y, pvMoveLeft(d, me) / 5 + 0.5); }
+  if (x1 < 0) { x0 = 0; y0 = 0; x1 = m.cols; y1 = m.rows; }
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(m.cols, x1); y1 = Math.min(m.rows, y1);
+  const W = box.clientWidth, H = window.innerHeight * 0.7 - 4;
+  const px = Math.min(W / (x1 - x0), H / (y1 - y0), 72); // size of one square on screen
+  pvZoomLevel = px * m.cols / W;
+  c.style.width = (pvZoomLevel * 100) + '%';
+  box.scrollLeft = (x0 + x1) / 2 * px - W / 2;
+  box.scrollTop = (y0 + y1) / 2 * px - box.clientHeight / 2;
+}
 
 function drawCastGhost(ctx, m, d) {
   if (!pendingCast || !pvCastHover) return;
@@ -2088,10 +2205,9 @@ function bindMapInteraction() {
     const y = Math.floor((e.clientY - rect.top) * (canvas.height / rect.height) / m.cell);
 
     const pc = myPC(d);
-    const usedFt = (me.turnUsed && me.turnUsed.movedFt) || 0;
     let baseSpd = me.owner ? 30 : (parseInt(pc && pc.speed, 10) || 30);
     if (!me.owner) ((pc && pc.inventory) || []).forEach(it => { if (it.equipped && it.speedBonus) baseSpd += it.speedBonus; });
-    const speed = Math.max(0, pvSpeedFt(me, baseSpd) - usedFt);
+    const speed = pvMoveLeft(d, me);
 
     // A pending AoE spell placement takes priority over everything
     if (pendingCast) {
@@ -2121,12 +2237,13 @@ function bindMapInteraction() {
           return;
         }
         moveSelecting = true;
-        drawPlayerMap(d);
+        renderRoot(d);
       }
       return;
     }
     // Second tap: destination
     moveSelecting = false;
+    setTimeout(() => { if (activeTab === 'map' && latestData) renderRoot(latestData); }, 0);
     if (x === myPos.x && y === myPos.y) { drawPlayerMap(d); return; }
     const taken = (d.combatants || []).some(o => {
       if (o.id === me.id || o.hp <= 0 || (o.hidden && o.type !== 'ally')) return false;
@@ -2170,6 +2287,21 @@ function copyLink() {
 }
 window._pvCopyLink = copyLink;
 
+// ── Design your look (3D) ────────────────────────────────────
+async function designLook() {
+  const pc = myPC(latestData); if (!pc) return; const id = pc.id;
+  const held = (pc.inventory || []).find(i => i.equipped && (i.slot === 'weapon' || i.dice)) || (pc.actions || [])[0];
+  try {
+    const { openCreator } = await import('./js/world3d/creator.js');
+    await openCreator({ pc: Object.assign({}, pc, { heldWeapon: held ? held.name : '' }), onSave: async (avatar, face) => {
+      const ok = await sendPlayerRequest({ type: 'setLook', pcId: id, avatar, face, ts: Date.now() });
+      if (!ok) return false;
+      const now = (latestData.party || []).find(p => p.id === id); if (now) { now.avatar = avatar; if (face && (!now.portrait || now.portrait === now._face)) now.portrait = now._face = face; renderRoot(latestData); }
+    } });
+  } catch (e) { console.error(e); showOverlay('<p class="pv-do-sub">The 3D designer couldn\'t load. Check your connection and try again.</p><button class="btn-pv pv-do-close" onclick="_pvCloseOverlay()">Close</button>'); }
+}
+window._pvDesign = designLook;
+
 // ── Change character ─────────────────────────────────────────
 function changeCharacter() {
   selectedPcId = null;
@@ -2204,7 +2336,7 @@ function captureInputs(root) {
   root.querySelectorAll('input[id],textarea[id],select[id]').forEach(el => {
     if (el.value !== el.defaultValue || el.tagName === 'SELECT') keep.vals[el.id] = el.value;
   });
-  ['pv-map-scroll'].forEach(id => { const el = document.getElementById(id); if (el) keep.scroll[id] = [el.scrollLeft, el.scrollTop]; });
+  if (!pvMapAuto) ['pv-map-scroll'].forEach(id => { const el = document.getElementById(id); if (el) keep.scroll[id] = [el.scrollLeft, el.scrollTop]; });
   const ae = document.activeElement;
   if (ae && ae.id && root.contains(ae)) keep.focus = { id: ae.id, at: ae.selectionStart };
   return keep;
@@ -2268,7 +2400,7 @@ function renderRoot(d) {
     const keep = captureInputs(root);
     root.innerHTML = renderTwoColumnView(d);
     restoreInputs(root, keep);
-    if (activeTab === 'map') { drawPlayerMap(d); bindMapInteraction(); }
+    if (activeTab === 'map') { drawPlayerMap(d); bindMapInteraction(); fitPvMap(d); }
   }
 }
 
@@ -2472,19 +2604,17 @@ function renderTwoColumnView(d) {
     var summonNote = extraUnits.length ? '<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">You also command: ' + extraUnits.map(u => esc(u.name)).join(', ') + ' — tap their token on the map</div>' : '';
     const me = myCombatant(d);
     const tu = (me && me.turnUsed) || { actions: 0, bonus: false, movedFt: 0 };
-    const spd = pvSpeedFt(me, (pc && pc.speed) || 30);
+    const left = pvMoveLeft(d, me);
     const aMax = pvMaxActions(me);
     const aUsed = pvActionsUsed(me);
-    const chip = (label, spent) =>
-      '<span style="padding:3px 10px;border-radius:4px;font-size:11px;font-family:Cinzel,serif;border:1px solid ' +
-      (spent ? 'rgba(255,255,255,0.15);color:#666;background:rgba(0,0,0,0.3);text-decoration:line-through' : 'rgba(143,208,80,0.5);color:#8fd050;background:rgba(143,208,80,0.08)') +
-      ';">' + label + '</span>';
+    const chip = (kind, label, sub, spent) => '<button type="button" class="turn-chip' + (spent ? ' spent' : '') + '" onclick="_pvTurnMenu(\'' + kind + '\')"><b>' + label + '</b><small>' + sub + '</small></button>';
     html += '<div class="your-turn-banner">⚔ YOUR TURN' +
-      '<div style="display:flex;gap:6px;justify-content:center;margin-top:8px;flex-wrap:wrap;">' +
-        chip('ACTION' + (aMax > 1 ? ' ' + Math.max(0, aMax - aUsed) + '/' + aMax : ''), aUsed >= aMax) + chip('BONUS', tu.bonus) +
-        chip('MOVE ' + Math.max(0, spd - (tu.movedFt || 0)) + ' ft', (tu.movedFt || 0) >= spd) +
-        '<button class="btn-pv" style="font-size:11px;padding:3px 12px;border-color:var(--gold);" onclick="_pvEndTurn()">⏭ End Turn</button>' +
-      '</div>' + summonNote +
+      '<div class="turn-chips">' +
+        chip('action', 'Action', aUsed >= aMax ? 'used' : aMax > 1 ? (aMax - aUsed) + ' of ' + aMax + ' left' : 'tap to choose', aUsed >= aMax) +
+        chip('bonus', 'Bonus', tu.bonus ? 'used' : 'tap to choose', tu.bonus) +
+        chip('move', 'Move', left > 0 ? left + ' ft left' : 'used', left <= 0) +
+      '</div>' +
+      '<button class="btn-pv turn-end" onclick="_pvEndTurn()">⏭ End Turn</button>' + summonNote +
     '</div>';
   }
 
@@ -2936,6 +3066,8 @@ function renderCharacterCard(d) {
     '</div>' +
   '</div>';
 
+  if (!tableMode) html += '<button class="btn-pv look-btn" onclick="_pvDesign()">🎨 ' + (pc.avatar ? 'Change your 3D look' : 'Design your 3D look') + '</button>';
+
   // HP bar
   html += '<div class="hp-bar-wrap"><div class="hp-bar" style="width:' + pct + '%;background:' + hc + ';"></div></div>';
 
@@ -2985,7 +3117,7 @@ function renderCharacterCard(d) {
   // Class feature toggles (Rage, Reckless, Dodge)
   if (cmb) {
     const NAMED_FEATS = ['Action Surge', 'Second Wind', 'Bardic Inspiration'];
-    const avail = ['Dodge', 'Disengage', 'Hide'].concat((pc.features || []).filter(f => (PV_FEATURES[f] || NAMED_FEATS.includes(f)) && f !== 'Dodge'));
+    const avail = ['Dash', 'Dodge', 'Disengage', 'Hide'].concat((pc.features || []).filter(f => (PV_FEATURES[f] || NAMED_FEATS.includes(f)) && f !== 'Dodge'));
     const myTurnNow = isMyTurn(d);
     if (avail.length) {
       html += '<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;">';
@@ -3011,8 +3143,8 @@ function renderCharacterCard(d) {
             ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'Action Surge\')">⚡⚡ Action Surge' + (used ? ' (spent)' : '') + '</button>';
           return;
         }
-        const active = (cmb.conditions || []).includes(PV_FEATURES[f]);
-        const icon = f === 'Rage' ? '😤 ' : f === 'Dodge' ? '🛡 ' : f === 'Hide' ? '🥷 ' : f === 'Disengage' ? '🏃 ' : '⚔ ';
+        const active = !!PV_FEATURES[f] && (cmb.conditions || []).includes(PV_FEATURES[f]);
+        const icon = f === 'Rage' ? '😤 ' : f === 'Dodge' ? '🛡 ' : f === 'Hide' ? '🥷 ' : f === 'Disengage' ? '🏃 ' : f === 'Dash' ? '💨 ' : '⚔ ';
         html += '<button class="btn-pv" style="font-size:12px;' +
           (active ? 'border-color:#ffb450;color:#ffb450;background:rgba(255,180,80,0.12);' : '') + '" ' +
           ((myTurnNow || active) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'' + f + '\')">' +
@@ -3063,7 +3195,7 @@ function renderCharacterCard(d) {
     pcSpells.forEach((s, i) => {
       const lvl = s.level || 0;
       const slotOk = lvl === 0 || (pc.spellSlots || []).some((sl, idx) => idx + 1 >= lvl && sl.max > 0 && sl.used < sl.max);
-      const canCast = myTurn2 && pvActionsUsed(meNow2) < pvMaxActions(meNow2) && slotOk;
+      const canCast = myTurn2 && (s.cost === 'bonus' ? !tu2.bonus : pvActionsUsed(meNow2) < pvMaxActions(meNow2)) && slotOk;
       const bits = [lvl === 0 ? 'Cantrip' : 'L' + lvl,
         s.kind === 'save' ? (s.saveAbility || 'dex').toUpperCase() + ' save' : s.kind === 'heal' ? 'Heal' : 'Spell attack',
         s.aoeFt ? s.aoeFt + ' ft radius' : (s.range || 60) + ' ft',
@@ -3507,15 +3639,16 @@ function renderMapPanel(d) {
   const myTurn = isMyTurn(d);
   return '<div class="card">' +
     '<div class="card-section-label">Battle Map <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(live from your DM — each square is 5 ft)</span></div>' +
-    (myTurn ? '<div style="font-size:13px;color:var(--gold-light);margin-bottom:8px;">⚔ Your turn: tap an <strong style=\"color:#ff9090;\">enemy</strong> to attack, or tap your token then a square to move (up to ' + pvSpeedFt(myCombatant(d) || {}, (myPC(d) || {}).speed || 30) + ' ft).</div>' : '') +
+    (myTurn ? '<div style="font-size:13px;color:var(--gold-light);margin-bottom:8px;">⚔ Your turn: tap an <strong style=\"color:#ff9090;\">enemy</strong> to attack, or tap your token then a square to move (up to ' + pvMoveLeft(d, activeUnit(d) || myCombatant(d)) + ' ft).</div>' : '') +
+    (myTurn && moveSelecting ? '<div class="move-bar"><span>Tap a gold square to move there.</span>' + ((myCombatant(d) || {}).conditions || []).filter(c => c === 'Prone').map(() => '<button class="btn-pv" onclick="_pvStandUp()">Stand up</button>').join('') + '<button class="btn-pv" onclick="_pvCancelMove()">Cancel</button></div>' : '') +
     '<div style="display:flex;gap:6px;justify-content:flex-end;margin-bottom:6px;">' +
       (tableMode || !dmUid ? '' : '<a class="btn-pv" style="font-size:13px;padding:6px 14px;margin-right:auto;text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">🎬 Watch in 3D</a>') +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(-1)">−</button>' +
-      '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(0)">⤢ Fit</button>' +
+      '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(0)">⤢ See everyone</button>' +
       '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(1)">＋</button>' +
     '</div>' +
     '<div id="pv-map-scroll" style="border:1px solid rgba(212,175,55,0.25);border-radius:8px;background:#0a0603;overflow:auto;max-height:70vh;-webkit-overflow-scrolling:touch;">' +
-      '<canvas id="pv-map-canvas" style="display:block;width:' + pvZoomLevel * 100 + '%;height:auto;"></canvas>' +
+      '<canvas id="pv-map-canvas" style="display:block;margin:0 auto;max-width:none;width:' + pvZoomLevel * 100 + '%;height:auto;"></canvas>' +
     '</div>' +
   '</div>';
 }
@@ -3791,7 +3924,7 @@ function drawPlayerMap(d) {
   if (moveSelecting && isMyTurn(d)) {
     const me = activeUnit(d) || myCombatant(d);
     const myPos = me ? (m.tokens || {})[me.id] : null;
-    const pcSpd = Math.max(0, pvSpeedFt(me, me.owner ? 30 : ((myPC(d) || {}).speed || 30)) - ((me && me.turnUsed && me.turnUsed.movedFt) || 0));
+    const pcSpd = pvMoveLeft(d, me);
     if (myPos) {
       for (let yy = 0; yy < m.rows; yy++) {
         for (let xx = 0; xx < m.cols; xx++) {

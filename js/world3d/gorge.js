@@ -56,9 +56,9 @@ export class Sky {
     this.ranges.forEach(r => { r.visible = !m.inside && !this.sea; });
     this.ranges.forEach((r, k) => r.material.color.copy(f).lerp(far, 0.25 + k * 0.28).multiplyScalar(0.62 + k * 0.15));
   }
-  update(dt, t, focus) {
+  update(dt, t, focus, dist = 30) {
     this.u.time.value = t; this.flash = Math.max(0, this.flash - dt * 3.2); this.u.flash.value = this.flash;
-    this.scene.fog.density = lerp(this.scene.fog.density, this.density * (1 - 0.68 * (this.deep || 0)), 1 - Math.exp(-dt * 1.5));
+    this.scene.fog.density = lerp(this.scene.fog.density, this.density * clamp(30 / dist, 0.3, 1) * (1 - 0.68 * (this.deep || 0)), 1 - Math.exp(-dt * 1.5));
     this.sun.target.position.set(clamp(focus.x, -10, 10), clamp(focus.y, -DEPTH, 0), clamp(focus.z, -6, 6));
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN_DIR, 55);
     this.hemi.intensity = this.mood.hemiI * (1 + 0.5 * (this.deep || 0)) + this.flash * 4; this.rim.intensity = 1.35 + 1.5 * (this.deep || 0);

@@ -67,6 +67,7 @@ function addCreature(c, opts) {
     }
     if (!c.cr && db) c.cr = db.cr;
   }
+  if (!opts.batch) snapshotBeforeAction('adding ' + c.name);
   combatants.push(c);
   if (!opts.batch) finishRosterChange();
   return c;

@@ -22,7 +22,32 @@ function weaponKind(c, d) {
   if (w) return 'one';
   return d;
 }
+// A look the player designed. The lists of what is allowed live in js/avatar.js.
+const A_SKIN = { s1: 0xffe0cc, s2: 0xf9cfae, s3: 0xe8b58d, s4: 0xc98f62, s5: 0xa86a43, s6: 0x7d4d33, s7: 0x533020, green: 0x8fb56c, teal: 0x5fa79c, blue: 0x7fa3d8, purple: 0xa184c4, red: 0xd0564a, grey: 0xa9a6ab, white: 0xece9e4, gold: 0xd6ab4e, copper: 0xb9683c, black: 0x3b3a44 };
+const A_HAIR = { black: 0x221d22, brown: 0x5a3822, chestnut: 0x8a4a26, ginger: 0xc9602a, blonde: 0xe2bd6a, white: 0xece8e0, grey: 0x8d8b90, red: 0xa82a2a, blue: 0x3d6fc4, green: 0x3f8f56, pink: 0xdd77a8, purple: 0x7a4bb0 };
+const A_EYES = { red: 0xff4a2a, gold: 0xffc44a, green: 0x6dff7a, blue: 0x5ac8ff, violet: 0xc07aff };
+const A_CLOTH = { red: [2], orange: [24], gold: [46], green: [128], teal: [177], blue: [215], purple: [268], pink: [325], brown: [26, 0.5, 0.75], white: [40, 0.12, 1.7], grey: [240, 0.06, 1], black: [250, 0.1, 0.34] };
+const A_BUILD = { normal: [1, 1], tall: [1.12, 0.98], slim: [1.02, 0.9], stout: [0.84, 1.18], small: [0.74, 1], big: [1.22, 1.12] };
+const A_WEAPON = { sword: ['knight', '1H_Sword', 'one'], greatsword: ['knight', '2H_Sword', 'great'], axe: ['barbarian', '1H_Axe', 'one'], greataxe: ['barbarian', '2H_Axe', 'great'], dagger: ['rogue', 'Knife', 'knife'], crossbow: ['rogue', '2H_Crossbow', 'bow'], staff: ['mage', '2H_Staff', 'staff'], wand: ['mage', '1H_Wand', 'wand'], mug: ['barbarian', 'Mug', 'none'] };
+const A_HOLD = { great: 'greatsword', one: 'sword', knife: 'dagger', bow: 'crossbow', staff: 'staff', wand: 'wand' }, A_SHIELD = { round: 'Round_Shield', tall: 'Rectangle_Shield', spiked: 'Spike_Shield', badge: 'Badge_Shield' };
+const A_HAT = { helmet: ['knight', 'Knight_Helmet'], wizard: ['mage', 'Mage_Hat'], bear: ['barbarian', 'Barbarian_Hat'] };
+const hex = n => '#' + new T.Color(n).getHexString(), darker = (n, k) => new T.Color(n).multiplyScalar(k).getHex();
+function fromAvatar(c) {
+  const a = c.avatar, skin = A_SKIN[a.skin] || A_SKIN.s2, [scale, wide] = A_BUILD[a.build] || A_BUILD.normal, cl = A_CLOTH[a.outfit] || A_CLOTH.blue, hairC = A_HAIR[a.hairColor] || A_HAIR.brown, person = !a.head || a.head === 'person';
+  const o = { kind: 'person', custom: true, model: a.body === 'hooded' ? 'rogue_hooded' : ['knight', 'barbarian', 'mage', 'rogue'].includes(a.body) ? a.body : 'knight', scale, wide, bones: {}, skin: [hex(skin), hex(darker(skin, 0.62))], cloth: cl[0], clothS: cl[1], clothL: cl[2], cape: a.cape !== 'no', parts: [] };
+  let w = a.weapon; if (!w || w === 'auto') { const k = String(c.weapon || '').toLowerCase(); w = /axe/.test(k) ? (/great|two/.test(k) ? 'greataxe' : 'axe') : A_HOLD[weaponKind(c, { barbarian: 'great', mage: 'staff', rogue: 'knife', rogue_hooded: 'bow' }[o.model] || 'one')] || 'sword'; }
+  const W = A_WEAPON[w]; o.weapon = W ? W[2] : 'none'; if (W) o.parts.push([W[0], W[1], 'handslotr']);
+  if (A_SHIELD[a.shield] && !/great|crossbow/.test(w)) o.parts.push(['knight', A_SHIELD[a.shield], 'handslotl']);
+  if (person) { if (A_HAT[a.hat] && o.model !== 'rogue_hooded') o.parts.push([...A_HAT[a.hat], 'head']); if (a.hair === 'long' && o.model !== 'rogue_hooded') o.hair = hairC; o.hairPaint = a.hair === 'shaved' ? darker(skin, 0.86) : hairC; if (a.beard === 'short' || a.beard === 'long') o.beard = [a.beard, hairC]; if (a.ears === 'pointed') o.ears = skin; if (A_EYES[a.eyes]) o.burnEyes = A_EYES[a.eyes]; }
+  else o.head = { kind: a.head, top: skin, low: new T.Color(skin).lerp(new T.Color(0xfff0d8), 0.35).getHex(), eye: A_EYES[a.eyes] };
+  if (a.hat === 'crown') o.crown = 0xf0c040; if (a.hat === 'halo') o.halo = 0xffe28a;
+  if (a.horns && a.horns !== 'none') o.horns = { kind: a.horns, color: a.horns === 'antler' ? 0x9a7a52 : 0x3a2c28, s: 0.9 };
+  if (a.wings && a.wings !== 'none') o.wings = { feather: { kind: 'feather', top: 0xf4f0e6, skin: 0xe6dcc6, span: 1.9 }, dark: { kind: 'feather', top: 0x2a2830, skin: 0x3a3844, span: 1.9 }, bat: { kind: 'bat', top: 0x3a2430, skin: 0x6a2f3a, span: 1.8 }, dragon: { kind: 'bat', top: skin, skin: darker(skin, 0.6), span: 2 } }[a.wings];
+  if (a.tail === 'yes') o.tail = person ? darker(skin, 0.85) : skin;
+  return o;
+}
 export function cast(c) {
+  if (c.avatar && c.hero) return fromAvatar(c);
   const n = String(c.name || '').toLowerCase(), cls = String(c.cls || '').toLowerCase(), race = String(c.race || '').toLowerCase(), h = strHash(c.name);
   const o = { model: 'knight', weapon: 'one', scale: 1, skin: SKINS[h % SKINS.length], cloth: CLOTH[(h >> 3) % CLOTH.length], bones: {}, kind: 'person' };
   if (c.hero || cls) {
@@ -45,7 +70,7 @@ export function cast(c) {
 
 const texCache = new Map();
 function repaint(tex, o) {
-  const key = [o.model, o.skin, o.cloth, o.drab, o.kind].join('|');
+  const key = [o.model, o.skin, o.cloth, o.drab, o.kind, o.clothS, o.clothL, o.hairPaint].join('|');
   if (texCache.has(key)) return texCache.get(key);
   const img = tex.image, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
@@ -54,12 +79,12 @@ function repaint(tex, o) {
   for (let i = 0; i < d.length; i += 4) {
     col.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255); col.getHSL(hsl); const px = (i / 4) % cv.width, py = Math.floor(i / 4 / cv.width), hue = hsl.h * 360;
     const accent = (hue > 85 && hue < 345 && hsl.s > 0.16 && hsl.l > 0.07) || (o.model === 'knight' && (hue > 345 || hue < 8) && hsl.s > 0.5) || (o.model === 'mage' && hue > 300);
-    if (o.cloth !== undefined && accent && !(px > cw * 6 && py > ch * 2)) hsl.h = o.cloth / 360, hsl.s = Math.min(0.62, hsl.s * 1.15);
+    if (o.cloth !== undefined && accent && !(px > cw * 6 && py > ch * 2)) { hsl.h = o.cloth / 360; hsl.s = o.clothS !== undefined ? o.clothS : Math.min(0.62, hsl.s * 1.15); if (o.clothL) hsl.l = Math.min(0.86, hsl.l * o.clothL); }
     if (o.drab) { hsl.s *= 1 - o.drab * 0.6; hsl.l *= 1 - o.drab * 0.35; }
         col.setHSL(hsl.h, hsl.s, hsl.l); d[i] = col.r * 255; d[i + 1] = col.g * 255; d[i + 2] = col.b * 255;
   }
   g.putImageData(id, 0, 0);
-  if (o.kind !== 'undead') { const gr = g.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, o.skin[0]); gr.addColorStop(1, o.skin[1]); g.fillStyle = gr; g.fillRect(0, 0, cw, ch); }
+  if (o.kind !== 'undead') { const gr = g.createLinearGradient(0, 0, 0, ch); gr.addColorStop(0, o.skin[0]); gr.addColorStop(1, o.skin[1]); g.fillStyle = gr; g.fillRect(0, 0, cw, ch); if (o.hairPaint !== undefined) { const hg = g.createLinearGradient(0, 0, 0, ch); hg.addColorStop(0, hex(o.hairPaint)); hg.addColorStop(1, hex(darker(o.hairPaint, 0.55))); g.fillStyle = hg; g.fillRect(cw, 0, cw, ch); } }
   const t = new T.CanvasTexture(cv); t.flipY = false; t.colorSpace = T.SRGBColorSpace; t.wrapS = tex.wrapS; t.wrapT = tex.wrapT; texCache.set(key, t); return t;
 }
 
@@ -76,7 +101,10 @@ function dress(f, m) {
   const hide = re => m.traverse(b => { if (re.test(b.name) && b.isMesh) b.visible = false; if (re.test(b.name) && !b.isMesh && !b.isBone && b.children.some(x => x.isMesh)) b.visible = false; });
   if (o.head) { hide(/_Head|_Hat|_Helmet|_Skull|_Jaw|_Eyes/); const hs = R.joint(H, 0, 0, 0); hs.scale.setScalar(1.04); const p = addHead(R, hs, o.head.kind, o.head, o.head); f.jaw = p.jaw; f.tent = p.tent; }
   if (o.twoHeads) for (const k of [-1]) { const h2 = R.joint(H, k * 0.95, -0.05, 0); h2.rotation.z = -k * 0.25; addHead(R, h2, 'ape', { top: 0xb09a7a, low: 0xc8b090 }); }
-  if (o.bald || o.hatless || o.bareHead) hide(/_Hat|_Helmet/); if (o.bald || o.wings || o.spines || o.zombie || o.wrap || o.genie || (o.head && !o.cape)) hide(/_Cape|_Cloak/);
+  if (o.custom) { m.traverse(b => { if (b.isMesh && /_Hat|_Helmet/.test(b.name) && !b.userData.worn) b.visible = false; }); if (!o.cape) hide(/_Cape|_Cloak/); }
+  if (o.beard) { const long = o.beard[0] === 'long', n = long ? 7 : 5; for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; R.put(H, cone(long ? 0.13 : 0.11, long ? 0.62 - Math.abs(k) * 0.09 : 0.26, 5), o.beard[1], { p: [k * 0.115, long ? -0.2 : -0.1, 0.43 - Math.abs(k) * 0.045], r: [Math.PI - 0.1, 0, 0] }); } R.put(H, loft([[-0.26, 0.0, 0.42], [0, 0.05, 0.53], [0.26, 0.0, 0.42]], [0.05, 0.075, 0.05], 5), o.beard[1]); }
+  if (o.ears) for (const k of [-1, 1]) R.put(H, cone(0.12, 0.46, 4), o.ears, { p: [k * 0.6, 0.22, -0.04], r: [-0.25, 0, -k * 1.05], s: [1, 1, 0.45] });
+  if (o.bald || o.hatless || o.bareHead) hide(/_Hat|_Helmet/); if (o.bald || (o.wings && !o.custom) || o.spines || o.zombie || o.wrap || o.genie || (o.head && !o.cape)) hide(/_Cape|_Cloak/);
   if (o.horns) addHorns(R, H, o.horns.kind, o.horns.color || 0x3a2c28, o.horns.s || 1);
   if (o.wings) f.wings = [-1, 1].map(k => (o.wings.kind === 'bat' ? batWing : featherWing)(R, C, [0.2, 0.42, -0.32], k, o.wings.span * 0.72, o.wings.top, o.wings.skin));
   if (o.tail) { const c = o.tail === true ? 0x7a3a2a : o.tail; const b = R.joint(T0, 0, 0.05, -0.25); f.tail = chain(R, b, [0, 0, 0], 6, 0.26, (j, i, L) => { R.put(j, loft([[0, 0, 0.04], [0, 0, -L - 0.03]], [0.13 * (1 - i / 7), 0.13 * (1 - (i + 1) / 7)], 6), c); j.userData.len = -L; if (i === 5 && o.horns) R.put(j, cone(0.09, 0.26, 4), c, { p: [0, 0, -0.2], r: [-Math.PI / 2, 0, 0], s: [1.3, 1, 0.5] }); }); }
@@ -113,7 +141,7 @@ export class Figure {
   async build() {
     const o = this.look;
     if (o.kind === 'rig') { const r = this.rig = makeRig(o.plan, o.opts), k = o.scale; this.model = r.g; r.g.scale.setScalar(k); this.lean.add(r.g); this.mats = r.mats; this.height = r.height * k; this.radius = r.radius * k; this.mass = Math.min(20, r.mass * k * k); this.big = this.height > 3.2 || r.heavy; this.st = { t: this.t, dt: 0, move: 0, run: 0, phase: 0, limp: 0, down: this.isDown() ? 1 : 0, dead: this.isDown() ? 1 : 0, shot: 0, kind: '', air: 0, fall: 0, look: 0 }; r.pose(this.st); return; }
-    const [g] = await Promise.all([load(o.model), loadClips()]); if (this.gone) return;
+    const [g, , ...from] = await Promise.all([load(o.model), loadClips(), ...(o.parts || []).map(p => load(p[0]))]); if (this.gone) return;
     const m = this.model = T.cloneSkinned(g.scene); m.scale.set(o.scale * (o.wide || 1), o.scale, o.scale * (o.wide || 1)); this.lean.add(m);
     this.bones = {}; this.mats = [];
     const show = { great: ['2H_Axe', '2H_Sword'], one: ['1H_Sword', '1H_Axe', 'Knife'], knife: ['Knife', '1H_Sword'], bow: ['2H_Crossbow', '1H_Crossbow'], staff: ['2H_Staff'], wand: ['1H_Wand'] }[o.weapon] || [];
@@ -122,6 +150,8 @@ export class Figure {
     const items = []; m.traverse(b => { if (b.parent && /handslot/.test(b.parent.name)) items.push(b); });
     for (const w of show) { const it = items.find(b => b.name === clean(w)); if (it) { shown = it; break; } }
     items.forEach(b => { b.visible = b === shown || (o.shield && b.name === o.shield) || (o.weapon === 'staff' && b.name === 'Spellbook_open' && false); });
+    // Hats, weapons and shields borrowed from the other bodies: same skeleton, so they simply fit
+    if (o.parts) { items.forEach(b => { b.visible = false; }); o.parts.forEach(([, name, bone], n) => { let it = null; from[n].scene.traverse(b => { if (b.isMesh && clean(b.name) === clean(name)) it = b; }); const at = this.bones[bone]; if (it && at) { const p = it.clone(); p.visible = true; p.userData.worn = true; p.material = it.material.clone(); at.add(p); } }); }
     if (o.weapon === 'club' && this.bones.handslotr) { const club = this.club = makeClub(); club.scale.set(0.78, 0.66, 0.78); this.bones.handslotr.add(club); }
     for (const [n, k] of Object.entries(o.bones)) if (this.bones[n]) this.bones[n].scale.setScalar(k);
     m.traverse(b => { if (!b.isMesh || !b.material) return; b.castShadow = true; b.receiveShadow = true; b.frustumCulled = false;

@@ -388,6 +388,7 @@ function renderParty() {
         '</div>' +
         '<button class="add-to-init-btn" onclick="addPCToInitiative(' + pc.id + ')">⚔ Add to Initiative</button>' +
         '<button class="add-to-init-btn" style="right:auto;position:relative;bottom:auto;" onclick="editPlayer(' + pc.id + ')">✏ Edit</button>' +
+        '<button class="add-to-init-btn" style="right:auto;position:relative;bottom:auto;" onclick="designHero(' + pc.id + ')" title="How they look on the 3D table. Players can do this on their phones too.">🎨 3D Look</button>' +
         '<button class="add-to-init-btn" style="right:auto;position:relative;bottom:auto;background:rgba(80,160,40,0.15);border-color:rgba(80,160,40,0.4);color:#8fd050;" onclick="levelUp(' + pc.id + ')">⬆ Level Up</button>' +
         '<button class="add-to-init-btn" style="right:auto;position:relative;bottom:auto;color:#d4a820;border-color:rgba(212,168,32,0.4);" onclick="openInventoryModal(' + pc.id + ')" title="Inventory & equipment">🎒</button>' +
         '<button class="add-to-init-btn" style="right:auto;position:relative;bottom:auto;color:var(--blood-light);border-color:rgba(139,26,26,0.4);" onclick="sendPlayerMessage(' + pc.id + ')" title="Message player">📨</button>' +
@@ -398,6 +399,14 @@ function renderParty() {
 
   // Update sidebar if open
   if (partySidebarOpen) renderSidebar();
+}
+
+// Players design their own look on their phones; the DM can change anyone's from here
+function designHero(id) {
+  var pc = party.find(function(p) { return p.id === id; }); if (!pc) return;
+  import('./world3d/creator.js').then(function(m) {
+    return m.openCreator({ pc: Object.assign({}, pc, { heldWeapon: typeof heldWeapon === 'function' ? heldWeapon(pc) : '' }), onSave: function(av, face) { var now = party.find(function(p) { return p.id === id; }); if (now) setHeroLook(now, av, face); } });
+  }).catch(function(e) { console.error(e); showToast("Couldn't open the 3D look editor. Check your connection.", 'warn'); });
 }
 
 function setPcPortrait(file) {
@@ -676,6 +685,7 @@ function savePlayer() {
     ac: parseInt(document.getElementById('pc-ac').value) || 10,
     initBonus: parseInt(document.getElementById('pc-init-bonus').value) || 0,
     speed: parseInt(document.getElementById('pc-speed').value) || 30,
+    avatar: existingPC && existingPC.avatar, avatarFace: existingPC && existingPC.avatarFace,
     portrait: window._pendingPortrait !== undefined ? (window._pendingPortrait || undefined) : (existingPC && existingPC.portrait),
     str: parseInt(document.getElementById('pc-str').value) || 10,
     dex: parseInt(document.getElementById('pc-dex').value) || 10,

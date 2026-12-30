@@ -377,12 +377,29 @@ function generateWorldMap() {
 }
 
 // ─── Rendering ───────────────────────────────────────────────
+// The whole map fits the window, so nobody is ever off to the side. Zoom in when you want detail.
+var mapZoom = 1;
+function mapZoomBy(dir) {
+  mapZoom = dir ? Math.max(1, Math.min(4, mapZoom * (dir > 0 ? 1.35 : 1 / 1.35))) : 1; if (mapZoom < 1.05) mapZoom = 1;
+  var cv = document.getElementById('battle-map-canvas'), box = cv.parentNode, cx = (box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), cy = (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1);
+  fitMapCanvas(); box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = cy * box.scrollHeight - box.clientHeight / 2;
+}
+function fitMapCanvas() {
+  var cv = document.getElementById('battle-map-canvas'); if (!cv || !cv.width) return; var box = cv.parentNode, w = box.clientWidth; if (!w) return; // tab not showing
+  var room = window.innerHeight * 0.76, body = cv.closest('.cv-body');
+  // In Combat View the whole map fits under the buttons, no scrolling to find someone
+  if (body) room = body.clientHeight - (box.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 18;
+  var k = Math.min(w / cv.width, Math.max(300, room) / cv.height, 1.6) * mapZoom, px = Math.floor(cv.width * k) + 'px'; if (cv.style.width !== px) cv.style.width = px;
+}
+window.addEventListener('resize', fitMapCanvas);
+function toggleMapSetup(btn) { var on = document.getElementById('tab-map').classList.toggle('show-setup'); btn.setAttribute('aria-expanded', on); fitMapCanvas(); }
 function renderMap() {
   var canvas = document.getElementById('battle-map-canvas');
   if (!canvas) return;
   var m = mapState;
   canvas.width = m.cols * m.cell;
   canvas.height = m.rows * m.cell;
+  fitMapCanvas();
   var ctx = canvas.getContext('2d');
 
   drawMapGround(ctx, m, false);
@@ -729,8 +746,8 @@ function drawMapTokens(ctx, m, forPlayers) {
       ctx.fillText('C', cx + r * 0.72, cy - r * 0.72 + 0.5);
     }
     // portrait or initials
-    var pcFace = (typeof party !== 'undefined') && party.find(function(p) { return p.name === t.name && p.portrait; });
-    var face = pcFace && !t.dead ? portraitImg(pcFace.portrait) : null;
+    var pcFace = (typeof party !== 'undefined') && party.find(function(p) { return p.name === t.name && (p.portrait || p.avatarFace); });
+    var face = pcFace && !t.dead ? portraitImg(pcFace.portrait || pcFace.avatarFace) : null;
     if (face) {
       ctx.save();
       ctx.beginPath();
@@ -1040,6 +1057,13 @@ function mapMouseUp() {
         mapDrag = null; mapFogPainting = false; mapNeedsSync = false;
         return;
       }
+      // Undo puts the token (and its movement) back: snapshot the board as it was before the drag
+      if (np && (np.x !== mapDrag.fromX || np.y !== mapDrag.fromY)) {
+        var dragged = combatants.find(function(c) { return c.id === mapDrag.id; });
+        mapState.tokens[mapDrag.id] = { x: mapDrag.fromX, y: mapDrag.fromY };
+        snapshotBeforeAction('moving ' + (dragged ? dragged.name : 'a token'));
+        mapState.tokens[mapDrag.id] = np;
+      }
       // Rules Assist: advise (don't block) when a DM map-move breaks turn order or
       // speed — pop an Overrule and let the DM wave it through.
       if (typeof strictCombat !== 'undefined' && strictCombat && combatActive && typeof dmOverrule === 'function') {
@@ -1052,8 +1076,9 @@ function mapMouseUp() {
           var dist = (typeof dmDistFt === 'function') ? dmDistFt({ x: drag.fromX, y: drag.fromY }, np2) : 0;
           var base = (typeof combatantSpeedFt === 'function') ? combatantSpeedFt(mv, parseInt(mv.speed) || 30) : (parseInt(mv.speed) || 30);
           var tu = mv.turnUsed || (mv.turnUsed = { actions: 0, bonus: false, movedFt: 0 });
-          if (tu.dashed) base *= 2; // Dash action doubles movement this turn
+          base *= dashFactor(mv); // Dash action doubles movement this turn
           var revert = function() {
+            dropSnapshot();
             mapState.tokens[drag.id] = { x: drag.fromX, y: drag.fromY };
             renderMap();
             if (mapNeedsSync) { mapNeedsSync = false; syncMapState(); }

@@ -914,7 +914,7 @@ function openConditionModal(id) {
 function addCondition(cond) {
   var c = combatants.find(function(x) { return x.id === condTargetId; });
   if (!c) return;
-  if (!c.conditions.includes(cond)) c.conditions.push(cond);
+  if (!c.conditions.includes(cond)) { snapshotBeforeAction(cond + ' on ' + c.name); c.conditions.push(cond); }
   renderCombatants();
   syncCombatState();
   closeCondModal();
@@ -925,6 +925,7 @@ function toggleCondition(cond) {
   var c = combatants.find(function(x) { return x.id === condTargetId; });
   if (!c) return;
   var idx = c.conditions.indexOf(cond);
+  snapshotBeforeAction((idx >= 0 ? 'removing ' : '') + cond + ' on ' + c.name);
   if (idx >= 0) {
     c.conditions.splice(idx, 1);
   } else {
@@ -944,6 +945,7 @@ function applyConditions() {
 function removeCondition(id, cond) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;
+  snapshotBeforeAction('removing ' + cond + ' from ' + c.name);
   c.conditions = c.conditions.filter(function(x) { return x !== cond; });
   renderCombatants();
   syncCombatState();

@@ -28,6 +28,7 @@ function enterCombatView() {
         '<button class="cv-tab" id="cv-tabbtn-stage" onclick="cvShowPanel(\'stage\')">🎬 Living Table</button>' +
         '<button class="cv-tab" id="cv-tabbtn-loot" onclick="cvShowPanel(\'loot\')">💰 Loot<span id="cv-loot-badge" class="cv-badge" style="display:none;"></span></button>' +
       '</div>' +
+      '<button class="btn btn-ghost btn-sm undo-btn" data-undo="short" onclick="undoLastAction()">↶ Undo</button>' +
       '<button class="btn btn-gold btn-sm" onclick="nextTurn()">⏭ Next Turn</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="exitCombatView()">✕ Exit</button>' +
     '</div>' +
@@ -38,6 +39,7 @@ function enterCombatView() {
       '<div id="cv-slot-loot" style="display:none;"></div>' +
     '</div>';
   document.body.appendChild(ov);
+  if (typeof renderUndo === 'function') renderUndo();
 
   // Adopt the live sections — leave a placeholder so we can put them back
   ['tab-initiative', 'tab-map', 'tab-stage'].forEach(function(id) {
@@ -90,7 +92,7 @@ function cvUpdateHeader() {
   var moveLeft = '';
   if (strictOn && cur) {
     var spd = (typeof combatantSpeedFt === 'function') ? combatantSpeedFt(cur, parseInt(cur.speed) || 30) : (parseInt(cur.speed) || 30);
-    if (cur.turnUsed && cur.turnUsed.dashed) spd *= 2;
+    spd *= dashFactor(cur);
     var used = (cur.turnUsed && cur.turnUsed.movedFt) || 0;
     moveLeft = ' <span style="color:#8fd0ff;">· 🏃 ' + Math.max(0, spd - used) + ' ft left' + (cur.turnUsed && cur.turnUsed.dashed ? ' (dashing)' : '') + '</span>';
   }

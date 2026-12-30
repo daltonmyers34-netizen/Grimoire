@@ -398,6 +398,9 @@
   }
   .cv-body { flex: 1; overflow-y: auto; padding: 14px 18px; }
   .cv-body .section { display: block; }
+  .map-setup-btn { display: none; }
+  #combat-view .map-setup-btn { display: inline-flex; }
+  #combat-view #tab-map:not(.show-setup) .map-setup { display: none !important; }
   .cv-loot-chip {
     display: inline-flex; align-items: center; gap: 5px; font-size: 12px;
     padding: 3px 9px; background: rgba(212,175,55,0.08);
@@ -950,6 +953,10 @@
     letter-spacing: 0.03em;
     white-space: nowrap;
   }
+  .undo-top { flex-shrink: 0; margin-left: 8px; min-height: 32px; padding: 4px 12px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(255,180,80,0.5); border-radius: 6px; background: rgba(255,180,80,0.12); color: #ffb450; font: 700 12px Cinzel, serif; cursor: pointer; }
+  .undo-top:hover:not(:disabled) { background: rgba(255,180,80,0.24); }
+  [data-undo]:disabled { opacity: 0.4; cursor: default; }
+  .st-wait { color: var(--gold-light); font-weight: 400; font-size: 13px; }
   #top-clocks {
     display: flex;
     align-items: center;
