@@ -1,15 +1,15 @@
 // worldTotalHours, worldSeason declared in app.js
 
 const TIME_OF_DAY = [
-  { label:'Deep Night', hours:[0,4],   icon:'🌑' },
-  { label:'Pre-Dawn',   hours:[4,6],   icon:'🌒' },
-  { label:'Dawn',       hours:[6,8],   icon:'🌅' },
-  { label:'Morning',    hours:[8,12],  icon:'🌤' },
-  { label:'Midday',     hours:[12,14], icon:'☀️' },
-  { label:'Afternoon',  hours:[14,18], icon:'🌤' },
-  { label:'Evening',    hours:[18,20], icon:'🌇' },
-  { label:'Dusk',       hours:[20,22], icon:'🌆' },
-  { label:'Night',      hours:[22,24], icon:'🌃' },
+  { label:'Deep Night', hours:[0,4] },
+  { label:'Pre-Dawn',   hours:[4,6] },
+  { label:'Dawn',       hours:[6,8] },
+  { label:'Morning',    hours:[8,12] },
+  { label:'Midday',     hours:[12,14] },
+  { label:'Afternoon',  hours:[14,18] },
+  { label:'Evening',    hours:[18,20] },
+  { label:'Dusk',       hours:[20,22] },
+  { label:'Night',      hours:[22,24] },
 ];
 
 const MOON_NAMES  = ['New Moon','Waxing Crescent','First Quarter','Waxing Gibbous','Full Moon','Waning Gibbous','Last Quarter','Waning Crescent'];

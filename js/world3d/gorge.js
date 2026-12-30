@@ -152,7 +152,7 @@ export function deadTree(x, z, k, r) {
 
 // ── Any other battle map: ground, walls, props and buildings from the grid ──
 const GROUND = { stone: 0x77716a, grass: 0x5f7a3e, wood: 0x80583a, cave: 0x4c4644, sand: 0xb39a68, water: 0x3a6684, snow: 0xd7dde6 };
-export const PROP = { '🌳': ['tree_a', 4.2], '🌲': ['tree_b', 4.6], '🏠': ['home_a', 4.6], '🏛': ['church', 4.6], '📦': ['crates', 0.75], '🛢': ['barrel', 0.85], '💰': ['chest', 0.9], '🪑': ['table', 0.8], '🕯': ['torch', 1.4], '🔥': ['torch', 1.8], '⚱': ['keg', 1] };
+export const PROP = { 'tree': ['tree_a', 4.2], 'pine': ['tree_b', 4.6], 'house': ['home_a', 4.6], 'church': ['church', 4.6], 'crate': ['crates', 0.75], 'barrel': ['barrel', 0.85], 'chest': ['chest', 0.9], 'table': ['table', 0.8], 'candle': ['torch', 1.4], 'fire': ['torch', 1.8], 'urn': ['keg', 1] };
 export const HOUSE = { inn: 'tavern', tavern: 'tavern', temple: 'church', church: 'church', smith: 'smith', blacksmith: 'smith', smithy: 'smith', tower: 'tower', keep: 'tower' };
 export async function buildBoard(scene, map) {
   const g = new T.Group(), W = map.cols * CELL, H = map.rows * CELL, r = rng(map.seed || 3), base = new T.Color(GROUND[map.ground] || GROUND.stone);
@@ -168,7 +168,7 @@ export async function buildBoard(scene, map) {
   if (walls.length) { const wg = new T.BoxGeometry(CELL, 2.6, CELL); wg.translate(0, 1.3, 0); const wm = new T.InstancedMesh(wg, new T.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), walls.length); wm.castShadow = wm.receiveShadow = true; walls.forEach((k, n) => { const [x, y] = k.split(',').map(Number), [wx, wz] = at(x, y), h = 0.85 + r() * 0.3; M.makeScale(1, h, 1).setPosition(wx, 0, wz); wm.setMatrixAt(n, M); tmp.copy(cRock).lerp(cRock2, r() * 0.6); wm.setColorAt(n, tmp); }); g.add(wm); }
   const put = async (name, x, z, s, a = 0) => { const gl = await load(name).catch(() => null); if (!gl) return; const o = gl.scene.clone(); o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = a; g.add(o); };
   const rockG = new T.IcosahedronGeometry(0.8, 0);
-  await Promise.all((map.props || []).filter(p => p.kind !== 'aoe').slice(0, 90).map(p => { const [wx, wz] = at(p.x, p.y), k = p.cells || 1; const d = PROP[p.icon]; if (d) return put(d[0], wx, wz, d[1] * k, r() * 6); if (p.icon === '🪨' || p.icon === '⛰') { const m = colorMesh(rockG, new T.MeshStandardMaterial({ color: 0x7b736c, flatShading: true, roughness: 1 })); m.position.set(wx, 0.3 * k, wz); m.scale.setScalar(k); m.rotation.set(r(), r() * 6, r()); g.add(m); } }));
+  await Promise.all((map.props || []).filter(p => p.kind !== 'aoe').slice(0, 90).map(p => { const [wx, wz] = at(p.x, p.y), k = p.cells || 1; const d = PROP[thingKind(p)]; if (d) return put(d[0], wx, wz, d[1] * k, r() * 6); if (thingKind(p) === 'rock' || thingKind(p) === 'rock') { const m = colorMesh(rockG, new T.MeshStandardMaterial({ color: 0x7b736c, flatShading: true, roughness: 1 })); m.position.set(wx, 0.3 * k, wz); m.scale.setScalar(k); m.rotation.set(r(), r() * 6, r()); g.add(m); } }));
   await Promise.all((map.buildings || []).slice(0, 40).map((b, n) => { const w = b.w || 3, h = b.h || 3; const [wx, wz] = at((b.x || 0) + (w - 1) / 2, (b.y || 0) + (h - 1) / 2); return put(HOUSE[String(b.type || '').toLowerCase()] || (n % 2 ? 'home_a' : 'home_b'), wx, wz, Math.min(w, h) * CELL * 0.95); }));
   scene.add(g);
   return { group: g, ground: () => 0, update() {} };

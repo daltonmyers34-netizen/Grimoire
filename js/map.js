@@ -4,7 +4,7 @@
 
 var mapState = defaultMapState();
 var mapTool = 'move';        // move | prop | fog | reveal | erase
-var mapSelectedProp = '';
+var mapSelectedProp = 'tree';
 var mapDrag = null;          // {kind:'token'|'prop', id, offX, offY}
 var mapFogPainting = false;
 var mapNeedsSync = false;
@@ -29,29 +29,16 @@ var mapMeasure = null;       // {x0,y0,x1,y1} while dragging with the ruler
 var mapAoEHover = null;      // cell under the cursor while the AoE tool is armed
 var mapSelectedAoE = { r: 4, color: '255,120,30' }; // radius in cells (20ft fireball default)
 
-var MAP_PROPS = [
-  '','','','','','','','',
-  '','','','','','','','',
-  '','','','','','','','',
-  '','','','','','','',''
-];
 
 var MAP_GROUNDS = {
-  stone:  { base: [74, 70, 66],   jitter: 10, label: 'Stone Dungeon' },
-  grass:  { base: [58, 92, 48],   jitter: 14, label: 'Grass Field' },
-  wood:   { base: [96, 66, 40],   jitter: 8,  label: 'Wood Floor' },
-  cave:   { base: [38, 34, 32],   jitter: 8,  label: 'Cave' },
-  sand:   { base: [148, 126, 84], jitter: 12, label: 'Sand / Desert' },
-  water:  { base: [40, 70, 100],  jitter: 10, label: 'Water / Coast' },
-  snow:   { base: [168, 172, 180],jitter: 8,  label: 'Snow' }
+  stone: 'Stone',
+  grass: 'Grass Field',
+  wood: 'Wood Floor',
+  cave: 'Cave',
+  sand: 'Sand / Desert',
+  water: 'Water / Coast',
+  snow: 'Snow'
 };
-
-// Deterministic per-cell hash so the ground texture is stable everywhere
-function mapCellHash(x, y, seed) {
-  var h = (x * 73856093) ^ (y * 19349663) ^ (seed * 83492791);
-  h = h ^ (h >> 13); h = (h * 1274126177) & 0x7fffffff;
-  return (h % 1000) / 1000;
-}
 
 function syncMapState() {
   if (window.cloudSave) window.cloudSave();
@@ -385,15 +372,9 @@ function renderMap() {
   fitMapCanvas();
   var ctx = canvas.getContext('2d');
 
-  drawMapGround(ctx, m, false);
-  if (m.gorge) drawGorge2D(ctx, m, typeof stageCuts === 'function' ? stageCuts() : []);
-  if (m.place) drawPlace2D(ctx, m, typeof liveScene === 'function' && liveScene() ? liveScene().step || 0 : 0);
-  drawMapRoads(ctx, m);
-  drawMapWalls(ctx, m);
-  drawMapBuildings(ctx, m);
-  if (m.place) drawPlace2D(ctx, m, typeof liveScene === 'function' && liveScene() ? liveScene().step || 0 : 0, true);
+  var s = m.place && liveScene();
+  drawBoard(ctx, m, { cuts: stageCuts(), step: s ? s.step || 0 : 0, pic: mapBgImage(m) });
   drawMapAoE(ctx, m);
-  drawMapProps(ctx, m);
   drawMapTokens(ctx, m, false);
   drawMapFog(ctx, m, false);
   drawMapGrid(ctx, m);
@@ -413,63 +394,6 @@ function renderMap() {
   }
 }
 
-function drawMapRoads(ctx, m) {
-  (m.roads || []).forEach(function(key) {
-    var p = key.split(',');
-    var x = parseInt(p[0]), y = parseInt(p[1]);
-    var v = mapCellHash(x, y, m.seed + 31);
-    var d = Math.floor((v - 0.5) * 14);
-    ctx.fillStyle = 'rgb(' + (122 + d) + ',' + (108 + d) + ',' + (88 + d) + ')';
-    ctx.fillRect(x * m.cell, y * m.cell, m.cell, m.cell);
-  });
-}
-
-var BUILDING_STYLES = {
-  inn:        { roof: '#7a4520', wall: '#5a3818', label: 'Inn' },
-  smithy:     { roof: '#4e4e52', wall: '#3a3a3e', label: 'Smithy' },
-  temple:     { roof: '#7a7a9c', wall: '#5c5c78', label: 'Temple' },
-  shop:       { roof: '#6e5a28', wall: '#544418', label: 'Shop' },
-  house:      { roof: '#5e4a32', wall: '#463624', label: 'House' },
-  guardhouse: { roof: '#46525e', wall: '#343e48', label: 'Guardhouse' },
-  stable:     { roof: '#6a5030', wall: '#503c20', label: 'Stable' }
-};
-
-function drawMapBuildings(ctx, m) {
-  (m.buildings || []).forEach(function(b) {
-    var st = BUILDING_STYLES[b.type] || BUILDING_STYLES.house;
-    var px = b.x * m.cell, py = b.y * m.cell;
-    var pw = b.w * m.cell, ph = b.h * m.cell;
-    // walls (slightly inset), then roof with a ridge line
-    ctx.fillStyle = st.wall;
-    ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
-    ctx.fillStyle = st.roof;
-    ctx.fillRect(px + 5, py + 5, pw - 10, ph - 10);
-    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(px + 2, py + 2, pw - 4, ph - 4);
-    // roof ridge
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    ctx.beginPath();
-    if (pw >= ph) { ctx.moveTo(px + 8, py + ph / 2); ctx.lineTo(px + pw - 8, py + ph / 2); }
-    else { ctx.moveTo(px + pw / 2, py + 8); ctx.lineTo(px + pw / 2, py + ph - 8); }
-    ctx.stroke();
-    // door notch on the south face
-    ctx.fillStyle = 'rgba(20,12,6,0.85)';
-    ctx.fillRect(px + pw / 2 - 4, py + ph - 7, 8, 5);
-    // label — crisp canvas text with outline
-    if (b.name) {
-      ctx.font = 'bold ' + Math.max(11, Math.floor(m.cell * 0.30)) + 'px "Alegreya Sans", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-      ctx.strokeText(b.name, px + pw / 2, py + ph / 2);
-      ctx.fillStyle = '#f0e0b8';
-      ctx.fillText(b.name, px + pw / 2, py + ph / 2);
-    }
-  });
-}
-
 function mapHitBuilding(pt) {
   var bs = mapState.buildings || [];
   for (var i = bs.length - 1; i >= 0; i--) {
@@ -477,20 +401,6 @@ function mapHitBuilding(pt) {
     if (pt.x >= b.x && pt.x < b.x + b.w && pt.y >= b.y && pt.y < b.y + b.h) return b;
   }
   return null;
-}
-
-function drawMapWalls(ctx, m) {
-  (m.walls || []).forEach(function(key) {
-    var p = key.split(',');
-    var x = parseInt(p[0]), y = parseInt(p[1]);
-    ctx.fillStyle = '#1c1815';
-    ctx.fillRect(x * m.cell, y * m.cell, m.cell, m.cell);
-    // subtle top-edge highlight for a raised look
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fillRect(x * m.cell, y * m.cell, m.cell, 3);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fillRect(x * m.cell, (y + 1) * m.cell - 3, m.cell, 3);
-  });
 }
 
 function drawMapAoE(ctx, m) {
@@ -569,31 +479,6 @@ function drawMapMeasure(ctx, m) {
   ctx.fillText(label, mx, my);
 }
 
-function drawMapGround(ctx, m, forPlayers) {
-  var bg = mapBgImage(m);
-  if (m.bgImage) {
-    if (bg) ctx.drawImage(bg, 0, 0, m.cols * m.cell, m.rows * m.cell);
-    else { ctx.fillStyle = '#181210'; ctx.fillRect(0, 0, m.cols * m.cell, m.rows * m.cell); }
-    return;
-  }
-  var g = MAP_GROUNDS[m.ground] || MAP_GROUNDS.stone;
-  for (var y = 0; y < m.rows; y++) {
-    for (var x = 0; x < m.cols; x++) {
-      var v = mapCellHash(x, y, m.seed);
-      var d = Math.floor((v - 0.5) * 2 * g.jitter);
-      ctx.fillStyle = 'rgb(' + (g.base[0]+d) + ',' + (g.base[1]+d) + ',' + (g.base[2]+d) + ')';
-      ctx.fillRect(x * m.cell, y * m.cell, m.cell, m.cell);
-      // occasional detail speck
-      if (v > 0.92) {
-        ctx.fillStyle = 'rgba(0,0,0,0.15)';
-        ctx.beginPath();
-        ctx.arc(x*m.cell + m.cell*v, y*m.cell + m.cell*(1-v), 2, 0, Math.PI*2);
-        ctx.fill();
-      }
-    }
-  }
-}
-
 function drawMapGrid(ctx, m) {
   if (m.gridOn === false) return;
   ctx.strokeStyle = 'rgba(0,0,0,0.28)';
@@ -604,31 +489,6 @@ function drawMapGrid(ctx, m) {
   for (var y = 0; y <= m.rows; y++) {
     ctx.beginPath(); ctx.moveTo(0, y*m.cell + 0.5); ctx.lineTo(m.cols*m.cell, y*m.cell + 0.5); ctx.stroke();
   }
-}
-
-function drawMapProps(ctx, m) {
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  (m.props || []).forEach(function(p) {
-    if (p.kind === 'aoe') return; // drawn in drawMapAoE
-    var span = p.cells || 1;
-    var cx = (p.x + span / 2) * m.cell;
-    var cy = (p.y + span / 2) * m.cell;
-    // Parchment base plate so dark icons stay visible on dark ground
-    var br = m.cell * span * 0.44;
-    var grad = ctx.createRadialGradient(cx, cy, br * 0.2, cx, cy, br);
-    grad.addColorStop(0, 'rgba(232,218,184,0.34)');
-    grad.addColorStop(1, 'rgba(232,218,184,0.06)');
-    ctx.beginPath();
-    ctx.arc(cx, cy, br, 0, Math.PI * 2);
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.font = Math.floor(m.cell * span * (p.size || 0.8)) + 'px serif';
-    ctx.fillText(p.icon, cx, cy + m.cell * span * 0.05);
-  });
 }
 
 function mapTokenList(forPlayers) {
@@ -662,7 +522,7 @@ function mapTokenList(forPlayers) {
       mapNeedsSync = true;
     }
     if (c.type === 'ally') placedAllies++; else placedEnemies++;
-    list.push({ id: c.id, x: pos.x, y: pos.y, name: c.name, type: c.type, hp: c.hp, maxHp: c.maxHp, hidden: !!c.hidden, dead: c.hp <= 0, tempHp: c.tempHp || 0, concentrating: !!c.concentrating });
+    list.push({ id: c.id, x: pos.x, y: pos.y, name: c.name, type: c.type, hp: c.hp, maxHp: c.maxHp, hidden: !!c.hidden, dead: c.hp <= 0, tempHp: c.tempHp || 0, concentrating: !!c.concentrating, size: c.size });
   });
   return list;
 }
@@ -681,8 +541,9 @@ function portraitImg(src) {
 
 function drawMapTokens(ctx, m, forPlayers) {
   var tokens = mapTokenList(forPlayers);
-  tokens.forEach(function(t) {
-    var cx = (t.x + 0.5) * m.cell, cy = (t.y + 0.5) * m.cell, r = m.cell * 0.38;
+  // Small ones on top of big ones
+  tokens.slice().sort(function(a, b) { return tokenRadius(m, b) - tokenRadius(m, a); }).forEach(function(t) {
+    var cx = (t.x + 0.5) * m.cell, cy = (t.y + 0.5) * m.cell, r = tokenRadius(m, t);
     // whose turn it is
     if (combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id) {
       ctx.beginPath(); ctx.arc(cx, cy, r + 9, 0, Math.PI*2);
@@ -740,7 +601,7 @@ function drawMapTokens(ctx, m, forPlayers) {
       ctx.restore();
     } else {
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold ' + Math.floor(m.cell * 0.3) + 'px "Alegreya Sans", sans-serif';
+      ctx.font = 'bold ' + Math.floor(r * 0.8) + 'px "Alegreya Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       var initials = String(t.name).split(' ').map(function(w){ return w[0]; }).join('').toUpperCase().slice(0, 2);
@@ -748,7 +609,7 @@ function drawMapTokens(ctx, m, forPlayers) {
     }
     ctx.globalAlpha = 1;
   });
-  drawTokenNames(ctx, tokens.map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: m.cell * 0.38, name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
+  drawTokenNames(ctx, tokens.map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: tokenRadius(m, t), name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
 }
 
 function drawMapFog(ctx, m, forPlayers) {
@@ -851,14 +712,13 @@ function mapEventCell(e) {
 }
 
 function mapHitToken(pt) {
-  var tokens = mapTokenList(false);
-  for (var i = tokens.length - 1; i >= 0; i--) {
-    var t = tokens[i];
-    var cx = (t.x + 0.5) * mapState.cell, cy = (t.y + 0.5) * mapState.cell;
-    var dx = pt.px - cx, dy = pt.py - cy;
-    if (Math.sqrt(dx*dx + dy*dy) <= mapState.cell * 0.45) return t;
-  }
-  return null;
+  // The one whose middle is nearest, counting how big it is
+  var best = null, near = 1;
+  mapTokenList(false).forEach(function(t) {
+    var d = Math.hypot(pt.px - (t.x + 0.5) * mapState.cell, pt.py - (t.y + 0.5) * mapState.cell) / (tokenRadius(mapState, t) * 1.18);
+    if (d <= near) { near = d; best = t; }
+  });
+  return best;
 }
 
 function mapHitProp(pt) {
@@ -1156,15 +1016,16 @@ function initMapTab() {
     // Build prop palette
     var palette = document.getElementById('map-prop-palette');
     if (palette) {
-      palette.innerHTML = MAP_PROPS.map(function(icon, i) {
-        return '<button class="map-prop-btn' + (i === 0 ? ' active' : '') + '" onclick="setMapProp(\'' + icon + '\', this)">' + icon + '</button>';
+      palette.innerHTML = Object.keys(THING_NAMES).map(function(k) {
+        return '<button class="map-prop-btn' + (k === mapSelectedProp ? ' active' : '') + '" onclick="setMapProp(\'' + k + '\', this)"><canvas width="68" height="68" data-thing="' + k + '"></canvas>' + THING_NAMES[k] + '</button>';
       }).join('');
+      palette.querySelectorAll('canvas').forEach(function(c) { drawThing(c.getContext('2d'), c.dataset.thing, 34, 34, 46, 0.4); });
     }
     // Ground selector
     var gsel = document.getElementById('map-ground');
     if (gsel) {
       gsel.innerHTML = Object.keys(MAP_GROUNDS).map(function(k) {
-        return '<option value="' + k + '">' + MAP_GROUNDS[k].label + '</option>';
+        return '<option value="' + k + '">' + MAP_GROUNDS[k] + '</option>';
       }).join('');
     }
   }
@@ -1242,12 +1103,12 @@ function mapGenDungeon() {
 
   // Dress the rooms: torches, a chest, bones
   rooms.forEach(function(r, idx) {
-    m.props.push({ id: Date.now() + idx * 7 + 1, x: r.x, y: r.y, icon: '🕯', size: 0.6 });
+    m.props.push({ id: Date.now() + idx * 7 + 1, x: r.x, y: r.y, icon: 'candle', size: 0.6 });
     if (idx === rooms.length - 1) {
-      m.props.push({ id: Date.now() + idx * 7 + 2, x: r.cx, y: r.cy, icon: '📦', size: 0.8 });
+      m.props.push({ id: Date.now() + idx * 7 + 2, x: r.cx, y: r.cy, icon: 'crate', size: 0.8 });
     }
     if (Math.random() < 0.4) {
-      m.props.push({ id: Date.now() + idx * 7 + 3, x: r.x + r.w - 1, y: r.y + r.h - 1, icon: Math.random() < 0.5 ? '💀' : '🦴', size: 0.7 });
+      m.props.push({ id: Date.now() + idx * 7 + 3, x: r.x + r.w - 1, y: r.y + r.h - 1, icon: Math.random() < 0.5 ? 'skull' : 'bones', size: 0.7 });
     }
   });
 
@@ -1274,23 +1135,23 @@ function mapGenTavern() {
   var doorX = Math.floor(m.cols / 2);
   walls = walls.filter(function(k) { return k !== doorX + ',' + (m.rows - 1) && k !== (doorX + 1) + ',' + (m.rows - 1); });
   m.walls = walls;
-  m.props.push({ id: Date.now(), x: doorX, y: m.rows - 1, icon: '🚪', size: 0.85 });
+  m.props.push({ id: Date.now(), x: doorX, y: m.rows - 1, icon: 'door', size: 0.85 });
 
   // Bar along the top: barrels + counter
   for (var bx = 2; bx < Math.min(m.cols - 2, 9); bx++) {
-    m.props.push({ id: Date.now() + bx * 3 + 1, x: bx, y: 2, icon: '🛢', size: 0.75 });
+    m.props.push({ id: Date.now() + bx * 3 + 1, x: bx, y: 2, icon: 'barrel', size: 0.75 });
   }
   // Fireplace on the east wall
-  m.props.push({ id: Date.now() + 500, x: m.cols - 2, y: Math.floor(m.rows / 2), icon: '🔥', size: 0.8 });
+  m.props.push({ id: Date.now() + 500, x: m.cols - 2, y: Math.floor(m.rows / 2), icon: 'fire', size: 0.8 });
   // Tables with chairs scattered in the common room
   var tables = mapRandInt(4, 6);
   for (var t = 0; t < tables; t++) {
     var tx = mapRandInt(3, m.cols - 4), ty = mapRandInt(5, m.rows - 4);
-    m.props.push({ id: Date.now() + 600 + t * 5, x: tx, y: ty, icon: '🪑', size: 0.75 });
-    if (Math.random() < 0.7) m.props.push({ id: Date.now() + 601 + t * 5, x: tx + 1, y: ty, icon: '🪑', size: 0.75 });
+    m.props.push({ id: Date.now() + 600 + t * 5, x: tx, y: ty, icon: 'table', size: 0.75 });
+    if (Math.random() < 0.7) m.props.push({ id: Date.now() + 601 + t * 5, x: tx + 1, y: ty, icon: 'table', size: 0.75 });
   }
   // Candles for mood
-  m.props.push({ id: Date.now() + 900, x: 2, y: m.rows - 3, icon: '🕯', size: 0.6 });
+  m.props.push({ id: Date.now() + 900, x: 2, y: m.rows - 3, icon: 'candle', size: 0.6 });
 
   mapSyncControls();
   renderMap();
@@ -1317,18 +1178,18 @@ function mapGenForest() {
     for (var i = 0; i < size; i++) {
       var tx = Math.max(0, Math.min(m.cols - 1, cx + mapRandInt(-2, 2)));
       var ty = Math.max(0, Math.min(m.rows - 1, cy + mapRandInt(-2, 2)));
-      m.props.push({ id: Date.now() + c * 100 + i, x: tx, y: ty, icon: Math.random() < 0.5 ? '🌳' : '🌲', size: 0.85 });
+      m.props.push({ id: Date.now() + c * 100 + i, x: tx, y: ty, icon: Math.random() < 0.5 ? 'tree' : 'pine', size: 0.85 });
     }
   }
   // Rocks and undergrowth
   var scatter = mapRandInt(4, 8);
   for (var s = 0; s < scatter; s++) {
-    m.props.push({ id: Date.now() + 1000 + s, x: mapRandInt(0, m.cols - 1), y: mapRandInt(0, m.rows - 1), icon: Math.random() < 0.5 ? '🪨' : '🌿', size: 0.7 });
+    m.props.push({ id: Date.now() + 1000 + s, x: mapRandInt(0, m.cols - 1), y: mapRandInt(0, m.rows - 1), icon: Math.random() < 0.5 ? 'rock' : 'bush', size: 0.7 });
   }
   // A campfire clearing near the middle
   if (Math.random() < 0.7) {
-    m.props.push({ id: Date.now() + 2000, x: Math.floor(m.cols / 2), y: Math.floor(m.rows / 2), icon: '🔥', size: 0.8 });
-    m.props.push({ id: Date.now() + 2001, x: Math.floor(m.cols / 2) + 1, y: Math.floor(m.rows / 2), icon: '🪵', size: 0.7 });
+    m.props.push({ id: Date.now() + 2000, x: Math.floor(m.cols / 2), y: Math.floor(m.rows / 2), icon: 'fire', size: 0.8 });
+    m.props.push({ id: Date.now() + 2001, x: Math.floor(m.cols / 2) + 1, y: Math.floor(m.rows / 2), icon: 'log', size: 0.7 });
   }
 
   mapSyncControls();
@@ -1401,7 +1262,7 @@ function deleteSavedMap(idx) {
 function renderSavedMaps() {
   var grid = document.getElementById('saved-maps-grid'); if (!grid) return;
   grid.innerHTML = (savedMaps || []).map(function(sm, i) {
-    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(sm.name) + '</div><div class="preset-card-meta">' + esc((MAP_GROUNDS[sm.ground] || {}).label || sm.ground || '') + ', ' + sm.cols + ' by ' + sm.rows + '</div>' +
+    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(sm.name) + '</div><div class="preset-card-meta">' + esc(MAP_GROUNDS[sm.ground] || sm.ground || '') + ', ' + sm.cols + ' by ' + sm.rows + '</div>' +
       '<div class="chips" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="loadSavedMap(' + i + ')">Use it</button><button class="btn btn-ghost btn-sm" onclick="deleteSavedMap(' + i + ')">Delete</button></div></div>';
   }).join('');
 }
@@ -1485,12 +1346,12 @@ function mapGenTown() {
   m.buildings = placed;
 
   // Street dressing: well at the crossroads, a few barrels/trees
-  m.props.push({ id: ++idCounter, x: crossX - 1, y: mainY - 1, icon: '⚱', size: 0.7 });
+  m.props.push({ id: ++idCounter, x: crossX - 1, y: mainY - 1, icon: 'urn', size: 0.7 });
   for (var s = 0; s < 4; s++) {
     var px2 = mapRandInt(0, m.cols - 1), py2 = mapRandInt(0, m.rows - 1);
     if (m.roads.indexOf(px2 + ',' + py2) >= 0) continue;
     if (placed.some(function(b) { return px2 >= b.x && px2 < b.x + b.w && py2 >= b.y && py2 < b.y + b.h; })) continue;
-    m.props.push({ id: ++idCounter, x: px2, y: py2, icon: Math.random() < 0.6 ? '🌳' : '🛢', size: 0.8 });
+    m.props.push({ id: ++idCounter, x: px2, y: py2, icon: Math.random() < 0.6 ? 'tree' : 'barrel', size: 0.8 });
   }
 
   mapSyncControls();

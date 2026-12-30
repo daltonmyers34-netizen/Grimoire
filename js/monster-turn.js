@@ -27,6 +27,7 @@ function statsFor(x) { return MONSTER_STATS[statsName(x)] || null; }
 function learnStats(c) {
   var s = statsFor(c); if (!s) return false;
   c.base = statsName(c);
+  if (s.size && !c.size) c.size = s.size;
   var made = !c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; });
   if (made && s.actions) c.actions = s.actions.map(function(a) { var o = JSON.parse(JSON.stringify(a)); delete o.text; return o; });
   if (!made) return true;
