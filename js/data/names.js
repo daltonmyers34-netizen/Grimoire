@@ -101,54 +101,6 @@ function generateCreatureName(type) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-function showNameGenerator() {
-  const existing = document.getElementById('namegen-modal');
-  if (existing) { existing.remove(); return; }
-  const races = ['human','elf','dwarf','halfling','tiefling','orc'];
-  const m = document.createElement('div');
-  m.id = 'namegen-modal';
-  m.style.cssText = 'position:fixed;bottom:80px;right:16px;z-index:3000;background:linear-gradient(135deg,#2a1608,#1a0f06);border:1px solid rgba(212,175,55,0.4);border-radius:10px;padding:16px;max-width:340px;width:95vw;box-shadow:0 8px 32px rgba(0,0,0,0.8);max-height:70vh;overflow-y:auto;-webkit-overflow-scrolling:touch;';
-
-  function buildContent() {
-    let html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
-      '<div style="font-family:Cinzel,serif;font-size:13px;color:var(--gold);letter-spacing:0.1em;">🎲 NAME GENERATOR</div>' +
-      '<button id="ng-close" style="background:none;border:none;color:var(--text-dim);font-size:18px;cursor:pointer;padding:0 4px;">✕</button>' +
-    '</div>';
-    races.forEach(race => {
-      const names = Array.from({length:4}, () => generateRandomName(race));
-      html += '<div style="margin-bottom:10px;">' +
-        '<div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.15em;color:var(--text-dim);text-transform:uppercase;margin-bottom:5px;">' + race + '</div>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:5px;">';
-      names.forEach(n => {
-        const btn = document.createElement('button');
-        btn.textContent = n;
-        btn.style.cssText = 'background:rgba(212,175,55,0.08);border:1px solid rgba(212,175,55,0.2);border-radius:4px;padding:4px 8px;color:var(--parchment);font-size:12px;cursor:pointer;';
-        btn.addEventListener('click', () => {
-          if (navigator.clipboard) navigator.clipboard.writeText(n).catch(()=>{});
-          showToast('📋 Copied: ' + n, 'success');
-        });
-        html += btn.outerHTML;
-      });
-      html += '</div></div>';
-    });
-    html += '<button id="ng-regen" style="width:100%;padding:8px;background:rgba(212,175,55,0.1);border:1px solid rgba(212,175,55,0.3);border-radius:4px;color:var(--gold);font-family:Cinzel,serif;font-size:11px;cursor:pointer;margin-top:4px;letter-spacing:0.08em;">🎲 REGENERATE ALL</button>';
-    return html;
-  }
-
-  m.innerHTML = buildContent();
-  document.body.appendChild(m);
-
-  m.querySelector('#ng-close').addEventListener('click', () => m.remove());
-  m.querySelector('#ng-regen').addEventListener('click', () => { m.innerHTML = buildContent(); m.querySelector('#ng-close').addEventListener('click',()=>m.remove()); m.querySelector('#ng-regen').addEventListener('click',()=>{ m.remove(); showNameGenerator(); }); });
-
-  // Re-attach copy buttons
-  m.querySelectorAll('button:not(#ng-close):not(#ng-regen)').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (navigator.clipboard) navigator.clipboard.writeText(btn.textContent).catch(()=>{});
-      showToast('📋 Copied: ' + btn.textContent, 'success');
-    });
-  });
-}
 
 function refreshNamePanel() {
   // Show/hide custom input based on race selection
@@ -159,41 +111,15 @@ function refreshNamePanel() {
 }
 
 function rollOneName() {
-  const raceEl   = document.getElementById('namegen-race');
-  const genderEl = document.getElementById('namegen-gender');
-  const alignEl  = document.getElementById('namegen-align');
-  const customInput = document.getElementById('namegen-custom-type');
-  const display  = document.getElementById('namegen-result-name');
-  const sub      = document.getElementById('namegen-result-sub');
-  if (!display) return;
-
-  const isCustom  = raceEl && raceEl.value === 'other';
-  const customType = isCustom ? (customInput ? customInput.value.trim() || 'other' : 'other') : null;
-  const race  = (!isCustom && raceEl && raceEl.value !== 'random') ? raceEl.value : null;
-  const gender = genderEl ? genderEl.value : 'any';
-  const align  = alignEl  ? alignEl.value  : 'any';
-
-  const name = generateRandomName(race, customType, gender);
-
-  // Build subtitle: race · gender · alignment
-  const raceLbl   = race ? race.replace('_','-') : (isCustom ? (customType||'creature') : 'random');
-  const genderLbl = gender === 'any' ? '' : gender;
-  const alignLbl  = align  === 'any' ? '' : align;
-  const subParts  = [raceLbl, genderLbl, alignLbl].filter(Boolean);
-
-  display.textContent = name;
-  display.style.animation = 'none';
-  void display.offsetWidth;
-  display.style.animation = 'fadeIn 0.25s ease';
-  if (sub) sub.textContent = subParts.join(' · ');
-
-  // Copy to clipboard silently
-  if (navigator.clipboard) navigator.clipboard.writeText(name).catch(()=>{});
+  const race = document.getElementById('namegen-race').value, custom = document.getElementById('namegen-custom-type').value.trim();
+  const own = race === 'other';
+  document.getElementById('namegen-result-name').textContent = generateRandomName(own || race === 'random' ? null : race, own ? custom || 'other' : null, document.getElementById('namegen-gender').value);
+}
+function useRolledName() {
+  const name = document.getElementById('namegen-result-name').textContent, race = document.getElementById('namegen-race');
+  showAddNPC();
+  document.getElementById('anpc-name').value = name;
+  if (race.value !== 'random' && race.value !== 'other') document.getElementById('anpc-race').value = race.selectedOptions[0].textContent;
+  document.getElementById('anpc-role').focus();
 }
 
-function copyName(name) {
-  if (navigator.clipboard) navigator.clipboard.writeText(name).catch(()=>{});
-  // Also fill the NPC story hook with the name as a hint
-  const hook = document.getElementById('npc-gen-hook');
-  showToast('📋 ' + name, 'success');
-}

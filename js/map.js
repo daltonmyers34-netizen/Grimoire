@@ -4,7 +4,7 @@
 
 var mapState = defaultMapState();
 var mapTool = 'move';        // move | prop | fog | reveal | erase
-var mapSelectedProp = '🪨';
+var mapSelectedProp = '';
 var mapDrag = null;          // {kind:'token'|'prop', id, offX, offY}
 var mapFogPainting = false;
 var mapNeedsSync = false;
@@ -30,10 +30,10 @@ var mapAoEHover = null;      // cell under the cursor while the AoE tool is arme
 var mapSelectedAoE = { r: 4, color: '255,120,30' }; // radius in cells (20ft fireball default)
 
 var MAP_PROPS = [
-  '🪨','🌳','🌲','🌿','🪵','🔥','💧','⛰',
-  '🏠','🏛','⛺','🚪','🪟','🕯','🪑','🛏',
-  '📦','🛢','⚱','💰','⚰','🗝','🪜','⚓',
-  '🐴','🐺','🕸','💀','🦴','🩸','⭐','🕳'
+  '','','','','','','','',
+  '','','','','','','','',
+  '','','','','','','','',
+  '','','','','','','',''
 ];
 
 var MAP_GROUNDS = {
@@ -85,12 +85,12 @@ function mapBgImage(m) {
 
 function uploadBattleMapImage(file) {
   compressMapImage(file, function(dataUrl, kb) {
-    showToast('🖼 Uploading map...', 'info');
+    showToast('Uploading the picture', 'info');
     var apply = function(src, viaCloud) {
       mapState.bgImage = src;
       renderMap();
       syncMapState();
-      showToast('🖼 Map image set' + (viaCloud ? ' (cloud storage — full quality)' : ' (' + kb + ' KB inline)') + '. Toggle the grid with ▦.', 'success');
+      showToast('That\'s your battle map now', 'success');
     };
     if (window.uploadToStorage) {
       window.uploadToStorage(dataUrl, 'maps/battle-' + Date.now() + '.jpg').then(function(url) {
@@ -134,25 +134,19 @@ function toggleMapGrid() {
 // Battle map visibility: players only see it when you say so
 function toggleMapVisibility() {
   mapState.hiddenFromPlayers = !mapState.hiddenFromPlayers;
-  var btn = document.getElementById('map-vis-btn');
-  if (btn) {
-    btn.textContent = mapState.hiddenFromPlayers ? '🙈 Hidden from players' : '👁 Players see it';
-    btn.style.color = mapState.hiddenFromPlayers ? '#ff9090' : '';
-    btn.style.borderColor = mapState.hiddenFromPlayers ? 'rgba(224,80,80,0.4)' : '';
-  }
-  syncMapState();
-  showToast(mapState.hiddenFromPlayers ? '🙈 Battle map hidden — players see only the world map' : '👁 Battle map visible to players', 'info');
+  mapSyncControls(); syncMapState();
+  showToast(mapState.hiddenFromPlayers ? 'Players can\'t see this map now. They still have the world map.' : 'Players can see this map', 'info');
 }
 
 // World map: always available to players (town/region/continent)
 function uploadWorldMapImage(file) {
   compressMapImage(file, function(dataUrl, kb) {
-    showToast('🌍 Uploading world map...', 'info');
+    showToast('Uploading the picture', 'info');
     var apply = function(src, viaCloud) {
       worldMap.image = src;
       syncMapState();
       if (typeof renderWorldMapTab === 'function') renderWorldMapTab();
-      showToast('🌍 World map set' + (viaCloud ? ' (cloud storage — full quality)' : ' (' + kb + ' KB inline)') + ' — players can view it any time', 'success');
+      showToast('That\'s your world map now. Players can open it any time.', 'success');
     };
     if (window.uploadToStorage) {
       window.uploadToStorage(dataUrl, 'maps/world-' + Date.now() + '.jpg').then(function(url) {
@@ -164,19 +158,10 @@ function uploadWorldMapImage(file) {
 
 // World/Town map tab
 function renderWorldMapTab() {
-  var view = document.getElementById('worldmap-view');
-  if (!view) return;
-  var nameEl = document.getElementById('worldmap-name');
-  if (nameEl) nameEl.value = worldMap.name || '';
-  if (worldMap.image) {
-    view.innerHTML = '<img src="' + worldMap.image + '" style="max-width:100%;max-height:78vh;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;" onclick="zoomWorldMap()">' +
-      (worldMap.name ? '<div style="font-family:Cinzel,serif;font-size:15px;color:var(--gold);margin-top:8px;">' + esc(worldMap.name) + '</div>' : '');
-  } else {
-    view.innerHTML = '<div style="padding:60px 20px;color:var(--text-dim);border:2px dashed var(--border);border-radius:8px;">' +
-      '<div style="font-size:40px;margin-bottom:10px;">🌍</div>' +
-      '<div>No world/town map yet.</div>' +
-      '<div style="font-size:12px;margin-top:6px;">Upload an image, or hit ✨ Generate to draw one.</div></div>';
-  }
+  var view = document.getElementById('worldmap-view'); if (!view) return;
+  document.getElementById('worldmap-name').value = worldMap.name || '';
+  document.getElementById('worldmap-remove').hidden = !worldMap.image;
+  view.innerHTML = worldMap.image ? '<img src="' + esc(worldMap.image) + '" alt="World map" onclick="zoomWorldMap()">' : '<div class="empty-state">Players can open the world map on their phones whenever they like, even in a fight.</div>';
 }
 
 function zoomWorldMap() {
@@ -191,12 +176,12 @@ function zoomWorldMap() {
 
 function deleteWorldMap() {
   if (!worldMap.image) { showToast('No world map to delete', 'info'); return; }
-  if (!confirm('Delete the current world/town map? Players will no longer see it.')) return;
+  if (!confirm('Delete the world map? Players will lose it too.')) return;
   worldMap.image = null;
   worldMap.name = '';
   syncMapState();
   renderWorldMapTab();
-  showToast('🗑 World map deleted', 'info');
+  showToast('World map deleted', 'info');
 }
 
 // Keep old toolbar hook working
@@ -369,7 +354,7 @@ function generateWorldMap() {
     if (nameEl && !nameEl.value) nameEl.value = worldMap.name;
     syncMapState();
     renderWorldMapTab();
-    showToast('✨ ' + regionName + ' drawn — hit Generate again for a different land', 'success');
+    showToast('This is ' + regionName + '. Draw again for somewhere else.', 'success');
   };
   if (window.uploadToStorage) {
     window.uploadToStorage(dataUrl, 'maps/world-gen-' + Date.now() + '.jpg').then(function(url) { apply(url || dataUrl); });
@@ -385,14 +370,12 @@ function mapZoomBy(dir) {
   fitMapCanvas(); box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = cy * box.scrollHeight - box.clientHeight / 2;
 }
 function fitMapCanvas() {
-  var cv = document.getElementById('battle-map-canvas'); if (!cv || !cv.width) return; var box = cv.parentNode, w = box.clientWidth; if (!w) return; // tab not showing
-  var room = window.innerHeight * 0.76, body = cv.closest('.cv-body');
-  // In Combat View the whole map fits under the buttons, no scrolling to find someone
-  if (body) room = body.clientHeight - (box.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop) - 18;
-  var k = Math.min(w / cv.width, Math.max(300, room) / cv.height, 1.6) * mapZoom, px = Math.floor(cv.width * k) + 'px'; if (cv.style.width !== px) cv.style.width = px;
+  var cv = document.getElementById('battle-map-canvas'), box = document.getElementById('map-scroll'); if (!cv || !cv.width || !box || !box.clientWidth) return; // tab not showing
+  var k = Math.min(box.clientWidth / cv.width, box.clientHeight / cv.height, 2) * mapZoom, px = Math.floor(cv.width * k) + 'px'; if (cv.style.width !== px) { cv.style.width = px; cancelAnimationFrame(fitMapCanvas.again); fitMapCanvas.again = requestAnimationFrame(renderMap); } // names keep their size
 }
 window.addEventListener('resize', fitMapCanvas);
-function toggleMapSetup(btn) { var on = document.getElementById('tab-map').classList.toggle('show-setup'); btn.setAttribute('aria-expanded', on); fitMapCanvas(); }
+document.addEventListener('DOMContentLoaded', function() { if (window.ResizeObserver) new ResizeObserver(fitMapCanvas).observe(document.getElementById('map-scroll')); });
+function toggleMapSetup(btn) { var on = document.getElementById('tab-map').classList.toggle('show-setup'); btn.setAttribute('aria-expanded', on); btn.textContent = on ? 'Close' : 'Change map'; }
 function renderMap() {
   var canvas = document.getElementById('battle-map-canvas');
   if (!canvas) return;
@@ -475,7 +458,7 @@ function drawMapBuildings(ctx, m) {
     ctx.fillRect(px + pw / 2 - 4, py + ph - 7, 8, 5);
     // label — crisp canvas text with outline
     if (b.name) {
-      ctx.font = 'bold ' + Math.max(11, Math.floor(m.cell * 0.30)) + 'px Cinzel, serif';
+      ctx.font = 'bold ' + Math.max(11, Math.floor(m.cell * 0.30)) + 'px "Alegreya Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3.5;
@@ -550,7 +533,7 @@ function drawMapAoE(ctx, m) {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.9)';
-    ctx.font = 'bold ' + Math.floor(m.cell * 0.28) + 'px Cinzel, serif';
+    ctx.font = 'bold ' + Math.floor(m.cell * 0.28) + 'px "Alegreya Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText((p.r * 5) + 'ft', cx, cy);
@@ -576,7 +559,7 @@ function drawMapMeasure(ctx, m) {
   var ft = straight * 5 + diag * 5 + Math.floor(diag / 2) * 5;
   var label = ft + ' ft';
   var mx = (x0 + x1) / 2, my = (y0 + y1) / 2 - 12;
-  ctx.font = 'bold 15px Cinzel, serif';
+  ctx.font = 'bold 15px "Alegreya Sans", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineWidth = 4;
@@ -741,7 +724,7 @@ function drawMapTokens(ctx, m, forPlayers) {
       ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold ' + Math.floor(m.cell * 0.15) + 'px Cinzel, serif';
+      ctx.font = 'bold ' + Math.floor(m.cell * 0.15) + 'px "Alegreya Sans", sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('C', cx + r * 0.72, cy - r * 0.72 + 0.5);
     }
@@ -757,22 +740,15 @@ function drawMapTokens(ctx, m, forPlayers) {
       ctx.restore();
     } else {
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold ' + Math.floor(m.cell * 0.3) + 'px Cinzel, serif';
+      ctx.font = 'bold ' + Math.floor(m.cell * 0.3) + 'px "Alegreya Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       var initials = String(t.name).split(' ').map(function(w){ return w[0]; }).join('').toUpperCase().slice(0, 2);
-      ctx.fillText(t.dead ? '💀' : initials, cx, cy);
+      if (t.dead) drawFallen(ctx, cx, cy, r); else ctx.fillText(initials, cx, cy);
     }
     ctx.globalAlpha = 1;
-    // name label
-    ctx.font = Math.floor(m.cell * 0.22) + 'px Cinzel, serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-    ctx.lineWidth = 2.5;
-    var label = t.name.length > 10 ? t.name.slice(0, 10) + '…' : t.name;
-    ctx.strokeText(label, cx, cy + r + 9);
-    ctx.fillText(label, cx, cy + r + 9);
   });
+  drawTokenNames(ctx, tokens.map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: m.cell * 0.38, name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
 }
 
 function drawMapFog(ctx, m, forPlayers) {
@@ -787,21 +763,14 @@ function drawMapFog(ctx, m, forPlayers) {
 // ─── Tools / toolbar ─────────────────────────────────────────
 function setMapTool(tool) {
   mapTool = tool;
-  document.querySelectorAll('.map-tool-btn').forEach(function(b) {
-    b.classList.toggle('active', b.dataset.tool === tool);
-  });
-  var palette = document.getElementById('map-prop-palette');
-  if (palette) palette.style.display = tool === 'prop' ? 'flex' : 'none';
-  var aoePal = document.getElementById('map-aoe-palette');
-  if (aoePal) aoePal.style.display = tool === 'aoe' ? 'flex' : 'none';
-  var canvas = document.getElementById('battle-map-canvas');
-  if (canvas) canvas.style.cursor = tool === 'move' ? 'grab' : tool === 'erase' ? 'not-allowed' : 'crosshair';
+  document.querySelectorAll('.map-tool-btn').forEach(function(b) { b.classList.toggle('active', b.dataset.tool === tool); });
+  document.querySelectorAll('.map-ctx').forEach(function(r) { r.hidden = r.dataset.for.split(' ').indexOf(tool) < 0; });
+  document.getElementById('battle-map-canvas').style.cursor = tool === 'move' ? 'grab' : 'crosshair';
 }
 
 function setMapAoE(radiusFt, color, btn) {
   mapSelectedAoE = { r: radiusFt / 5, color: color };
-  document.querySelectorAll('.map-aoe-btn').forEach(function(b) { b.classList.remove('active'); });
-  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.map-aoe-btn').forEach(function(b) { b.setAttribute('aria-pressed', b === btn); });
 }
 
 function setMapProp(icon, btn) {
@@ -833,7 +802,7 @@ function mapFogAll() {
   mapState.fog = fog;
   renderMap();
   syncMapState();
-  showToast('Map fully fogged — reveal as players explore', 'info');
+  showToast('All fog. Clear it as they explore.', 'info');
 }
 
 function mapClearFog() {
@@ -850,7 +819,7 @@ function mapClearProps() {
 }
 
 function mapNewMap() {
-  if (!confirm('Start a fresh map? Props, fog, and token positions will be cleared.')) return;
+  if (!confirm('Clear the whole map?')) return;
   var ground = mapState.ground, cols = mapState.cols, rows = mapState.rows;
   mapState = defaultMapState();
   mapState.ground = ground; mapState.cols = cols; mapState.rows = rows;
@@ -863,7 +832,7 @@ function mapResetTokens() {
   mapState.tokens = {};
   renderMap();
   syncMapState();
-  showToast('Tokens re-placed: allies bottom, enemies top', 'info');
+  showToast('Everyone is back at the start', 'info');
 }
 
 // ─── Mouse interaction ───────────────────────────────────────
@@ -909,7 +878,7 @@ function mapResizeProp(p, delta) {
   p.cells = next;
   renderMap();
   syncMapState();
-  showToast(p.icon + ' now ' + next + '×' + next + ' (' + (next * 5) + ' ft)', 'info');
+  showToast('Now ' + (next * 5) + ' ft across', 'info');
 }
 
 function mapPaintFog(pt, reveal) {
@@ -1053,7 +1022,7 @@ function mapMouseUp() {
       if (clash) {
         mapState.tokens[mapDrag.id] = { x: mapDrag.fromX, y: mapDrag.fromY };
         renderMap();
-        showToast('🚫 Square occupied — token snapped back', 'warn');
+        showToast('Someone is standing there', 'warn');
         mapDrag = null; mapFogPainting = false; mapNeedsSync = false;
         return;
       }
@@ -1172,12 +1141,12 @@ function initMapTab() {
         hit.cells = next;
         renderMap();
         syncMapState();
-        showToast(hit.icon + ' now ' + next + '×' + next + ' (' + (next * 5) + ' ft)', 'info');
+        showToast('Now ' + (next * 5) + ' ft across', 'info');
         return;
       }
       var bhit = mapHitBuilding(pt);
       if (bhit) {
-        var name = prompt('Building name:', bhit.name || '');
+        var name = prompt('What is this building?', bhit.name || '');
         if (name === null) return;
         bhit.name = name.trim();
         renderMap();
@@ -1197,11 +1166,9 @@ function initMapTab() {
       gsel.innerHTML = Object.keys(MAP_GROUNDS).map(function(k) {
         return '<option value="' + k + '">' + MAP_GROUNDS[k].label + '</option>';
       }).join('');
-      gsel.value = mapState.ground;
     }
-    var mc = document.getElementById('map-cols'); if (mc) mc.value = mapState.cols;
-    var mr = document.getElementById('map-rows'); if (mr) mr.value = mapState.rows;
   }
+  mapSyncControls();
   renderMap();
   renderSavedMaps();
   // First render may have auto-placed new tokens — push them to players
@@ -1212,10 +1179,13 @@ function initMapTab() {
 // MAP GENERATORS — procedural dungeon / tavern / forest
 // ============================================================
 
+// Keep the "Change map" controls honest about the map that's showing
 function mapSyncControls() {
-  var gsel = document.getElementById('map-ground'); if (gsel) gsel.value = mapState.ground;
-  var mc = document.getElementById('map-cols'); if (mc) mc.value = mapState.cols;
-  var mr = document.getElementById('map-rows'); if (mr) mr.value = mapState.rows;
+  var set = function(id, v) { var e = document.getElementById(id); if (e && document.activeElement !== e) e.value = v; };
+  set('map-ground', mapState.ground); set('map-cols', mapState.cols); set('map-rows', mapState.rows);
+  var v = document.getElementById('map-vis-btn'), a = document.getElementById('auto-reveal-btn');
+  if (v) { v.textContent = mapState.hiddenFromPlayers ? 'Hidden from players' : 'Players see this map'; v.setAttribute('aria-pressed', !!mapState.hiddenFromPlayers); }
+  if (a) a.setAttribute('aria-pressed', !!mapState.autoReveal);
 }
 
 function mapRandInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
@@ -1284,7 +1254,7 @@ function mapGenDungeon() {
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast('⚒ Dungeon generated — ' + rooms.length + ' rooms. Reroll if it isn\'t right!', 'success');
+  showToast('A dungeon with ' + rooms.length + ' rooms. Not right? Make another.', 'success');
 }
 
 function mapGenTavern() {
@@ -1325,7 +1295,7 @@ function mapGenTavern() {
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast('🍺 Tavern generated — bar\'s at the top, door\'s at the bottom', 'success');
+  showToast('The bar is at the top and the door is at the bottom', 'success');
 }
 
 function mapGenForest() {
@@ -1364,14 +1334,14 @@ function mapGenForest() {
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast('🌲 Forest generated — reroll for a new layout', 'success');
+  showToast('Not right? Make another.', 'success');
 }
 
 // ============================================================
 // SAVED MAPS — prep maps ahead of the session
 // ============================================================
 function saveCurrentMap() {
-  if (mapState.gorge || mapState.place) { showToast('This place is already remembered. Find it under Living Table.', 'info'); return; }
+  if (mapState.gorge || mapState.place) { showToast('This place is already remembered. You can find it on the 3D table page.', 'info'); return; }
   var name = prompt('Name this map:', '');
   if (name === null) return;
   name = name.trim() || 'Untitled Map';
@@ -1390,14 +1360,14 @@ function saveCurrentMap() {
   };
   var existing = savedMaps.findIndex(function(sm) { return sm.name === name; });
   if (existing >= 0) {
-    if (!confirm('A map named "' + name + '" exists. Overwrite it?')) return;
+    if (!confirm('Replace the ' + name + ' you saved before?')) return;
     savedMaps[existing] = snapshot;
   } else {
     savedMaps.push(snapshot);
   }
   renderSavedMaps();
   syncMapState();
-  showToast('💾 Map "' + name + '" saved', 'success');
+  showToast('Saved ' + name, 'success');
 }
 
 function loadSavedMap(idx) {
@@ -1416,7 +1386,7 @@ function loadSavedMap(idx) {
   var mr = document.getElementById('map-rows'); if (mr) mr.value = mapState.rows;
   renderMap();
   syncMapState();
-  showToast('Map "' + sm.name + '" loaded', 'success');
+  showToast(sm.name + ' is on the table', 'success');
 }
 
 function deleteSavedMap(idx) {
@@ -1429,22 +1399,10 @@ function deleteSavedMap(idx) {
 }
 
 function renderSavedMaps() {
-  var grid = document.getElementById('saved-maps-grid');
-  if (!grid) return;
-  if (!savedMaps || !savedMaps.length) {
-    grid.innerHTML = '<div style="color:var(--text-dim);font-size:13px;padding:8px;">No saved maps yet. Build a map, then click "Save Map" to keep it for later.</div>';
-    return;
-  }
-  grid.innerHTML = savedMaps.map(function(sm, i) {
-    var groundLabel = (MAP_GROUNDS[sm.ground] || {}).label || sm.ground;
-    return '<div class="preset-card" onclick="loadSavedMap(' + i + ')">' +
-      '<div class="preset-card-name">🗺 ' + sm.name + '</div>' +
-      '<div class="preset-card-meta" style="margin-top:4px;">' + groundLabel + ' · ' + sm.cols + '×' + sm.rows + ' · ' + (sm.props || []).length + ' props' + ((sm.walls || []).length ? ' · walls' : '') + '</div>' +
-      '<div style="margin-top:6px;display:flex;gap:6px;">' +
-        '<button onclick="event.stopPropagation();loadSavedMap(' + i + ')" style="font-size:10px;color:var(--gold);background:rgba(212,175,55,0.1);border:1px solid rgba(212,175,55,0.3);border-radius:3px;padding:3px 8px;cursor:pointer;">Load</button>' +
-        '<button onclick="event.stopPropagation();deleteSavedMap(' + i + ')" style="font-size:10px;color:var(--blood-light);background:none;border:none;cursor:pointer;padding:0;">✕ Delete</button>' +
-      '</div>' +
-    '</div>';
+  var grid = document.getElementById('saved-maps-grid'); if (!grid) return;
+  grid.innerHTML = (savedMaps || []).map(function(sm, i) {
+    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(sm.name) + '</div><div class="preset-card-meta">' + esc((MAP_GROUNDS[sm.ground] || {}).label || sm.ground || '') + ', ' + sm.cols + ' by ' + sm.rows + '</div>' +
+      '<div class="chips" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="loadSavedMap(' + i + ')">Use it</button><button class="btn btn-ghost btn-sm" onclick="deleteSavedMap(' + i + ')">Delete</button></div></div>';
   }).join('');
 }
 
@@ -1538,16 +1496,16 @@ function mapGenTown() {
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast('🏘 Town generated — ' + placed.length + ' buildings. Double-click any building to rename it.', 'success');
+  showToast(placed.length + ' buildings. Double-click one to rename it.', 'success');
 }
 
 // Optional: let the AI re-flavor all building names (needs API key)
 async function mapAIRenameBuildings() {
   var m = mapState;
   var named = (m.buildings || []).filter(function(b) { return b.type !== 'house'; });
-  if (!named.length) { showToast('No labeled buildings on the map — generate a town first', 'info'); return; }
+  if (!named.length) { showToast('Make a town first', 'info'); return; }
   try {
-    showToast('✨ Asking the AI for fresh names...', 'info');
+    showToast('Thinking of names', 'info');
     var list = named.map(function(b, i) { return (i + 1) + '. ' + b.type; }).join('\n');
     var raw = await callClaudeAPI(
       'Invent evocative D&D fantasy establishment names for these buildings in a small town. Reply with ONLY a JSON array of strings in the same order, no other text. Keep each under 26 characters.\n' + list, 1000);
@@ -1555,8 +1513,8 @@ async function mapAIRenameBuildings() {
     named.forEach(function(b, i) { if (names[i]) b.name = String(names[i]).slice(0, 30); });
     renderMap();
     syncMapState();
-    showToast('✨ Buildings renamed!', 'success');
+    showToast('The buildings have new names', 'success');
   } catch(e) {
-    showToast('AI rename failed: ' + e.message, 'danger');
+    showToast('That didn\'t work: ' + e.message, 'danger');
   }
 }

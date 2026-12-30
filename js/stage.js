@@ -120,8 +120,8 @@ function stageBuild() {
   if (s.template !== 'board') { mapState = freshStageMap(s.template); placeOnBanks(true); }
   stageDraft = ''; stageOverride = {};
   stageRefresh(); finishRosterChange();
-  logCombat('🎬 ' + s.name, 'round');
-  showToast('🎬 ' + s.name + ' is on the table', 'success');
+  logCombat('' + s.name, 'round');
+  showToast(s.name + ' is on the table', 'success');
 }
 function restorePrevMap() {
   if (!onStage(mapState)) return;
@@ -134,7 +134,7 @@ function stageGo(id) {
   if (s.template !== 'board') { mapState = s.map ? JSON.parse(JSON.stringify(s.map)) : freshStageMap(s.template); mapState.hiddenFromPlayers = false; keepLiveTokens(); placeOnBanks(false); }
   else restorePrevMap();
   stage.liveId = id; stageRefresh();
-  showToast('🎬 Back to ' + s.name + (gorgeBroken(s.bridge.cuts) ? '. The bridge is still down.' : s.step && PLACES[s.template] ? '. ' + PLACES[s.template].steps[s.step - 1].now + '.' : ''), 'success');
+  showToast('Back to ' + s.name + (gorgeBroken(s.bridge.cuts) ? '. The bridge is still down.' : s.step && PLACES[s.template] ? '. ' + PLACES[s.template].steps[s.step - 1].now + '.' : ''), 'success');
 }
 function keepLiveTokens() { Object.keys(mapState.tokens).forEach(function(id) { if (!combatants.some(function(c) { return String(c.id) === id; })) delete mapState.tokens[id]; }); }
 function stageLeave(quiet) {
@@ -170,11 +170,11 @@ function stageCutRope(k) {
     s.fallen = { ids: who.map(function(c) { return c.id; }), done: !who.length, dmg: {} };
     who.forEach(function(c) { if (!s.fates[c.id]) s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; });
     var fell = who.filter(function(c) { return s.fates[c.id] === 'floor'; }).map(function(c) { return c.name; });
-    logCombat('💥 The bridge comes down' + (fell.length ? '. ' + fell.join(', ') + (fell.length > 1 ? ' fall' : ' falls') + ' into the gorge' : ''), 'damage');
+    logCombat('The bridge comes down' + (fell.length ? '. ' + fell.join(', ') + (fell.length > 1 ? ' fall' : ' falls') + ' into the gorge' : ''), 'damage');
     stageRefresh(); if (late.length) stageAskSaves(late, 'dex', s.dc || 12, 'bridge', 'The bridge is going', 'Grab a rope!');
     return;
   }
-  s.fates = {}; logCombat('🪢 A rope is cut. The bridge lurches, and holds.', 'round'); stageRefresh();
+  s.fates = {}; logCombat('A rope is cut. The bridge lurches, and holds.', 'round'); stageRefresh();
   stageCallSaves(true);
 }
 // Everyone in danger rolls: heroes on their own phones, the rest in the DM's roll box
@@ -194,7 +194,7 @@ function stageAskSaves(who, ability, dc, tag, title, shout) {
       function(r) { foes.forEach(function(f) { delete _stageFoes[tag + ':' + f.id]; }); var now = liveScene(); if (!now || !s || now.id !== s.id || now.step !== step) return;
         foes.forEach(function(f) { var c = combatants.find(function(x) { return x.id === f.id; }); if (c && r[String(c.id)] !== undefined) resolveSaveOutcome(c, ability, dc, r[String(c.id)], { tag: tag, source: title }); }); stageRefresh(); });
   }
-  if (heroes.length) showToast('🎲 ' + heroes.map(function(c) { return c.name; }).join(', ') + ': ' + ability.toUpperCase() + ' save, DC ' + dc + '. Their phones are asking now.', 'info');
+  if (heroes.length) showToast(heroes.map(function(c) { return c.name; }).join(', ') + (heroes.length === 1 ? ' has' : ' have') + ' to make a ' + ABILITY[ability] + ' save. Their phones are asking.', 'info');
   stageRefresh();
 }
 function stageMendBridge() {
@@ -207,7 +207,7 @@ function stageCallSaves(auto) {
   if (!who.length) { if (auto !== true) showToast('Nobody is on the bridge', 'info'); return; }
   var s = liveScene(); s.dc = dc; dropStageSaves('bridge'); stageAskSaves(who, 'dex', dc, 'bridge', 'The bridge is going', 'Grab a rope!');
 }
-function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (!s) return; if (tag === 'place' && s.hit && !s.hit.done) { s.fates[c.id] = passed ? 'saved' : 'hit'; stageRefresh(); if (s.hit.ids.every(function(id) { return !savePending('place', id); })) showToast('All the saves are in. Roll the damage and press Apply on the Living Table tab.', 'success'); return; } if (tag !== 'bridge' || (s.fallen && s.fallen.done)) return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
+function stageSaveOutcome(tag, c, passed) { var s = liveScene(); if (!s) return; if (tag === 'place' && s.hit && !s.hit.done) { s.fates[c.id] = passed ? 'saved' : 'hit'; stageRefresh(); if (s.hit.ids.every(function(id) { return !savePending('place', id); })) showToast('All the saves are in. Roll the damage and press Apply on the 3D table page.', 'success'); return; } if (tag !== 'bridge' || (s.fallen && s.fallen.done)) return; s.fates[c.id] = passed ? 'cling' : 'floor'; stageRefresh(); }
 function stageFate(id, f) { var s = liveScene(); if (!s) return; s.fates[id] = f; stageRefresh(); }
 function stageRollFall() {
   var r = rollDiceExpr('4d6'), i = document.getElementById('stage-fall-dmg'); if (i) i.value = r.total;
@@ -223,7 +223,7 @@ function stageApplyFall() {
     var def = applyDamageWithDefenses(c, n, 'bludgeoning'), res = applyHpDamage(c, def.taken, {});
     if (def.taken > 0) checkConcentration(c, def.taken);
     if (n > 0) { c.conditions = c.conditions || []; if (c.conditions.indexOf('Prone') < 0) c.conditions.push('Prone'); }
-    logCombat('🪨 ' + c.name + ' hits the rocks: ' + def.taken + ' bludgeoning' + (def.notes.concat(res.notes).length ? ' · ' + def.notes.concat(res.notes).join(' · ') : ''), 'damage');
+    logCombat(c.name + ' hit the rocks for ' + def.taken + also(def.notes.concat(res.notes)), 'damage');
   });
   s.fallen.done = true; renderCombatants(); stageRefresh();
 }
@@ -238,7 +238,7 @@ function stageStep() {
   dropStageSaves('place');
   s.fates = {}; s.hit = { ids: who.map(function(c) { return c.id; }), done: !who.length };
   logCombat(st.log, 'damage'); stageRefresh();
-  if (who.length) stageHitSaves(); else showToast('Nobody was in the way. If someone should be, add them on the Living Table tab.', 'info');
+  if (who.length) stageHitSaves(); else showToast('Nobody was in the way. If someone should be, add them on the 3D table page.', 'info');
 }
 // The DM says someone else was caught in it too
 function stageCatch(id) {
@@ -264,7 +264,7 @@ function stageApplyHit(none) {
   if (!none) { snapshotBeforeAction(st.title.toLowerCase()); s.hit.ids.forEach(function(id) {
     var c = combatants.find(function(x) { return x.id === id; }), f = s.fates[id] || 'hit'; if (!c || f === 'safe' || (f === 'saved' && !st.half)) return;
     var def = applyDamageWithDefenses(c, f === 'saved' ? Math.floor(n / 2) : n, st.type), res = applyHpDamage(c, def.taken, {}); if (def.taken > 0) checkConcentration(c, def.taken);
-    var notes = def.notes.concat(res.notes); logCombat(c.name + ' takes ' + def.taken + ' ' + st.type + (f === 'saved' ? ' (saved)' : '') + (notes.length ? ' · ' + notes.join(' · ') : ''), 'damage'); }); }
+    var notes = def.notes.concat(res.notes); logCombat(c.name + ' took ' + def.taken + ' ' + st.type + (f === 'saved' ? ', after a good save' : '') + also(notes), 'damage'); }); }
   s.hit.done = true; renderCombatants(); stageRefresh();
 }
 function momentHTML(s) {

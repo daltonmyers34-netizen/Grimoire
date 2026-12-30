@@ -7,8 +7,6 @@ let round = 0;
 let combatActive = false;
 let hpTargetId = null;
 let condTargetId = null;
-let partySidebarOpen = false;
-let hoverCardTimeout = null;
 let npcs = [];
 let shops = [];   // merchant inventories (trading)
 let trades = [];  // trade offers in flight (DM inbox + player-facing)
@@ -62,10 +60,8 @@ let battlePresets = JSON.parse(localStorage.getItem('dm_presets') || '[]');
 let combatLog = [];
 let diceHistory = [];
 let diceAdvMode = 'normal';
-let lootSessionLog = [];
 let pendingLootEntries = [];
 let partyInventory = JSON.parse(localStorage.getItem('dm-party-inventory') || '[]');
-let timerInterval = null, timerSeconds = 0, timerRunning = false;
 let xpLog = [], totalXP = 0;
 let pendingXP = []; // XP from slain enemies, banked on death, awarded to the party in one click
 let lastGeneratedNPC = null;
@@ -75,7 +71,6 @@ let savedMaps = [];
 let quests = [];
 let homebrewSpells = JSON.parse(localStorage.getItem('dm_homebrew_spells') || '[]');
 let worldMap = { image: null, name: '' };
-let diceOverlayExpanded = true;
 let worldTotalHours = 6;
 let worldSeason = 0;
 let lastGeneratedLocation = null;
@@ -83,7 +78,6 @@ let turnTimerActive = false;
 let turnTimerSecs = 0;
 let turnTimerInt = null;
 let aoeSelected = new Set();
-let widgetDieSides = 20;
 let acSelectedIdx = -1;
 
 // ============================================================
@@ -102,22 +96,76 @@ function esc(s) {
 }
 
 // ============================================================
-// TABS - BUG FIX: Accept explicit tabName, use it to set active tab
-// Original bug: used implicit `event` global which fails in Firefox
+// FINDING YOUR WAY AROUND
+// Six areas in the top bar; an area with more than one page gets a second row.
+// switchTab('npcs') works from anywhere: it opens the right area by itself.
 // ============================================================
+const AREAS = {
+  play:   { label: 'Play',    tabs: { initiative: 'Fight', map: 'Map', stage: '3D table' } },
+  party:  { label: 'Party',   tabs: { party: 'Party' } },
+  world:  { label: 'World',   tabs: { npcs: 'People', locations: 'Places', worldmap: 'Map', world: 'Time and weather' } },
+  story:  { label: 'Story',   tabs: { quests: 'Quests', notes: 'Notes' } },
+  loot:   { label: 'Loot',    tabs: { loot: 'Loot and shops', xp: 'Experience' } },
+  lookup: { label: 'Look up', tabs: { reference: 'Rules' } }
+};
+const lastTabIn = {};
+function areaOf(tab) { return Object.keys(AREAS).find(function(k) { return AREAS[k].tabs[tab]; }) || 'play'; }
+function openArea(area) { switchTab(lastTabIn[area] || Object.keys(AREAS[area].tabs)[0]); }
+
 function switchTab(name) {
-  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-  const section = document.getElementById('tab-' + name);
-  if (section) section.classList.add('active');
-  // Find and activate the matching nav tab (match the quoted name so 'world' doesn't hit 'worldmap')
-  const tab = document.querySelector(".nav-tab[onclick*=\"switchTab('" + name + "')\"]");
-  if (tab) tab.classList.add('active');
-  if (name === 'map' && typeof initMapTab === 'function') initMapTab();
+  if (name === 'dice') { togglePop('dice-pop', true); return; }
+  if (!document.getElementById('tab-' + name)) name = 'initiative';
+  const area = areaOf(name), fight = name === 'initiative' || name === 'map';
+  lastTabIn[area] = name;
+  try { sessionStorage.setItem('dm_tab', name); } catch (e) {}
+  document.body.dataset.area = area; document.body.dataset.tab = name;
+  document.querySelectorAll('.section').forEach(function(s) {
+    s.classList.toggle('active', s.id === 'tab-' + name || (fight && (s.id === 'tab-initiative' || s.id === 'tab-map')));
+  });
+  document.getElementById('play').classList.toggle('on', fight);
+  document.querySelectorAll('.nav-tab').forEach(function(t) {
+    const on = t.dataset.area === area; t.classList.toggle('active', on);
+    if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
+  });
+  const tabs = AREAS[area].tabs, keys = Object.keys(tabs);
+  document.getElementById('sub-bar').hidden = keys.length < 2;
+  document.querySelector('.sub-tabs').innerHTML = keys.length < 2 ? '' : keys.map(function(k) {
+    return '<button class="sub-tab' + (k === name || (fight && k === 'initiative' && name === 'map' && window.innerWidth > 960) ? ' active' : '') + (k === 'map' ? ' only-narrow' : '') + '" onclick="switchTab(\'' + k + '\')">' + tabs[k] + '</button>';
+  }).join('');
+  closePops();
+  if (!fight) window.scrollTo(0, 0);
+  if (fight && typeof initMapTab === 'function') initMapTab();
   if (name === 'worldmap' && typeof renderWorldMapTab === 'function') renderWorldMapTab();
-  if (name === 'sounds' && typeof renderAmbientToggle === 'function') renderAmbientToggle();
   if (name === 'loot') { if (typeof renderShopsPanel === 'function') renderShopsPanel(); if (typeof renderTradeInbox === 'function') renderTradeInbox(); }
 }
+function buildNav() {
+  document.querySelector('.nav-tabs').innerHTML = Object.keys(AREAS).map(function(k) {
+    return '<button class="nav-tab" data-area="' + k + '" onclick="openArea(\'' + k + '\')">' + AREAS[k].label + '<span class="count" id="nav-count-' + k + '"></span></button>';
+  }).join('');
+}
+
+// Little menus that hang off a button. One open at a time; a click elsewhere or Escape closes it.
+function togglePop(id, open) {
+  const el = document.getElementById(id), show = open === undefined ? el.hidden : open;
+  closePops();
+  el.hidden = !show;
+  const btn = document.querySelector('[onclick*="' + id + '"]'); if (btn) btn.setAttribute('aria-expanded', show);
+}
+function closePops() {
+  document.querySelectorAll('.pop').forEach(function(p) { p.hidden = true; });
+  document.querySelectorAll('[aria-expanded][onclick*="-pop"]').forEach(function(b) { b.setAttribute('aria-expanded', 'false'); });
+}
+document.addEventListener('click', function(e) {
+  if (e.target.closest('[onclick*="togglePop"], #dice-pop')) return;
+  closePops();
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key !== 'Escape') return;
+  closePops();
+  ['hp-modal', 'cond-modal', 'modal-aoe', 'sessions-modal', 'encounter-modal'].forEach(function(id) { closeModal(id); });
+  // Menus and pickers close too. Not the ones with work in them: a roll, a sheet, the creature editor.
+  ['dm-act-modal', 'dm-check-modal', 'lair-action-modal', 'boss-phase-modal', 'dm-offer-modal', 'npc-detail-overlay'].forEach(function(id) { var el = document.getElementById(id); if (!el) return; if (id === 'npc-detail-overlay') el.classList.remove('show'); else el.remove(); });
+});
 
 // ============================================================
 // MODAL - BUG FIX: Accept modal ID parameter
@@ -145,35 +193,13 @@ function closeModal(modalId) {
 // ============================================================
 // TOAST NOTIFICATIONS
 // ============================================================
+let _toastTimer = null;
 function showToast(msg, type) {
-  if (!type) type = 'info';
-  const existing = document.getElementById('dm-toast');
-  if (existing) existing.remove();
-  const toast = document.createElement('div');
-  toast.id = 'dm-toast';
-  const bg = type === 'success' ? 'rgba(46,204,113,0.18)' : type === 'danger' ? 'rgba(224,80,80,0.18)' : 'rgba(212,175,55,0.15)';
-  const border = type === 'success' ? '#2ecc71' : type === 'danger' ? '#e05050' : 'var(--gold)';
-  toast.style.cssText = 'position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:9999;' +
-    'background:' + bg + ';border:1px solid ' + border + ';border-radius:8px;padding:10px 18px;' +
-    'font-family:Cinzel,serif;font-size:13px;color:#f0e6cc;text-align:center;' +
-    'backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);' +
-    'box-shadow:0 4px 20px rgba(0,0,0,0.6);width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;' +
-    'animation:traySlideIn 0.25s ease-out;';
-  toast.textContent = msg;
-  document.body.appendChild(toast);
-  setTimeout(function() { if (toast.parentNode) toast.style.opacity = '0'; }, 2700);
-  setTimeout(function() { if (toast.parentNode) toast.remove(); }, 3000);
-}
-
-// ============================================================
-// SYNC INDICATOR
-// ============================================================
-function showSyncIndicator() {
-  const el = document.getElementById('sync-indicator');
-  if (el) {
-    el.style.display = 'inline-block';
-    setTimeout(function() { el.style.display = 'none'; }, 2000);
-  }
+  let t = document.getElementById('dm-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'dm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.className = type || 'info'; t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(function() { t.style.opacity = '0'; _toastTimer = setTimeout(function() { t.remove(); }, 350); }, Math.max(3000, String(msg).length * 55));
 }
 
 // ============================================================
@@ -182,35 +208,19 @@ function showSyncIndicator() {
 window.ANTHROPIC_KEY = localStorage.getItem('dm_api_key') || '';
 
 function promptAPIKey() {
-  const existing = document.getElementById('api-key-panel');
-  if (existing) { existing.style.display = 'block'; apiKeyStatus('', ''); return; }
-  const panel = document.createElement('div');
-  panel.id = 'api-key-panel';
-  panel.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);' +
-    'z-index:9999;background:linear-gradient(135deg,#1a0f06,#2a1a0a);border:1px solid var(--gold);' +
-    'border-radius:12px;padding:24px;width:min(360px,90vw);box-shadow:0 8px 40px rgba(0,0,0,0.9);';
-  panel.innerHTML =
-    '<div style="font-family:Cinzel,serif;font-size:15px;color:var(--gold);margin-bottom:8px;">🔑 AI API Key</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:12px;line-height:1.5;">' +
-    'For the AI helpers: NPCs, encounters, locations, building names and character sheet import.<br>' +
-    'Paste an <strong style="color:#ffe066;">Anthropic</strong> key (<code style="color:#90c8ff;">sk-ant-</code>) from ' +
-    '<a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:#90c8ff;">the Claude Console</a>, ' +
-    'or an <strong style="color:#ffe066;">OpenRouter</strong> key (<code style="color:#90c8ff;">sk-or-</code>) from ' +
-    '<a href="https://openrouter.ai/keys" target="_blank" rel="noopener" style="color:#90c8ff;">openrouter.ai/keys</a>.<br>' +
-    'It stays in this browser only. It is never saved with your campaign or sent to players.</div>' +
-    '<input id="api-key-input" type="password" autocomplete="off" placeholder="sk-ant-... or sk-or-..." ' +
-    'style="width:100%;padding:10px;background:rgba(0,0,0,0.4);border:1px solid rgba(212,175,55,0.3);' +
-    'border-radius:6px;color:#f0e6cc;font-size:13px;margin-bottom:12px;" ' +
-    'value="' + esc(window.ANTHROPIC_KEY) + '">' +
-    '<div id="api-key-status" role="status" style="font-size:13px;line-height:1.5;margin-bottom:12px;display:none;"></div>' +
-    '<div style="display:flex;gap:8px;">' +
-    '<button onclick="saveAPIKey()" style="flex:1;padding:10px;background:var(--gold);color:#1a0f06;' +
-    'border:none;border-radius:6px;font-family:Cinzel,serif;font-size:12px;cursor:pointer;font-weight:bold;">Save Key</button>' +
-    '<button onclick="document.getElementById(\'api-key-panel\').style.display=\'none\'" ' +
-    'style="padding:10px 14px;background:transparent;border:1px solid rgba(255,255,255,0.15);' +
-    'border-radius:6px;color:var(--text-dim);cursor:pointer;font-size:12px;">Cancel</button></div>';
-  document.body.appendChild(panel);
+  closeAPIKey();
+  const el = document.createElement('div');
+  el.id = 'api-key-panel'; el.className = 'modal-overlay show'; el.style.zIndex = '2800';
+  el.innerHTML = '<div class="modal" style="width:460px;"><h3>AI key</h3>' +
+    '<p>Only needed for the helpers that write NPCs, encounters and places, and read character sheets.</p>' +
+    '<p class="note" style="margin:8px 0;">Paste an Anthropic key (sk-ant-) from <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">the Claude Console</a>, or an OpenRouter key (sk-or-) from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai</a>. It stays in this browser: it is never saved with the campaign or sent to players.</p>' +
+    '<input id="api-key-input" type="password" autocomplete="off" aria-label="API key" placeholder="sk-ant-... or sk-or-..." value="' + esc(window.ANTHROPIC_KEY) + '">' +
+    '<div id="api-key-status" role="status" style="margin-top:10px;display:none;"></div>' +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="saveAPIKey()">Save key</button><button class="btn btn-ghost" onclick="closeAPIKey()">Cancel</button></div></div>';
+  document.body.appendChild(el);
+  document.getElementById('api-key-input').focus();
 }
+function closeAPIKey() { const el = document.getElementById('api-key-panel'); if (el) el.remove(); }
 
 function apiKeyStatus(msg, color) {
   const el = document.getElementById('api-key-status');
@@ -233,18 +243,18 @@ async function saveAPIKey() {
   }
   window.ANTHROPIC_KEY = val;
   localStorage.setItem('dm_api_key', val);
-  let done = val ? 'API key saved!' : 'API key cleared';
+  let done = val ? 'Key saved' : 'Key removed';
   if (val.indexOf('sk-ant-') === 0) {
     apiKeyStatus('Checking your key with Anthropic...', 'var(--text-dim)');
     try {
       await checkAnthropicKey(val);
-      done = 'Your Anthropic key works!';
+      done = 'Your Anthropic key works';
     } catch(e) {
       apiKeyStatus(e.message, bad);
       return;
     }
   }
-  document.getElementById('api-key-panel').style.display = 'none';
+  closeAPIKey();
   showToast(done, 'success');
 }
 
@@ -252,6 +262,7 @@ async function saveAPIKey() {
 // APP INITIALIZATION
 // ============================================================
 document.addEventListener('DOMContentLoaded', function() {
+  buildNav();
   // Auto-restore from localStorage before anything else so NPCs/state survive page refreshes
   try {
     var savedSession = localStorage.getItem('dm_grimoire_session');
@@ -273,9 +284,9 @@ document.addEventListener('DOMContentLoaded', function() {
   try { renderQuests(); } catch(e) { console.warn('renderQuests:', e); }
   try { refreshNamePanel(); } catch(e) { console.warn('refreshNamePanel:', e); }
   try { rollOneName(); } catch(e) { console.warn('rollOneName:', e); }
-  try { initSidebarDrag(); } catch(e) { console.warn('initSidebarDrag:', e); }
-  var mini = document.getElementById('dice-overlay-mini');
-  if (mini) mini.classList.add('dice-hidden');
+  try { renderCombatants(); renderCombatLog(); } catch(e) { console.warn('renderCombatants:', e); }
+  var was = ''; try { was = sessionStorage.getItem('dm_tab') || ''; } catch(e) {}
+  switchTab(was || 'initiative');
 
   // Paste a character-sheet screenshot anywhere while the Add Character modal is open
   document.addEventListener('paste', function(e) {
@@ -294,3 +305,24 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   });
 });
+
+// Panels that open under a page's header, one at a time
+function toggleFold(id, open) {
+  var el = document.getElementById(id), show = open === undefined ? el.hidden : open;
+  el.parentNode.querySelectorAll('.fold').forEach(function(f) { f.hidden = true; });
+  el.hidden = !show;
+  if (show && id === 'npc-names' && !document.getElementById('namegen-result-name').textContent) rollOneName();
+}
+
+// Every pop-up made on the fly looks and closes the same way
+function popup(id, width, z, html, onOutside) {
+  shut(id);
+  var ov = document.createElement('div');
+  ov.id = id; ov.className = 'modal-overlay show'; ov.style.zIndex = z;
+  ov.innerHTML = '<div class="modal" role="dialog" style="width:' + width + 'px;max-width:min(94vw,' + width + 'px);">' + html + '</div>';
+  ov.addEventListener('mousedown', function(e) { if (e.target === ov) { if (onOutside) onOutside(); else ov.remove(); } });
+  document.body.appendChild(ov);
+  return ov;
+}
+function shut(id) { var el = document.getElementById(id); if (el) el.remove(); }
+function signed(n) { n = parseInt(n) || 0; return (n < 0 ? '−' : '+') + Math.abs(n); }

@@ -1,0 +1,23 @@
+/* Self-hosted, so nothing waits on Google. Licences sit next to the files. */
+@font-face { font-family: 'Alegreya Sans'; font-weight: 400; font-display: swap; src: url(../assets/fonts/alegreya-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 400; font-style: italic; font-display: swap; src: url(../assets/fonts/alegreya-sans-latin-400-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 500; font-display: swap; src: url(../assets/fonts/alegreya-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 700; font-display: swap; src: url(../assets/fonts/alegreya-sans-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 800; font-display: swap; src: url(../assets/fonts/alegreya-sans-latin-800-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cinzel'; font-weight: 600; font-display: swap; src: url(../assets/fonts/cinzel-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cinzel'; font-weight: 700; font-display: swap; src: url(../assets/fonts/cinzel-latin-700-normal.woff2) format('woff2'); }
+
+/* One palette for the DM screen and the phones. Red = enemies, teal = heroes, gold = the one thing to press. */
+:root {
+  --ui: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Cinzel', Georgia, serif;
+  --bg: #15110e; --panel: #1f1914; --raise: #2b231b; --well: #100d0a; --line: #3d3228;
+  --text: #f1e8da; --soft: #cfc1aa; --dim: #a89a84;
+  --gold: #e2b14b; --gold-light: #f0c667; --gold-dim: #8d7136;
+  --foe: #f2907a; --ally: #86cdb9; --bad: #c8452f; --good: #7cc48a; --magic: #b9a2f2; --water: #8cc3ec;
+  /* names older screens use */
+  --ink: #15110e; --parchment: #f1e8da; --parchment-light: #2b231b; --parchment-mid: #3a2f24;
+  --blood: #8f2c1e; --blood-light: #f2907a; --ember: #e08a4a;
+  --text-primary: #f1e8da; --text-secondary: #cfc1aa; --text-dim: #a89a84;
+  --border: #3d3228; --border-glow: #8d7136; --shadow: rgba(0,0,0,.6);
+}

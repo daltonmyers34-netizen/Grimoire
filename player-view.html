@@ -22,8 +22,8 @@
   html, body {
     background: #0d0804;
     color: #d4b880;
-    font-family: 'Crimson Text', serif;
-    font-size: 19px;
+    
+    font-size:19px;
     min-height: 100vh;
     background-image:
       radial-gradient(ellipse at 20% 20%, rgba(201,150,10,0.04) 0%, transparent 50%),
@@ -50,28 +50,28 @@
     box-shadow: 0 4px 20px rgba(0,0,0,0.6);
   }
   .pv-title {
-    font-family: 'Cinzel Decorative', cursive;
+    
     font-size: clamp(14px, 3vw, 20px);
     color: var(--gold);
     text-shadow: 0 0 15px rgba(201,150,10,0.4);
   }
   .pv-status {
-    font-size: 11px;
-    font-family: 'Cinzel', serif;
+    font-size:14px;
+    
     color: #8fd050;
   }
 
   /* ===== TABLE SCREEN (?table=1): read from across the room ===== */
-  body.table-mode .pv-layout { max-width: none; grid-template-columns: 1fr minmax(320px, 24vw); padding: 24px 32px; font-size: 22px; }
+  body.table-mode .pv-layout { max-width: none; grid-template-columns: 1fr minmax(320px, 24vw); padding: 24px 32px; font-size:22px; }
   body.table-mode .sidebar-pc { padding: 14px 16px; }
   body.table-mode .sidebar-pc * { font-size: max(1em, 18px) !important; }
   body.table-mode #pv-map-scroll { max-height: calc(100vh - 230px) !important; }
-  .table-turn { display: flex; align-items: baseline; gap: 20px; margin-bottom: 14px; font-family: 'Cinzel', serif; }
-  .table-turn span { font-size: 22px; color: #a89060; }
+  .table-turn { display: flex; align-items: baseline; gap: 20px; margin-bottom: 14px; }
+  .table-turn span { font-size:22px; color: #a89060; }
   .table-turn strong { font-size: clamp(34px, 4vw, 60px); color: #f0c030; font-weight: 700; }
   .table-turn.foe strong { color: #ff7a6a; }
   .pv-offline { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9999; padding: 12px 16px; text-align: center;
-    background: #5a1414; color: #ffe2dc; font-size: 15px; }
+    background: #5a1414; color: #ffe2dc; font-size:16px; }
 
   /* ===== TWO-COLUMN LAYOUT ===== */
   .pv-layout {
@@ -99,13 +99,13 @@
     grid-column: 1 / -1;
   }
   .select-title {
-    font-family: 'Cinzel', serif;
+    
     font-size: clamp(18px, 4vw, 28px);
     color: var(--gold);
     margin-bottom: 8px;
   }
   .select-subtitle {
-    font-size: 14px;
+    font-size:16px;
     color: var(--text-dim);
     font-style: italic;
     margin-bottom: 32px;
@@ -136,20 +136,20 @@
     border-radius: 50%;
     margin: 0 auto 12px;
     display: flex; align-items: center; justify-content: center;
-    font-family: 'Cinzel', serif;
-    font-size: 22px; font-weight: 700;
+    
+    font-size:22px; font-weight: 700;
     color: #fff;
     border: 3px solid rgba(255,255,255,0.15);
   }
   .select-card-name {
-    font-family: 'Cinzel', serif;
-    font-size: 17px;
+    
+    font-size:17px;
     font-weight: 700;
     color: var(--gold);
     margin-bottom: 4px;
   }
   .select-card-info {
-    font-size: 12px;
+    font-size:14px;
     color: var(--text-dim);
   }
 
@@ -165,10 +165,10 @@
   .pv-tab {
     flex: 1;
     padding: 10px 16px;
-    font-family: 'Cinzel', serif;
-    font-size: 13px;
+    
+    font-size:15px;
     font-weight: 600;
-    letter-spacing: 0.05em;
+    
     text-align: center;
     cursor: pointer;
     background: rgba(0,0,0,0.3);
@@ -196,10 +196,10 @@
     box-shadow: 0 4px 20px rgba(0,0,0,0.5);
   }
   .card-section-label {
-    font-family: 'Cinzel', serif;
-    font-size: 11px;
-    letter-spacing: 0.15em;
-    text-transform: uppercase;
+    
+    font-size:14px;
+    
+    
     color: var(--text-dim);
     margin-bottom: 10px;
     padding-bottom: 6px;
@@ -235,19 +235,19 @@
     padding: 8px 4px;
   }
   .ability-mod {
-    font-family: 'Cinzel', serif;
-    font-size: 18px;
+    
+    font-size:18px;
     font-weight: 700;
     color: var(--gold-light);
   }
   .ability-score {
-    font-size: 11px;
+    font-size:14px;
     color: var(--text-dim);
   }
   .ability-label {
-    font-family: 'Cinzel', serif;
-    font-size: 9px;
-    letter-spacing: 0.1em;
+    
+    font-size:14px;
+    
     color: var(--text-dim);
     margin-top: 2px;
   }
@@ -265,9 +265,9 @@
     padding: 3px 4px;
     border-radius: 3px;
   }
-  .skill-icon { font-size: 12px; width: 16px; text-align: center; flex-shrink: 0; }
-  .skill-name { font-size: 12px; flex: 1; }
-  .skill-bonus { font-size: 12px; font-family: 'Cinzel', serif; font-weight: 600; min-width: 28px; text-align: right; }
+  .skill-icon { font-size:14px; width: 16px; text-align: center; flex-shrink: 0; }
+  .skill-name { font-size:14px; flex: 1; }
+  .skill-bonus { font-size:14px; font-weight: 600; min-width: 28px; text-align: right; }
 
   /* ===== SPELL PIPS ===== */
   .pip {
@@ -283,7 +283,7 @@
     border-radius: 8px;
     padding: 12px 16px;
     margin-bottom: 12px;
-    font-size: 15px;
+    font-size:16px;
     line-height: 1.5;
   }
   .party-msg {
@@ -304,7 +304,7 @@
     gap: 3px;
     padding: 3px 9px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size:14px;
     background: rgba(255,100,100,0.12);
     border: 1px solid rgba(255,100,100,0.3);
     color: #ff9090;
@@ -324,8 +324,8 @@
     background: rgba(212,175,55,0.06);
   }
   .sidebar-pc-name {
-    font-family: 'Cinzel', serif;
-    font-size: 13px;
+    
+    font-size:15px;
     font-weight: 700;
     color: var(--gold);
     white-space: nowrap;
@@ -333,7 +333,7 @@
     text-overflow: ellipsis;
   }
   .sidebar-pc-sub {
-    font-size: 10px;
+    font-size:14px;
     color: var(--text-dim);
     margin-bottom: 6px;
   }
@@ -349,7 +349,7 @@
     transition: width 0.6s ease;
   }
   .sidebar-hp-text {
-    font-size: 11px;
+    font-size:14px;
     color: var(--text-dim);
     margin-top: 3px;
     text-align: right;
@@ -363,14 +363,14 @@
   .sidebar-cond-tag {
     padding: 2px 6px;
     border-radius: 3px;
-    font-size: 10px;
+    font-size:14px;
     background: rgba(255,100,100,0.12);
     border: 1px solid rgba(255,100,100,0.3);
     color: #ff9090;
   }
   .sidebar-death-saves {
     margin-top: 5px;
-    font-size: 10px;
+    font-size:14px;
     display: flex;
     gap: 8px;
   }
@@ -399,8 +399,8 @@
     gap: 6px;
     padding: 8px 16px;
     border-radius: 6px;
-    font-family: 'Cinzel', serif;
-    font-size: 12px;
+    
+    font-size:14px;
     cursor: pointer;
     border: 1px solid rgba(212,175,55,0.3);
     background: rgba(212,175,55,0.1);
@@ -417,7 +417,7 @@
     display: inline-block;
     padding: 3px 10px;
     border-radius: 4px;
-    font-size: 12px;
+    font-size:14px;
     background: rgba(255,215,0,0.15);
     border: 1px solid rgba(255,215,0,0.45);
     color: #ffd700;
@@ -427,9 +427,9 @@
   .combat-banner {
     padding: 8px 14px;
     border-radius: 6px;
-    font-family: 'Cinzel', serif;
-    font-size: 12px;
-    letter-spacing: 0.1em;
+    
+    font-size:14px;
+    
     text-align: center;
     margin-bottom: 12px;
   }
@@ -452,11 +452,11 @@
     padding: 10px 16px;
     margin-bottom: 12px;
     text-align: center;
-    font-family: 'Cinzel', serif;
-    font-size: 15px;
+    
+    font-size:16px;
     font-weight: 700;
     color: var(--gold-light);
-    letter-spacing: 0.12em;
+    
     animation: turnPulse 1.6s ease-in-out infinite;
   }
   @keyframes turnPulse {
@@ -488,7 +488,7 @@
   }
   .ds-pip {
     display: inline-block; width: 22px; height: 22px; line-height: 22px;
-    font-size: 20px; text-align: center;
+    font-size:20px; text-align: center;
   }
   @keyframes dsPop { 0% { transform: scale(0.2); } 70% { transform: scale(1.35); } 100% { transform: scale(1); } }
   .ds-pip.filled { animation: dsPop 0.4s ease-out; }
@@ -505,8 +505,8 @@
   .pv-action-use {
     padding: 5px 14px;
     border-radius: 5px;
-    font-family: 'Cinzel', serif;
-    font-size: 11px;
+    
+    font-size:14px;
     font-weight: 700;
     cursor: pointer;
     border: 1px solid var(--gold);
@@ -521,17 +521,17 @@
   }
   .look-btn { width: 100%; justify-content: center; min-height: 44px; margin-bottom: 10px; }
   .turn-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
-  .turn-chip { min-height: 58px; padding: 8px 4px; border-radius: 8px; border: 1px solid rgba(143,208,80,0.6); background: rgba(143,208,80,0.12); color: #a8e06a; font-family: 'Cinzel', serif; cursor: pointer; letter-spacing: 0.04em; box-shadow: 0 0 14px rgba(143,208,80,0.22); touch-action: manipulation; }
-  .turn-chip b { display: block; font-size: 16px; } .turn-chip small { display: block; margin-top: 3px; font: 400 13px 'Crimson Text', serif; letter-spacing: 0; color: #cfe8b4; }
+  .turn-chip { min-height: 58px; padding: 8px 4px; border-radius: 8px; border: 1px solid rgba(143,208,80,0.6); background: rgba(143,208,80,0.12); color: #a8e06a; cursor: pointer; box-shadow: 0 0 14px rgba(143,208,80,0.22); touch-action: manipulation; }
+  .turn-chip b { display: block; font-size:17px; } .turn-chip small { display: block; margin-top: 3px; font: 400 15px var(--ui); color: #cfe8b4; }
   .turn-chip:active { background: rgba(143,208,80,0.28); } .turn-chip.spent { border-color: rgba(255,255,255,0.14); background: rgba(0,0,0,0.3); color: #8d8578; box-shadow: none; } .turn-chip.spent small { color: #8d8578; }
   .turn-end { width: 100%; justify-content: center; margin-top: 8px; min-height: 44px; border-color: var(--gold); }
-  .pv-do-title { font-family: 'Cinzel', serif; font-size: 20px; font-weight: 700; color: var(--gold-light); } .pv-do-sub { margin: 2px 0 12px; font-size: 15px; color: #cbbd9f; } .pv-do-none { font-size: 16px; color: #cbbd9f; margin: 0 0 12px; }
-  .pv-do-group { font-family: 'Cinzel', serif; font-size: 13px; color: var(--gold); margin: 14px 0 6px; }
-  .pv-do { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.4); background: rgba(212,175,55,0.1); color: var(--parchment, #f0e6cc); text-align: left; cursor: pointer; font-family: 'Crimson Text', serif; touch-action: manipulation; }
-  .pv-do i { font-style: normal; font-size: 22px; width: 28px; text-align: center; flex-shrink: 0; } .pv-do b { display: block; font-size: 17px; font-weight: 600; } .pv-do small { display: block; font-size: 14px; color: #cbbd9f; line-height: 1.25; }
+  .pv-do-title { font-size:20px; font-weight: 700; color: var(--gold-light); } .pv-do-sub { margin: 2px 0 12px; font-size:16px; color: #cbbd9f; } .pv-do-none { font-size:17px; color: #cbbd9f; margin: 0 0 12px; }
+  .pv-do-group { font-size:15px; color: var(--gold); margin: 14px 0 6px; }
+  .pv-do { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; border: 1px solid rgba(212,175,55,0.4); background: rgba(212,175,55,0.1); color: var(--parchment, #f0e6cc); text-align: left; cursor: pointer; touch-action: manipulation; }
+  .pv-do i { font-style: normal; font-size:22px; width: 28px; text-align: center; flex-shrink: 0; } .pv-do b { display: block; font-size:17px; font-weight: 600; } .pv-do small { display: block; font-size:16px; color: #cbbd9f; line-height: 1.25; }
   .pv-do:active { background: rgba(212,175,55,0.25); } .pv-do:disabled { border-color: rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); cursor: default; } .pv-do:disabled b, .pv-do:disabled small { color: #968c7c; } .pv-do:disabled i { opacity: 0.4; }
   .pv-do-close { width: 100%; justify-content: center; min-height: 44px; margin-top: 10px; }
-  .move-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--gold); border-radius: 8px; background: rgba(212,175,55,0.14); font-size: 16px; } .move-bar span { flex: 1; min-width: 160px; } .move-bar .btn-pv { min-height: 44px; }
+  .move-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--gold); border-radius: 8px; background: rgba(212,175,55,0.14); font-size:17px; } .move-bar span { flex: 1; min-width: 160px; } .move-bar .btn-pv { min-height: 44px; }
   .pv-overlay {
     position: fixed; inset: 0; z-index: 9000;
     background: rgba(0,0,0,0.7);
@@ -558,8 +558,8 @@
     background: rgba(0,0,0,0.3);
     color: var(--text-secondary);
     cursor: pointer;
-    font-family: 'Crimson Text', serif;
-    font-size: 15px;
+    
+    font-size:16px;
     text-align: left;
   }
   .pv-target-btn:hover:not(:disabled) { border-color: var(--gold); background: rgba(212,175,55,0.08); }
@@ -582,20 +582,20 @@
   .pv-result-card.heal { border: 3px solid #64b4ff; box-shadow: 0 0 40px rgba(100,180,255,0.5); }
   @keyframes pvPop { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
   .pv-roll-num {
-    font-family: 'Cinzel', serif; font-size: 44px; font-weight: 700; color: var(--parchment);
+    font-size:44px; font-weight: 700; color: var(--parchment);
     display: inline-block; animation: pvPop 0.3s ease-out;
   }
   .pv-roll-bonus {
-    font-family: 'Cinzel', serif; font-size: 26px; color: var(--gold);
+    font-size:26px; color: var(--gold);
     display: inline-block; opacity: 0; animation: pvSlideIn 0.4s ease-out 0.5s forwards;
   }
   .pv-roll-total {
-    font-family: 'Cinzel', serif; font-size: 34px; font-weight: 700;
+    font-size:34px; font-weight: 700;
     display: inline-block; opacity: 0; animation: pvSlideIn 0.4s ease-out 1.0s forwards;
   }
   @keyframes pvSlideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
   .pv-verdict {
-    font-family: 'Cinzel', serif; font-size: 24px; font-weight: 700; letter-spacing: 0.15em;
+    font-size:24px; font-weight: 700; 
     margin-top: 10px; opacity: 0; animation: pvSlideIn 0.4s ease-out 1.5s forwards;
   }
 
@@ -615,7 +615,7 @@
       vertical-align: top;
     }
     .ability-grid { gap: 4px; }
-    .ability-mod { font-size: 15px; }
+    .ability-mod { font-size:16px; }
     .ability-box { padding: 6px 2px; }
     .skills-grid { grid-template-columns: 1fr; }
     .select-grid { grid-template-columns: 1fr; }
@@ -628,7 +628,7 @@
 <div class="pv-header">
   <div class="pv-title">DM Grimoire</div>
   <div style="display:flex;align-items:center;gap:10px;">
-    <button id="pv-mute-btn" onclick="_pvToggleMute()" title="Vibration feedback on/off (phones)" style="background:none;border:1px solid rgba(212,175,55,0.3);border-radius:5px;color:var(--gold);font-size:14px;padding:3px 8px;cursor:pointer;">📳</button>
+    <button id="pv-mute-btn" onclick="_pvToggleMute()" title="Vibration feedback on/off (phones)" style="background:none;border:1px solid rgba(212,175,55,0.3);border-radius:5px;color:var(--gold);font-size:16px;padding:3px 8px;cursor:pointer;"></button>
     <span class="pv-status" id="pv-status">Connecting...</span>
   </div>
 </div>
@@ -641,6 +641,7 @@
 <script src="js/data/item-library.js"></script>
 <script src="js/avatar.js"></script>
 <script src="js/gorge2d.js"></script>
+<script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -665,9 +666,9 @@ if (tableMode) document.body.classList.add('table-mode');
 if (!dmUid) {
   document.getElementById('pv-root').innerHTML =
     '<div style="text-align:center;padding:60px 20px;">' +
-    '<div style="font-size:48px;margin-bottom:16px;">📖</div>' +
-    '<div style="font-family:Cinzel,serif;font-size:22px;color:var(--gold);margin-bottom:8px;">No DM Link Found</div>' +
-    '<div style="color:var(--text-dim);font-size:14px;">Ask your DM for the Player View link.</div></div>';
+    '<div style="font-size:48px;margin-bottom:16px;"></div>' +
+    '<div style="font-size:22px;color:var(--gold);margin-bottom:8px;">No DM Link Found</div>' +
+    '<div style="color:var(--text-dim);font-size:16px;">Ask your DM for the Player View link.</div></div>';
 }
 
 // ── Helpers ──────────────────────────────────────────────────
@@ -746,7 +747,7 @@ const MOVE_SPEED_FT = 30;
 
 // ── Sounds & haptics (WebAudio — no assets needed) ───────────
 let pvMuted = localStorage.getItem('pv_mute') === '1';
-setTimeout(() => { const b = document.getElementById('pv-mute-btn'); if (b && pvMuted) b.textContent = '📴'; }, 100);
+setTimeout(() => { const b = document.getElementById('pv-mute-btn'); if (b && pvMuted) b.textContent = ''; }, 100);
 let _audioCtx = null;
 function pvTone(freq, dur, delay, type, vol) {
   // Sound removed by request — feedback is haptic-only now (see pvSound). No-op.
@@ -774,7 +775,7 @@ function toggleMute() {
   pvMuted = !pvMuted;
   localStorage.setItem('pv_mute', pvMuted ? '1' : '0');
   const btn = document.getElementById('pv-mute-btn');
-  if (btn) btn.textContent = pvMuted ? '📴' : '📳';
+  if (btn) btn.textContent = pvMuted ? '' : '';
 }
 window._pvToggleMute = toggleMute;
 
@@ -1017,7 +1018,7 @@ function useAction(actionIdx) {
   if (!a) return;
   const can = pvCanAct(me);
   if (!can.ok) {
-    showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">You can\'t act — you are ' + esc(can.reason) + '.</div>' +
+    showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">You can\'t act — you are ' + esc(can.reason) + '.</div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
     return;
   }
@@ -1030,12 +1031,12 @@ function useAction(actionIdx) {
     return c.id !== me.id && c.hp > 0;
   });
 
-  let html = '<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);margin-bottom:4px;">' + esc(a.name) + '</div>' +
-    '<div style="font-size:13px;color:var(--text-dim);margin-bottom:14px;">' +
-      (a.kind === 'heal' ? '❤ Heal' : '⚔ Attack') + ' · range ' + a.range + ' ft · ' + esc(a.dice) +
+  let html = '<div style="font-size:17px;color:var(--gold);margin-bottom:4px;">' + esc(a.name) + '</div>' +
+    '<div style="font-size:15px;color:var(--text-dim);margin-bottom:14px;">' +
+      (a.kind === 'heal' ? 'Heal' : 'Attack') + ' · range ' + a.range + ' ft · ' + esc(a.dice) +
       (a.kind !== 'heal' ? ' · +' + a.bonus + ' to hit' : '') +
     '</div>' +
-    '<div style="font-size:11px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:8px;">CHOOSE TARGET</div>';
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:8px;">Choose target</div>';
 
   candidates.forEach(c => {
     const tPos = m && m.tokens ? m.tokens[c.id] : null;
@@ -1043,12 +1044,12 @@ function useAction(actionIdx) {
     if (myPos && tPos) {
       const ft = distFt(myPos, tPos);
       outOfRange = ft > (a.range || 5);
-      distLabel = '<span style="margin-left:auto;font-size:12px;color:' + (outOfRange ? '#e05050' : '#8fd050') + ';">' + ft + ' ft' + (outOfRange ? ' — too far' : '') + '</span>';
+      distLabel = '<span style="margin-left:auto;font-size:14px;color:' + (outOfRange ? '#e05050' : '#8fd050') + ';">' + ft + ' ft' + (outOfRange ? ' — too far' : '') + '</span>';
     }
     const hpPctV = Math.max(0, Math.min(100, (c.hp / (c.maxHp || 1)) * 100));
     html += '<button class="pv-target-btn" ' + (outOfRange ? 'disabled' : '') + ' data-target="' + c.id + '">' +
       '<span style="color:' + (c.type === 'ally' ? '#90c8ff' : '#ff9090') + ';">' + esc(c.name) + '</span>' +
-      '<span style="font-size:12px;color:' + (c.type === 'ally' ? 'var(--text-dim)' : pvHpDescriptor(c).color) + ';">' + (c.type === 'ally' ? c.hp + '/' + c.maxHp + ' HP' : pvHpDescriptor(c).label) + '</span>' +
+      '<span style="font-size:14px;color:' + (c.type === 'ally' ? 'var(--text-dim)' : pvHpDescriptor(c).color) + ';">' + (c.type === 'ally' ? c.hp + '/' + c.maxHp + ' HP' : pvHpDescriptor(c).label) + '</span>' +
       distLabel +
     '</button>';
   });
@@ -1061,7 +1062,7 @@ function useAction(actionIdx) {
       closeOverlay();
       if (a.kind === 'heal') {
         sendPlayerRequest({ type: 'action', combatantId: me.id, targetId, action: a, ts: Date.now() });
-        showWaiting('❤ Casting ' + a.name + '...');
+        showWaiting('Casting ' + a.name + '...');
       } else {
         const target = (d.combatants || []).find(c => c.id === targetId);
         askForRoll(a, me.id, targetId, target ? pvAttackContext(me, target, a) : { net: 0, notes: [] });
@@ -1103,8 +1104,8 @@ const PV_COND_INFO = {
 };
 function showCondInfo(name) {
   const info = PV_COND_INFO[name] || 'Ask your DM what this one does...';
-  showOverlay('<div style="font-family:Cinzel,serif;font-size:16px;color:#ff9090;margin-bottom:8px;">' + esc(name) + '</div>' +
-    '<div style="font-size:14px;line-height:1.6;color:var(--text-secondary);">' + esc(info) + '</div>' +
+  showOverlay('<div style="font-size:17px;color:#ff9090;margin-bottom:8px;">' + esc(name) + '</div>' +
+    '<div style="font-size:16px;line-height:1.6;color:var(--text-secondary);">' + esc(info) + '</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:14px;" onclick="_pvCloseOverlay()">Got it</button>');
 }
 window._pvCondInfo = showCondInfo;
@@ -1133,33 +1134,33 @@ function pvLootInfo(name) {
 // Tap a fallen enemy → its dropped loot, with what each item does + a Pick up button.
 function showCorpseLoot(corpse, loot) {
   const me = myCombatant(latestData);
-  let html = '<div style="font-family:Cinzel,serif;font-size:18px;color:#e0c060;margin-bottom:2px;">💀 ' + esc(corpse.name) + '</div>' +
-    '<div style="font-size:11px;color:var(--text-dim);margin-bottom:12px;">Fallen — search the body</div>';
+  let html = '<div style="font-size:18px;color:#e0c060;margin-bottom:2px;">' + esc(corpse.name) + '</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:12px;">Fallen — search the body</div>';
   const items = loot.items || [];
   let any = false;
   items.forEach((name, i) => {
     if ((loot.given || {})[i]) {
-      html += '<div style="padding:8px 10px;border:1px solid rgba(255,255,255,0.06);border-radius:6px;margin-bottom:5px;opacity:0.5;"><span style="font-size:13px;">' + esc(name) + '</span> <span style="font-size:11px;color:#6a6;">— taken by ' + esc((loot.given || {})[i]) + '</span></div>';
+      html += '<div style="padding:8px 10px;border:1px solid rgba(255,255,255,0.06);border-radius:6px;margin-bottom:5px;opacity:0.5;"><span style="font-size:15px;">' + esc(name) + '</span> <span style="font-size:14px;color:#6a6;">— taken by ' + esc((loot.given || {})[i]) + '</span></div>';
       return;
     }
     any = true;
     const info = pvLootInfo(name);
     html += '<div style="padding:9px 11px;border:1px solid rgba(212,175,55,0.3);border-radius:6px;margin-bottom:6px;background:rgba(212,175,55,0.05);">' +
       '<div style="display:flex;align-items:center;gap:8px;">' +
-        '<div style="flex:1;"><div style="font-size:14px;color:var(--gold-light);">' + esc(name) + '</div>' +
-        (info ? '<div style="font-size:11px;color:var(--text-dim);margin-top:2px;">' + esc(info) + '</div>' : '') + '</div>' +
-        (me ? '<button class="btn-pv" style="font-size:11px;padding:4px 12px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvPickupLoot(\'' + loot.id + '\',' + i + ')">Take</button>' : '') +
+        '<div style="flex:1;"><div style="font-size:16px;color:var(--gold-light);">' + esc(name) + '</div>' +
+        (info ? '<div style="font-size:14px;color:var(--text-dim);margin-top:2px;">' + esc(info) + '</div>' : '') + '</div>' +
+        (me ? '<button class="btn-pv" style="font-size:14px;padding:4px 12px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvPickupLoot(\'' + loot.id + '\',' + i + ')">Take</button>' : '') +
       '</div></div>';
   });
   if (loot.gp && !loot.gpGiven) {
     any = true;
     html += '<div style="padding:9px 11px;border:1px solid rgba(212,175,55,0.3);border-radius:6px;margin-bottom:6px;background:rgba(212,175,55,0.05);display:flex;align-items:center;gap:8px;">' +
-      '<div style="flex:1;font-size:14px;color:var(--gold-light);">🪙 ' + loot.gp + ' gold</div>' +
-      (me ? '<button class="btn-pv" style="font-size:11px;padding:4px 12px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvPickupLoot(\'' + loot.id + '\',\'gp\')">Take</button>' : '') +
+      '<div style="flex:1;font-size:16px;color:var(--gold-light);">' + loot.gp + ' gold</div>' +
+      (me ? '<button class="btn-pv" style="font-size:14px;padding:4px 12px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvPickupLoot(\'' + loot.id + '\',\'gp\')">Take</button>' : '') +
     '</div>';
   }
-  if (!any) html += '<div style="color:var(--text-dim);font-style:italic;font-size:13px;">Picked clean.</div>';
-  if (any && me) html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:4px;margin-bottom:6px;border-color:var(--gold);color:var(--gold-light);background:rgba(212,175,55,0.1);" onclick="_pvPickupAll(\'' + loot.id + '\')">🎒 Take everything</button>';
+  if (!any) html += '<div style="color:var(--text-dim);font-style:italic;font-size:15px;">Picked clean.</div>';
+  if (any && me) html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:4px;margin-bottom:6px;border-color:var(--gold);color:var(--gold-light);background:rgba(212,175,55,0.1);" onclick="_pvPickupAll(\'' + loot.id + '\')">Take everything</button>';
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:4px;" onclick="_pvCloseOverlay()">Close</button>';
   showOverlay(html);
 }
@@ -1189,20 +1190,20 @@ window._pvPickupLoot = pvPickupLoot;
 function showMonsterInfo(c) {
   const knowAll = !!c.allKnown;
   const hpDesc = pvHpDescriptor(c);
-  let html = '<div style="font-family:Cinzel,serif;font-size:18px;color:#ff9090;margin-bottom:2px;">' + esc(c.name) + '</div>' +
-    '<div style="font-size:11px;color:var(--text-dim);margin-bottom:12px;">What your party knows</div>';
+  let html = '<div style="font-size:18px;color:#ff9090;margin-bottom:2px;">' + esc(c.name) + '</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:12px;">What your party knows</div>';
   // Creature type — recognized once the party engages it (hints at typical resistances)
   if ((c.typeKnown || knowAll) && c.creatureType) {
-    html += '<div style="font-size:14px;margin-bottom:6px;">Type: <strong style="color:#c8a8ff;text-transform:capitalize;">' + esc(c.creatureType) + '</strong></div>';
+    html += '<div style="font-size:16px;margin-bottom:6px;">Type: <strong style="color:#c8a8ff;text-transform:capitalize;">' + esc(c.creatureType) + '</strong></div>';
   }
   // Health — always as words, never numbers (unless the DM reveals everything)
-  html += '<div style="font-size:14px;margin-bottom:6px;">Condition: <strong style="color:' + hpDesc.color + ';">' + hpDesc.label + '</strong>' +
-    (knowAll ? ' <span style="color:var(--text-dim);font-size:12px;">(' + c.hp + '/' + c.maxHp + ' HP)</span>' : '') + '</div>';
+  html += '<div style="font-size:16px;margin-bottom:6px;">Condition: <strong style="color:' + hpDesc.color + ';">' + hpDesc.label + '</strong>' +
+    (knowAll ? ' <span style="color:var(--text-dim);font-size:14px;">(' + c.hp + '/' + c.maxHp + ' HP)</span>' : '') + '</div>';
   // AC — earned by trading blows, or revealed by the DM
   if (c.acKnown || knowAll) {
-    html += '<div style="font-size:14px;margin-bottom:6px;">Armor Class: <strong style="color:var(--parchment);">' + c.ac + '</strong></div>';
+    html += '<div style="font-size:16px;margin-bottom:6px;">Armor Class: <strong style="color:var(--parchment);">' + c.ac + '</strong></div>';
   } else {
-    html += '<div style="font-size:13px;color:#555;margin-bottom:6px;">Armor Class: unknown — trade a few blows to size it up</div>';
+    html += '<div style="font-size:15px;color:#555;margin-bottom:6px;">Armor Class: unknown — trade a few blows to size it up</div>';
   }
   // Defenses — learned per damage type, or revealed
   const defs = [];
@@ -1218,10 +1219,10 @@ function showMonsterInfo(c) {
     });
   }
   if (defs.length) {
-    html += '<div style="font-size:12px;color:var(--text-dim);margin:8px 0 4px;">Defenses you\'ve discovered:</div>';
-    defs.forEach(dd => { html += '<div style="font-size:13px;color:' + dd.color + ';">• ' + esc(dd.label) + '</div>'; });
+    html += '<div style="font-size:14px;color:var(--text-dim);margin:8px 0 4px;">Defenses you\'ve discovered:</div>';
+    defs.forEach(dd => { html += '<div style="font-size:15px;color:' + dd.color + ';">• ' + esc(dd.label) + '</div>'; });
   } else if (!(c.defsKnown || knowAll)) {
-    html += '<div style="font-size:12px;color:#555;margin-top:6px;">No defenses discovered yet — hit it with different damage types to learn.</div>';
+    html += '<div style="font-size:14px;color:#555;margin-top:6px;">No defenses discovered yet — hit it with different damage types to learn.</div>';
   }
   // Visible conditions
   const conds = (c.conditions || []).filter(x => x !== 'Stable');
@@ -1239,7 +1240,7 @@ function openMapAttack(target) {
   const me = activeUnit(d) || myCombatant(d);
   const can = pvCanAct(me);
   if (!can.ok) {
-    showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">You can\'t act — you are ' + esc(can.reason) + '.</div>' +
+    showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">You can\'t act — you are ' + esc(can.reason) + '.</div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
     return;
   }
@@ -1255,7 +1256,7 @@ function openMapAttack(target) {
     if (slotOk) spellIdxs.push(i);
   });
   if (!acts.length && !spellIdxs.length) {
-    showOverlay('<div style="text-align:center;font-size:14px;color:var(--text-dim);">No attacks or castable spells on ' + (isSummon ? esc(me.name) : 'your sheet') + ' yet — ask your DM to add some.</div>' +
+    showOverlay('<div style="text-align:center;font-size:16px;color:var(--text-dim);">No attacks or castable spells on ' + (isSummon ? esc(me.name) : 'your sheet') + ' yet — ask your DM to add some.</div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
     return;
   }
@@ -1265,23 +1266,23 @@ function openMapAttack(target) {
   const ft = (myPos && tPos) ? distFt(myPos, tPos) : null;
   const hpD = pvHpDescriptor(target);
   let html = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">' +
-    '<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);flex:1;">⚔ Attack ' + esc(target.name) + '</div>' +
-    '<button class="btn-pv" style="font-size:11px;padding:3px 10px;" id="pv-info-btn">ℹ Info</button></div>' +
-    '<div style="font-size:13px;color:var(--text-dim);margin-bottom:12px;"><span style="color:' + hpD.color + ';">' + hpD.label + '</span>' + (ft !== null ? ' · ' + ft + ' ft away' : '') + '</div>';
+    '<div style="font-size:17px;color:var(--gold);flex:1;">Attack ' + esc(target.name) + '</div>' +
+    '<button class="btn-pv" style="font-size:14px;padding:3px 10px;" id="pv-info-btn">ℹ Info</button></div>' +
+    '<div style="font-size:15px;color:var(--text-dim);margin-bottom:12px;"><span style="color:' + hpD.color + ';">' + hpD.label + '</span>' + (ft !== null ? ' · ' + ft + ' ft away' : '') + '</div>';
   acts.forEach((a) => {
     const idx = allActs.indexOf(a);
     const outOfRange = ft !== null && ft > (a.range || 5);
     html += '<button class="pv-target-btn" ' + (outOfRange ? 'disabled' : '') + ' data-mattack="' + idx + '">' +
-      '<span>⚔ ' + esc(a.name) + '</span>' +
-      '<span style="margin-left:auto;font-size:12px;color:' + (outOfRange ? '#e05050' : 'var(--text-dim)') + ';">' + (a.range || 5) + ' ft · ' + esc(a.dice || '') + (outOfRange ? ' — too far' : '') + '</span>' +
+      '<span>' + esc(a.name) + '</span>' +
+      '<span style="margin-left:auto;font-size:14px;color:' + (outOfRange ? '#e05050' : 'var(--text-dim)') + ';">' + (a.range || 5) + ' ft · ' + esc(a.dice || '') + (outOfRange ? ' — too far' : '') + '</span>' +
     '</button>';
   });
   spellIdxs.forEach(i => {
     const s = pc.spells[i];
     const bits = [(s.level || 0) === 0 ? 'Cantrip' : 'L' + s.level, s.aoeFt ? s.aoeFt + ' ft ' + (s.aoeShape || 'blast') : (s.range || 60) + ' ft', esc(s.dice || '')].filter(Boolean);
     html += '<button class="pv-target-btn" data-mspell="' + i + '" style="border-color:rgba(100,180,255,0.3);">' +
-      '<span style="color:#90c8ff;">✨ ' + esc(s.name) + '</span>' +
-      '<span style="margin-left:auto;font-size:12px;color:var(--text-dim);">' + bits.join(' · ') + '</span>' +
+      '<span style="color:#90c8ff;">' + esc(s.name) + '</span>' +
+      '<span style="margin-left:auto;font-size:14px;color:var(--text-dim);">' + bits.join(' · ') + '</span>' +
     '</button>';
   });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" onclick="_pvCloseOverlay()">Cancel</button>';
@@ -1313,7 +1314,7 @@ function sendDeathSave(inputId) {
   sendPlayerRequest({ type: 'deathSave', combatantId: me.id, roll, ts: Date.now() });
   if (inp) { inp.value = ''; inp.style.borderColor = 'rgba(224,80,80,0.4)'; }
   promptAnswered['death' + (d.currentRound || 0) + ':' + d.currentTurn] = Date.now();
-  showWaiting('💀 Death save: ' + roll + '...');
+  showWaiting('Death save: ' + roll + '...');
 }
 window._pvDeathSave = sendDeathSave;
 
@@ -1327,11 +1328,11 @@ window._pvToggleFeature = toggleFeature;
 
 // ── Your turn: tap Action, Bonus or Move and see what you can do with it ──
 const PV_DO = {
-  'Dash': ['💨', 'Move your whole speed again this turn.'], 'Dodge': ['🛡', 'Attacks against you have disadvantage until your next turn.'],
-  'Disengage': ['🏃', 'Walk away without anyone getting a free swing at you.'], 'Hide': ['🥷', 'Slip out of sight. Your next attack has advantage.'],
-  'Help': ['🤝', 'Give a friend advantage on their next attack.'], 'Ready': ['⏳', 'Pick something to do later, when a trigger happens.'],
-  'Rage': ['😤', 'Hit harder and shrug off weapon damage.'], 'Second Wind': ['💚', 'Heal 1d10 plus your level.'], 'Bardic Inspiration': ['🎵', 'Give a friend a bonus die.'],
-  'Action Surge': ['⚡', 'Take one more action this turn. Free, once per rest.'], 'Reckless Attack': ['⚔', 'Advantage on your attacks, and on attacks against you. Free.']
+  'Dash': ['', 'Move your whole speed again this turn.'], 'Dodge': ['', 'Attacks against you have disadvantage until your next turn.'],
+  'Disengage': ['', 'Walk away without anyone getting a free swing at you.'], 'Hide': ['', 'Slip out of sight. Your next attack has advantage.'],
+  'Help': ['', 'Give a friend advantage on their next attack.'], 'Ready': ['', 'Pick something to do later, when a trigger happens.'],
+  'Rage': ['', 'Hit harder and shrug off weapon damage.'], 'Second Wind': ['', 'Heal 1d10 plus your level.'], 'Bardic Inspiration': ['', 'Give a friend a bonus die.'],
+  'Action Surge': ['', 'Take one more action this turn. Free, once per rest.'], 'Reckless Attack': ['', 'Advantage on your attacks, and on attacks against you. Free.']
 };
 function pvTurnOptions(d, kind) {
   const pc = myPC(d), me = myCombatant(d), tu = me.turnUsed || {}, bonus = kind === 'bonus', out = [];
@@ -1342,18 +1343,18 @@ function pvTurnOptions(d, kind) {
   const near = (ft, kindOf) => !here || (d.combatants || []).some(c => c.id !== me.id && kindOf(c) && (!toks[c.id] || distFt(here, toks[c.id]) <= ft));
   pvEffectiveActions(pc).forEach((a, i) => {
     if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = a.range || 5;
-    add(heal ? 'Heal' : 'Attack', heal ? '❤' : '⚔', a.name, (heal ? 'Heals ' + (a.dice || '') : '+' + (a.bonus || 0) + ' to hit, ' + (a.dice || '') + ' damage') + ', reach ' + r + ' ft', () => useAction(i), !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
+    add(heal ? 'Heal' : 'Attack', heal ? '' : '', a.name, (heal ? 'Heals ' + (a.dice || '') : '+' + (a.bonus || 0) + ' to hit, ' + (a.dice || '') + ' damage') + ', reach ' + r + ' ft', () => useAction(i), !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
   });
   (pc.spells || []).forEach((s, i) => {
     if ((s.cost === 'bonus') !== bonus) return; const lvl = s.level || 0, slot = !lvl || (pc.spellSlots || []).some((sl, k) => k + 1 >= lvl && sl.max > sl.used);
-    add('Cast a spell', '✨', s.name, [lvl ? 'Level ' + lvl : 'Cantrip', s.kind === 'heal' ? 'heals ' + (s.dice || '') : s.kind === 'save' ? (s.saveAbility || 'dex').toUpperCase() + ' save' + (s.dice ? ', ' + s.dice : '') : s.dice ? 'attack, ' + s.dice : '', (s.range || 60) + ' ft', s.concentration ? 'concentration' : ''].filter(Boolean).join(', '), () => castSpell(i), slot ? '' : 'No spell slots left');
+    add('Cast a spell', '', s.name, [lvl ? 'Level ' + lvl : 'Cantrip', s.kind === 'heal' ? 'heals ' + (s.dice || '') : s.kind === 'save' ? (s.saveAbility || 'dex').toUpperCase() + ' save' + (s.dice ? ', ' + s.dice : '') : s.dice ? 'attack, ' + s.dice : '', (s.range || 60) + ' ft', s.concentration ? 'concentration' : ''].filter(Boolean).join(', '), () => castSpell(i), slot ? '' : 'No spell slots left');
   });
   const other = 'Something else', feat = (f, asB) => { const on = (me.conditions || []).includes(PV_FEATURES[f]); add(other, PV_DO[f][0], f, PV_DO[f][1], () => toggleFeature(f, asB), on ? 'Already on' : ''); };
   if (!bonus) {
     ['Dash', 'Dodge', 'Disengage', 'Hide'].forEach(f => feat(f));
     add(other, PV_DO.Help[0], 'Help', PV_DO.Help[1], helpReq); add(other, PV_DO.Ready[0], 'Ready', PV_DO.Ready[1], readyReq);
-    if (feats.includes('Action Surge')) out.push({ group: 'Free', icon: '⚡', name: 'Action Surge', text: PV_DO['Action Surge'][1], run: () => toggleFeature('Action Surge'), why: me.actionSurgeUsed ? 'Used. Comes back on a rest' : !can.ok ? stop : '' });
-    if (feats.includes('Reckless Attack')) out.push({ group: 'Free', icon: '⚔', name: 'Reckless Attack', text: PV_DO['Reckless Attack'][1], run: () => toggleFeature('Reckless Attack'), why: (me.conditions || []).includes('Reckless') ? 'Already on' : !can.ok ? stop : '' });
+    if (feats.includes('Action Surge')) out.push({ group: 'Free', icon: '', name: 'Action Surge', text: PV_DO['Action Surge'][1], run: () => toggleFeature('Action Surge'), why: me.actionSurgeUsed ? 'Used. Comes back on a rest' : !can.ok ? stop : '' });
+    if (feats.includes('Reckless Attack')) out.push({ group: 'Free', icon: '', name: 'Reckless Attack', text: PV_DO['Reckless Attack'][1], run: () => toggleFeature('Reckless Attack'), why: (me.conditions || []).includes('Reckless') ? 'Already on' : !can.ok ? stop : '' });
   } else {
     if (pc.cunning) ['Dash', 'Disengage', 'Hide'].forEach(f => feat(f, true));
     if (feats.includes('Rage')) feat('Rage');
@@ -1362,8 +1363,8 @@ function pvTurnOptions(d, kind) {
   }
   const friendNear = here && (d.combatants || []).some(c => c.type === 'ally' && c.id !== me.id && toks[c.id] && distFt(here, toks[c.id]) <= 5);
   (pc.inventory || []).filter(i => i.slot === 'potion' && (i.qty === undefined || i.qty > 0)).forEach(it => {
-    if (bonus) add('Drink', '🧪', it.name, (it.qty > 1 ? it.qty + ' left. ' : '') + (it.healDice ? 'Heals ' + it.healDice : it.buff ? it.buff : 'Heals 2d4+2'), () => useItemReq(it.id));
-    else if (friendNear) add('Give a potion', '🧪', it.name, 'Pour it into a friend next to you.', () => useItemReq(it.id));
+    if (bonus) add('Drink', '', it.name, (it.qty > 1 ? it.qty + ' left. ' : '') + (it.healDice ? 'Heals ' + it.healDice : it.buff ? it.buff : 'Heals 2d4+2'), () => useItemReq(it.id));
+    else if (friendNear) add('Give a potion', '', it.name, 'Pour it into a friend next to you.', () => useItemReq(it.id));
   });
   return out;
 }
@@ -1381,8 +1382,8 @@ window._pvTurnMenu = turnMenu;
 function startMove() {
   const d = latestData, me = activeUnit(d) || myCombatant(d), left = pvMoveLeft(d, me), m = d.mapState, prone = (me.conditions || []).includes('Prone');
   const say = (t, extra) => showOverlay('<div class="pv-do-title">Move</div><p class="pv-do-sub">' + t + '</p>' + (extra || '') + '<button class="btn-pv pv-do-close" onclick="_pvCloseOverlay()">Close</button>');
-  const stand = prone ? '<button class="pv-do" onclick="_pvCloseOverlay();_pvStandUp()"><i>🧍</i><span><b>Stand up</b><small>Costs half your movement.</small></span></button>' : '';
-  if (left <= 0) { const dash = pvActionsUsed(me) < pvMaxActions(me) && pvSpeedNow(d, me) > 0; say(pvSpeedNow(d, me) > 0 ? 'You have used all your movement this turn.' : 'You can\'t move right now' + ((me.conditions || []).length ? ': ' + esc(me.conditions.join(', ')) : '') + '.', stand + (dash ? '<button class="pv-do" onclick="_pvCloseOverlay();_pvToggleFeature(\'Dash\')"><i>💨</i><span><b>Dash</b><small>Use your action to move your whole speed again.</small></span></button>' : '')); return; }
+  const stand = prone ? '<button class="pv-do" onclick="_pvCloseOverlay();_pvStandUp()"><i></i><span><b>Stand up</b><small>Costs half your movement.</small></span></button>' : '';
+  if (left <= 0) { const dash = pvActionsUsed(me) < pvMaxActions(me) && pvSpeedNow(d, me) > 0; say(pvSpeedNow(d, me) > 0 ? 'You have used all your movement this turn.' : 'You can\'t move right now' + ((me.conditions || []).length ? ': ' + esc(me.conditions.join(', ')) : '') + '.', stand + (dash ? '<button class="pv-do" onclick="_pvCloseOverlay();_pvToggleFeature(\'Dash\')"><i></i><span><b>Dash</b><small>Use your action to move your whole speed again.</small></span></button>' : '')); return; }
   if (!m || !m.cols || !(m.tokens || {})[me.id]) { say('You can move up to ' + left + ' ft. There\'s no map up right now, so tell your DM where you\'re going.', stand); return; }
   pendingCast = null; moveSelecting = true; pvMapAuto = true; activeTab = 'map'; renderRoot(d);
   const c = document.getElementById('pv-map-scroll'); if (c) c.scrollIntoView({ block: 'center' });
@@ -1400,7 +1401,7 @@ function castSpell(spellIdx) {
   if (!s) return;
   const can = pvCanAct(me);
   if (!can.ok) {
-    showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">You can\'t cast — you are ' + esc(can.reason) + '.</div>' +
+    showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">You can\'t cast — you are ' + esc(can.reason) + '.</div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
     return;
   }
@@ -1411,16 +1412,16 @@ function castSpell(spellIdx) {
     .filter(o => o.level >= lvl && o.max > 0);
   const usable = options.filter(o => o.free > 0);
   if (!usable.length) {
-    showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">No level ' + lvl + '+ slots left.</div>' +
+    showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">No level ' + lvl + '+ slots left.</div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
     return;
   }
   if (usable.length === 1 && usable[0].level === lvl) { chooseCastTargets(s, lvl); return; }
-  let html = '<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);margin-bottom:10px;">✨ ' + esc(s.name) + ' — which slot?</div>';
+  let html = '<div style="font-size:17px;color:var(--gold);margin-bottom:10px;">' + esc(s.name) + ' — which slot?</div>';
   options.forEach(o => {
     html += '<button class="pv-target-btn" ' + (o.free <= 0 ? 'disabled' : '') + ' data-slot="' + o.level + '">' +
       '<span>Level ' + o.level + (o.level > lvl ? ' (upcast)' : '') + '</span>' +
-      '<span style="margin-left:auto;font-size:12px;color:' + (o.free > 0 ? '#8fd050' : '#555') + ';">' + o.free + '/' + o.max + ' left</span></button>';
+      '<span style="margin-left:auto;font-size:14px;color:' + (o.free > 0 ? '#8fd050' : '#555') + ';">' + o.free + '/' + o.max + ' left</span></button>';
   });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
@@ -1441,7 +1442,7 @@ function chooseCastTargets(s, slotLevel) {
     activeTab = 'map';
     renderRoot(d);
     const shapeWord = s.aoeShape === 'cone' ? 'Tap where your ' + s.aoeFt + ' ft cone should POINT' : s.aoeShape === 'line' ? 'Tap where your ' + s.aoeFt + ' ft line should AIM' : 'Tap the map where you want the center of your ' + s.aoeFt + ' ft blast';
-    showOverlay('<div style="text-align:center;font-size:15px;color:var(--gold-light);">🎯 ' + shapeWord + ' — ' + esc(s.name) + '.</div>' +
+    showOverlay('<div style="text-align:center;font-size:16px;color:var(--gold-light);">' + shapeWord + ' — ' + esc(s.name) + '.</div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCancelCast()">Cancel</button>');
     setTimeout(closeOverlay, 2200);
     return;
@@ -1454,18 +1455,18 @@ function chooseCastTargets(s, slotLevel) {
   });
   const m = d.mapState;
   const myPos = m && m.tokens ? m.tokens[me.id] : null;
-  let html = '<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);margin-bottom:10px;">✨ ' + esc(s.name) + ' — target?</div>';
+  let html = '<div style="font-size:17px;color:var(--gold);margin-bottom:10px;">' + esc(s.name) + ' — target?</div>';
   candidates.forEach(c => {
     const tPos = m && m.tokens ? m.tokens[c.id] : null;
     let far = false, distLabel = '';
     if (myPos && tPos) {
       const ft = distFt(myPos, tPos);
       far = ft > (s.range || 60);
-      distLabel = '<span style="margin-left:auto;font-size:12px;color:' + (far ? '#e05050' : '#8fd050') + ';">' + ft + ' ft' + (far ? ' — too far' : '') + '</span>';
+      distLabel = '<span style="margin-left:auto;font-size:14px;color:' + (far ? '#e05050' : '#8fd050') + ';">' + ft + ' ft' + (far ? ' — too far' : '') + '</span>';
     }
     html += '<button class="pv-target-btn" ' + (far ? 'disabled' : '') + ' data-sptarget="' + c.id + '">' +
       '<span style="color:' + (c.type === 'ally' ? '#90c8ff' : '#ff9090') + ';">' + esc(c.name) + '</span>' +
-      '<span style="font-size:12px;color:var(--text-dim);">' + (c.type === 'ally' ? c.hp + '/' + c.maxHp : esc(pvHpDescriptor(c).label || pvHpDescriptor(c))) + '</span>' + distLabel + '</button>';
+      '<span style="font-size:14px;color:var(--text-dim);">' + (c.type === 'ally' ? c.hp + '/' + c.maxHp : esc(pvHpDescriptor(c).label || pvHpDescriptor(c))) + '</span>' + distLabel + '</button>';
   });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
@@ -1513,7 +1514,7 @@ function pvZoom(dir) {
   pvMapAuto = false;
   const cx = (box.scrollLeft + box.clientWidth / 2) / c.clientWidth, cy = (box.scrollTop + box.clientHeight / 2) / c.clientHeight;
   pvZoomLevel = Math.max(0.4, Math.min(5, pvZoomLevel * (dir > 0 ? 1.4 : 1 / 1.4)));
-  c.style.width = (pvZoomLevel * 100) + '%';
+  c.style.width = (pvZoomLevel * 100) + '%'; if (latestData) drawPlayerMap(latestData);
   box.scrollLeft = cx * c.clientWidth - box.clientWidth / 2; box.scrollTop = cy * c.clientHeight - box.clientHeight / 2;
 }
 window._pvZoom = pvZoom;
@@ -1537,7 +1538,7 @@ function fitPvMap(d) {
   const W = box.clientWidth, H = window.innerHeight * 0.7 - 4;
   const px = Math.min(W / (x1 - x0), H / (y1 - y0), 72); // size of one square on screen
   pvZoomLevel = px * m.cols / W;
-  c.style.width = (pvZoomLevel * 100) + '%';
+  const wide = (pvZoomLevel * 100) + '%'; if (c.style.width !== wide) { c.style.width = wide; drawPlayerMap(d); }
   box.scrollLeft = (x0 + x1) / 2 * px - W / 2;
   box.scrollTop = (y0 + y1) / 2 * px - box.clientHeight / 2;
 }
@@ -1597,13 +1598,13 @@ function placeAoECast(center) {
   const me = activeUnit(d) || myCombatant(d);
   const origin = me ? (d.mapState.tokens || {})[me.id] : null;
   const inside = pvShapeHits(cast.spell, origin, center, d);
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:var(--gold);margin-bottom:8px;">💥 ' + esc(cast.spell.name) + ' will hit:</div>';
+  let html = '<div style="font-size:17px;color:var(--gold);margin-bottom:8px;">' + esc(cast.spell.name) + ' will hit:</div>';
   html += inside.length
-    ? inside.map(c => '<div style="font-size:14px;padding:3px 0;color:' + (c.type === 'ally' ? '#90c8ff' : '#ff9090') + ';">• ' + esc(c.name) + (c.type === 'ally' ? ' ⚠' : '') + '</div>').join('')
-    : '<div style="font-size:13px;color:var(--text-dim);">Nobody. The dungeon floor takes it personally.</div>';
-  if (inside.some(c => c.type === 'ally')) html += '<div style="font-size:11px;color:#ffb450;margin-top:6px;">⚠ Allies are in the blast!</div>';
+    ? inside.map(c => '<div style="font-size:16px;padding:3px 0;color:' + (c.type === 'ally' ? '#90c8ff' : '#ff9090') + ';">• ' + esc(c.name) + (c.type === 'ally' ? ' ' : '') + '</div>').join('')
+    : '<div style="font-size:15px;color:var(--text-dim);">Nobody. The dungeon floor takes it personally.</div>';
+  if (inside.some(c => c.type === 'ally')) html += '<div style="font-size:14px;color:#ffb450;margin-top:6px;">Allies are in the blast!</div>';
   html += '<div style="display:flex;gap:8px;margin-top:12px;">' +
-    '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);" id="pv-cast-confirm">🔥 Cast it!</button>' +
+    '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);" id="pv-cast-confirm">Cast it!</button>' +
     '<button class="btn-pv" style="justify-content:center;" onclick="_pvCancelCast()">Cancel</button></div>';
   showOverlay(html);
   document.getElementById('pv-cast-confirm').addEventListener('click', () => {
@@ -1617,18 +1618,18 @@ function finishCast(s, slotLevel, targeting) {
   const pc = myPC(d), me = myCombatant(d);
   const send = (roll, damageRoll) => {
     sendPlayerRequest(Object.assign({ type: 'castSpell', combatantId: me.id, pcId: pc.id, spell: s, slotLevel, roll, damageRoll, ts: Date.now() }, targeting));
-    showWaiting('✨ Casting ' + s.name + '...');
+    showWaiting('Casting ' + s.name + '...');
   };
   const askDamage = (roll) => {
     if (!s.dice) { send(roll, null); return; }
     const extra = Math.max(0, slotLevel - (s.level || 0));
     const diceLabel = s.dice + (extra > 0 && s.upcastDice ? ' + ' + extra + '×' + s.upcastDice : '');
-    showOverlay('<div style="font-family:Cinzel,serif;font-size:16px;color:var(--gold);margin-bottom:8px;text-align:center;">🎲 Roll your damage: ' + esc(diceLabel) + '</div>' +
-      '<div style="font-size:12px;color:var(--text-dim);text-align:center;margin-bottom:10px;">Enter the total of your dice, or let the app roll.</div>' +
+    showOverlay('<div style="font-size:17px;color:var(--gold);margin-bottom:8px;text-align:center;">Roll your damage: ' + esc(diceLabel) + '</div>' +
+      '<div style="font-size:14px;color:var(--text-dim);text-align:center;margin-bottom:10px;">Enter the total of your dice, or let the app roll.</div>' +
       '<input id="pv-dmg-input" type="number" min="0" placeholder="total" style="width:100%;font-size:24px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(212,175,55,0.4);border-radius:8px;color:var(--parchment);margin-bottom:10px;">' +
       '<div style="display:flex;gap:8px;">' +
-        '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);" id="pv-dmg-go">💥 Deal it</button>' +
-        '<button class="btn-pv" style="justify-content:center;" id="pv-dmg-auto">🎲 Roll for me</button>' +
+        '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);" id="pv-dmg-go">Deal it</button>' +
+        '<button class="btn-pv" style="justify-content:center;" id="pv-dmg-auto">Roll for me</button>' +
       '</div>');
     const inp = document.getElementById('pv-dmg-input');
     inp.focus();
@@ -1641,9 +1642,9 @@ function finishCast(s, slotLevel, targeting) {
   };
   if (s.kind === 'attack') {
     // d20 first, then damage
-    showOverlay('<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);margin-bottom:10px;text-align:center;">🎲 Spell attack — roll your d20!</div>' +
-      '<input id="pv-sroll" type="number" min="1" max="20" placeholder="1–20" style="width:100%;font-size:28px;text-align:center;padding:10px;background:rgba(0,0,0,0.4);border:2px solid rgba(212,175,55,0.4);border-radius:8px;color:var(--parchment);font-family:Cinzel,serif;margin-bottom:12px;">' +
-      '<button class="btn-pv" style="width:100%;justify-content:center;" id="pv-sroll-go">✨ Cast!</button>');
+    showOverlay('<div style="font-size:17px;color:var(--gold);margin-bottom:10px;text-align:center;">Spell attack — roll your d20!</div>' +
+      '<input id="pv-sroll" type="number" min="1" max="20" placeholder="1–20" style="width:100%;font-size:28px;text-align:center;padding:10px;background:rgba(0,0,0,0.4);border:2px solid rgba(212,175,55,0.4);border-radius:8px;color:var(--parchment);margin-bottom:12px;">' +
+      '<button class="btn-pv" style="width:100%;justify-content:center;" id="pv-sroll-go">Cast!</button>');
     const inp = document.getElementById('pv-sroll');
     inp.focus();
     document.getElementById('pv-sroll-go').addEventListener('click', () => {
@@ -1670,7 +1671,7 @@ function inspireReq() {
   const me = myCombatant(d);
   if (!me || !isMyTurn(d)) return;
   const allies = (d.combatants || []).filter(c => c.type === 'ally' && c.id !== me.id && c.hp > 0 && !c.owner);
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:#c890ff;margin-bottom:10px;">🎵 Inspire who?</div>';
+  let html = '<div style="font-size:17px;color:#c890ff;margin-bottom:10px;">Inspire who?</div>';
   allies.forEach(c => {
     html += '<button class="pv-target-btn" data-inspire="' + c.id + '"><span style="color:#90c8ff;">' + esc(c.name) + '</span></button>';
   });
@@ -1687,8 +1688,8 @@ function useInspirationReq() {
   const d = latestData;
   const pc = myPC(d);
   if (!pc || (parseInt(pc.inspiration) || 0) <= 0) return;
-  showOverlay('<div style="font-family:Cinzel,serif;font-size:16px;color:#ffd700;margin-bottom:10px;">★ Spend Inspiration?</div>' +
-    '<div style="font-size:13px;color:#bbb;margin-bottom:14px;">Roll with advantage on your next attack, check, or save. Your DM will be notified.</div>' +
+  showOverlay('<div style="font-size:17px;color:#ffd700;margin-bottom:10px;">★ Spend Inspiration?</div>' +
+    '<div style="font-size:15px;color:#bbb;margin-bottom:14px;">Roll with advantage on your next attack, check, or save. Your DM will be notified.</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-bottom:8px;background:rgba(255,215,0,0.18);border-color:rgba(255,215,0,0.5);color:#ffd700;" onclick="_pvConfirmUseInspiration()">★ Use it</button>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;" onclick="_pvCloseOverlay()">Cancel</button>');
 }
@@ -1709,8 +1710,8 @@ function helpReq() {
   if (!me || !isMyTurn(d)) return;
   const allies = (d.combatants || []).filter(c => c.type === 'ally' && c.id !== me.id && c.hp > 0 && !c.owner);
   if (!allies.length) { showOverlay('<div style="text-align:center;color:var(--text-dim);">No ally to Help right now.</div><button class="btn-pv" style="width:100%;justify-content:center;margin-top:10px;" onclick="_pvCloseOverlay()">OK</button>'); return; }
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:#8fd050;margin-bottom:4px;">🤝 Help who?</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">They get advantage on their next attack.</div>';
+  let html = '<div style="font-size:17px;color:#8fd050;margin-bottom:4px;">Help who?</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">They get advantage on their next attack.</div>';
   allies.forEach(c => { html += '<button class="pv-target-btn" data-help="' + c.id + '"><span style="color:#90c8ff;">' + esc(c.name) + '</span></button>'; });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
@@ -1725,11 +1726,11 @@ function readyReq() {
   const d = latestData;
   const me = myCombatant(d);
   if (!me || !isMyTurn(d)) return;
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:#c8a8ff;margin-bottom:4px;">⏳ Ready an action</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">Declare what you\'ll do and what sets it off. The DM triggers it as your reaction.</div>' +
-    '<input id="pv-ready-action" placeholder="Action (e.g. Attack with bow)" style="width:100%;margin-bottom:8px;font-size:14px;padding:8px;">' +
-    '<input id="pv-ready-trigger" placeholder="Trigger (e.g. an enemy enters the door)" style="width:100%;margin-bottom:12px;font-size:14px;padding:8px;">' +
-    '<button class="btn-pv" style="width:100%;justify-content:center;border-color:var(--gold);" onclick="_pvReadySend()">⏳ Ready it</button>' +
+  let html = '<div style="font-size:17px;color:#c8a8ff;margin-bottom:4px;">Ready an action</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">Declare what you\'ll do and what sets it off. The DM triggers it as your reaction.</div>' +
+    '<input id="pv-ready-action" placeholder="Action (e.g. Attack with bow)" style="width:100%;margin-bottom:8px;font-size:16px;padding:8px;">' +
+    '<input id="pv-ready-trigger" placeholder="Trigger (e.g. an enemy enters the door)" style="width:100%;margin-bottom:12px;font-size:16px;padding:8px;">' +
+    '<button class="btn-pv" style="width:100%;justify-content:center;border-color:var(--gold);" onclick="_pvReadySend()">Ready it</button>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:6px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
 }
@@ -1749,16 +1750,16 @@ window._pvReadySend = readySend;
 // ── Saving throw prompt: you roll your own d20 (manual or animated auto) ──
 function showSavePrompt(ps) {
   const advNote = ps.adv < 0
-    ? '<div style="background:rgba(224,80,80,0.12);border:1px solid rgba(224,80,80,0.4);border-radius:6px;padding:6px 10px;margin-bottom:8px;text-align:center;font-size:12px;color:#ff8080;">⬇ DISADVANTAGE — roll two d20s, enter the LOWER</div>'
+    ? '<div style="background:rgba(224,80,80,0.12);border:1px solid rgba(224,80,80,0.4);border-radius:6px;padding:6px 10px;margin-bottom:8px;text-align:center;font-size:14px;color:#ff8080;">DISADVANTAGE — roll two d20s, enter the LOWER</div>'
     : '';
-  const html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#c8a8ff;margin-bottom:4px;">🎲 SAVING THROW</div>' +
-    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:6px;">' + (ps.source ? esc(ps.source) + ' — ' : '') + esc(String(ps.ability).toUpperCase()) + ' save · DC ' + ps.dc + (ps.condition ? ' or be <strong style="color:#ff9090;">' + esc(ps.condition) + '</strong>' : '') + '</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);text-align:center;margin-bottom:10px;">Your bonus <strong style="color:#8fd050;">' + (ps.bonus >= 0 ? '+' : '') + ps.bonus + '</strong> is added automatically.</div>' +
+  const html = '<div style="text-align:center;font-size:18px;color:#c8a8ff;margin-bottom:4px;">Saving throw</div>' +
+    '<div style="font-size:15px;color:var(--text-dim);text-align:center;margin-bottom:6px;">' + (ps.source ? esc(ps.source) + ' — ' : '') + esc(String(ps.ability).toUpperCase()) + ' save · DC ' + ps.dc + (ps.condition ? ' or be <strong style="color:#ff9090;">' + esc(ps.condition) + '</strong>' : '') + '</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);text-align:center;margin-bottom:10px;">Your bonus <strong style="color:#8fd050;">' + (ps.bonus >= 0 ? '+' : '') + ps.bonus + '</strong> is added automatically.</div>' +
     advNote +
-    '<div id="pv-save-face" style="font-size:46px;font-family:Cinzel,serif;text-align:center;color:var(--gold);min-height:56px;line-height:56px;transition:transform 0.08s;">—</div>' +
+    '<div id="pv-save-face" style="font-size:46px;text-align:center;color:var(--gold);min-height:56px;line-height:56px;transition:transform 0.08s;">—</div>' +
     '<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin-top:6px;">' +
       '<input id="pv-save-roll" type="number" min="1" max="20" placeholder="d20" style="width:84px;font-size:22px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(200,168,255,0.5);border-radius:8px;color:var(--parchment);">' +
-      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvSaveAuto()">🎲 Auto-roll</button>' +
+      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvSaveAuto()">Auto-roll</button>' +
     '</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#c8a8ff;color:#c8a8ff;" onclick="_pvSaveSubmit()">✓ Submit Save</button>';
   showOverlay(html, true);
@@ -1779,19 +1780,19 @@ function pvSaveSubmit() {
   if (n === null) return;
   const it = answerPrompt();
   sendPlayerRequest({ type: 'saveRoll', combatantId: me.id, saveId: it.id, roll: n, ts: Date.now() });
-  showWaiting('🎲 You rolled a ' + n + '. Resolving…');
+  showWaiting('You rolled a ' + n + '. Resolving…');
 }
 window._pvSaveSubmit = pvSaveSubmit;
 
 // ── Ability/skill check prompt — the DM asked you to roll ──
 function showCheckPrompt(pk) {
-  const html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#8fd0ff;margin-bottom:4px;">🎲 ABILITY CHECK</div>' +
-    '<div style="font-size:14px;color:var(--parchment);text-align:center;margin-bottom:6px;"><strong style="color:#8fd0ff;">' + esc(pk.label) + '</strong> · DC ' + pk.dc + '</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);text-align:center;margin-bottom:10px;">Your bonus <strong style="color:#8fd050;">' + (pk.bonus >= 0 ? '+' : '') + pk.bonus + '</strong> is added automatically.</div>' +
-    '<div id="pv-check-face" style="font-size:46px;font-family:Cinzel,serif;text-align:center;color:var(--gold);min-height:56px;line-height:56px;transition:transform 0.08s;">—</div>' +
+  const html = '<div style="text-align:center;font-size:18px;color:#8fd0ff;margin-bottom:4px;">Ability check</div>' +
+    '<div style="font-size:16px;color:var(--parchment);text-align:center;margin-bottom:6px;"><strong style="color:#8fd0ff;">' + esc(pk.label) + '</strong> · DC ' + pk.dc + '</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);text-align:center;margin-bottom:10px;">Your bonus <strong style="color:#8fd050;">' + (pk.bonus >= 0 ? '+' : '') + pk.bonus + '</strong> is added automatically.</div>' +
+    '<div id="pv-check-face" style="font-size:46px;text-align:center;color:var(--gold);min-height:56px;line-height:56px;transition:transform 0.08s;">—</div>' +
     '<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin-top:6px;">' +
       '<input id="pv-check-roll" type="number" min="1" max="20" placeholder="d20" style="width:84px;font-size:22px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(120,190,255,0.5);border-radius:8px;color:var(--parchment);">' +
-      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvCheckAuto()">🎲 Auto-roll</button>' +
+      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvCheckAuto()">Auto-roll</button>' +
     '</div>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#8fd0ff;color:#8fd0ff;" onclick="_pvCheckSubmit()">✓ Submit Roll</button>';
   showOverlay(html, true);
@@ -1810,21 +1811,21 @@ function pvCheckSubmit() {
   if (n === null) return;
   const it = answerPrompt();
   sendPlayerRequest({ type: 'skillCheck', combatantId: me.id, checkId: it.id, roll: n, ts: Date.now() });
-  showWaiting('🎲 You rolled a ' + n + '. Resolving…');
+  showWaiting('You rolled a ' + n + '. Resolving…');
 }
 window._pvCheckSubmit = pvCheckSubmit;
 
 // ── Damage prompt: your hit landed, roll the weapon dice yourself ──
 function showDamagePrompt(pd) {
-  const html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:20px;color:' + (pd.crit ? '#ffd700' : '#8fd050') + ';margin-bottom:4px;">' + (pd.crit ? '💥 CRITICAL HIT!' : '⚔ HIT!') + '</div>' +
-    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:8px;">You struck <strong style="color:#ff9090;">' + esc(pd.targetName) + '</strong> — ROLL DAMAGE</div>' +
-    '<div style="font-size:13px;color:var(--parchment);text-align:center;margin-bottom:10px;">Roll <strong style="color:var(--gold-light);">' + esc(pd.dice) + '</strong>' + (pd.crit ? ' <span style="color:#ffd700;">(crit — dice doubled!)</span>' : '') + (pd.damageType ? ' <span style="color:var(--text-dim);">' + esc(pd.damageType) + '</span>' : '') + '</div>' +
-    '<div id="pv-dmg-face" style="font-size:46px;font-family:Cinzel,serif;text-align:center;color:var(--blood-light);min-height:56px;line-height:56px;transition:transform 0.08s;">—</div>' +
+  const html = '<div style="text-align:center;font-size:20px;color:' + (pd.crit ? '#ffd700' : '#8fd050') + ';margin-bottom:4px;">' + (pd.crit ? 'CRITICAL HIT!' : 'HIT!') + '</div>' +
+    '<div style="font-size:15px;color:var(--text-dim);text-align:center;margin-bottom:8px;">You struck <strong style="color:#ff9090;">' + esc(pd.targetName) + '</strong> — ROLL DAMAGE</div>' +
+    '<div style="font-size:15px;color:var(--parchment);text-align:center;margin-bottom:10px;">Roll <strong style="color:var(--gold-light);">' + esc(pd.dice) + '</strong>' + (pd.crit ? ' <span style="color:#ffd700;">(crit — dice doubled!)</span>' : '') + (pd.damageType ? ' <span style="color:var(--text-dim);">' + esc(pd.damageType) + '</span>' : '') + '</div>' +
+    '<div id="pv-dmg-face" style="font-size:46px;text-align:center;color:var(--blood-light);min-height:56px;line-height:56px;transition:transform 0.08s;">—</div>' +
     '<div style="display:flex;gap:8px;justify-content:center;align-items:center;margin-top:6px;">' +
       '<input id="pv-dmg-roll" type="number" min="0" placeholder="dmg" style="width:90px;font-size:22px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(224,80,80,0.5);border-radius:8px;color:var(--parchment);">' +
-      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvDamageAuto(\'' + String(pd.dice).replace(/'/g, "") + '\')">🎲 Auto-roll</button>' +
+      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvDamageAuto(\'' + String(pd.dice).replace(/'/g, "") + '\')">Auto-roll</button>' +
     '</div>' +
-    '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#ff9090;color:#ff9090;" onclick="_pvDamageSubmit()">💥 Deal Damage</button>';
+    '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;border-color:#ff9090;color:#ff9090;" onclick="_pvDamageSubmit()">Deal Damage</button>';
   showOverlay(html, true);
 }
 
@@ -1843,7 +1844,7 @@ function pvDamageSubmit() {
   if (n === null) return;
   const it = answerPrompt();
   sendPlayerRequest({ type: 'damageRoll', combatantId: me.id, damageId: it.id, damage: n, ts: Date.now() });
-  showWaiting('💥 ' + n + ' damage!');
+  showWaiting('' + n + ' damage!');
 }
 window._pvDamageSubmit = pvDamageSubmit;
 
@@ -1895,21 +1896,21 @@ function askForRoll(a, myId, targetId, ctx) {
   let advBanner = '';
   if (ctx.net > 0) {
     advBanner = '<div style="background:rgba(76,175,80,0.12);border:1px solid rgba(76,175,80,0.45);border-radius:6px;padding:8px 12px;margin-bottom:12px;text-align:center;">' +
-      '<div style="font-family:Cinzel,serif;font-size:14px;color:#6fdc75;font-weight:700;">⬆ ADVANTAGE</div>' +
-      '<div style="font-size:12px;color:var(--text-dim);">' + esc(ctx.notes.join(', ')) + '<br>Roll <strong style="color:#6fdc75;">two d20s</strong> and enter the <strong>higher</strong>.</div></div>';
+      '<div style="font-size:16px;color:#6fdc75;font-weight:700;">Advantage</div>' +
+      '<div style="font-size:14px;color:var(--text-dim);">' + esc(ctx.notes.join(', ')) + '<br>Roll <strong style="color:#6fdc75;">two d20s</strong> and enter the <strong>higher</strong>.</div></div>';
   } else if (ctx.net < 0) {
     advBanner = '<div style="background:rgba(224,80,80,0.12);border:1px solid rgba(224,80,80,0.45);border-radius:6px;padding:8px 12px;margin-bottom:12px;text-align:center;">' +
-      '<div style="font-family:Cinzel,serif;font-size:14px;color:#ff8080;font-weight:700;">⬇ DISADVANTAGE</div>' +
-      '<div style="font-size:12px;color:var(--text-dim);">' + esc(ctx.notes.join(', ')) + '<br>Roll <strong style="color:#ff8080;">two d20s</strong> and enter the <strong>lower</strong>.</div></div>';
+      '<div style="font-size:16px;color:#ff8080;font-weight:700;">Disadvantage</div>' +
+      '<div style="font-size:14px;color:var(--text-dim);">' + esc(ctx.notes.join(', ')) + '<br>Roll <strong style="color:#ff8080;">two d20s</strong> and enter the <strong>lower</strong>.</div></div>';
   } else if (ctx.notes.length) {
-    advBanner = '<div style="font-size:12px;color:var(--text-dim);text-align:center;margin-bottom:10px;">' + esc(ctx.notes.join(', ')) + ' — roll normally.</div>';
+    advBanner = '<div style="font-size:14px;color:var(--text-dim);text-align:center;margin-bottom:10px;">' + esc(ctx.notes.join(', ')) + ' — roll normally.</div>';
   }
   const html = advBanner +
-    '<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);margin-bottom:10px;text-align:center;">🎲 Roll your d20!</div>' +
-    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:14px;">Roll a real d20 and enter the <strong style="color:var(--parchment);">raw number</strong> — no modifiers, we\'ll add your +' + a.bonus + ' for you.</div>' +
-    '<input id="pv-roll-input" type="number" min="1" max="20" placeholder="1–20" style="width:100%;font-size:28px;text-align:center;padding:10px;background:rgba(0,0,0,0.4);border:2px solid rgba(212,175,55,0.4);border-radius:8px;color:var(--parchment);font-family:Cinzel,serif;margin-bottom:12px;">' +
+    '<div style="font-size:17px;color:var(--gold);margin-bottom:10px;text-align:center;">Roll your d20!</div>' +
+    '<div style="font-size:15px;color:var(--text-dim);text-align:center;margin-bottom:14px;">Roll a real d20 and enter the <strong style="color:var(--parchment);">raw number</strong> — no modifiers, we\'ll add your +' + a.bonus + ' for you.</div>' +
+    '<input id="pv-roll-input" type="number" min="1" max="20" placeholder="1–20" style="width:100%;font-size:28px;text-align:center;padding:10px;background:rgba(0,0,0,0.4);border:2px solid rgba(212,175,55,0.4);border-radius:8px;color:var(--parchment);margin-bottom:12px;">' +
     '<div style="display:flex;gap:8px;">' +
-      '<button class="btn-pv" style="flex:1;justify-content:center;" id="pv-roll-submit">⚔ Attack!</button>' +
+      '<button class="btn-pv" style="flex:1;justify-content:center;" id="pv-roll-submit">Attack!</button>' +
       '<button class="btn-pv" style="justify-content:center;" onclick="_pvCloseOverlay()">Cancel</button>' +
     '</div>';
   showOverlay(html);
@@ -1920,7 +1921,7 @@ function askForRoll(a, myId, targetId, ctx) {
     if (!roll || roll < 1 || roll > 20) { inp.style.borderColor = '#e05050'; return; }
     closeOverlay();
     sendPlayerRequest({ type: 'action', combatantId: myId, targetId, action: a, roll, ts: Date.now() });
-    showWaiting('⚔ ' + a.name + ' — you rolled ' + roll + '...');
+    showWaiting('' + a.name + ' — you rolled ' + roll + '...');
   };
   document.getElementById('pv-roll-submit').addEventListener('click', submit);
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
@@ -1953,7 +1954,7 @@ window._pvCloseOverlay = closeOverlay;
 
 let waitingTimeout = null;
 function showWaiting(msg) {
-  showOverlay('<div style="text-align:center;font-size:15px;color:var(--text-dim);padding:10px;">' + esc(msg) + '<br><span style="font-size:12px;">waiting for the result...</span></div>');
+  showOverlay('<div style="text-align:center;font-size:16px;color:var(--text-dim);padding:10px;">' + esc(msg) + '<br><span style="font-size:14px;">waiting for the result...</span></div>');
   clearTimeout(waitingTimeout);
   waitingTimeout = setTimeout(closePassingOverlay, 8000); // failsafe
 }
@@ -2011,32 +2012,32 @@ function readDie(id, min, max) {
 }
 
 function showDeathPrompt(item) {
-  const pips = (n, col) => '<span style="color:' + col + ';letter-spacing:3px;">' + '●'.repeat(n) + '○'.repeat(Math.max(0, 3 - n)) + '</span>';
+  const pips = (n, col) => '<span style="color:' + col + ';">' + '●'.repeat(n) + '○'.repeat(Math.max(0, 3 - n)) + '</span>';
   showOverlay('<div style="text-align:center;">' +
-    '<div style="font-family:Cinzel,serif;font-size:20px;color:#ff8080;margin-bottom:6px;">💀 DEATH SAVE</div>' +
-    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:8px;">You\'re dying. Roll a d20. Only you and the DM see this.</div>' +
+    '<div style="font-size:20px;color:#ff8080;margin-bottom:6px;">Death save</div>' +
+    '<div style="font-size:16px;color:var(--text-dim);margin-bottom:8px;">You\'re dying. Roll a d20. Only you and the DM see this.</div>' +
     '<div style="font-size:22px;margin-bottom:12px;">' + pips(item.me.deathSuccess || 0, '#8fd050') + ' ' + pips(item.me.deathFail || 0, '#e05050') + '</div>' +
     '<input id="pv-ds-popup" type="number" inputmode="numeric" min="1" max="20" placeholder="d20" style="width:90px;font-size:22px;text-align:center;padding:8px;background:rgba(0,0,0,0.4);border:2px solid rgba(224,80,80,0.5);border-radius:8px;color:var(--parchment);margin-bottom:12px;">' +
-    '<div><button class="btn-pv" style="border-color:#e05050;color:#ff8080;" onclick="_pvDeathSave(\'pv-ds-popup\')">🎲 Send death save</button></div>' +
+    '<div><button class="btn-pv" style="border-color:#e05050;color:#ff8080;" onclick="_pvDeathSave(\'pv-ds-popup\')">Send death save</button></div>' +
   '</div>', true);
 }
 
 function showSmitePrompt(ps) {
   const me = myCombatant(latestData);
-  let html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#ffe066;margin-bottom:4px;">✨⚔ DIVINE SMITE?</div>' +
-    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:12px;">Your blade found ' + esc(ps.targetName) + (ps.crit ? '. A CRIT, so smite dice double!' : '') + '. Burn a slot for radiant fury?</div>';
+  let html = '<div style="text-align:center;font-size:18px;color:#ffe066;margin-bottom:4px;">DIVINE SMITE?</div>' +
+    '<div style="font-size:15px;color:var(--text-dim);text-align:center;margin-bottom:12px;">Your blade found ' + esc(ps.targetName) + (ps.crit ? '. A CRIT, so smite dice double!' : '') + '. Burn a slot for radiant fury?</div>';
   (ps.slots || []).forEach(o => {
     const dice = Math.min(5, 1 + o.level) * (ps.crit ? 2 : 1);
     html += '<button class="pv-target-btn" ' + (o.free <= 0 ? 'disabled' : '') + ' data-smite="' + o.level + '" style="border-color:rgba(255,224,102,0.4);">' +
       '<span style="color:#ffe066;">Level ' + o.level + ' → +' + dice + 'd8 radiant</span>' +
-      '<span style="margin-left:auto;font-size:12px;color:' + (o.free > 0 ? '#8fd050' : '#555') + ';">' + o.free + '/' + o.max + '</span></button>';
+      '<span style="margin-left:auto;font-size:14px;color:' + (o.free > 0 ? '#8fd050' : '#555') + ';">' + o.free + '/' + o.max + '</span></button>';
   });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" id="pv-smite-pass">Save it</button>';
   showOverlay(html, true);
   document.querySelectorAll('[data-smite]').forEach(btn => btn.addEventListener('click', () => {
     answerPrompt();
     sendPlayerRequest({ type: 'smite', smiteId: ps.id, combatantId: me.id, slotLevel: parseInt(btn.dataset.smite), ts: Date.now() });
-    showWaiting('✨⚔ SMITE!');
+    showWaiting('SMITE!');
   }));
   document.getElementById('pv-smite-pass').addEventListener('click', () => {
     answerPrompt();
@@ -2046,19 +2047,19 @@ function showSmitePrompt(ps) {
 
 function showReactionPrompt(pr) {
   const me = myCombatant(latestData);
-  let html = '<div style="text-align:center;font-family:Cinzel,serif;font-size:18px;color:#ffe066;margin-bottom:4px;">⚡ REACTION?</div>' +
-    '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:12px;">' + esc(pr.attackerName) + ' just hit you' + (pr.amount ? ' for ' + pr.amount : '') + '. Quick, before the next turn!</div>';
+  let html = '<div style="text-align:center;font-size:18px;color:#ffe066;margin-bottom:4px;">REACTION?</div>' +
+    '<div style="font-size:15px;color:var(--text-dim);text-align:center;margin-bottom:12px;">' + esc(pr.attackerName) + ' just hit you' + (pr.amount ? ' for ' + pr.amount : '') + '. Quick, before the next turn!</div>';
   (pr.offers || []).forEach(o => {
     html += '<button class="pv-target-btn" data-react="' + esc(o.spell) + '" style="border-color:rgba(255,224,102,0.4);">' +
-      '<span style="color:#ffe066;">✨ ' + esc(o.spell) + '</span>' +
-      '<span style="margin-left:auto;font-size:11px;color:var(--text-dim);max-width:60%;text-align:right;">' + esc(o.desc) + '</span></button>';
+      '<span style="color:#ffe066;">' + esc(o.spell) + '</span>' +
+      '<span style="margin-left:auto;font-size:14px;color:var(--text-dim);max-width:60%;text-align:right;">' + esc(o.desc) + '</span></button>';
   });
   html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" id="pv-react-pass">Pass</button>';
   showOverlay(html, true);
   document.querySelectorAll('[data-react]').forEach(btn => btn.addEventListener('click', () => {
     answerPrompt();
     sendPlayerRequest({ type: 'reaction', reactionId: pr.id, combatantId: me.id, spell: btn.dataset.react, accept: true, ts: Date.now() });
-    showWaiting('⚡ ' + btn.dataset.react + '!');
+    showWaiting('' + btn.dataset.react + '!');
   }));
   document.getElementById('pv-react-pass').addEventListener('click', () => {
     answerPrompt();
@@ -2079,18 +2080,18 @@ function showActionResult(r) {
   let inner = '';
   if (r.kind === 'spell') {
     inner += '<div class="pv-result-card hit" style="border-color:#64b4ff;box-shadow:0 0 40px rgba(100,180,255,0.5);max-width:340px;">';
-    inner += '<div style="font-size:13px;color:var(--text-dim);margin-bottom:4px;">' + esc(r.caster || r.attacker) + ' casts</div>';
-    inner += '<div style="font-family:Cinzel,serif;font-size:26px;font-weight:700;color:#90c8ff;">✨ ' + esc(r.spellName || r.actionName) + (r.slotLevel > 0 ? ' <span style="font-size:13px;color:var(--text-dim);">L' + r.slotLevel + '</span>' : '') + '</div>';
+    inner += '<div style="font-size:15px;color:var(--text-dim);margin-bottom:4px;">' + esc(r.caster || r.attacker) + ' casts</div>';
+    inner += '<div style="font-size:26px;font-weight:700;color:#90c8ff;">' + esc(r.spellName || r.actionName) + (r.slotLevel > 0 ? ' <span style="font-size:15px;color:var(--text-dim);">L' + r.slotLevel + '</span>' : '') + '</div>';
     (r.targets || []).forEach((t, i) => {
       let line = '<strong style="color:' + (t.type === 'ally' ? '#90c8ff' : '#ff9090') + ';">' + esc(t.name) + '</strong> — ';
       if (t.healed !== undefined) line += '<span style="color:#64b4ff;">+' + t.healed + ' HP</span>';
-      else if (t.save) line += t.save.ability + ' ' + t.save.total + ' vs DC ' + t.save.dc + ': ' + (t.save.saved ? '<span style="color:#8fd050;">SAVED</span>' : '<span style="color:#e05050;">FAILED</span>') + ' · ' + t.taken + ' dmg';
-      else if (t.hit !== undefined) line += (t.hit ? '<span style="color:#e05050;">HIT</span> · ' + t.taken + ' dmg' : '<span style="color:#8fd050;">MISS</span>');
-      if (t.defNotes && t.defNotes.length) line += ' <span style="font-size:10px;color:var(--text-dim);">(' + esc(t.defNotes.join(', ')) + ')</span>';
-      inner += '<div style="font-size:14px;margin-top:6px;text-align:left;opacity:0;animation:pvSlideIn 0.35s ease-out ' + (0.4 + i * 0.25) + 's forwards;">' + line + '</div>';
+      else if (t.save) line += t.save.ability + ' ' + t.save.total + ' vs DC ' + t.save.dc + ': ' + (t.save.saved ? '<span style="color:#8fd050;">Saved</span>' : '<span style="color:#e05050;">Failed</span>') + ' · ' + t.taken + ' dmg';
+      else if (t.hit !== undefined) line += (t.hit ? '<span style="color:#e05050;">HIT</span> · ' + t.taken + ' dmg' : '<span style="color:#8fd050;">Miss</span>');
+      if (t.defNotes && t.defNotes.length) line += ' <span style="font-size:14px;color:var(--text-dim);">(' + esc(t.defNotes.join(', ')) + ')</span>';
+      inner += '<div style="font-size:16px;margin-top:6px;text-align:left;opacity:0;animation:pvSlideIn 0.35s ease-out ' + (0.4 + i * 0.25) + 's forwards;">' + line + '</div>';
     });
-    if (!(r.targets || []).length) inner += '<div style="font-size:13px;color:var(--text-dim);margin-top:8px;">...and hits nothing at all.</div>';
-    if (r.notes && r.notes.length) inner += '<div style="font-size:11px;color:var(--text-secondary);margin-top:8px;">' + r.notes.map(esc).join(' · ') + '</div>';
+    if (!(r.targets || []).length) inner += '<div style="font-size:15px;color:var(--text-dim);margin-top:8px;">...and hits nothing at all.</div>';
+    if (r.notes && r.notes.length) inner += '<div style="font-size:14px;color:var(--text-secondary);margin-top:8px;">' + r.notes.map(esc).join(' · ') + '</div>';
     inner += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:14px;border-color:#64b4ff;color:#90c8ff;" onclick="this.closest(\'.pv-result-overlay\').remove()">✓ Close</button>';
     inner += '</div>';
     wrap.innerHTML = inner;
@@ -2102,29 +2103,29 @@ function showActionResult(r) {
   }
   const cls = r.kind === 'heal' ? 'heal' : (r.hit ? 'hit' : 'miss');
   inner += '<div class="pv-result-card ' + cls + '">';
-  inner += '<div style="font-size:13px;color:var(--text-dim);margin-bottom:8px;">' + esc(r.attacker) + ' → ' + esc(r.target) + ' · ' + esc(r.actionName || '') + '</div>';
+  inner += '<div style="font-size:15px;color:var(--text-dim);margin-bottom:8px;">' + esc(r.attacker) + ' → ' + esc(r.target) + ' · ' + esc(r.actionName || '') + '</div>';
   if (r.kind === 'attack') {
     inner += '<div>' +
       '<span class="pv-roll-num">' + r.roll + '</span>' +
       '<span class="pv-roll-bonus"> + ' + r.bonus + ' </span>' +
       '<span class="pv-roll-total" style="color:' + (r.hit ? '#4caf50' : '#e05050') + ';"> = ' + r.total + '</span>' +
     '</div>';
-    inner += '<div style="font-size:12px;color:var(--text-dim);opacity:0;animation:pvSlideIn 0.4s ease-out 1.0s forwards;">' + (r.targetAC === undefined ? '' : 'vs AC ' + r.targetAC) + '</div>';
+    inner += '<div style="font-size:14px;color:var(--text-dim);opacity:0;animation:pvSlideIn 0.4s ease-out 1.0s forwards;">' + (r.targetAC === undefined ? '' : 'vs AC ' + r.targetAC) + '</div>';
     inner += '<div class="pv-verdict" style="color:' + (r.hit ? '#4caf50' : '#e05050') + ';">' +
-      (r.crit ? '💥 CRITICAL HIT!' : r.hit ? '⚔ HIT!' : '🛡 MISS') +
+      (r.crit ? 'CRITICAL HIT!' : r.hit ? 'HIT!' : 'MISS') +
       (r.hit && r.amount !== undefined ? '<div style="font-size:17px;margin-top:4px;">' + r.amount + (r.damageType ? ' ' + esc(r.damageType) : '') + ' damage</div>' : '') +
     '</div>';
   } else {
     inner += '<div class="pv-roll-num" style="color:#64b4ff;">+' + r.amount + '</div>';
-    inner += '<div class="pv-verdict" style="color:#64b4ff;">❤ HEALED</div>';
+    inner += '<div class="pv-verdict" style="color:#64b4ff;">Healed</div>';
   }
   // Engine notes: resistances, saves, conditions applied
   if (r.notes && r.notes.length) {
-    inner += '<div style="font-size:12px;color:var(--text-secondary);margin-top:10px;opacity:0;animation:pvSlideIn 0.4s ease-out 1.9s forwards;max-width:280px;">' +
+    inner += '<div style="font-size:14px;color:var(--text-secondary);margin-top:10px;opacity:0;animation:pvSlideIn 0.4s ease-out 1.9s forwards;max-width:280px;">' +
       r.notes.map(n => '• ' + esc(n)).join('<br>') + '</div>';
   }
   if (r.appliedCondition) {
-    inner += '<div style="font-family:Cinzel,serif;font-size:15px;color:#ffb450;margin-top:8px;opacity:0;animation:pvSlideIn 0.4s ease-out 2.2s forwards;">⚡ ' + esc(r.target) + ' is ' + esc(r.appliedCondition) + '!</div>';
+    inner += '<div style="font-size:16px;color:#ffb450;margin-top:8px;opacity:0;animation:pvSlideIn 0.4s ease-out 2.2s forwards;">' + esc(r.target) + ' is ' + esc(r.appliedCondition) + '!</div>';
   }
   inner += '</div>';
   wrap.innerHTML = inner;
@@ -2232,7 +2233,7 @@ function bindMapInteraction() {
       // First tap must land on your own token
       if (x === myPos.x && y === myPos.y) {
         if (speed === 0) {
-          showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">You can\'t move — ' + esc((me.conditions || []).join(', ') || 'speed 0') + '.</div>' +
+          showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">You can\'t move — ' + esc((me.conditions || []).join(', ') || 'speed 0') + '.</div>' +
             '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
           return;
         }
@@ -2252,21 +2253,21 @@ function bindMapInteraction() {
     });
     if (taken) {
       drawPlayerMap(d);
-      showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">That square is occupied.</div>' +
+      showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">That square is occupied.</div>' +
         '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
       return;
     }
     const drop = gorgeBlocks(m, pvCuts(d), myPos, x, y);
     if (drop) {
       drawPlayerMap(d);
-      showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">' + drop + '</div>' +
+      showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">' + drop + '</div>' +
         '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
       return;
     }
     const ft = distFt(myPos, { x, y });
     if (ft > speed) {
       drawPlayerMap(d);
-      showOverlay('<div style="text-align:center;font-size:15px;color:#e05050;">That\'s ' + ft + ' ft — your speed is ' + speed + ' ft' + (speed < ((pc && pc.speed) || 30) ? ' (' + esc((me.conditions || []).join(', ')) + ')' : '') + '.</div>' +
+      showOverlay('<div style="text-align:center;font-size:16px;color:#e05050;">That\'s ' + ft + ' ft — your speed is ' + speed + ' ft' + (speed < ((pc && pc.speed) || 30) ? ' (' + esc((me.conditions || []).join(', ')) + ')' : '') + '.</div>' +
         '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:12px;" onclick="_pvCloseOverlay()">OK</button>');
       return;
     }
@@ -2282,7 +2283,7 @@ function bindMapInteraction() {
 function copyLink() {
   navigator.clipboard.writeText(window.location.href).then(() => {
     const btn = document.getElementById('copy-link-btn');
-    if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = '📋 Copy Link'; }, 2000); }
+    if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy Link'; }, 2000); }
   });
 }
 window._pvCopyLink = copyLink;
@@ -2432,13 +2433,13 @@ function renderSelectionScreen(party) {
         '<div style="display:flex;justify-content:center;margin-bottom:12px;">' + avatarHTML(pc, 64, 22) + '</div>' +
         '<div class="select-card-name">' + esc(pc.name) + '</div>' +
         '<div class="select-card-info">' + icon + ' ' + esc(pc.race || '') + ' ' + esc(pc.cls) + ' Lv' + (pc.level || 1) + '</div>' +
-        (pc.player ? '<div style="font-size:11px;color:#555;margin-top:4px;">played by ' + esc(pc.player) + '</div>' : '') +
+        (pc.player ? '<div style="font-size:14px;color:#555;margin-top:4px;">played by ' + esc(pc.player) + '</div>' : '') +
       '</div>';
     }).join('') +
     '</div>' +
     '<div style="margin-top:28px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
-      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvOpenAddCharacter()">🧝 Add New Character</button>' +
-      '<button class="btn-pv" id="copy-link-btn" onclick="_pvCopyLink()">📋 Copy Link</button>' +
+      '<button class="btn-pv" style="border-color:var(--gold);color:var(--gold-light);" onclick="_pvOpenAddCharacter()">Add New Character</button>' +
+      '<button class="btn-pv" id="copy-link-btn" onclick="_pvCopyLink()">Copy Link</button>' +
     '</div>' +
   '</div>';
 }
@@ -2447,19 +2448,19 @@ function renderSelectionScreen(party) {
 function openAddCharacter() {
   const inp = (id, label, ph, type, val) =>
     '<div style="display:flex;flex-direction:column;gap:2px;">' +
-      '<label style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.08em;color:var(--text-dim);">' + label + '</label>' +
-      '<input id="' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" value="' + (val || '') + '" style="font-size:14px;padding:7px;background:rgba(0,0,0,0.35);border:1px solid rgba(212,175,55,0.25);border-radius:5px;color:var(--parchment);">' +
+      '<label style="font-size:14px;color:var(--text-dim);">' + label + '</label>' +
+      '<input id="' + id + '" type="' + (type || 'text') + '" placeholder="' + ph + '" value="' + (val || '') + '" style="font-size:16px;padding:7px;background:rgba(0,0,0,0.35);border:1px solid rgba(212,175,55,0.25);border-radius:5px;color:var(--parchment);">' +
     '</div>';
   const classes = ['Barbarian','Bard','Cleric','Druid','Fighter','Monk','Paladin','Ranger','Rogue','Sorcerer','Warlock','Wizard','Other'];
   showOverlay(
-    '<div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);margin-bottom:4px;">🧝 Create Your Character</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:14px;">This sends your character to the DM\'s campaign. Your DM can fill in skills and actions later.</div>' +
+    '<div style="font-size:17px;color:var(--gold);margin-bottom:4px;">Create Your Character</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:14px;">This sends your character to the DM\'s campaign. Your DM can fill in skills and actions later.</div>' +
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">' +
       inp('ac-name', 'Character Name*', 'Aldric') +
       inp('ac-player', 'Your Name', 'John') +
       '<div style="display:flex;flex-direction:column;gap:2px;">' +
-        '<label style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.08em;color:var(--text-dim);">Class</label>' +
-        '<select id="ac-class" style="font-size:14px;padding:7px;background:rgba(0,0,0,0.35);border:1px solid rgba(212,175,55,0.25);border-radius:5px;color:var(--parchment);">' +
+        '<label style="font-size:14px;color:var(--text-dim);">Class</label>' +
+        '<select id="ac-class" style="font-size:16px;padding:7px;background:rgba(0,0,0,0.35);border:1px solid rgba(212,175,55,0.25);border-radius:5px;color:var(--parchment);">' +
           classes.map(c => '<option>' + c + '</option>').join('') + '</select>' +
       '</div>' +
       inp('ac-race', 'Race', 'Human') +
@@ -2468,15 +2469,15 @@ function openAddCharacter() {
       inp('ac-ac', 'Armor Class*', '14', 'number') +
       inp('ac-speed', 'Speed (ft)', '30', 'number', '30') +
     '</div>' +
-    '<div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.08em;color:var(--text-dim);margin-bottom:4px;">ABILITY SCORES</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:4px;">Ability scores</div>' +
     '<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-bottom:14px;">' +
       ['str','dex','con','int','wis','cha'].map(s =>
-        '<div style="text-align:center;"><div style="font-size:9px;color:var(--text-dim);">' + s.toUpperCase() + '</div>' +
-        '<input id="ac-' + s + '" type="number" value="10" style="width:100%;text-align:center;font-size:13px;padding:5px 2px;background:rgba(0,0,0,0.35);border:1px solid rgba(212,175,55,0.25);border-radius:4px;color:var(--parchment);"></div>'
+        '<div style="text-align:center;"><div style="font-size:14px;color:var(--text-dim);">' + s.toUpperCase() + '</div>' +
+        '<input id="ac-' + s + '" type="number" value="10" style="width:100%;text-align:center;font-size:15px;padding:5px 2px;background:rgba(0,0,0,0.35);border:1px solid rgba(212,175,55,0.25);border-radius:4px;color:var(--parchment);"></div>'
       ).join('') +
     '</div>' +
     '<div style="display:flex;gap:8px;">' +
-      '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);" id="ac-submit">🧝 Join the Party</button>' +
+      '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);" id="ac-submit">Join the Party</button>' +
       '<button class="btn-pv" style="justify-content:center;" onclick="_pvCloseOverlay()">Cancel</button>' +
     '</div>'
   );
@@ -2494,7 +2495,7 @@ function openAddCharacter() {
     const ok = await sendPlayerRequest({ type: 'addCharacter', character, ts: Date.now() });
     if (ok) {
       sessionStorage.setItem('pv_pending_add', name.toLowerCase());
-      showWaiting('🧝 Sending ' + name + ' to your DM...');
+      showWaiting('Sending ' + name + ' to your DM...');
     }
   });
 }
@@ -2523,24 +2524,24 @@ function renderTableDeathDrama(d) {
     const ds = cmb.deathSuccess || 0, df = cmb.deathFail || 0;
     const portrait = pc.portrait
       ? '<img src="' + pc.portrait + '" class="death-drama-portrait">'
-      : '<div class="death-drama-portrait" style="display:inline-flex;align-items:center;justify-content:center;font-size:34px;font-family:Cinzel,serif;background:' + avatarColor(cmb.name) + ';color:#fff;">' + initials(cmb.name) + '</div>';
+      : '<div class="death-drama-portrait" style="display:inline-flex;align-items:center;justify-content:center;font-size:34px;background:' + avatarColor(cmb.name) + ';color:#fff;">' + initials(cmb.name) + '</div>';
     let status = '';
-    if (df >= 3) status = '<div style="color:#ff5050;font-family:Cinzel,serif;font-size:14px;letter-spacing:0.1em;margin-top:8px;">☠ FALLEN</div>';
-    else if (ds >= 3) status = '<div style="color:#8fd050;font-family:Cinzel,serif;font-size:14px;letter-spacing:0.1em;margin-top:8px;">✔ STABILIZED</div>';
-    else if (df === 2) status = '<div style="color:#ff8080;font-size:12px;margin-top:8px;">One breath from the end…</div>';
-    else status = '<div style="color:var(--text-dim);font-size:12px;margin-top:8px;">' + (3 - ds) + ' to stabilize · ' + (3 - df) + ' to fall</div>';
+    if (df >= 3) status = '<div style="color:#ff5050;font-size:16px;margin-top:8px;">Fallen</div>';
+    else if (ds >= 3) status = '<div style="color:#8fd050;font-size:16px;margin-top:8px;">✔ STABILIZED</div>';
+    else if (df === 2) status = '<div style="color:#ff8080;font-size:14px;margin-top:8px;">One breath from the end…</div>';
+    else status = '<div style="color:var(--text-dim);font-size:14px;margin-top:8px;">' + (3 - ds) + ' to stabilize · ' + (3 - df) + ' to fall</div>';
     return '<div style="display:inline-block;margin:0 16px;vertical-align:top;">' +
       portrait +
-      '<div style="font-family:Cinzel,serif;font-size:17px;color:#ff9090;margin-top:10px;">' + esc(cmb.name) + '</div>' +
+      '<div style="font-size:17px;color:#ff9090;margin-top:10px;">' + esc(cmb.name) + '</div>' +
       '<div style="margin-top:8px;display:flex;gap:22px;justify-content:center;">' +
-        '<div><div style="font-size:9px;letter-spacing:0.12em;color:#8fd050;margin-bottom:2px;">SAVES</div>' + pips(ds, '#8fd050', '#38562a') + '</div>' +
-        '<div><div style="font-size:9px;letter-spacing:0.12em;color:#e05050;margin-bottom:2px;">FAILS</div>' + pips(df, '#e05050', '#5a2a2a') + '</div>' +
+        '<div><div style="font-size:14px;color:#8fd050;margin-bottom:2px;">Saves</div>' + pips(ds, '#8fd050', '#38562a') + '</div>' +
+        '<div><div style="font-size:14px;color:#e05050;margin-bottom:2px;">Fails</div>' + pips(df, '#e05050', '#5a2a2a') + '</div>' +
       '</div>' + status +
     '</div>';
   }).join('');
 
   return '<div class="death-drama">' +
-    '<div style="font-family:Cinzel,serif;font-size:16px;letter-spacing:0.18em;color:#ff6060;margin-bottom:14px;">💀 DEATH SAVE</div>' +
+    '<div style="font-size:17px;color:#ff6060;margin-bottom:14px;">Death save</div>' +
     cards +
   '</div>';
 }
@@ -2562,10 +2563,10 @@ function renderTwoColumnView(d) {
   if (!tableMode) {
     html += '<div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">' +
       '<button class="btn-pv" onclick="_pvChangeChar()">\u2190 Change Character</button>' +
-      '<button class="btn-pv" id="copy-link-btn" onclick="_pvCopyLink()">📋 Copy Link</button>' +
+      '<button class="btn-pv" id="copy-link-btn" onclick="_pvCopyLink()">Copy Link</button>' +
     '</div>';
   } else {
-    html += '<div style="text-align:center;font-family:Cinzel,serif;font-size:11px;letter-spacing:0.15em;color:var(--text-dim);margin-bottom:10px;">📺 TABLE MODE — following the current turn</div>';
+    html += '<div style="text-align:center;font-size:14px;color:var(--text-dim);margin-bottom:10px;">TABLE MODE — following the current turn</div>';
     html += renderTableDeathDrama(d); // dying allies: big portraits + pips for the whole table
   }
 
@@ -2575,8 +2576,8 @@ function renderTwoColumnView(d) {
   const pc = party.find(p => String(p.id) === selectedPcId);
   if (pc) {
     const personalMsg = msgs[pc.id] || msgs[String(pc.id)] || '';
-    if (partyMsg) html += '<div class="msg-banner party-msg">📢 <strong>DM to Party:</strong> ' + esc(partyMsg) + '</div>';
-    if (personalMsg && !tableMode) html += '<div class="msg-banner personal-msg">📨 <strong>DM to You:</strong> ' + esc(personalMsg) + '</div>';
+    if (partyMsg) html += '<div class="msg-banner party-msg"><strong>DM to Party:</strong> ' + esc(partyMsg) + '</div>';
+    if (personalMsg && !tableMode) html += '<div class="msg-banner personal-msg"><strong>DM to You:</strong> ' + esc(personalMsg) + '</div>';
   }
 
   // On deck: heads-up one turn early
@@ -2590,7 +2591,7 @@ function renderTwoColumnView(d) {
         const cand = list[n];
         if (!cand || cand.hidden || (cand.hp <= 0 && !(cand.type === 'ally' && !cand.isDead && !(cand.conditions || []).includes('Stable')))) continue;
         if (cand.id === meOn.id) {
-          html += '<div style="text-align:center;font-family:Cinzel,serif;font-size:12px;letter-spacing:0.1em;color:#ffb450;border:1px dashed rgba(255,180,80,0.4);border-radius:6px;padding:6px;margin-bottom:10px;">🔜 YOU\'RE UP NEXT — plan your move!</div>';
+          html += '<div style="text-align:center;font-size:14px;color:#ffb450;border:1px dashed rgba(255,180,80,0.4);border-radius:6px;padding:6px;margin-bottom:10px;">YOU\'RE UP NEXT — plan your move!</div>';
         }
         break;
       }
@@ -2601,20 +2602,20 @@ function renderTwoColumnView(d) {
   // YOUR TURN banner + economy meters + End Turn
   if (!tableMode && isMyTurn(d)) {
     const extraUnits = myUnits(d).filter(u => u.owner);
-    var summonNote = extraUnits.length ? '<div style="font-size:11px;color:var(--text-dim);margin-top:4px;">You also command: ' + extraUnits.map(u => esc(u.name)).join(', ') + ' — tap their token on the map</div>' : '';
+    var summonNote = extraUnits.length ? '<div style="font-size:14px;color:var(--text-dim);margin-top:4px;">You also command: ' + extraUnits.map(u => esc(u.name)).join(', ') + ' — tap their token on the map</div>' : '';
     const me = myCombatant(d);
     const tu = (me && me.turnUsed) || { actions: 0, bonus: false, movedFt: 0 };
     const left = pvMoveLeft(d, me);
     const aMax = pvMaxActions(me);
     const aUsed = pvActionsUsed(me);
     const chip = (kind, label, sub, spent) => '<button type="button" class="turn-chip' + (spent ? ' spent' : '') + '" onclick="_pvTurnMenu(\'' + kind + '\')"><b>' + label + '</b><small>' + sub + '</small></button>';
-    html += '<div class="your-turn-banner">⚔ YOUR TURN' +
+    html += '<div class="your-turn-banner">YOUR TURN' +
       '<div class="turn-chips">' +
         chip('action', 'Action', aUsed >= aMax ? 'used' : aMax > 1 ? (aMax - aUsed) + ' of ' + aMax + ' left' : 'tap to choose', aUsed >= aMax) +
         chip('bonus', 'Bonus', tu.bonus ? 'used' : 'tap to choose', tu.bonus) +
         chip('move', 'Move', left > 0 ? left + ' ft left' : 'used', left <= 0) +
       '</div>' +
-      '<button class="btn-pv turn-end" onclick="_pvEndTurn()">⏭ End Turn</button>' + summonNote +
+      '<button class="btn-pv turn-end" onclick="_pvEndTurn()">End Turn</button>' + summonNote +
     '</div>';
   }
 
@@ -2625,11 +2626,11 @@ function renderTwoColumnView(d) {
     html += '<div class="pv-tabs">' +
       '<button class="pv-tab' + (activeTab === 'character' ? ' active' : '') + '" onclick="_pvSwitchTab(\'character\')">My Character</button>' +
       (tableMode ? '' : '<button class="pv-tab' + (activeTab === 'inventory' ? ' active' : '') + '" onclick="_pvSwitchTab(\'inventory\')">\ud83c\udf92 Bag</button>') +
-      ((!tableMode && pvHasShopping(d)) ? '<button class="pv-tab' + (activeTab === 'shop' ? ' active' : '') + '" onclick="_pvSwitchTab(\'shop\')">\ud83c\udfea Shop' + ((pvMyOffers(d).length + pvIncomingSwaps(d).length) ? ' <span style="background:#b02020;color:#fff;border-radius:8px;font-size:9px;padding:0 5px;">' + (pvMyOffers(d).length + pvIncomingSwaps(d).length) + '</span>' : '') + '</button>' : '') +
+      ((!tableMode && pvHasShopping(d)) ? '<button class="pv-tab' + (activeTab === 'shop' ? ' active' : '') + '" onclick="_pvSwitchTab(\'shop\')">\ud83c\udfea Shop' + ((pvMyOffers(d).length + pvIncomingSwaps(d).length) ? ' <span style="background:#b02020;color:#fff;border-radius:8px;font-size:14px;padding:0 5px;">' + (pvMyOffers(d).length + pvIncomingSwaps(d).length) + '</span>' : '') + '</button>' : '') +
       (hasCombat ? '<button class="pv-tab' + (activeTab === 'initiative' ? ' active' : '') + '" onclick="_pvSwitchTab(\'initiative\')">\u2694 Initiative</button>' : '') +
       (hasMap ? '<button class="pv-tab' + (activeTab === 'map' ? ' active' : '') + '" onclick="_pvSwitchTab(\'map\')">\ud83d\uddfa Map</button>' : '') +
-      (hasWorld ? '<button class="pv-tab' + (activeTab === 'world' ? ' active' : '') + '" onclick="_pvSwitchTab(\'world\')">🌍 World</button>' : '') +
-      (tableMode ? '' : '<button class="pv-tab' + (activeTab === 'journal' ? ' active' : '') + '" onclick="_pvSwitchTab(\'journal\')">📜 Party</button>') +
+      (hasWorld ? '<button class="pv-tab' + (activeTab === 'world' ? ' active' : '') + '" onclick="_pvSwitchTab(\'world\')">World</button>' : '') +
+      (tableMode ? '' : '<button class="pv-tab' + (activeTab === 'journal' ? ' active' : '') + '" onclick="_pvSwitchTab(\'journal\')">Party</button>') +
     '</div>';
   }
 
@@ -2643,7 +2644,7 @@ function renderTwoColumnView(d) {
   } else if (activeTab === 'map' && hasMap) {
     html += renderMapPanel(d);
   } else if (activeTab === 'world' && hasWorld) {
-    html += '<div class="card"><div class="card-section-label">🌍 The World</div>' +
+    html += '<div class="card"><div class="card-section-label">The World</div>' +
       '<img src="' + d.worldMap.image + '" style="width:100%;height:auto;display:block;border-radius:8px;border:1px solid rgba(212,175,55,0.25);"></div>';
   } else if (activeTab === 'journal') {
     html += renderJournalPanel(d);
@@ -2654,12 +2655,12 @@ function renderTwoColumnView(d) {
   // Recent events — what just happened, at your own pace
   if ((d.recentLog || []).length) {
     html += '<details style="margin-top:12px;background:rgba(0,0,0,0.25);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:10px 14px;">' +
-      '<summary style="font-family:Cinzel,serif;font-size:11px;letter-spacing:0.12em;color:var(--text-dim);cursor:pointer;">📜 RECENT EVENTS</summary>' +
+      '<summary style="font-size:14px;color:var(--text-dim);cursor:pointer;">Recent events</summary>' +
       '<div style="margin-top:8px;max-height:220px;overflow-y:auto;">' +
       d.recentLog.slice(0, 20).map(l =>
         '<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.04);color:' +
         (l.type === 'damage' ? '#ff9090' : l.type === 'heal' ? '#8fd050' : 'var(--text-dim)') + ';">' +
-        '<span style="color:#555;font-size:10px;">R' + (l.round || '—') + '</span> ' + esc(l.text) + '</div>').join('') +
+        '<span style="color:#555;font-size:14px;">R' + (l.round || '—') + '</span> ' + esc(l.text) + '</div>').join('') +
       '</div></details>';
   }
 
@@ -2696,9 +2697,9 @@ function renderShopTab(d) {
   pvMyOffers(d).forEach(t => {
     const goods = (t.get || []).map(g => esc(g.name) + (g.qty > 1 ? ' ×' + g.qty : '')).join(', ');
     html += '<div class="card" style="border:1px solid rgba(200,168,255,0.5);background:rgba(120,90,200,0.08);">' +
-      '<div style="font-family:Cinzel,serif;font-size:16px;color:#c8a8ff;margin-bottom:4px;">🤝 The DM offers you a deal</div>' +
-      '<div style="font-size:14px;color:var(--gold-light);margin-bottom:2px;">Get: ' + goods + '</div>' +
-      '<div style="font-size:14px;color:#ffd700;margin-bottom:10px;">Price: 🪙 ' + (t.payGold || 0) + ' gold <span style="color:var(--text-dim);font-size:12px;">(you have ' + (pc.gold || 0) + ')</span></div>' +
+      '<div style="font-size:17px;color:#c8a8ff;margin-bottom:4px;">The DM offers you a deal</div>' +
+      '<div style="font-size:16px;color:var(--gold-light);margin-bottom:2px;">Get: ' + goods + '</div>' +
+      '<div style="font-size:16px;color:#ffd700;margin-bottom:10px;">Price: ' + (t.payGold || 0) + ' gold <span style="color:var(--text-dim);font-size:14px;">(you have ' + (pc.gold || 0) + ')</span></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
         '<button class="btn-pv" style="flex:1;min-width:90px;justify-content:center;border-color:' + ((pc.gold || 0) >= (t.payGold || 0) ? 'var(--gold)' : '#e05050') + ';color:' + ((pc.gold || 0) >= (t.payGold || 0) ? 'var(--gold-light)' : '#ff8080') + ';" onclick="_pvAcceptOffer(' + t.id + ')">' + ((pc.gold || 0) >= (t.payGold || 0) ? '✓ Buy it' : 'Can’t afford') + '</button>' +
         '<button class="btn-pv" style="flex:1;min-width:80px;justify-content:center;border-color:#c8a8ff;color:#c8a8ff;" onclick="_pvCounterOffer(' + t.id + ')">↔ Counter</button>' +
@@ -2708,12 +2709,12 @@ function renderShopTab(d) {
 
   // Incoming swaps — another player wants to trade WITH me (I accept/decline)
   pvIncomingSwaps(d).forEach(t => {
-    const aGives = (t.aItems || []).map(x => esc(x.name)).concat(t.aGold ? ['🪙 ' + t.aGold] : []);
-    const iGive = (t.bItems || []).map(x => esc(x.name)).concat(t.bGold ? ['🪙 ' + t.bGold] : []);
+    const aGives = (t.aItems || []).map(x => esc(x.name)).concat(t.aGold ? ['' + t.aGold] : []);
+    const iGive = (t.bItems || []).map(x => esc(x.name)).concat(t.bGold ? ['' + t.bGold] : []);
     html += '<div class="card" style="border:1px solid rgba(200,168,255,0.5);background:rgba(120,90,200,0.08);">' +
-      '<div style="font-family:Cinzel,serif;font-size:16px;color:#c8a8ff;margin-bottom:4px;">🤝 ' + esc(t.aName) + ' wants to trade with you</div>' +
-      '<div style="font-size:14px;color:var(--gold-light);">You get: ' + (aGives.length ? aGives.join(', ') : 'nothing') + '</div>' +
-      '<div style="font-size:14px;color:#ffd700;margin-bottom:10px;">You give: ' + (iGive.length ? iGive.join(', ') : 'nothing') + '</div>' +
+      '<div style="font-size:17px;color:#c8a8ff;margin-bottom:4px;">' + esc(t.aName) + ' wants to trade with you</div>' +
+      '<div style="font-size:16px;color:var(--gold-light);">You get: ' + (aGives.length ? aGives.join(', ') : 'nothing') + '</div>' +
+      '<div style="font-size:16px;color:#ffd700;margin-bottom:10px;">You give: ' + (iGive.length ? iGive.join(', ') : 'nothing') + '</div>' +
       '<div style="display:flex;gap:8px;">' +
         '<button class="btn-pv" style="flex:1;justify-content:center;border-color:var(--gold);color:var(--gold-light);" onclick="_pvAcceptOffer(' + t.id + ')">✓ Accept swap</button>' +
         '<button class="btn-pv" style="flex:1;justify-content:center;" onclick="_pvDeclineOffer(' + t.id + ')">Decline</button>' +
@@ -2721,18 +2722,18 @@ function renderShopTab(d) {
   });
   // Swaps I proposed, waiting on the other player
   (d.trades || []).filter(t => t.kind === 'p2p' && String(t.aPcId) === selectedPcId && t.status === 'pending').forEach(t => {
-    html += '<div class="card" style="border-color:rgba(212,175,55,0.3);"><div style="font-size:13px;color:var(--gold-light);">⏳ Swap proposed to ' + esc(t.bName) + ' — waiting for them to accept.</div></div>';
+    html += '<div class="card" style="border-color:rgba(212,175,55,0.3);"><div style="font-size:15px;color:var(--gold-light);">Swap proposed to ' + esc(t.bName) + ' — waiting for them to accept.</div></div>';
   });
 
   // Your pending/resolved offers
   const mine = (d.trades || []).filter(t => t.pcId && String(t.pcId) === selectedPcId && (t.status === 'pending' || (t.status === 'accepted' || t.status === 'declined')));
   if (mine.some(t => t.status === 'pending')) {
-    html += '<div class="card" style="border-color:rgba(212,175,55,0.3);"><div style="font-size:13px;color:var(--gold-light);">⏳ Waiting on the DM to approve your offer…</div></div>';
+    html += '<div class="card" style="border-color:rgba(212,175,55,0.3);"><div style="font-size:15px;color:var(--gold-light);">Waiting on the DM to approve your offer…</div></div>';
   }
 
   // Player-to-player trade launcher (needs at least one other party member)
   if ((d.party || []).length > 1) {
-    html += '<div style="text-align:center;margin-bottom:10px;"><button class="btn-pv" style="border-color:#c8a8ff;color:#c8a8ff;" onclick="_pvOpenP2P()">🤝 Trade with a party member</button></div>';
+    html += '<div style="text-align:center;margin-bottom:10px;"><button class="btn-pv" style="border-color:#c8a8ff;color:#c8a8ff;" onclick="_pvOpenP2P()">Trade with a party member</button></div>';
   }
 
   const shops = pvOpenShops(d);
@@ -2745,28 +2746,28 @@ function renderShopTab(d) {
   if (!pvShopId || !shops.find(s => s.id === pvShopId)) pvShopId = shops.length ? shops[0].id : null;
   if (shops.length > 1) {
     html += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">' +
-      shops.map(s => '<button class="btn-pv" style="font-size:12px;' + (s.id === pvShopId ? 'border-color:var(--gold);color:var(--gold-light);' : '') + '" onclick="_pvOpenShop(' + s.id + ')">🏪 ' + esc(s.name) + '</button>').join('') + '</div>';
+      shops.map(s => '<button class="btn-pv" style="font-size:14px;' + (s.id === pvShopId ? 'border-color:var(--gold);color:var(--gold-light);' : '') + '" onclick="_pvOpenShop(' + s.id + ')">' + esc(s.name) + '</button>').join('') + '</div>';
   }
   const shop = shops.find(s => s.id === pvShopId);
   if (!shop) return html;
 
   html += '<div class="card">';
-  html += '<div style="font-family:Cinzel,serif;font-size:18px;color:var(--gold);margin-bottom:2px;">🏪 ' + esc(shop.name) + '</div>' +
-    (shop.npcName ? '<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">tended by ' + esc(shop.npcName) + '</div>' : '') +
-    '<div style="font-size:12px;color:#ffd700;margin-bottom:12px;">Your gold: 🪙 ' + (pc.gold || 0) + '</div>';
+  html += '<div style="font-size:18px;color:var(--gold);margin-bottom:2px;">' + esc(shop.name) + '</div>' +
+    (shop.npcName ? '<div style="font-size:14px;color:var(--text-dim);margin-bottom:8px;">tended by ' + esc(shop.npcName) + '</div>' : '') +
+    '<div style="font-size:14px;color:#ffd700;margin-bottom:12px;">Your gold: ' + (pc.gold || 0) + '</div>';
 
   // Stock
   (shop.items || []).forEach(it => {
     const inCart = pvCart.items.find(c => c.id === it.id);
     html += '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,0.07);border-radius:5px;margin-bottom:4px;background:rgba(0,0,0,0.15);">' +
-      '<div style="flex:1;min-width:0;"><span style="font-size:13px;color:var(--parchment);">' + esc(it.name) + '</span>' +
-        '<span style="font-size:10px;color:#555;"> · ' + esc(it.slot) + (it.qty > 1 ? ' · ' + it.qty + ' in stock' : '') + '</span></div>' +
-      '<span style="color:#ffd700;font-size:13px;">🪙 ' + it.price + '</span>' +
-      (inCart ? '<span style="color:#8fd050;font-size:12px;">✓ ×' + inCart.qty + '</span><button class="btn-pv" style="font-size:11px;padding:2px 8px;" onclick="_pvCartRemove(' + it.id + ')">−</button>'
-              : '<button class="btn-pv" style="font-size:11px;padding:2px 10px;border-color:var(--gold);" onclick="_pvCartAdd(' + it.id + ')">Add</button>') +
+      '<div style="flex:1;min-width:0;"><span style="font-size:15px;color:var(--parchment);">' + esc(it.name) + '</span>' +
+        '<span style="font-size:14px;color:#555;"> · ' + esc(it.slot) + (it.qty > 1 ? ' · ' + it.qty + ' in stock' : '') + '</span></div>' +
+      '<span style="color:#ffd700;font-size:15px;">' + it.price + '</span>' +
+      (inCart ? '<span style="color:#8fd050;font-size:14px;">✓ ×' + inCart.qty + '</span><button class="btn-pv" style="font-size:14px;padding:2px 8px;" onclick="_pvCartRemove(' + it.id + ')">−</button>'
+              : '<button class="btn-pv" style="font-size:14px;padding:2px 10px;border-color:var(--gold);" onclick="_pvCartAdd(' + it.id + ')">Add</button>') +
     '</div>';
   });
-  if (!(shop.items || []).length) html += '<div style="font-size:12px;color:#555;font-style:italic;">Nothing in stock.</div>';
+  if (!(shop.items || []).length) html += '<div style="font-size:14px;color:#555;font-style:italic;">Nothing in stock.</div>';
 
   // Cart + payment
   const cartItems = pvCart.items.map(c => ({ ...c, item: shop.items.find(i => i.id === c.id) })).filter(c => c.item);
@@ -2777,21 +2778,21 @@ function renderShopTab(d) {
   }, 0);
   if (cartItems.length) {
     html += '<div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.1);">' +
-      '<div class="card-section-label" style="border:none;padding:0;margin-bottom:6px;">🛒 Your Offer</div>' +
-      '<div style="font-size:13px;color:var(--text-dim);">Buying: ' + cartItems.map(c => esc(c.item.name) + (c.qty > 1 ? ' ×' + c.qty : '')).join(', ') + '</div>' +
-      '<div style="font-size:13px;color:#ffd700;margin:4px 0;">Total: 🪙 ' + cartTotal + '</div>';
+      '<div class="card-section-label" style="border:none;padding:0;margin-bottom:6px;">Your Offer</div>' +
+      '<div style="font-size:15px;color:var(--text-dim);">Buying: ' + cartItems.map(c => esc(c.item.name) + (c.qty > 1 ? ' ×' + c.qty : '')).join(', ') + '</div>' +
+      '<div style="font-size:15px;color:#ffd700;margin:4px 0;">Total: ' + cartTotal + '</div>';
     // Trade-in items
     const sellable = (pc.inventory || []).filter(i => !i.equipped);
     if (sellable.length) {
-      html += '<div style="font-size:11px;color:var(--text-dim);margin:8px 0 4px;">Offer items as part of the payment (credited at ' + Math.round((shop.buyback || 0.5) * 100) + '%):</div>' +
+      html += '<div style="font-size:14px;color:var(--text-dim);margin:8px 0 4px;">Offer items as part of the payment (credited at ' + Math.round((shop.buyback || 0.5) * 100) + '%):</div>' +
         '<div style="display:flex;flex-wrap:wrap;gap:5px;">' +
-        sellable.map(i => '<button class="btn-pv" style="font-size:11px;padding:2px 8px;' + (pvCart.tradeIns.includes(i.id) ? 'border-color:#8fd050;color:#8fd050;' : '') + '" onclick="_pvToggleTradeIn(' + i.id + ')">' + esc(i.name) + ' <span style="color:#ffd700;">+' + Math.round(pvItemVal(i) * (shop.buyback || 0.5)) + '</span></button>').join('') +
+        sellable.map(i => '<button class="btn-pv" style="font-size:14px;padding:2px 8px;' + (pvCart.tradeIns.includes(i.id) ? 'border-color:#8fd050;color:#8fd050;' : '') + '" onclick="_pvToggleTradeIn(' + i.id + ')">' + esc(i.name) + ' <span style="color:#ffd700;">+' + Math.round(pvItemVal(i) * (shop.buyback || 0.5)) + '</span></button>').join('') +
         '</div>';
     }
     const owed = Math.max(0, cartTotal - tradeCredit);
-    html += '<div style="font-size:13px;margin-top:10px;">Trade-in credit: <span style="color:#8fd050;">🪙 ' + tradeCredit + '</span> · Gold still owed: <strong style="color:#ffd700;">🪙 ' + owed + '</strong></div>' +
+    html += '<div style="font-size:15px;margin-top:10px;">Trade-in credit: <span style="color:#8fd050;">' + tradeCredit + '</span> · Gold still owed: <strong style="color:#ffd700;">' + owed + '</strong></div>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:10px;border-color:' + ((pc.gold || 0) >= owed ? 'var(--gold)' : '#e05050') + ';color:' + ((pc.gold || 0) >= owed ? 'var(--gold-light)' : '#ff8080') + ';" onclick="_pvSubmitOffer(' + owed + ')">' +
-        ((pc.gold || 0) >= owed ? '🤝 Send Offer to DM' : 'Not enough gold (need ' + owed + ')') + '</button>' +
+        ((pc.gold || 0) >= owed ? 'Send Offer to DM' : 'Not enough gold (need ' + owed + ')') + '</button>' +
       '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:6px;" onclick="_pvCartClear()">Clear cart</button>' +
     '</div>';
   }
@@ -2828,10 +2829,10 @@ function pvSubmitOffer(owed) {
   if (!pc || !pvShopId || !pvCart.items.length) return;
   sendPlayerRequest({ type: 'tradeOffer', pcId: pc.id, shopId: pvShopId, get: pvCart.items.slice(), payGold: owed, payItems: pvCart.tradeIns.slice(), ts: Date.now() });
   pvCart = { items: [], gold: 0, tradeIns: [] };
-  showWaiting('🤝 Offer sent — waiting on the DM…');
+  showWaiting('Offer sent — waiting on the DM…');
 }
 window._pvSubmitOffer = pvSubmitOffer;
-window._pvAcceptOffer = (id) => { const pc = myPC(latestData); if (pc) sendPlayerRequest({ type: 'tradeAccept', pcId: pc.id, tradeId: id, ts: Date.now() }); showWaiting('🤝 Accepting…'); };
+window._pvAcceptOffer = (id) => { const pc = myPC(latestData); if (pc) sendPlayerRequest({ type: 'tradeAccept', pcId: pc.id, tradeId: id, ts: Date.now() }); showWaiting('Accepting…'); };
 window._pvDeclineOffer = (id) => { const pc = myPC(latestData); if (pc) sendPlayerRequest({ type: 'tradeDecline', pcId: pc.id, tradeId: id, ts: Date.now() }); };
 
 // ── Counter a DM offer: pay with items and/or a different gold amount ──
@@ -2842,12 +2843,12 @@ function pvCounterOffer(id) {
   if (!pc || !t) return;
   pvCounter = { tradeId: id, gold: t.payGold || 0, items: [] };
   const sellable = (pc.inventory || []).filter(i => !i.equipped);
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:#c8a8ff;margin-bottom:4px;">↔ Counter-offer</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:10px;">For: ' + (t.get || []).map(g => esc(g.name)).join(', ') + '. Propose your own terms.</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:4px;">Gold you\'ll pay:</div>' +
-    '<input id="pv-counter-gold" type="number" min="0" value="' + (t.payGold || 0) + '" style="width:100px;font-size:16px;padding:6px;margin-bottom:10px;">' +
-    (sellable.length ? '<div style="font-size:12px;color:var(--text-dim);margin-bottom:4px;">…plus items from your bag:</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">' +
-      sellable.map(i => '<button class="btn-pv" id="pvc-' + i.id + '" style="font-size:11px;padding:2px 8px;" onclick="_pvCounterToggle(' + i.id + ')">' + esc(i.name) + '</button>').join('') + '</div>' : '') +
+  let html = '<div style="font-size:17px;color:#c8a8ff;margin-bottom:4px;">↔ Counter-offer</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:10px;">For: ' + (t.get || []).map(g => esc(g.name)).join(', ') + '. Propose your own terms.</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:4px;">Gold you\'ll pay:</div>' +
+    '<input id="pv-counter-gold" type="number" min="0" value="' + (t.payGold || 0) + '" style="width:100px;font-size:17px;padding:6px;margin-bottom:10px;">' +
+    (sellable.length ? '<div style="font-size:14px;color:var(--text-dim);margin-bottom:4px;">…plus items from your bag:</div><div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;">' +
+      sellable.map(i => '<button class="btn-pv" id="pvc-' + i.id + '" style="font-size:14px;padding:2px 8px;" onclick="_pvCounterToggle(' + i.id + ')">' + esc(i.name) + '</button>').join('') + '</div>' : '') +
     '<button class="btn-pv" style="width:100%;justify-content:center;border-color:#c8a8ff;color:#c8a8ff;" onclick="_pvSendCounter()">↔ Send Counter</button>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:6px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
@@ -2864,7 +2865,7 @@ window._pvSendCounter = () => {
   const gold = parseInt((document.getElementById('pv-counter-gold') || {}).value) || 0;
   closeOverlay();
   sendPlayerRequest({ type: 'tradeCounter', pcId: pc.id, tradeId: pvCounter.tradeId, payGold: gold, payItems: pvCounter.items.slice(), ts: Date.now() });
-  showWaiting('🤝 Counter sent to the DM…');
+  showWaiting('Counter sent to the DM…');
 };
 
 // ── Player-to-player swap builder ──
@@ -2882,20 +2883,20 @@ function renderP2POverlay() {
   const others = (d.party || []).filter(p => String(p.id) !== selectedPcId);
   const them = others.find(p => p.id === pvP2P.toId) || others[0];
   pvP2P.toId = them.id;
-  const chip = (i, list, side) => '<button class="btn-pv" style="font-size:11px;padding:2px 8px;' + (list.includes(i.id) ? 'border-color:#8fd050;color:#8fd050;' : '') + '" onclick="_pvP2PToggle(\'' + side + '\',' + i.id + ')">' + esc(i.name) + '</button>';
+  const chip = (i, list, side) => '<button class="btn-pv" style="font-size:14px;padding:2px 8px;' + (list.includes(i.id) ? 'border-color:#8fd050;color:#8fd050;' : '') + '" onclick="_pvP2PToggle(\'' + side + '\',' + i.id + ')">' + esc(i.name) + '</button>';
   const myItems = (me.inventory || []).filter(i => !i.equipped);
   const theirItems = (them.inventory || []).filter(i => !i.equipped);
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:#c8a8ff;margin-bottom:8px;">🤝 Trade with a party member</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:6px;">Trading with:</div>' +
-    '<select id="pv-p2p-who" onchange="_pvP2PWho(this.value)" style="width:100%;font-size:14px;padding:6px;margin-bottom:12px;">' +
+  let html = '<div style="font-size:17px;color:#c8a8ff;margin-bottom:8px;">Trade with a party member</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:6px;">Trading with:</div>' +
+    '<select id="pv-p2p-who" onchange="_pvP2PWho(this.value)" style="width:100%;font-size:16px;padding:6px;margin-bottom:12px;">' +
       others.map(p => '<option value="' + p.id + '"' + (p.id === them.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
-    '<div style="font-size:12px;color:var(--gold-light);margin-bottom:4px;">You give:</div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">' + (myItems.length ? myItems.map(i => chip(i, pvP2P.give, 'give')).join('') : '<span style="font-size:11px;color:#555;">no spare items</span>') + '</div>' +
-    '<div style="display:flex;align-items:center;gap:6px;margin-bottom:12px;"><span style="font-size:12px;color:var(--text-dim);">+ gold:</span><input id="pv-p2p-givegold" type="number" min="0" value="' + pvP2P.giveGold + '" style="width:80px;font-size:14px;padding:4px;"></div>' +
-    '<div style="font-size:12px;color:var(--gold-light);margin-bottom:4px;">You want (from ' + esc(them.name) + '):</div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">' + (theirItems.length ? theirItems.map(i => chip(i, pvP2P.want, 'want')).join('') : '<span style="font-size:11px;color:#555;">no spare items</span>') + '</div>' +
-    '<div style="display:flex;align-items:center;gap:6px;margin-bottom:12px;"><span style="font-size:12px;color:var(--text-dim);">+ gold:</span><input id="pv-p2p-wantgold" type="number" min="0" value="' + pvP2P.wantGold + '" style="width:80px;font-size:14px;padding:4px;"></div>' +
-    '<button class="btn-pv" style="width:100%;justify-content:center;border-color:var(--gold);color:var(--gold-light);" onclick="_pvSubmitP2P()">🤝 Propose Swap (DM approves)</button>' +
+    '<div style="font-size:14px;color:var(--gold-light);margin-bottom:4px;">You give:</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">' + (myItems.length ? myItems.map(i => chip(i, pvP2P.give, 'give')).join('') : '<span style="font-size:14px;color:#555;">no spare items</span>') + '</div>' +
+    '<div style="display:flex;align-items:center;gap:6px;margin-bottom:12px;"><span style="font-size:14px;color:var(--text-dim);">+ gold:</span><input id="pv-p2p-givegold" type="number" min="0" value="' + pvP2P.giveGold + '" style="width:80px;font-size:16px;padding:4px;"></div>' +
+    '<div style="font-size:14px;color:var(--gold-light);margin-bottom:4px;">You want (from ' + esc(them.name) + '):</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;">' + (theirItems.length ? theirItems.map(i => chip(i, pvP2P.want, 'want')).join('') : '<span style="font-size:14px;color:#555;">no spare items</span>') + '</div>' +
+    '<div style="display:flex;align-items:center;gap:6px;margin-bottom:12px;"><span style="font-size:14px;color:var(--text-dim);">+ gold:</span><input id="pv-p2p-wantgold" type="number" min="0" value="' + pvP2P.wantGold + '" style="width:80px;font-size:16px;padding:4px;"></div>' +
+    '<button class="btn-pv" style="width:100%;justify-content:center;border-color:var(--gold);color:var(--gold-light);" onclick="_pvSubmitP2P()">Propose Swap (DM approves)</button>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:6px;" onclick="_pvCloseOverlay()">Cancel</button>';
   showOverlay(html);
 }
@@ -2912,17 +2913,17 @@ window._pvSubmitP2P = () => {
   if (!pvP2P.give.length && !pvP2P.want.length && !giveGold && !wantGold) { return; }
   closeOverlay();
   sendPlayerRequest({ type: 'tradeP2P', fromPcId: me.id, toPcId: pvP2P.toId, giveItems: pvP2P.give.slice(), giveGold, wantItems: pvP2P.want.slice(), wantGold, ts: Date.now() });
-  showWaiting('🤝 Swap proposed — waiting for the other player…');
+  showWaiting('Swap proposed — waiting for the other player…');
 };
 
 // ══════════════════════════════════════════════════════════════
 // RENDER: Inventory tab — categorized, equip/unequip, use, re-file
 // ══════════════════════════════════════════════════════════════
 const PV_INV_CATS = [
-  { key: 'weapon',   label: '⚔ Weapons',            slots: ['weapon'] },
-  { key: 'armor',    label: '🛡 Armor & Wearables',  slots: ['armor', 'shield', 'wearable'] },
-  { key: 'potion',   label: '🧪 Consumables',        slots: ['potion'] },
-  { key: 'misc',     label: '🎒 Miscellaneous',      slots: ['gear', 'light', 'ammo'] }
+  { key: 'weapon',   label: 'Weapons',            slots: ['weapon'] },
+  { key: 'armor',    label: 'Armor & Wearables',  slots: ['armor', 'shield', 'wearable'] },
+  { key: 'potion',   label: 'Consumables',        slots: ['potion'] },
+  { key: 'misc',     label: 'Miscellaneous',      slots: ['gear', 'light', 'ammo'] }
 ];
 const PV_SLOT_LABELS = { weapon: 'Weapon', armor: 'Armor', shield: 'Shield', wearable: 'Wearable', potion: 'Potion', light: 'Light', ammo: 'Ammo', gear: 'Misc' };
 const PV_EQUIPPABLE = ['weapon', 'armor', 'shield', 'wearable', 'light'];
@@ -2931,39 +2932,39 @@ function renderInventoryTab(d) {
   const pc = (d.party || []).find(p => String(p.id) === selectedPcId);
   if (!pc) return '<div class="card">Select a character first.</div>';
   const inv = pc.inventory || [];
-  const slotIcons = { weapon: '⚔', armor: '🛡', shield: '🛡', wearable: '🧣', light: '🕯', gear: '🎒', potion: '🧪', ammo: '🏹' };
+  const slotIcons = { weapon: '', armor: '', shield: '', wearable: '', light: '', gear: '', potion: '', ammo: '' };
 
   let html = '<div class="card">';
   // Header: gold + equipped summary
   const equipped = inv.filter(it => it.equipped);
   html += '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
-    '<div style="font-family:Cinzel,serif;font-size:18px;color:var(--gold);">🎒 ' + esc(pc.name) + '’s Bag</div>' +
-    '<div style="font-size:15px;color:#ffd700;">🪙 ' + (pc.gold || 0) + ' gold</div>' +
+    '<div style="font-size:18px;color:var(--gold);">' + esc(pc.name) + '’s Bag</div>' +
+    '<div style="font-size:16px;color:#ffd700;">' + (pc.gold || 0) + ' gold</div>' +
   '</div>';
   // Currently-equipped panel — shows what's worn in each slot, tap to remove
   html += '<div style="border:1px solid rgba(212,175,55,0.3);border-radius:8px;background:rgba(212,175,55,0.05);padding:10px 12px;margin-bottom:14px;">' +
-    '<div style="font-family:Cinzel,serif;font-size:11px;letter-spacing:0.12em;color:var(--gold);margin-bottom:8px;">✦ CURRENTLY EQUIPPED</div>';
+    '<div style="font-size:14px;color:var(--gold);margin-bottom:8px;">Currently equipped</div>';
   if (!equipped.length) {
-    html += '<div style="font-size:12px;color:#666;font-style:italic;">Nothing equipped — tap Equip on any gear below.</div>';
+    html += '<div style="font-size:14px;color:#666;font-style:italic;">Nothing equipped — tap Equip on any gear below.</div>';
   } else {
     equipped.forEach(it => {
       html += '<div style="display:flex;align-items:center;gap:8px;padding:4px 0;">' +
-        '<span style="font-size:10px;font-family:Cinzel,serif;color:var(--text-dim);width:64px;flex-shrink:0;">' + esc(pvSlotLabel(it)) + '</span>' +
-        '<span style="flex:1;font-size:13px;color:var(--gold-light);">' + esc(it.name) + (it.acBonus ? ' <span style="color:var(--text-dim);font-size:11px;">+' + it.acBonus + ' AC</span>' : '') + '</span>' +
-        '<button class="btn-pv" style="font-size:10px;padding:2px 9px;" onclick="_pvEquip(' + it.id + ',false)">Remove</button>' +
+        '<span style="font-size:14px;color:var(--text-dim);width:64px;flex-shrink:0;">' + esc(pvSlotLabel(it)) + '</span>' +
+        '<span style="flex:1;font-size:15px;color:var(--gold-light);">' + esc(it.name) + (it.acBonus ? ' <span style="color:var(--text-dim);font-size:14px;">+' + it.acBonus + ' AC</span>' : '') + '</span>' +
+        '<button class="btn-pv" style="font-size:14px;padding:2px 9px;" onclick="_pvEquip(' + it.id + ',false)">Remove</button>' +
       '</div>';
     });
   }
   html += '</div>';
   if (!inv.length) {
-    html += '<div style="font-size:13px;color:#555;font-style:italic;padding:20px 0;text-align:center;">Your bag is empty. Loot and gifts from the DM land here.</div></div>';
+    html += '<div style="font-size:15px;color:#555;font-style:italic;padding:20px 0;text-align:center;">Your bag is empty. Loot and gifts from the DM land here.</div></div>';
     return html;
   }
 
   const itemRow = (it) => {
     const extra = [];
     if (it.dice) extra.push((it.magicBonus ? '+' + it.magicBonus + ' ' : '') + it.dice + (it.damageType ? ' ' + it.damageType : ''));
-    (it.riderDamage || []).forEach(rd => extra.push('☠ +' + rd.dice + (rd.type ? ' ' + rd.type : '')));
+    (it.riderDamage || []).forEach(rd => extra.push('+' + rd.dice + (rd.type ? ' ' + rd.type : '')));
     if (it.onHitSave && it.onHitSave.condition) extra.push('save or ' + it.onHitSave.condition);
     if (it.critRange && it.critRange < 20) extra.push('crit ' + it.critRange + '+');
     if (it.acBonus) extra.push('+' + it.acBonus + ' AC');
@@ -2971,22 +2972,22 @@ function renderInventoryTab(d) {
     if (it.statBonuses) Object.keys(it.statBonuses).forEach(k => { if (it.statBonuses[k]) extra.push('+' + it.statBonuses[k] + ' ' + k.toUpperCase()); });
     if (it.grantResist && it.grantResist.length) extra.push('resist ' + it.grantResist.join('/'));
     if (it.speedBonus) extra.push('+' + it.speedBonus + ' ft');
-    if (it.lightFt) extra.push('💡 ' + it.lightFt + ' ft');
+    if (it.lightFt) extra.push('' + it.lightFt + ' ft');
     if (it.healDice) extra.push('heals ' + it.healDice);
     const canEquip = PV_EQUIPPABLE.indexOf(it.slot) >= 0;
     let btns = '';
     if (it.slot === 'potion') {
-      btns += '<button class="btn-pv" style="font-size:10px;padding:3px 10px;border-color:#64b4ff;color:#90c8ff;" onclick="_pvUseItem(' + it.id + ')">🧪 Drink</button>';
+      btns += '<button class="btn-pv" style="font-size:14px;padding:3px 10px;border-color:#64b4ff;color:#90c8ff;" onclick="_pvUseItem(' + it.id + ')">Drink</button>';
     } else if (canEquip) {
-      btns += '<button class="btn-pv" style="font-size:10px;padding:3px 10px;' + (it.equipped ? 'border-color:var(--gold);color:var(--gold-light);background:rgba(212,175,55,0.1);' : '') + '" onclick="_pvEquip(' + it.id + ',' + (it.equipped ? 'false' : 'true') + ')">' + (it.equipped ? '✓ Equipped' : 'Equip') + '</button>';
+      btns += '<button class="btn-pv" style="font-size:14px;padding:3px 10px;' + (it.equipped ? 'border-color:var(--gold);color:var(--gold-light);background:rgba(212,175,55,0.1);' : '') + '" onclick="_pvEquip(' + it.id + ',' + (it.equipped ? 'false' : 'true') + ')">' + (it.equipped ? '✓ Equipped' : 'Equip') + '</button>';
     }
-    btns += '<button class="btn-pv" style="font-size:11px;padding:3px 8px;" onclick="_pvItemMenu(' + it.id + ')" title="Move category or drop">⋯</button>';
+    btns += '<button class="btn-pv" style="font-size:14px;padding:3px 8px;" onclick="_pvItemMenu(' + it.id + ')" title="Move category or drop">⋯</button>';
     return '<div style="display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid ' + (it.equipped ? 'rgba(212,175,55,0.4)' : 'rgba(255,255,255,0.07)') + ';border-radius:5px;margin-bottom:4px;background:' + (it.equipped ? 'rgba(212,175,55,0.05)' : 'rgba(0,0,0,0.15)') + ';">' +
-      '<span>' + (slotIcons[it.slot] || '🎒') + '</span>' +
+      '<span>' + (slotIcons[it.slot] || '') + '</span>' +
       '<div style="flex:1;min-width:0;">' +
-        '<div style="font-size:13px;color:var(--parchment);">' + esc(it.name) + (it.qty > 1 ? ' ×' + it.qty : '') + '</div>' +
-        (extra.length ? '<div style="font-size:10px;color:var(--text-dim);">' + extra.join(' · ') + '</div>' : '') +
-        (it.desc ? '<div style="font-size:10px;color:#666;font-style:italic;">' + esc(it.desc) + '</div>' : '') +
+        '<div style="font-size:15px;color:var(--parchment);">' + esc(it.name) + (it.qty > 1 ? ' ×' + it.qty : '') + '</div>' +
+        (extra.length ? '<div style="font-size:14px;color:var(--text-dim);">' + extra.join(' · ') + '</div>' : '') +
+        (it.desc ? '<div style="font-size:14px;color:#666;font-style:italic;">' + esc(it.desc) + '</div>' : '') +
       '</div>' + btns +
     '</div>';
   };
@@ -2994,11 +2995,11 @@ function renderInventoryTab(d) {
   PV_INV_CATS.forEach(cat => {
     const items = inv.filter(it => cat.slots.indexOf(it.slot || 'gear') >= 0);
     if (!items.length) return;
-    html += '<div class="card-section-label" style="border:none;padding:0;margin:14px 0 6px;">' + cat.label + ' <span style="color:#555;font-size:10px;">(' + items.length + ')</span></div>';
+    html += '<div class="card-section-label" style="border:none;padding:0;margin:14px 0 6px;">' + cat.label + ' <span style="color:#555;font-size:14px;">(' + items.length + ')</span></div>';
     items.forEach(it => { html += itemRow(it); });
   });
 
-  html += '<div style="font-size:10px;color:#555;margin-top:12px;text-align:center;">Tap ⋯ to move an item to another category (e.g. a cloak into Wearables so you can equip it) or drop it.</div>';
+  html += '<div style="font-size:14px;color:#555;margin-top:12px;text-align:center;">Tap ⋯ to move an item to another category (e.g. a cloak into Wearables so you can equip it) or drop it.</div>';
   html += '</div>';
   return html;
 }
@@ -3013,12 +3014,12 @@ function pvItemMenu(itemId) {
   if (it.dice) facts.push(it.dice + (it.damageType ? ' ' + it.damageType : ''));
   if (it.acBonus) facts.push('+' + it.acBonus + ' AC');
   if (it.healDice) facts.push('heals ' + it.healDice);
-  if (it.lightFt) facts.push('💡 ' + it.lightFt + ' ft');
-  let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:var(--gold);margin-bottom:4px;">' + esc(it.name) + '</div>' +
-    '<div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">' + esc(pvSlotLabel(it) || it.slot) + (facts.length ? ' · ' + facts.join(' · ') : '') + '</div>' +
-    (it.desc ? '<div style="font-size:12px;color:#888;font-style:italic;margin-bottom:10px;">' + esc(it.desc) + '</div>' : '') +
-    '<div style="font-size:11px;color:#555;margin-bottom:10px;">Its category is set automatically. If it looks wrong, ask your DM to fix it.</div>' +
-    '<button class="btn-pv" style="width:100%;justify-content:center;border-color:#e05050;color:#ff8080;" onclick="_pvDropItem(' + itemId + ')">🗑 Drop this item</button>' +
+  if (it.lightFt) facts.push('' + it.lightFt + ' ft');
+  let html = '<div style="font-size:17px;color:var(--gold);margin-bottom:4px;">' + esc(it.name) + '</div>' +
+    '<div style="font-size:14px;color:var(--text-dim);margin-bottom:8px;">' + esc(pvSlotLabel(it) || it.slot) + (facts.length ? ' · ' + facts.join(' · ') : '') + '</div>' +
+    (it.desc ? '<div style="font-size:14px;color:#888;font-style:italic;margin-bottom:10px;">' + esc(it.desc) + '</div>' : '') +
+    '<div style="font-size:14px;color:#555;margin-bottom:10px;">Its category is set automatically. If it looks wrong, ask your DM to fix it.</div>' +
+    '<button class="btn-pv" style="width:100%;justify-content:center;border-color:#e05050;color:#ff8080;" onclick="_pvDropItem(' + itemId + ')">Drop this item</button>' +
     '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:6px;" onclick="_pvCloseOverlay()">Close</button>';
   showOverlay(html);
 }
@@ -3055,26 +3056,26 @@ function renderCharacterCard(d) {
   html += '<div style="display:flex;align-items:flex-start;gap:14px;margin-bottom:12px;">' +
     avatarHTML(pc, 56, 20) +
     '<div style="flex:1;">' +
-      '<div style="font-family:Cinzel,serif;font-size:22px;font-weight:700;color:var(--gold);">' + esc(pc.name) + '</div>' +
-      '<div style="font-size:14px;color:var(--text-dim);">' + (pc.race ? esc(pc.race) + ' ' : '') + esc(pc.cls) + ' &middot; Level ' + (pc.level || 1) + '</div>' +
-      (pc.player ? '<div style="font-size:12px;color:#555;">played by ' + esc(pc.player) + '</div>' : '') +
+      '<div style="font-size:22px;font-weight:700;color:var(--gold);">' + esc(pc.name) + '</div>' +
+      '<div style="font-size:16px;color:var(--text-dim);">' + (pc.race ? esc(pc.race) + ' ' : '') + esc(pc.cls) + ' &middot; Level ' + (pc.level || 1) + '</div>' +
+      (pc.player ? '<div style="font-size:14px;color:#555;">played by ' + esc(pc.player) + '</div>' : '') +
     '</div>' +
     '<div style="text-align:right;">' +
-      '<div style="font-size:28px;font-weight:700;color:' + hc + ';">' + curHp + '<span style="font-size:14px;color:#555;">/' + maxHp + '</span>' +
-        ((cmb && cmb.tempHp > 0) ? ' <span style="font-size:16px;color:#64c8ff;" title="Temporary HP">+' + cmb.tempHp + '🛡</span>' : '') + '</div>' +
-      '<div style="font-size:10px;color:#555;">HP' + ((cmb && cmb.exhaustion > 0) ? ' <span style="color:#e0a860;">· 😫 exhaustion ' + cmb.exhaustion + '</span>' : '') + '</div>' +
+      '<div style="font-size:28px;font-weight:700;color:' + hc + ';">' + curHp + '<span style="font-size:16px;color:#555;">/' + maxHp + '</span>' +
+        ((cmb && cmb.tempHp > 0) ? ' <span style="font-size:17px;color:#64c8ff;" title="Temporary HP">+' + cmb.tempHp + '</span>' : '') + '</div>' +
+      '<div style="font-size:14px;color:#555;">HP' + ((cmb && cmb.exhaustion > 0) ? ' <span style="color:#e0a860;">· exhaustion ' + cmb.exhaustion + '</span>' : '') + '</div>' +
     '</div>' +
   '</div>';
 
-  if (!tableMode) html += '<button class="btn-pv look-btn" onclick="_pvDesign()">🎨 ' + (pc.avatar ? 'Change your 3D look' : 'Design your 3D look') + '</button>';
+  if (!tableMode) html += '<button class="btn-pv look-btn" onclick="_pvDesign()">' + (pc.avatar ? 'Change your 3D look' : 'Design your 3D look') + '</button>';
 
   // HP bar
   html += '<div class="hp-bar-wrap"><div class="hp-bar" style="width:' + pct + '%;background:' + hc + ';"></div></div>';
 
   // AC + Init + Inspiration
   html += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;">' +
-    '<span style="padding:5px 14px;border-radius:5px;font-size:13px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#aaa;">🛡 AC <strong style="color:var(--parchment);">' + pvEffectiveAC(pc) + '</strong></span>' +
-    '<span style="padding:5px 14px;border-radius:5px;font-size:13px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#aaa;">\u26A1 Init <strong style="color:var(--parchment);">' + fmtMod(pc.initBonus || 0) + '</strong></span>' +
+    '<span style="padding:5px 14px;border-radius:5px;font-size:15px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#aaa;">AC <strong style="color:var(--parchment);">' + pvEffectiveAC(pc) + '</strong></span>' +
+    '<span style="padding:5px 14px;border-radius:5px;font-size:15px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12);color:#aaa;">\u26A1 Init <strong style="color:var(--parchment);">' + fmtMod(pc.initBonus || 0) + '</strong></span>' +
     (( parseInt(pc.inspiration) || 0) > 0 ? '<span class="insp-badge" style="cursor:pointer;" title="Spend Inspiration for advantage on a roll" onclick="_pvUseInspiration()">\u2605 Inspired' + ((parseInt(pc.inspiration) || 0) > 1 ? ' \u00d7' + (parseInt(pc.inspiration) || 0) : '') + ' \u2014 tap to use</span>' : '') +
   '</div>';
 
@@ -3082,8 +3083,8 @@ function renderCharacterCard(d) {
   const buffs = (cmb && cmb.buffs) || [];
   if (buffs.length) {
     html += '<div style="margin:8px 0;display:flex;flex-wrap:wrap;gap:4px;">' + buffs.map(b =>
-      '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:12px;background:rgba(120,200,120,0.12);border:1px solid rgba(120,200,120,0.4);color:#9fe09f;">' +
-      (b.icon || '✨') + ' ' + esc(b.name) + ' <span style="color:#e0a860;">' + b.rounds + 'r</span></span>'
+      '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:14px;background:rgba(120,200,120,0.12);border:1px solid rgba(120,200,120,0.4);color:#9fe09f;">' +
+      (b.icon || '') + ' ' + esc(b.name) + ' <span style="color:#e0a860;">' + b.rounds + 'r</span></span>'
     ).join('') + '</div>';
   }
 
@@ -3100,17 +3101,17 @@ function renderCharacterCard(d) {
   // In table mode the big death-drama banner handles this instead.
   if (!tableMode && cmb && curHp <= 0 && maxHp > 0 && !(cmb.conditions || []).includes('Stable') && !cmb.isDead) {
     const ds = cmb.deathSuccess || 0, df = cmb.deathFail || 0;
-    let pips = '<span style="color:#8fd050;letter-spacing:3px;">';
+    let pips = '<span style="color:#8fd050;">';
     for (let i = 0; i < 3; i++) pips += i < ds ? '●' : '○';
-    pips += '</span> <span style="color:#e05050;letter-spacing:3px;">';
+    pips += '</span> <span style="color:#e05050;">';
     for (let i = 0; i < 3; i++) pips += i < df ? '●' : '○';
     pips += '</span>';
     html += '<div style="margin-top:14px;padding:14px;border:2px solid rgba(224,80,80,0.5);border-radius:8px;background:rgba(224,80,80,0.07);text-align:center;">' +
-      '<div style="font-family:Cinzel,serif;font-size:15px;color:#ff8080;margin-bottom:6px;">💀 DEATH SAVES <span style="font-size:9px;color:#666;">(only you and the DM see this)</span></div>' +
+      '<div style="font-size:16px;color:#ff8080;margin-bottom:6px;">Death saves <span style="font-size:14px;color:#666;">(only you and the DM see this)</span></div>' +
       '<div style="font-size:20px;margin-bottom:10px;">' + pips + '</div>' +
       '<div style="display:flex;gap:8px;justify-content:center;align-items:center;">' +
         '<input id="pv-ds-roll" type="number" min="1" max="20" placeholder="d20" style="width:70px;font-size:18px;text-align:center;padding:6px;background:rgba(0,0,0,0.4);border:1px solid rgba(224,80,80,0.4);border-radius:6px;color:var(--parchment);">' +
-        '<button class="btn-pv" style="border-color:#e05050;color:#ff8080;" onclick="_pvDeathSave()">🎲 Roll Death Save</button>' +
+        '<button class="btn-pv" style="border-color:#e05050;color:#ff8080;" onclick="_pvDeathSave()">Roll Death Save</button>' +
       '</div></div>';
   }
 
@@ -3122,40 +3123,40 @@ function renderCharacterCard(d) {
     if (avail.length) {
       html += '<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;">';
       if ((cmb.conditions || []).includes('Prone')) {
-        html += '<button class="btn-pv" style="font-size:12px;border-color:#ffb450;color:#ffb450;" ' + (myTurnNow ? '' : 'disabled ') + 'onclick="_pvStandUp()">🧍 Stand Up (½ move)</button>';
+        html += '<button class="btn-pv" style="font-size:14px;border-color:#ffb450;color:#ffb450;" ' + (myTurnNow ? '' : 'disabled ') + 'onclick="_pvStandUp()">Stand Up (½ move)</button>';
       }
       avail.forEach(f => {
         if (f === 'Second Wind') {
           const used = !!cmb.secondWindUsed;
-          html += '<button class="btn-pv" style="font-size:12px;' + (used ? 'opacity:0.4;' : 'border-color:#8fd050;color:#8fd050;') + '" ' +
-            ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'Second Wind\')">💨 Second Wind' + (used ? ' (spent)' : '') + '</button>';
+          html += '<button class="btn-pv" style="font-size:14px;' + (used ? 'opacity:0.4;' : 'border-color:#8fd050;color:#8fd050;') + '" ' +
+            ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'Second Wind\')">Second Wind' + (used ? ' (spent)' : '') + '</button>';
           return;
         }
         if (f === 'Bardic Inspiration') {
           const used = !!cmb.bardicUsed;
-          html += '<button class="btn-pv" style="font-size:12px;' + (used ? 'opacity:0.4;' : 'border-color:#c890ff;color:#c890ff;') + '" ' +
-            ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvInspire()">🎵 Inspire' + (used ? ' (spent)' : '') + '</button>';
+          html += '<button class="btn-pv" style="font-size:14px;' + (used ? 'opacity:0.4;' : 'border-color:#c890ff;color:#c890ff;') + '" ' +
+            ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvInspire()">Inspire' + (used ? ' (spent)' : '') + '</button>';
           return;
         }
         if (f === 'Action Surge') {
           const used = !!cmb.actionSurgeUsed;
-          html += '<button class="btn-pv" style="font-size:12px;' + (used ? 'opacity:0.4;' : 'border-color:#ffe066;color:#ffe066;') + '" ' +
-            ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'Action Surge\')">⚡⚡ Action Surge' + (used ? ' (spent)' : '') + '</button>';
+          html += '<button class="btn-pv" style="font-size:14px;' + (used ? 'opacity:0.4;' : 'border-color:#ffe066;color:#ffe066;') + '" ' +
+            ((myTurnNow && !used) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'Action Surge\')">Action Surge' + (used ? ' (spent)' : '') + '</button>';
           return;
         }
         const active = !!PV_FEATURES[f] && (cmb.conditions || []).includes(PV_FEATURES[f]);
-        const icon = f === 'Rage' ? '😤 ' : f === 'Dodge' ? '🛡 ' : f === 'Hide' ? '🥷 ' : f === 'Disengage' ? '🏃 ' : f === 'Dash' ? '💨 ' : '⚔ ';
-        html += '<button class="btn-pv" style="font-size:12px;' +
+        const icon = f === 'Rage' ? '' : f === 'Dodge' ? '' : f === 'Hide' ? '' : f === 'Disengage' ? '' : f === 'Dash' ? '' : '';
+        html += '<button class="btn-pv" style="font-size:14px;' +
           (active ? 'border-color:#ffb450;color:#ffb450;background:rgba(255,180,80,0.12);' : '') + '" ' +
           ((myTurnNow || active) ? '' : 'disabled ') + 'onclick="_pvToggleFeature(\'' + f + '\')">' +
           icon + f + (active ? ' ✓' : '') + '</button>';
       });
       // Help an ally + Ready an action — universal actions
-      html += '<button class="btn-pv" style="font-size:12px;" ' + (myTurnNow ? '' : 'disabled ') + 'onclick="_pvHelp()">🤝 Help</button>';
-      html += '<button class="btn-pv" style="font-size:12px;" ' + (myTurnNow ? '' : 'disabled ') + 'onclick="_pvReady()">⏳ Ready</button>';
+      html += '<button class="btn-pv" style="font-size:14px;" ' + (myTurnNow ? '' : 'disabled ') + 'onclick="_pvHelp()">Help</button>';
+      html += '<button class="btn-pv" style="font-size:14px;" ' + (myTurnNow ? '' : 'disabled ') + 'onclick="_pvReady()">Ready</button>';
       html += '</div>';
       if (cmb.readied) {
-        html += '<div style="margin-top:8px;font-size:12px;color:#c8a8ff;border:1px dashed rgba(150,110,230,0.4);border-radius:6px;padding:6px 8px;">⏳ Readied: <strong>' + esc(cmb.readied.action) + '</strong>' + (cmb.readied.trigger ? ' — when ' + esc(cmb.readied.trigger) : '') + ' <span style="color:#666;">(the DM triggers it)</span></div>';
+        html += '<div style="margin-top:8px;font-size:14px;color:#c8a8ff;border:1px dashed rgba(150,110,230,0.4);border-radius:6px;padding:6px 8px;">Readied: <strong>' + esc(cmb.readied.action) + '</strong>' + (cmb.readied.trigger ? ' — when ' + esc(cmb.readied.trigger) : '') + ' <span style="color:#666;">(the DM triggers it)</span></div>';
       }
     }
   }
@@ -3166,17 +3167,17 @@ function renderCharacterCard(d) {
     const myTurn = isMyTurn(d);
     html += '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.07);">';
     html += '<div class="card-section-label" style="border:none;padding:0;margin-bottom:8px;">Actions' +
-      (myTurn ? ' <span style="color:var(--gold-light);font-size:9px;text-transform:none;letter-spacing:0;">— it\'s your turn!</span>'
-              : ' <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(usable on your turn during combat)</span>') + '</div>';
+      (myTurn ? ' <span style="color:var(--gold-light);font-size:14px;">— it\'s your turn!</span>'
+              : ' <span style="font-size:14px;color:#555;">(usable on your turn during combat)</span>') + '</div>';
     pcActions.forEach((a, i) => {
       const meNow = myCombatant(d);
       const tuNow = (meNow && meNow.turnUsed) || {};
       const spent = myTurn && (a.cost === 'bonus' ? tuNow.bonus : pvActionsUsed(meNow) >= pvMaxActions(meNow));
       html += '<div class="pv-action-row">' +
-        '<span style="font-size:16px;">' + (a.kind === 'heal' ? '❤' : '⚔') + '</span>' +
+        '<span style="font-size:17px;">' + (a.kind === 'heal' ? '' : '') + '</span>' +
         '<div style="flex:1;min-width:0;">' +
-          '<div style="font-size:14px;font-weight:600;color:var(--parchment);">' + esc(a.name) + '</div>' +
-          '<div style="font-size:11px;color:var(--text-dim);">' + (a.range || 5) + ' ft · ' + esc(a.dice || '') + (a.kind !== 'heal' ? ' · +' + (a.bonus || 0) + ' to hit' : '') + '</div>' +
+          '<div style="font-size:16px;font-weight:600;color:var(--parchment);">' + esc(a.name) + '</div>' +
+          '<div style="font-size:14px;color:var(--text-dim);">' + (a.range || 5) + ' ft · ' + esc(a.dice || '') + (a.kind !== 'heal' ? ' · +' + (a.bonus || 0) + ' to hit' : '') + '</div>' +
         '</div>' +
         '<button class="pv-action-use" ' + ((myTurn && !spent) ? '' : 'disabled') + ' onclick="_pvUseAction(' + i + ')">' + (spent ? 'USED' : 'USE') + '</button>' +
       '</div>';
@@ -3202,10 +3203,10 @@ function renderCharacterCard(d) {
         esc(s.dice || '') + (s.damageType ? ' ' + esc(s.damageType) : ''),
         s.concentration ? 'conc.' : ''].filter(Boolean);
       html += '<div class="pv-action-row">' +
-        '<span style="font-size:16px;">✨</span>' +
+        '<span style="font-size:17px;"></span>' +
         '<div style="flex:1;min-width:0;">' +
-          '<div style="font-size:14px;font-weight:600;color:#90c8ff;">' + esc(s.name) + '</div>' +
-          '<div style="font-size:11px;color:var(--text-dim);">' + bits.join(' · ') + '</div>' +
+          '<div style="font-size:16px;font-weight:600;color:#90c8ff;">' + esc(s.name) + '</div>' +
+          '<div style="font-size:14px;color:var(--text-dim);">' + bits.join(' · ') + '</div>' +
         '</div>' +
         '<button class="pv-action-use" style="border-color:#64b4ff;color:#90c8ff;background:rgba(100,180,255,0.12);" ' + (canCast ? '' : 'disabled') + ' onclick="_pvCastSpell(' + i + ')">' + (!slotOk && lvl > 0 ? 'NO SLOT' : (!canCast && myTurn2 && slotOk) ? 'USED' : 'CAST') + '</button>' +
       '</div>';
@@ -3223,13 +3224,13 @@ function renderCharacterCard(d) {
     const boosted = val !== base;
     html += '<div class="ability-box"' + (boosted ? ' style="border-color:rgba(120,200,120,0.5);background:rgba(120,200,120,0.06);"' : '') + '>' +
       '<div class="ability-mod">' + fmtMod(m) + '</div>' +
-      '<div class="ability-score">' + val + (boosted ? '<span style="font-size:9px;color:#8fd050;"> (' + base + ')</span>' : '') + '</div>' +
+      '<div class="ability-score">' + val + (boosted ? '<span style="font-size:14px;color:#8fd050;"> (' + base + ')</span>' : '') + '</div>' +
       '<div class="ability-label">' + label + '</div>' +
     '</div>';
   });
   html += '</div>';
   if (((latestData && (latestData.combatants||[]).find(c=>c.name===pc.name&&c.type==='ally')||{}).buffs||[]).length || (pc.inventory||[]).some(it=>it.equipped&&(it.statBonuses||it.statSet||it.acBonus||it.saveBonus))) {
-    html += '<div style="font-size:10px;color:#8fd050;text-align:center;margin-top:4px;">✨ shown with your equipped gear &amp; active buffs</div>';
+    html += '<div style="font-size:14px;color:#8fd050;text-align:center;margin-top:4px;">shown with your equipped gear &amp; active buffs</div>';
   }
 
   // Skills
@@ -3238,7 +3239,7 @@ function renderCharacterCard(d) {
   if (hasSkills) {
     const pb = profBonus(pc.level || 1);
     html += '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.07);">';
-    html += '<div class="card-section-label" style="border:none;padding:0;margin-bottom:8px;">Skills <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(Prof +' + pb + ')</span></div>';
+    html += '<div class="card-section-label" style="border:none;padding:0;margin-bottom:8px;">Skills <span style="font-size:14px;color:#555;">(Prof +' + pb + ')</span></div>';
     html += '<div class="skills-grid">';
     SKILL_LIST.forEach(sk => {
       const val = skills[sk.key] || 0;
@@ -3265,14 +3266,15 @@ function renderCharacterCard(d) {
     html += '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.07);">';
     html += '<div class="card-section-label" style="border:none;padding:0;margin-bottom:8px;">Spell Slots</div>';
     spellSlots.forEach((slot, i) => {
+      if (!slot.max) return;
       const available = slot.max - slot.used;
       html += '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
-        '<span style="font-size:11px;color:var(--text-dim);width:28px;flex-shrink:0;">' + lvlNames[i] + '</span>';
+        '<span style="font-size:14px;color:var(--text-dim);width:28px;flex-shrink:0;">' + lvlNames[i] + '</span>';
       for (let j = 0; j < slot.max; j++) {
         const spent = j >= available;
         html += '<span class="pip" style="background:' + (spent ? 'rgba(255,255,255,0.07)' : 'rgba(100,180,255,0.65)') + ';border:1px solid ' + (spent ? 'rgba(255,255,255,0.12)' : 'rgba(100,180,255,0.9)') + ';' + (spent ? '' : 'box-shadow:0 0 4px rgba(100,180,255,0.3);') + '"></span>';
       }
-      html += '<span style="font-size:11px;color:' + (available > 0 ? '#90c8ff' : '#555') + ';margin-left:4px;">' + available + '/' + slot.max + '</span></div>';
+      html += '<span style="font-size:14px;color:' + (available > 0 ? '#90c8ff' : '#555') + ';margin-left:4px;">' + available + '/' + slot.max + '</span></div>';
     });
     html += '</div>';
   }
@@ -3286,7 +3288,7 @@ function renderCharacterCard(d) {
       const parts = m.split('\u2014');
       const name = parts[0];
       const rest = parts.slice(1).join('\u2014');
-      html += '<div style="padding:4px 0;font-size:14px;border-bottom:1px solid rgba(255,255,255,0.04);">' +
+      html += '<div style="padding:4px 0;font-size:16px;border-bottom:1px solid rgba(255,255,255,0.04);">' +
         '<strong style="color:var(--gold-light);">' + esc(name.trim()) + '</strong>' +
         (rest ? ' <span style="color:var(--text-dim);">\u2014 ' + esc(rest.trim()) + '</span>' : '') +
       '</div>';
@@ -3294,21 +3296,21 @@ function renderCharacterCard(d) {
     html += '</div>';
   }
 
-  // Personal inventory — compact summary; full management lives in the 🎒 Bag tab
+  // Personal inventory — compact summary; full management lives in the Bag tab
   const myInv = pc.inventory || [];
   {
     const equippedNames = myInv.filter(it => it.equipped).map(it => esc(it.name));
     html += '<div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.07);">';
     html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
-      '<div class="card-section-label" style="border:none;padding:0;margin:0;">My Bag <span style="color:#ffd700;font-size:11px;text-transform:none;letter-spacing:0;margin-left:6px;">🪙 ' + (pc.gold || 0) + ' gold · ' + myInv.length + ' item' + (myInv.length === 1 ? '' : 's') + '</span></div>' +
-      '<button class="btn-pv" style="font-size:11px;padding:3px 12px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvSwitchTab(\'inventory\')">Open Bag →</button>' +
+      '<div class="card-section-label" style="border:none;padding:0;margin:0;">My Bag <span style="color:#ffd700;font-size:14px;margin-left:6px;">' + (pc.gold || 0) + ' gold · ' + myInv.length + ' item' + (myInv.length === 1 ? '' : 's') + '</span></div>' +
+      '<button class="btn-pv" style="font-size:14px;padding:3px 12px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvSwitchTab(\'inventory\')">Open Bag →</button>' +
     '</div>';
     if (equippedNames.length) {
-      html += '<div style="font-size:11px;color:var(--text-dim);margin-top:6px;"><span style="color:var(--gold-light);">Equipped:</span> ' + equippedNames.join(' · ') + '</div>';
+      html += '<div style="font-size:14px;color:var(--text-dim);margin-top:6px;"><span style="color:var(--gold-light);">Equipped:</span> ' + equippedNames.join(' · ') + '</div>';
     } else if (!myInv.length) {
-      html += '<div style="font-size:12px;color:#555;font-style:italic;margin-top:6px;">Empty — loot and gifts from the DM show up here.</div>';
+      html += '<div style="font-size:14px;color:#555;font-style:italic;margin-top:6px;">Empty — loot and gifts from the DM show up here.</div>';
     } else {
-      html += '<div style="font-size:11px;color:#666;margin-top:6px;">Nothing equipped yet — open your Bag to equip gear.</div>';
+      html += '<div style="font-size:14px;color:#666;margin-top:6px;">Nothing equipped yet — open your Bag to equip gear.</div>';
     }
     html += '</div>';
   }
@@ -3322,8 +3324,8 @@ function renderCharacterCard(d) {
       html += '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.04);">' +
         '<span style="font-size:18px;">' + (item.icon || '?') + '</span>' +
         '<div>' +
-          '<div style="font-size:14px;color:#d4b880;">' + esc(item.name) + '</div>' +
-          (item.desc ? '<div style="font-size:12px;color:#555;">' + esc(item.desc) + '</div>' : '') +
+          '<div style="font-size:16px;color:#d4b880;">' + esc(item.name) + '</div>' +
+          (item.desc ? '<div style="font-size:14px;color:#555;">' + esc(item.desc) + '</div>' : '') +
         '</div>' +
       '</div>';
     });
@@ -3366,11 +3368,11 @@ function renderInitiativePanel(d) {
 
     // Name + conditions
     html += '<div style="flex:1;min-width:0;">' +
-      '<div style="font-size:15px;font-weight:600;color:' + (isAlly ? '#90c8ff' : '#ff9090') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+      '<div style="font-size:16px;font-weight:600;color:' + (isAlly ? '#90c8ff' : '#ff9090') + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
         esc(c.name) + (isCurrent ? ' \u25C0' : '') +
       '</div>';
     if (conds.length) {
-      html += '<div style="margin-top:3px;">' + conds.map(cn => '<span class="cond-tag" style="font-size:10px;padding:1px 6px;">' + esc(cn) + '</span>').join('') + '</div>';
+      html += '<div style="margin-top:3px;">' + conds.map(cn => '<span class="cond-tag" style="font-size:14px;padding:1px 6px;">' + esc(cn) + '</span>').join('') + '</div>';
     }
     html += '</div>';
 
@@ -3378,11 +3380,11 @@ function renderInitiativePanel(d) {
     if (isAlly || c.allKnown) {
       html += '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">' +
         '<div style="width:60px;height:6px;background:rgba(255,255,255,0.08);border-radius:3px;"><div style="height:100%;width:' + cHpPct + '%;background:' + cHc + ';border-radius:3px;"></div></div>' +
-        '<span style="font-size:13px;font-weight:600;color:' + cHc + ';min-width:50px;text-align:right;">' + c.hp + '/' + c.maxHp + '</span>' +
+        '<span style="font-size:15px;font-weight:600;color:' + cHc + ';min-width:50px;text-align:right;">' + c.hp + '/' + c.maxHp + '</span>' +
       '</div>';
     } else {
       const hd = pvHpDescriptor(c);
-      html += '<span style="font-size:12px;font-family:Cinzel,serif;color:' + hd.color + ';flex-shrink:0;">' + hd.label + '</span>';
+      html += '<span style="font-size:14px;color:' + hd.color + ';flex-shrink:0;">' + hd.label + '</span>';
     }
 
     html += '</div>'; // close init-row
@@ -3404,71 +3406,71 @@ function renderJournalPanel(d) {
   // ── QUESTS (read-only) ──
   const quests = (d.quests || []).filter(q => q.status === 'active');
   const doneQ = (d.quests || []).filter(q => q.status === 'resolved');
-  html += '<div class="card"><div class="card-section-label">📜 Quests</div>';
+  html += '<div class="card"><div class="card-section-label">Quests</div>';
   if (!quests.length && !doneQ.length) {
-    html += '<div style="font-size:13px;color:#666;font-style:italic;">No quests yet — your DM will post objectives here.</div>';
+    html += '<div style="font-size:15px;color:#666;font-style:italic;">No quests yet — your DM will post objectives here.</div>';
   } else {
     quests.forEach(q => {
       html += '<div style="border-left:3px solid var(--gold);padding:6px 10px;margin-bottom:8px;background:rgba(212,175,55,0.05);border-radius:0 6px 6px 0;">' +
-        '<div style="font-size:15px;color:var(--gold-light);font-family:Cinzel,serif;">' + esc(q.title) + '</div>' +
-        (q.giver ? '<div style="font-size:11px;color:var(--text-dim);">from ' + esc(q.giver) + '</div>' : '') +
-        (q.notes ? '<div style="font-size:13px;color:var(--parchment);margin-top:3px;line-height:1.4;">' + esc(q.notes) + '</div>' : '') +
+        '<div style="font-size:16px;color:var(--gold-light);">' + esc(q.title) + '</div>' +
+        (q.giver ? '<div style="font-size:14px;color:var(--text-dim);">from ' + esc(q.giver) + '</div>' : '') +
+        (q.notes ? '<div style="font-size:15px;color:var(--parchment);margin-top:3px;line-height:1.4;">' + esc(q.notes) + '</div>' : '') +
       '</div>';
     });
     doneQ.forEach(q => {
-      html += '<div style="padding:4px 10px;margin-bottom:4px;opacity:0.6;"><span style="font-size:13px;color:#2ecc71;">✓ ' + esc(q.title) + '</span></div>';
+      html += '<div style="padding:4px 10px;margin-bottom:4px;opacity:0.6;"><span style="font-size:15px;color:#2ecc71;">✓ ' + esc(q.title) + '</span></div>';
     });
   }
   html += '</div>';
 
   // ── GROUP NOTES (shared, editable by anyone) ──
-  html += '<div class="card"><div class="card-section-label">📝 Group Notes <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(shared — everyone sees &amp; edits)</span></div>' +
-    '<textarea id="pv-party-notes" placeholder="Plans, clues, who owes who gold…" style="width:100%;min-height:120px;background:rgba(0,0,0,0.3);border:1px solid rgba(120,190,255,0.25);border-radius:8px;color:var(--parchment);font-family:Crimson Text,serif;font-size:15px;line-height:1.5;padding:12px;resize:vertical;box-sizing:border-box;">' + esc(d.partyNotes || '') + '</textarea>' +
+  html += '<div class="card"><div class="card-section-label">Group Notes <span style="font-size:14px;color:#555;">(shared — everyone sees &amp; edits)</span></div>' +
+    '<textarea id="pv-party-notes" placeholder="Plans, clues, who owes who gold…" style="width:100%;min-height:120px;background:rgba(0,0,0,0.3);border:1px solid rgba(120,190,255,0.25);border-radius:8px;color:var(--parchment);font-size:16px;line-height:1.5;padding:12px;resize:vertical;box-sizing:border-box;">' + esc(d.partyNotes || '') + '</textarea>' +
     '<div style="display:flex;align-items:center;gap:10px;margin-top:8px;">' +
-      '<button class="btn-pv" style="border-color:#8fd0ff;color:#8fd0ff;" onclick="_pvSaveGroupNotes()">💾 Save Group Notes</button>' +
-      '<span id="pv-partynotes-status" style="font-size:12px;color:var(--text-dim);"></span>' +
+      '<button class="btn-pv" style="border-color:#8fd0ff;color:#8fd0ff;" onclick="_pvSaveGroupNotes()">Save Group Notes</button>' +
+      '<span id="pv-partynotes-status" style="font-size:14px;color:var(--text-dim);"></span>' +
     '</div></div>';
 
   // ── PARTY STASH (shared inventory) ──
   const stash = (d.partyInventory || []);
   const q = pvStashQuery.toLowerCase();
   const shown = q ? stash.filter(e => (e.name + ' ' + (e.desc || '')).toLowerCase().indexOf(q) >= 0) : stash;
-  html += '<div class="card"><div class="card-section-label">📦 Party Stash <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(' + stash.length + ' item' + (stash.length === 1 ? '' : 's') + ')</span></div>';
+  html += '<div class="card"><div class="card-section-label">Party Stash <span style="font-size:14px;color:#555;">(' + stash.length + ' item' + (stash.length === 1 ? '' : 's') + ')</span></div>';
   if (stash.length) {
-    html += '<input id="pv-stash-search" value="' + esc(pvStashQuery) + '" oninput="_pvStashSearch(this.value)" placeholder="🔍 Search the stash…" style="width:100%;padding:7px 10px;margin-bottom:8px;box-sizing:border-box;font-size:13px;">';
+    html += '<input id="pv-stash-search" value="' + esc(pvStashQuery) + '" oninput="_pvStashSearch(this.value)" placeholder="Search the stash…" style="width:100%;padding:7px 10px;margin-bottom:8px;box-sizing:border-box;font-size:15px;">';
   }
   html += '<div id="pv-stash-list">';
   if (!stash.length) {
-    html += '<div style="font-size:13px;color:#666;font-style:italic;">Empty — contribute an item below, or the DM will drop shared loot here.</div>';
+    html += '<div style="font-size:15px;color:#666;font-style:italic;">Empty — contribute an item below, or the DM will drop shared loot here.</div>';
   } else {
     shown.forEach(e => {
       html += '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,0.07);border-radius:5px;margin-bottom:4px;background:rgba(0,0,0,0.15);">' +
-        '<span>' + (e.icon || '🎒') + '</span>' +
-        '<div style="flex:1;min-width:0;"><div style="font-size:13px;color:var(--parchment);">' + esc(e.name) + '</div>' +
-        (e.desc ? '<div style="font-size:10px;color:var(--text-dim);">' + esc(e.desc) + '</div>' : '') + '</div>' +
-        '<button class="btn-pv" style="font-size:10px;padding:3px 10px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvStashTake(\'' + e.id + '\')">Take</button>' +
+        '<span>' + (e.icon || '') + '</span>' +
+        '<div style="flex:1;min-width:0;"><div style="font-size:15px;color:var(--parchment);">' + esc(e.name) + '</div>' +
+        (e.desc ? '<div style="font-size:14px;color:var(--text-dim);">' + esc(e.desc) + '</div>' : '') + '</div>' +
+        '<button class="btn-pv" style="font-size:14px;padding:3px 10px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvStashTake(\'' + e.id + '\')">Take</button>' +
       '</div>';
     });
-    if (!shown.length) html += '<div style="font-size:12px;color:#666;font-style:italic;padding:8px;">Nothing matches your search.</div>';
+    if (!shown.length) html += '<div style="font-size:14px;color:#666;font-style:italic;padding:8px;">Nothing matches your search.</div>';
   }
   html += '</div>';
   // Contribute from my bag
   const spare = (pc.inventory || []).filter(i => !i.equipped);
   if (spare.length) {
     html += '<div style="display:flex;gap:6px;margin-top:10px;align-items:center;">' +
-      '<select id="pv-stash-give" style="flex:1;font-size:12px;padding:5px;"><option value="">— add one of your items —</option>' +
+      '<select id="pv-stash-give" style="flex:1;font-size:14px;padding:5px;"><option value="">— add one of your items —</option>' +
         spare.map(i => '<option value="' + i.id + '">' + esc(i.name) + '</option>').join('') + '</select>' +
-      '<button class="btn-pv" style="font-size:11px;padding:5px 12px;" onclick="_pvContributeStash()">📦 Add to stash</button>' +
+      '<button class="btn-pv" style="font-size:14px;padding:5px 12px;" onclick="_pvContributeStash()">Add to stash</button>' +
     '</div>';
   }
   html += '</div>';
 
   // ── PERSONAL JOURNAL ──
-  html += '<div class="card"><div class="card-section-label">📖 ' + esc(pc.name) + '\'s Journal <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(you and your DM)</span></div>' +
-    '<textarea id="pv-journal" style="width:100%;min-height:180px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.2);border-radius:8px;color:var(--parchment);font-family:Crimson Text,serif;font-size:16px;line-height:1.6;padding:12px;resize:vertical;box-sizing:border-box;">' + esc(pc.journal || '') + '</textarea>' +
+  html += '<div class="card"><div class="card-section-label">' + esc(pc.name) + '\'s Journal <span style="font-size:14px;color:#555;">(you and your DM)</span></div>' +
+    '<textarea id="pv-journal" style="width:100%;min-height:180px;background:rgba(0,0,0,0.3);border:1px solid rgba(212,175,55,0.2);border-radius:8px;color:var(--parchment);font-size:17px;line-height:1.6;padding:12px;resize:vertical;box-sizing:border-box;">' + esc(pc.journal || '') + '</textarea>' +
     '<div style="display:flex;align-items:center;gap:10px;margin-top:8px;">' +
-      '<button class="btn-pv" style="border-color:var(--gold);" onclick="_pvSaveJournal()">💾 Save Journal</button>' +
-      '<span id="pv-journal-status" style="font-size:12px;color:var(--text-dim);"></span>' +
+      '<button class="btn-pv" style="border-color:var(--gold);" onclick="_pvSaveJournal()">Save Journal</button>' +
+      '<span id="pv-journal-status" style="font-size:14px;color:var(--text-dim);"></span>' +
     '</div></div>';
   return html;
 }
@@ -3490,21 +3492,21 @@ window._pvStashSearch = (v) => {
   const shown = q ? stash.filter(e => (e.name + ' ' + (e.desc || '')).toLowerCase().indexOf(q) >= 0) : stash;
   listWrap.innerHTML = shown.length ? shown.map(e =>
     '<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,0.07);border-radius:5px;margin-bottom:4px;background:rgba(0,0,0,0.15);">' +
-    '<span>' + (e.icon || '🎒') + '</span><div style="flex:1;min-width:0;"><div style="font-size:13px;color:var(--parchment);">' + esc(e.name) + '</div>' +
-    (e.desc ? '<div style="font-size:10px;color:var(--text-dim);">' + esc(e.desc) + '</div>' : '') + '</div>' +
-    '<button class="btn-pv" style="font-size:10px;padding:3px 10px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvStashTake(\'' + e.id + '\')">Take</button></div>'
-  ).join('') : '<div style="font-size:12px;color:#666;font-style:italic;padding:8px;">Nothing matches your search.</div>';
+    '<span>' + (e.icon || '') + '</span><div style="flex:1;min-width:0;"><div style="font-size:15px;color:var(--parchment);">' + esc(e.name) + '</div>' +
+    (e.desc ? '<div style="font-size:14px;color:var(--text-dim);">' + esc(e.desc) + '</div>' : '') + '</div>' +
+    '<button class="btn-pv" style="font-size:14px;padding:3px 10px;border-color:var(--gold);color:var(--gold-light);" onclick="_pvStashTake(\'' + e.id + '\')">Take</button></div>'
+  ).join('') : '<div style="font-size:14px;color:#666;font-style:italic;padding:8px;">Nothing matches your search.</div>';
 };
 window._pvStashTake = (stashId) => {
   const pc = myPC(latestData); if (!pc) return;
   sendPlayerRequest({ type: 'stashTake', pcId: pc.id, stashId, ts: Date.now() });
-  showWaiting('🎒 Taking it from the stash…');
+  showWaiting('Taking it from the stash…');
 };
 window._pvContributeStash = () => {
   const pc = myPC(latestData); const sel = document.getElementById('pv-stash-give');
   if (!pc || !sel || !sel.value) return;
   sendPlayerRequest({ type: 'stashContribute', pcId: pc.id, itemId: parseFloat(sel.value), ts: Date.now() });
-  showWaiting('📦 Adding to the stash…');
+  showWaiting('Adding to the stash…');
 };
 
 async function saveJournal() {
@@ -3514,7 +3516,7 @@ async function saveJournal() {
   if (!pc || !ta) return;
   const ok = await sendPlayerRequest({ type: 'journal', pcId: pc.id, text: ta.value, ts: Date.now() });
   const st = document.getElementById('pv-journal-status');
-  if (st) { st.textContent = ok ? '✓ Saved' : '⚠ failed'; st.style.color = ok ? '#8fd050' : '#e05050'; setTimeout(() => { if (st) st.textContent = ''; }, 2500); }
+  if (st) { st.textContent = ok ? '✓ Saved' : 'failed'; st.style.color = ok ? '#8fd050' : '#e05050'; setTimeout(() => { if (st) st.textContent = ''; }, 2500); }
 }
 window._pvSaveJournal = saveJournal;
 
@@ -3533,10 +3535,10 @@ function useItemReq(itemId) {
       return pos && myPos && distFt(myPos, pos) <= 5;
     });
     if (nearby.length) {
-      let html = '<div style="font-family:Cinzel,serif;font-size:16px;color:#90c8ff;margin-bottom:10px;">🧪 ' + esc(item.name) + '</div>';
-      html += '<button class="pv-target-btn" data-drink="self"><span>Drink it yourself</span><span style="margin-left:auto;font-size:11px;color:var(--text-dim);">bonus action</span></button>';
+      let html = '<div style="font-size:17px;color:#90c8ff;margin-bottom:10px;">' + esc(item.name) + '</div>';
+      html += '<button class="pv-target-btn" data-drink="self"><span>Drink it yourself</span><span style="margin-left:auto;font-size:14px;color:var(--text-dim);">bonus action</span></button>';
       nearby.forEach(c => {
-        html += '<button class="pv-target-btn" data-drink="' + c.id + '"><span style="color:#90c8ff;">Feed ' + esc(c.name) + (c.hp <= 0 ? ' 💀' : '') + '</span><span style="margin-left:auto;font-size:11px;color:var(--text-dim);">action · 5 ft</span></button>';
+        html += '<button class="pv-target-btn" data-drink="' + c.id + '"><span style="color:#90c8ff;">Feed ' + esc(c.name) + (c.hp <= 0 ? ' ' : '') + '</span><span style="margin-left:auto;font-size:14px;color:var(--text-dim);">action · 5 ft</span></button>';
       });
       html += '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:8px;" onclick="_pvCloseOverlay()">Cancel</button>';
       showOverlay(html);
@@ -3544,13 +3546,13 @@ function useItemReq(itemId) {
         closeOverlay();
         const t = btn.dataset.drink;
         sendPlayerRequest({ type: 'useItem', pcId: pc.id, itemId, targetId: t === 'self' ? undefined : parseFloat(t), ts: Date.now() });
-        showWaiting('🧪 ' + (t === 'self' ? 'Drinking...' : 'Feeding the potion...'));
+        showWaiting('' + (t === 'self' ? 'Drinking...' : 'Feeding the potion...'));
       }));
       return;
     }
   }
   sendPlayerRequest({ type: 'useItem', pcId: pc.id, itemId, ts: Date.now() });
-  showWaiting('🧪 Using item...');
+  showWaiting('Using item...');
 }
 window._pvUseItem = useItemReq;
 
@@ -3616,8 +3618,8 @@ function sendEquip(itemId, equipped) {
     const conflict = pvEquipConflict(pc, item);
     if (conflict) {
       showOverlay(
-        '<div style="text-align:center;font-family:Cinzel,serif;font-size:16px;color:var(--gold);margin-bottom:6px;">Swap ' + esc(pvSlotLabel(item).toLowerCase()) + '?</div>' +
-        '<div style="font-size:13px;color:var(--text-dim);text-align:center;margin-bottom:14px;">You\'re already wearing <strong style="color:var(--parchment);">' + esc(conflict.name) + '</strong>. Take it off and put on <strong style="color:var(--gold-light);">' + esc(item.name) + '</strong> instead?</div>' +
+        '<div style="text-align:center;font-size:17px;color:var(--gold);margin-bottom:6px;">Swap ' + esc(pvSlotLabel(item).toLowerCase()) + '?</div>' +
+        '<div style="font-size:15px;color:var(--text-dim);text-align:center;margin-bottom:14px;">You\'re already wearing <strong style="color:var(--parchment);">' + esc(conflict.name) + '</strong>. Take it off and put on <strong style="color:var(--gold-light);">' + esc(item.name) + '</strong> instead?</div>' +
         '<button class="btn-pv" style="width:100%;justify-content:center;border-color:var(--gold);color:var(--gold-light);" onclick="_pvConfirmEquip(' + itemId + ')">↔ Swap it</button>' +
         '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:6px;" onclick="_pvCloseOverlay()">Keep ' + esc(conflict.name) + '</button>'
       );
@@ -3638,14 +3640,14 @@ window._pvEquip = sendEquip;
 function renderMapPanel(d) {
   const myTurn = isMyTurn(d);
   return '<div class="card">' +
-    '<div class="card-section-label">Battle Map <span style="font-size:9px;color:#555;text-transform:none;letter-spacing:0;">(live from your DM — each square is 5 ft)</span></div>' +
-    (myTurn ? '<div style="font-size:13px;color:var(--gold-light);margin-bottom:8px;">⚔ Your turn: tap an <strong style=\"color:#ff9090;\">enemy</strong> to attack, or tap your token then a square to move (up to ' + pvMoveLeft(d, activeUnit(d) || myCombatant(d)) + ' ft).</div>' : '') +
+    '<div class="card-section-label">Battle Map <span style="font-size:14px;color:#555;">(live from your DM — each square is 5 ft)</span></div>' +
+    (myTurn ? '<div style="font-size:15px;color:var(--gold-light);margin-bottom:8px;">Your turn: tap an <strong style=\"color:#ff9090;\">enemy</strong> to attack, or tap your token then a square to move (up to ' + pvMoveLeft(d, activeUnit(d) || myCombatant(d)) + ' ft).</div>' : '') +
     (myTurn && moveSelecting ? '<div class="move-bar"><span>Tap a gold square to move there.</span>' + ((myCombatant(d) || {}).conditions || []).filter(c => c === 'Prone').map(() => '<button class="btn-pv" onclick="_pvStandUp()">Stand up</button>').join('') + '<button class="btn-pv" onclick="_pvCancelMove()">Cancel</button></div>' : '') +
     '<div style="display:flex;gap:6px;justify-content:flex-end;margin-bottom:6px;">' +
-      (tableMode || !dmUid ? '' : '<a class="btn-pv" style="font-size:13px;padding:6px 14px;margin-right:auto;text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">🎬 Watch in 3D</a>') +
-      '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(-1)">−</button>' +
-      '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(0)">⤢ See everyone</button>' +
-      '<button class="btn-pv" style="font-size:12px;padding:3px 12px;" onclick="_pvZoom(1)">＋</button>' +
+      (tableMode || !dmUid ? '' : '<a class="btn-pv" style="font-size:15px;padding:6px 14px;margin-right:auto;text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a>') +
+      '<button class="btn-pv" style="font-size:14px;padding:3px 12px;" onclick="_pvZoom(-1)">−</button>' +
+      '<button class="btn-pv" style="font-size:14px;padding:3px 12px;" onclick="_pvZoom(0)">⤢ See everyone</button>' +
+      '<button class="btn-pv" style="font-size:14px;padding:3px 12px;" onclick="_pvZoom(1)">＋</button>' +
     '</div>' +
     '<div id="pv-map-scroll" style="border:1px solid rgba(212,175,55,0.25);border-radius:8px;background:#0a0603;overflow:auto;max-height:70vh;-webkit-overflow-scrolling:touch;">' +
       '<canvas id="pv-map-canvas" style="display:block;margin:0 auto;max-width:none;width:' + pvZoomLevel * 100 + '%;height:auto;"></canvas>' +
@@ -3773,7 +3775,7 @@ function drawPlayerMap(d) {
     ctx.fillStyle = 'rgba(20,12,6,0.85)';
     ctx.fillRect(bx + bw / 2 - 4, by + bh - 7, 8, 5);
     if (b.name) {
-      ctx.font = 'bold ' + Math.max(11, Math.floor(m.cell * 0.30)) + 'px Cinzel, serif';
+      ctx.font = 'bold ' + Math.max(11, Math.floor(m.cell * 0.30)) + 'px "Alegreya Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.lineWidth = 3.5;
@@ -3825,7 +3827,7 @@ function drawPlayerMap(d) {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.9)';
-    ctx.font = 'bold ' + Math.floor(m.cell * 0.28) + 'px Cinzel, serif';
+    ctx.font = 'bold ' + Math.floor(m.cell * 0.28) + 'px "Alegreya Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText((p.r * 5) + 'ft', acx, acy);
@@ -3855,7 +3857,8 @@ function drawPlayerMap(d) {
   });
 
   // Tokens — hidden combatants never render for players
-  (d.combatants || []).forEach(c => {
+  const names = [];
+  (d.combatants || []).forEach((c, k) => {
     if (c.hidden) return;
     const pos = (m.tokens || {})[c.id];
     if (!pos) return;
@@ -3888,8 +3891,8 @@ function drawPlayerMap(d) {
       ctx.fillStyle = '#b080ff'; ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
-    const pcFace = (d.party || []).find(p => p.name === c.name && p.portrait);
-    const face = pcFace && !dead ? pvPortraitImg(pcFace.portrait) : null;
+    const pcFace = (d.party || []).find(p => p.name === c.name && (p.portrait || p.avatarFace));
+    const face = pcFace && !dead ? pvPortraitImg(pcFace.portrait || pcFace.avatarFace) : null;
     if (face) {
       ctx.save();
       ctx.beginPath();
@@ -3899,26 +3902,20 @@ function drawPlayerMap(d) {
       ctx.restore();
     } else {
       ctx.fillStyle = '#fff';
-      ctx.font = 'bold ' + Math.floor(m.cell * 0.3) + 'px Cinzel, serif';
-      ctx.fillText(dead ? '💀' : initials(c.name), cx, cy);
+      ctx.font = 'bold ' + Math.floor(m.cell * 0.3) + 'px "Alegreya Sans", sans-serif';
+      if (dead) drawFallen(ctx, cx, cy, r); else ctx.fillText(initials(c.name), cx, cy);
     }
     // Loot glint on a fallen enemy that still has something to grab
     if (dead && c.type === 'enemy') {
       const hasLoot = (d.battlefieldLoot || []).some(l => l.from === c.name &&
         ((l.items || []).some((it, i) => !(l.given || {})[i]) || (l.gp && !l.gpGiven)));
       if (hasLoot) {
-        ctx.font = Math.floor(m.cell * 0.34) + 'px serif';
-        ctx.fillText('💰', cx + r * 0.7, cy - r * 0.7);
+        ctx.beginPath(); ctx.arc(cx + r * 0.75, cy - r * 0.75, r * 0.3, 0, Math.PI * 2); ctx.fillStyle = '#e4b04a'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#1b130c'; ctx.stroke();
       }
     }
-    ctx.font = Math.floor(m.cell * 0.22) + 'px Cinzel, serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-    ctx.lineWidth = 2.5;
-    const label = c.name.length > 10 ? c.name.slice(0, 10) + '…' : c.name;
-    ctx.strokeText(label, cx, cy + r + 9);
-    ctx.fillText(label, cx, cy + r + 9);
+    names.push({ x: cx, y: cy, r: r, name: c.name, first: d.combatActive && k === d.currentTurn });
   });
+  drawTokenNames(ctx, names);
 
   // Movement mode: highlight reachable squares + ring your token
   if (moveSelecting && isMyTurn(d)) {
@@ -3990,12 +3987,12 @@ function renderPartySidebar(d) {
     // Name row
     html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">' +
       '<div style="width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;' +
-        'font-family:Cinzel,serif;font-size:10px;font-weight:700;color:#fff;flex-shrink:0;' +
+        'font-size:14px;font-weight:700;color:#fff;flex-shrink:0;' +
         'background:' + avatarColor(pc.name) + ';border:2px solid ' + (isYou ? 'var(--gold)' : 'rgba(255,255,255,0.12)') + ';">' +
         initials(pc.name) +
       '</div>' +
       '<div style="min-width:0;flex:1;">' +
-        '<div class="sidebar-pc-name">' + esc(pc.name) + (isYou ? ' <span style="font-size:10px;color:var(--text-dim);">(You)</span>' : '') + '</div>' +
+        '<div class="sidebar-pc-name">' + esc(pc.name) + (isYou ? ' <span style="font-size:14px;color:var(--text-dim);">(You)</span>' : '') + '</div>' +
         '<div class="sidebar-pc-sub">' + esc(pc.cls) + ' Lv' + (pc.level || 1) + '</div>' +
       '</div>' +
     '</div>';
@@ -4013,7 +4010,7 @@ function renderPartySidebar(d) {
 
     // Death saves — private: pips only on YOUR card; others just see Down
     if (curHp <= 0 && maxHp > 0 && !isYou) {
-      html += '<div class="sidebar-death-saves"><span style="color:#e05050;">💀 Down</span></div>';
+      html += '<div class="sidebar-death-saves"><span style="color:#e05050;">Down</span></div>';
     }
     if (curHp <= 0 && maxHp > 0 && isYou) {
       const successes = cmb ? (cmb.deathSuccess || 0) : 0;
@@ -4075,7 +4072,7 @@ if (dmUid) {
     wasMyTurn = nowMyTurn;
 
     let rejectedNow = false;
-    // 🚫 Your request was refused — show it HERE, not just on the DM screen
+    // Your request was refused — show it HERE, not just on the DM screen
     if (d.lastRejection && selectedPcId) {
       const rej = d.lastRejection;
       const mineRej = myUnits(d).some(u => u.id === rej.combatantId);
@@ -4086,8 +4083,8 @@ if (dmUid) {
           pvSound('miss');
           rejectedNow = true;
           showOverlay('<div style="text-align:center;">' +
-            '<div style="font-size:26px;margin-bottom:6px;">🚫</div>' +
-            '<div style="font-size:15px;color:#ff8080;">' + esc(rej.msg) + '</div>' +
+            '<div style="font-size:26px;margin-bottom:6px;"></div>' +
+            '<div style="font-size:16px;color:#ff8080;">' + esc(rej.msg) + '</div>' +
             '<button class="btn-pv" style="width:100%;justify-content:center;margin-top:14px;" onclick="_pvCloseOverlay()">OK</button></div>');
         }
       }

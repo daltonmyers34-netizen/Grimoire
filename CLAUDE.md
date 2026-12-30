@@ -4,49 +4,59 @@ A D&D 5e companion web app: DM screen + live player views on phones. Vanilla JS,
 
 - **Live site:** https://daltonmyers34-netizen.github.io/Grimoire/ (GitHub Pages serves `main`)
 - **Player view:** `player-view.html?dm=<uid>` (share link from the app); `&table=1` = shared table screen that follows the current turn
-- **TV view:** `world.html?dm=<uid>` — the 3D Living Table, normally opened from the 🎬 Living Table tab on the DM's own laptop
+- **TV view:** `world.html?dm=<uid>` — the 3D Living Table, normally opened from Play → 3D table on the DM's own laptop
 - **Firebase project:** `dm-grimoire-20df0` (Firestore for sync; Storage optional — falls back to inline dataURLs if not enabled)
 
 ## Product philosophy (do not violate)
 
 - **Players roll REAL dice** and type the raw d20 into their phone. The app adds modifiers with a visible +X animation. Never auto-roll a player's d20 for them.
 - **The DM has ultimate authority**: players *request* actions; the DM app validates and resolves them. DM gets overrides everywhere (undo, act-as, +1 action, refresh turn, economy is advisory for DM-sourced actions).
-- **DM rolls via the roll modal** (`requestRolls`) — manual entry per row, per-row 🎲 auto, auto-all, skippable rows. No forced auto-rolls.
+- **DM rolls via the roll modal** (`requestRolls`) — manual entry per row, per-row roll, roll all, skippable rows. No forced auto-rolls.
 - House rule: drinking a potion is a bonus action **only in combat**.
 - Rejections must reach the player's phone (`rejectPlayer(c, msg)` → `lastRejection` in pvSnap → popup), never just a DM toast.
+
+## Look and wording
+
+- Dark, warm, one gold. Flat panels: no gradients, glows, ornaments or emoji. Colour means something: `--foe` enemies, `--ally` heroes, gold = the one thing to press or whose turn it is.
+- Alegreya Sans for everything (`--ui`); Cinzel (`--display`) only for the app title, page headings and names of people, creatures and places.
+- Sentence case, words instead of mystery icons, nothing under 14px, tap targets 34px or more (44px on phones).
+- Write like a person talking at the table: short, no slogans, no dashes strung together, no shouting in capitals. No sound anywhere.
 
 ## Architecture
 
 Classic `<script>` tags in `Index.html` (order matters — see bottom of Index.html). All top-level `let`/`var` in `js/app.js` are shared globals visible to every later script (NOT on `window`); function declarations ARE on `window`. `player-view.html` is a single self-contained file with one `<script type="module">`.
 
-Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `currentRound` — that name only exists in the pvSnap), `combatActive`, `mapState`, `worldMap`, `partyInventory`, `quests`, `savedMaps`, `homebrewSpells`, `battlefieldLoot` (combat-view.js).
+XP is per hero (`pc.xp`, `heroXP`, `canLevelUp`, `giveXP` in world.js). Weather is `weatherNow`. `logCombat(text, type, detail)`: `text` is plain past tense and players read it; numbers like rolls, AC, DC and HP go in `detail`, which only the DM sees.
+
+Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `currentRound` — that name only exists in the pvSnap), `combatActive`, `mapState`, `worldMap`, `partyInventory`, `quests`, `savedMaps`, `homebrewSpells`, `battlefieldLoot` (play.js).
 
 ### File map
 
 | File | Owns |
 |---|---|
 | `Index.html` | All DM tabs/markup, modals, script load order |
-| `js/app.js` | Globals, `switchTab`, `esc()`, toasts, modals |
+| `js/app.js` | Globals, the shell: `AREAS` (Play, Party, World, Story, Loot, Look up, each with its pages), `switchTab`, `openArea`, `togglePop` (Menu, Dice), `esc()`, toasts, `popup(id,width,z,html,onOutside)`/`shut(id)`, `toggleFold`, `signed(n)` |
 | `js/initiative.js` | Turn order, `startCombat`/`nextTurn`/`endCombat`, death saves, concentration checks, rests, condition modal, `renderCombatants` |
 | `js/player-actions.js` | **The rules engine** (~2000 lines): action economy, `resolveCombatAction`, attack context (adv/dis, cover, Bless/Bane), saves + proficiencies, conditions (`CONDITION_EFFECTS`), reactions/smite/inspire, `processPlayerAction` dispatcher, `requestRolls` modal, AoE targeting, opportunity attacks, inventory presets (`ITEM_PRESETS`, `itemPresetFor`, `recomputePcCombat`), monster knowledge, `dmGrantAction`/`dmResetEconomy` |
-| `js/party.js` | Character CRUD, tabbed character modal (`pmSwitchTab`: basics/combat/skills), FEAT_IDS checkbox↔feature mapping (in TWO places + reset list — keep all three in sync), inventory modal, spell rows |
+| `js/party.js` | Character CRUD, character sheet window (`pmSwitchTab`: basics/combat/skills), FEAT_IDS checkbox↔feature mapping (in TWO places + reset list, keep all three in sync), bag (`renderInventoryModal`, `itemLine`), `newItem(name, qty)` (any item from just its name: use it everywhere), item powers (`editItemEffects`), library, level up (`HIT_DIE`), invite window with QR code |
 | `js/map.js` | Battle map engine (tokens, fog, walls, generators, AoE ghosts, uploads), world/town map tab (`renderWorldMapTab`, `generateWorldMap`, `deleteWorldMap`) |
-| `js/combat-view.js` | 🎬 full-screen DM combat mode (adopts `#tab-initiative`/`#tab-map` via DOM move, restores on exit), enemy drop-loot system (`generateDropLoot` by CR + name theme, death → `battlefieldLoot` → give/split UI), and auto-XP banking on enemy death (`cvCheckEnemyXP` → `bankMonsterXP` in world.js). Wraps `renderCombatants` and `endCombat` at load. |
-| `js/sound.js` | Ambient auto-sound: WebAudio stings (`dmSound(kind)` — combatStart/bossLow/bossPhase/victory/combatEnd) synthesized live. Auto-fired from startCombat/endCombat (initiative.js), the renderCombatants wrapper (`checkBossLowSound`), and checkBossPhases (boss.js). Toggle `dmAmbientOn` (localStorage) + previews on the Sound tab. |
+| `js/play.js` | The Play screen's side column (`playSide('order', 'add', 'loot' or 'log')`), enemy drop loot (`generateDropLoot`, death → `battlefieldLoot` → give/split), auto XP banking (`cvCheckEnemyXP` → `bankMonsterXP` in world.js). Wraps `renderCombatants` and `endCombat` at load |
+| `js/find.js` | Find (Ctrl+K) and the Rules page: `RULES`, `findIndex`, `findIn`, plus the shared `ABILITY` names, `cap()`, `para()` |
 | `js/boss.js` | Boss mechanics: `maybeLegendaryResist` (spend to turn a failed enemy save into a success — hooked in player-actions.js save sites), `checkLairActions` (initiative-20 modal on round start, from initiative.js), `checkBossPhases` (HP-threshold banners, from the renderCombatants wrapper), `resetBossState` (startCombat). Config on the combatant: `legendaryResist{max,left}`, `lairActions[]`, `phases[{pct,note,fired}]` — set in the monster action editor (`dmEditActions`/`dmSaveActions`). |
 | `js/firebase.js` | Module: auth, `cloudSave` (800ms debounce) / `cloudSaveNow`, `doCloudWrite` builds the **pvSnap**, `listenForPlayerActions`, `uploadToStorage`, homebrew save/load |
 | `js/session.js` | `collectState`/`applyState` (every persisted field lives here — add new globals to BOTH), `newCampaign` |
 | `js/data/spell-db.js` | 329 spells (SRD 5.1 CC-BY + curated); `findSpell` checks `homebrewSpells` first |
-| `js/data/item-library.js` | `ITEM_LIBRARY` — prebuilt magic items for the 📚 picker + living examples of every item field. See `docs/ITEMS.md` for the full field reference |
+| `js/data/item-library.js` | `ITEM_LIBRARY` — prebuilt magic items for the picker + living examples of every item field. See `docs/ITEMS.md` for the full field reference |
 | `js/loot.js`, `js/quests.js`, `js/ai.js` | Loot generator/party inventory, quests, AI sheet import + encounter gen. All AI calls go through `askClaude` in `js/ai.js`; works with an Anthropic (`sk-ant-`) or OpenRouter (`sk-or-`) key, kept only in localStorage `dm_api_key` (never in campaign state or pvSnap) |
 | `js/sync-core.js` | Pure sync rules: `changedParts`/`mergeCampaign` (two devices), `looksWiped`, `projectForPlayers` (the ONLY thing phones/TV get), `sanitizeRequest` |
 | `js/roster.js` | `addCreature`, `addHero`, `removeCombatant`, `sortInitiative`: always use these, never push to `combatants` directly |
 | `js/stage.js` | Living Table, DM side: `stage` global (`liveId`, `camera`, `scenes{}`, `prevMap`), typed-scene reader (`readScene`, keywords, no AI), director panel, rope cuts, fall rulings, `tvView`/`tvPush`. Wraps `renderCombatants` and `renderMap` at load, so load it last |
 | `js/places.js` | The ready-made places (`PLACES`: tavern, town, crypt, lair, ship, swamp, forest), shared by the DM map, phones and TV: grid, props, start spots, and `steps[]` (the big moments: button, title, damage, save, `area`). `placeMap(k)`, `placeSolid`, `drawPlace2D(ctx,m,step,over)`. No regex lookbehind in here (old iPhones) |
 | `js/avatar.js`, `js/world3d/creator.js` | "Design your 3D look". `AVATAR` lists every option, `cleanAvatar` is the whitelist for what phones send, `guessAvatar(pc)` the starting point. The editor (`openCreator({pc,onSave})`) opens from the phone's character card and the DM's party cards. Saved as `pc.avatar` + `pc.avatarFace` (small head shot, used when there is no portrait). Drawn by `fromAvatar` in `figures.js`: a new option needs an entry in both files |
+| `js/tokens2d.js` | Token names on the flat map (steady size on screen, never overlapping) and the cross over the fallen, shared by the DM map and phones |
 | `js/gorge2d.js` | Gorge + bridge on the flat map, shared by the DM map and phones (`drawGorge2D`, `gorgeBlocks`) |
 | `world.html`, `css/world.css`, `js/world3d/` | The TV. ES modules: `world.js` (snapshot in → scene in step), `bridge.js` (Rapier physics), `gorge.js` (sky, cliffs, plus `buildBoard` for any other battle map), `places.js` (3D side of `js/places.js`; set pieces are `piece(step, delay, dur, f(k), land)` so a reload lands on the same end state), `bestiary.js` (`castMonster(name,type,look)`: add monsters there, first matching rule wins), `bodies.js` (`PLANS`: dragon, beast, serpent, spider, ooze...), `sculpt.js` (shape kit), `figures.js` (KayKit people, dressing, animation), `effects.js`, `camera.js`, `hud.js`, `feed.js` (BroadcastChannel first, Firestore fallback) |
-| `vendor/`, `assets/3d/`, `assets/fonts/` | three.js, Rapier, KayKit CC0 models, OFL fonts. Licences sit beside them |
+| `vendor/`, `assets/3d/`, `assets/fonts/`, `css/fonts.css` | three.js, Rapier, qrcode, KayKit CC0 models, OFL fonts. Licences sit beside them |
 | `player-view.html` | Entire player phone UI: `renderRoot(d)` renders from pvSnap, `sendPlayerRequest(payload)` → Firestore queue, map tap-to-move/attack, cast ghosts, reaction/smite/death popups |
 
 ### Living Table rules
@@ -82,10 +92,10 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 - `CONDITION_EFFECTS` drives everything (attackersAdv, selfDis, autoCritMelee, cantAct, speed mods, acMod, saveMod, resistAll, extraAction, ...). Add new mechanics as conditions where possible. Includes `Hidden`/`Helped` (selfAdv, consumed on attack in resolveCombatAction).
 - **All combat damage flows through `applyHpDamage(target, taken, opts)`** (player-actions.js) — temp HP soak (`target.tempHp`), downed-target auto death-save fails (crit → 2), and massive-damage instant death. Call it at every new damage site; pass `{crit}` from attacks, `{riderDamage:true}` for same-hit add-ons (Smite). `grantTempHp` for temp HP (no stack).
 - **Rich items** (see `docs/ITEMS.md`): weapons carry `magicBonus` (+X hit & dmg), `toHitBonus`/`damageBonus`/`critRange`, `riderDamage[]` (extra typed dice per hit — applied via `applyRiderDamage`, each type through its own defenses, dice double on crit), `onHitSave{ability,dc,condition,duration}` (→ existing `promptSave` save-or-condition path), `vsType`. Passive equip (`equipmentMods(pc)`): `acBonus`/`statBonuses` (additive)/`statSet` (sets a score, highest wins — Gauntlets of Ogre Power → STR 19, applied in `effectiveAbility`)/`speedBonus` (applied in `combatantSpeedFt`)/`saveBonus` (in `saveBonusFor`)/`allAttackBonus`/`allDamageBonus`/`skillBonus` (in `checkBonusFor` + `buildSkillsCardHTML`)/`grantsExtraAttack` (in `attacksPerActionFor`)/`grantResist/Immune/Vuln`/`conditionImmune`/`grantAction`/`grantSpell`/`charges`. **`weaponToAction` (DM) and `pvEffectiveActions` (player-view) both emit these fields onto the action** — the player-sent `req.action` is what `resolveCombatAction` resolves, so keep the two in sync. Item-granted actions/spells (`itemGrantedActions`) carry `sourceItemId`; using one calls `spendItemCharge` (blocks at 0). `hydrateWeaponStats` fills base dice from the name; `migratePartyWeapons` fixes old saves on load. Charges refill in `restoreItemCharges` (short/long rest). Builder UI: `editItemEffects`/`saveItemEffects` + `ITEM_LIBRARY` picker (`openItemLibrary`/`applyLibraryItem`) in party.js.
-- **Ability/skill checks** (`promptCheck(target, skillOrAbilityKey, dc, meta)`): mirrors `promptSave` — a player ally rolls on their phone (`pendingCheck` → `skillCheck` req → `processPlayerSkillCheck` → `resolveCheckOutcome`), a monster rolls in the DM modal. `checkBonusFor` = ability mod (with item stat bonuses) + prof × skill rank (`pc.skills[key]` 0/1/2) + item `skillBonus`. DM entry: 🎲 button on ally combatant rows (`dmRequestCheck`/`dmFireCheck`).
+- **Ability/skill checks** (`promptCheck(target, skillOrAbilityKey, dc, meta)`): mirrors `promptSave` — a player ally rolls on their phone (`pendingCheck` → `skillCheck` req → `processPlayerSkillCheck` → `resolveCheckOutcome`), a monster rolls in the DM modal. `checkBonusFor` = ability mod (with item stat bonuses) + prof × skill rank (`pc.skills[key]` 0/1/2) + item `skillBonus`. DM entry: "Ask for a roll" on a hero's row (`dmRequestCheck`/`dmFireCheck`).
 - Exhaustion: `c.exhaustion` 0–6 via `exhaustionLevel(c)` (L2 half speed, L3 attack+save disadvantage, L4 `effectiveMaxHp` halved, L5 speed 0, L6 death). Long rest removes one level. Timed conditions: `condMeta[cond].rounds` ticks down in `endTurnProcessing`. Surprise: `c.surprised` (skipped round 1 in `skipInTurnOrder`/startCombat).
 - Movement: 5-10-5 diagonals. AoE: sphere/cone(~28° half-angle)/line(5ft wide) via `aoeTargetsFor`/`pvShapeHits` (duplicated logic in player-view.html — change both).
-- DM act menu z-indexes: base modals 1000, combat view 950, act menus 2600–2700, roll modal 2700, toasts 9999. New DM popups that must appear over the combat view: use ≥2600.
+- DM act menu z-indexes: base modals 1000, damage wait bar 990, act menus 2600–2700, roll modal 2700, toasts 9999. Make new ones with `popup()`.
 
 ## Dev workflow
 
@@ -121,19 +131,19 @@ git checkout <branch>
 - When patching files with python heredocs, the script writes at the END — a failed `assert` anchor means NO patches landed. Prefer the Edit tool.
 - `switchTab` matches nav tabs by the quoted name (`switchTab('world')` ≠ `worldmap`).
 - PC `speed`/numbers from inputs may be stale strings in old saves — `parseInt` with fallback (see `pvSpeedFt`).
-- Undo is always visible (top bar, Combat View, Map tab, Ctrl+Z) and says what it will undo (`renderUndo`, any `[data-undo]` button). It never reverts journals or `avatar`.
+- Undo is always visible (top bar, Ctrl+Z) and says what it will undo (`renderUndo`, any `[data-undo]` button). It never reverts journals or `avatar`.
 - Undo is a labelled stack: `snapshotBeforeAction('label')` / `dropSnapshot()`. Take it BEFORE mutating (spell slots burned before snapshot = unrestorable).
 - Don't scrape D&D Beyond (ToS) — SRD 5.1 content via 5e-bits/5e-database is CC-BY and fine.
 - Firebase Storage may not be enabled (Blaze plan) — always keep the inline dataURL fallback path.
 
 ## Approved roadmap (user said yes — build these next)
 
-1. ~~**XP auto-award on kill**~~ ✅ DONE — CR-based XP (`XP_BY_CR`, world.js) banks to `pendingXP` on enemy death; one button (`awardPendingXP`) splits to party. Shown in the XP tab and the Combat View loot panel.
+1. ~~**XP auto-award on kill**~~ ✅ DONE — CR-based XP (`XP_BY_CR`, world.js) banks to `pendingXP` on enemy death; one button (`awardPendingXP`) splits to party. Shown on the Experience page and in the Play screen's Loot column.
 2. ~~**Boss mechanics**~~ ✅ DONE — legendary resistances, lair actions on initiative 20, HP-threshold phase prompts. See `js/boss.js`.
 3. **Session recap generator** — combat log + loot log + quest updates → "Previously on..." paragraph, shown on player phones next session.
-4. ~~**Ambient auto-sound**~~ ✅ DONE — `js/sound.js`: WebAudio-synthesized stings (`dmSound`) auto-fire on combat start / boss <25% HP (`checkBossLowSound`) / phase change / victory. Toggle + previews on the Sound tab.
+4. ~~Ambient sound~~ removed: the DM asked for no sound at all.
 5. **Clickable towns on generated world map** — tap a town → create/open Location entry; generate its battle map on demand.
 6. ~~**Death-save drama on Table Mode**~~ ✅ DONE — `renderTableDeathDrama(d)` in player-view.html shows dying allies' portraits + ●●○ save/fail pips on the shared table screen (`?table=1`); private per-phone death card suppressed in table mode.
-7. ~~**Monster tactics hint**~~ ✅ DONE — `dmSuggestTactics` (player-actions.js): "🧠 Suggest" in the enemy act menu scores actions×targets (focus-fire lowest-HP in reach, finish kills, stay ranged when kited, heal a hurt ally) and offers a one-click "Do it" that still routes through the DM roll modal.
+7. ~~**Monster tactics hint**~~ ✅ DONE — `dmSuggestTactics` (player-actions.js): "Suggest a move" in the act menu scores actions×targets (focus-fire lowest-HP in reach, finish kills, stay ranged when kited, heal a hurt ally) and offers a one-click "Do it" that still routes through the DM roll modal.
 
 Test each with the Playwright pattern above and ship via branch → main.

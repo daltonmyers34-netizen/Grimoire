@@ -19,19 +19,12 @@ function toggleStrictCombat() {
   strictCombat = !strictCombat;
   try { localStorage.setItem('dm_strict_combat', strictCombat ? '1' : '0'); } catch (e) {}
   refreshStrictBtn();
-  if (typeof renderCombatants === 'function') renderCombatants();
-  if (typeof cvUpdateHeader === 'function') try { cvUpdateHeader(); } catch (e) {}
-  showToast(strictCombat
-    ? '⚔ Rules Assist ON — you\'ll get an Overrule prompt when a move/attack breaks turn, speed, or range'
-    : '🎲 Rules Assist OFF — no prompts, full DM control', strictCombat ? 'success' : 'info');
+  renderCombatants();
+  showToast(strictCombat ? 'You\'ll be told when a move or attack breaks the rules. You can always overrule it.' : 'No more rule warnings.', 'info');
 }
 function refreshStrictBtn() {
   var btn = document.getElementById('strict-combat-btn');
-  if (!btn) return;
-  btn.textContent = strictCombat ? '⚔ Rules Assist: ON' : '⚔ Rules Assist';
-  btn.style.borderColor = strictCombat ? 'var(--gold)' : '';
-  btn.style.color = strictCombat ? 'var(--gold)' : '';
-  btn.style.background = strictCombat ? 'rgba(212,175,55,0.15)' : '';
+  if (btn) btn.innerHTML = 'Rule warnings: ' + (strictCombat ? 'on' : 'off') + '<small>Turn order, speed and range, with an overrule button</small>';
 }
 
 // DM edits the shared group notes — same field the players see/edit.
@@ -54,14 +47,16 @@ function syncCombatState() {
 }
 
 function addCombatant() {
-  var name = document.getElementById('new-name').value.trim();
-  var init = parseInt(document.getElementById('new-init').value) || 0;
-  var hp   = parseInt(document.getElementById('new-hp').value) || 10;
-  var ac   = parseInt(document.getElementById('new-ac').value) || 10;
-  var type = document.getElementById('new-type').value;
-  if (!name) return;
-  addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: type });
+  var val = function(id) { return document.getElementById(id).value.trim(); }, name = val('new-name');
+  if (!name) { document.getElementById('new-name').focus(); return; }
+  var db = knownMonster(name), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
+  var n = Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
+  snapshotBeforeAction('adding ' + (n > 1 ? n + ' ' : '') + name);
+  for (var i = 0; i < n; i++) addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: val('new-type') }, { batch: true });
+  finishRosterChange();
   ['new-name', 'new-init', 'new-hp', 'new-ac'].forEach(function(id) { document.getElementById(id).value = ''; });
+  document.getElementById('new-count').value = 1; document.getElementById('new-name').focus();
+  showToast((n > 1 ? n + ' × ' : '') + name + ' added', 'success');
 }
 
 // After the roster changes, place any new token and redraw + sync the map so
@@ -80,7 +75,7 @@ function addCombatantFromDB(m) {
     hp: parseInt(m.hp) || 10, maxHp: parseInt(m.hp) || 10, ac: parseInt(m.ac) || 10,
     type: m.type || 'enemy', cr: m.cr, creatureType: m.creatureType, actions: m.actions
   });
-  showToast(m.name + ' added to initiative!', 'success');
+  showToast(m.name + ' added', 'success');
 }
 
 // Inspiration is a POINT COUNT — the ★ button grants one; the badge / player spends one.
@@ -92,8 +87,8 @@ function toggleCombatantInspiration(id) {
   if (pc) { pc.inspiration = c.inspiration; savePartyStorage(); }
   renderCombatants();
   syncCombatState();
-  if (typeof logCombat === 'function') logCombat('✨ ' + c.name + ' gains Inspiration (now ×' + c.inspiration + ')', 'heal');
-  showToast('✨ ' + c.name + ' gains Inspiration! (×' + c.inspiration + ')', 'success');
+  if (typeof logCombat === 'function') logCombat(c.name + ' gained Inspiration', 'heal');
+  showToast(c.name + ' has Inspiration' + (c.inspiration > 1 ? ' ×' + c.inspiration : ''), 'success');
 }
 
 function spendCombatantInspiration(id) {
@@ -106,8 +101,8 @@ function spendCombatantInspiration(id) {
   if (pc) { pc.inspiration = c.inspiration; savePartyStorage(); }
   renderCombatants();
   syncCombatState();
-  if (typeof logCombat === 'function') logCombat('✨ ' + c.name + ' spends Inspiration — advantage on a roll', 'info');
-  showToast('✨ ' + c.name + ' spent Inspiration (' + c.inspiration + ' left)', 'info');
+  if (typeof logCombat === 'function') logCombat(c.name + ' spent Inspiration to roll with advantage', 'info');
+  showToast(c.name + ' spent Inspiration', 'info');
 }
 
 function togglePartyInspiration(id) {
@@ -118,19 +113,19 @@ function togglePartyInspiration(id) {
   if (c) { c.inspiration = pc.inspiration; if (typeof renderCombatants === 'function') renderCombatants(); if (typeof syncCombatState === 'function') syncCombatState(); }
   savePartyStorage();
   renderParty();
-  showToast('★ ' + pc.name + ' gains Inspiration! (×' + pc.inspiration + ')', 'success');
+  showToast(pc.name + ' has Inspiration' + (pc.inspiration > 1 ? ' ×' + pc.inspiration : ''), 'success');
 }
 
 function setCombatantConc(id) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;
-  if (c.concentrating) { var oldSpell = c.concentrating; c.concentrating = null; if (typeof dropLinkedConditions === 'function') dropLinkedConditions(c.name, oldSpell); renderCombatants(); syncCombatState(); showToast(c.name + ' dropped concentration', 'info'); return; }
+  if (c.concentrating) { var oldSpell = c.concentrating; c.concentrating = null; if (typeof dropLinkedConditions === 'function') dropLinkedConditions(c.name, oldSpell); renderCombatants(); syncCombatState(); showToast(c.name + ' stopped concentrating', 'info'); return; }
   var spell = window.prompt(c.name + ' is concentrating on...', '');
   if (spell === null) return;
   c.concentrating = spell || 'a spell';
   renderCombatants();
   syncCombatState();
-  showToast(c.name + ' concentrating on ' + c.concentrating, 'success');
+  showToast(c.name + ' is concentrating on ' + c.concentrating, 'success');
 }
 
 // Check concentration on damage
@@ -142,21 +137,21 @@ function checkConcentration(c, damage) {
   var resolve = function(roll) {
     var total = roll + bonus;
     if (total >= dc) {
-      combatLog.unshift({ round: currentRound || 0, text: '🧠 ' + c.name + ' maintains concentration on "' + spell + '" (CON ' + roll + (bonus >= 0 ? '+' : '') + bonus + '=' + total + ' vs DC ' + dc + ')', type: 'info', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) });
-      showToast('🧠 ' + c.name + ' holds concentration on ' + spell + ' (' + total + ' vs DC ' + dc + ')', 'info');
+      logCombat(c.name + ' kept concentrating on ' + spell, 'info', total + ' against DC ' + dc);
+      showToast(c.name + ' kept concentrating on ' + spell, 'info');
     } else {
       c.concentrating = null;
       if (typeof dropLinkedConditions === 'function') dropLinkedConditions(c.name, spell);
-      combatLog.unshift({ round: currentRound || 0, text: '💫 ' + c.name + ' LOSES concentration on "' + spell + '" (CON ' + total + ' vs DC ' + dc + ')', type: 'damage', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) });
-      showToast('💫 ' + c.name + ' loses concentration on ' + spell + '!', 'danger');
+      logCombat(c.name + ' lost concentration on ' + spell, 'damage', total + ' against DC ' + dc);
+      showToast(c.name + ' lost ' + spell, 'danger');
       renderCombatants();
       syncCombatState();
     }
     renderCombatLog();
   };
   if (typeof requestRolls === 'function') {
-    requestRolls('🧠 Concentration — ' + c.name + ' holds "' + spell + '"?',
-      [{ id: 'r', label: c.name + ' — CON save', sub: 'DC ' + dc + ' · bonus ' + (bonus >= 0 ? '+' : '') + bonus, adv: 0 }],
+    requestRolls('Does ' + c.name + ' keep ' + spell + ' going?',
+      [{ id: 'r', label: c.name + ', Constitution save', sub: 'DC ' + dc + ', ' + signed(bonus), adv: 0 }],
       function(results) { resolve(results.r || 10); });
   } else {
     resolve(Math.floor(Math.random() * 20) + 1);
@@ -176,7 +171,7 @@ function restoreItemCharges(restType) {
 }
 
 function shortRest() {
-  if (!party.length) { showToast('No party members to rest', 'info'); return; }
+  if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   var warlockCount = 0;
   party.forEach(function(pc) {
     // Warlocks recover all spell slots on short rest
@@ -191,11 +186,10 @@ function shortRest() {
   savePartyStorage();
   renderParty();
   renderCombatants();
-  combatLog.unshift({round: currentRound || 0, text: '— Party took a Short Rest —', type: 'round', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
+  logCombat('The party took a short rest', 'round');
   renderCombatLog();
   syncCombatState();
-  var wlMsg = warlockCount ? ' — ' + warlockCount + ' Warlock slot' + (warlockCount > 1 ? 's' : '') + ' restored' : '';
-  showToast('🌗 Short rest' + wlMsg, 'success');
+  showToast('Short rest taken' + (warlockCount ? '. Warlock slots are back' : ''), 'success');
   openHitDice();
 }
 
@@ -227,14 +221,14 @@ function applyHitDice() {
     pc.currentHp = Math.min(pc.maxhp, pc.currentHp + n);
     var c = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
     if (c) healCreature(c, n);
-    logCombat('🌗 ' + pc.name + ' spends Hit Dice and heals ' + n, 'heal');
+    logCombat(pc.name + ' spent Hit Dice and healed ' + n, 'heal');
   });
   document.getElementById('hit-dice-modal').remove();
   savePartyStorage(); renderParty(); renderCombatants(); syncCombatState();
 }
 
 function longRest() {
-  if (!confirm('Take a Long Rest? This will fully restore all party HP and spell slots.')) return;
+  if (!confirm('Take a long rest? Everyone gets their HP and spell slots back.')) return;
   snapshotBeforeAction('the long rest');
   party.forEach(function(pc) {
     pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
@@ -254,36 +248,29 @@ function longRest() {
   savePartyStorage();
   renderParty();
   renderCombatants();
-  combatLog.unshift({round: currentRound || 0, text: '— Party took a Long Rest — all HP and resources restored —', type: 'round', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
+  logCombat('The party took a long rest', 'round');
   renderCombatLog();
   syncCombatState();
-  showToast('☀ Long Rest complete — all HP and spell slots restored!', 'success');
+  showToast('Long rest taken. HP and spell slots are back.', 'success');
 }
 
 // Edit initiative inline (second/correct definition — uses init-disp-{id})
 function editInit(id) {
-  var c = combatants.find(function(x) { return x.id === id; });
-  if (!c) return;
-  var el = document.getElementById('init-disp-' + id);
-  if (!el) return;
-  var old = c.init;
-  var inp = document.createElement('input');
-  inp.type = 'number'; inp.value = old;
-  inp.style.cssText = 'width:50px;font-family:Cinzel,serif;font-size:18px;font-weight:bold;color:var(--gold);background:rgba(0,0,0,0.8);border:1px solid var(--gold);border-radius:3px;text-align:center;padding:2px;';
-  el.parentNode.replaceChild(inp, el);
-  inp.focus(); inp.select();
-  function commit() {
+  var c = combatants.find(function(x) { return x.id === id; }), el = document.getElementById('init-disp-' + id);
+  if (!c || !el) return;
+  var inp = document.createElement('input'), done = false;
+  inp.type = 'number'; inp.value = c.init || ''; inp.setAttribute('aria-label', 'Initiative for ' + c.name);
+  inp.style.cssText = 'width:42px;padding:2px;text-align:center;font-weight:700;';
+  inp.onclick = function(e) { e.stopPropagation(); };
+  el.replaceWith(inp); inp.focus(); inp.select();
+  function finish(keep) {
+    if (done) return; done = true;
     var v = parseInt(inp.value);
-    c.init = isNaN(v) ? old : v;
-    sortInitiative();
+    if (keep && !isNaN(v) && v !== c.init) { c.init = v; sortInitiative(); syncCombatState(); }
     renderCombatants();
-    syncCombatState();
   }
-  inp.addEventListener('blur', commit);
-  inp.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter') inp.blur();
-    if (e.key === 'Escape') { c.init = old; renderCombatants(); }
-  });
+  inp.addEventListener('blur', function() { finish(true); });
+  inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
 }
 
 // Edit HP inline
@@ -295,7 +282,7 @@ function editHP(id) {
   var old = c.hp;
   var inp = document.createElement('input');
   inp.type = 'number'; inp.value = old;
-  inp.style.cssText = 'width:50px;font-family:Cinzel,serif;font-size:13px;font-weight:bold;color:var(--text-primary);background:rgba(0,0,0,0.8);border:1px solid var(--gold);border-radius:3px;text-align:center;padding:2px;';
+  inp.style.cssText = 'width:50px;font-size:15px;font-weight:bold;color:var(--text-primary);background:rgba(0,0,0,0.8);border:1px solid var(--gold);border-radius:3px;text-align:center;padding:2px;';
   el.innerHTML = '';
   el.appendChild(inp);
   inp.focus(); inp.select();
@@ -322,14 +309,12 @@ function commitInit(id, val) {
   syncCombatState();
 }
 
-function addPreset(name, hp, ac, type) {
-  addCreature({ name: name, init: Math.floor(Math.random() * 20) + 1, hp: parseInt(hp), maxHp: parseInt(hp), ac: ac, type: type });
-}
 
 function startCombat() {
-  if (combatants.length === 0) { showToast('Add some combatants first', 'info'); return; }
-  if (combatActive && !confirm('Combat is already running (round ' + round + '). Start again from round 1?')) return;
-  snapshotBeforeAction('starting combat');
+  if (combatants.length === 0) { playSide('add'); showToast('Add the party and some enemies first', 'info'); return; }
+  if (combatActive && !confirm('The fight is on round ' + round + '. Start again from round 1?')) return;
+  snapshotBeforeAction('starting the fight');
+  openRow = null;
   combatActive = true;
   round = 1;
   currentTurn = 0;
@@ -339,7 +324,7 @@ function startCombat() {
     var first = combatants[currentTurn];
     if (round === 1 && first.surprised) {
       first.surprised = false;
-      logCombat('😲 ' + first.name + ' is surprised — skips their first turn', 'info');
+      logCombat(first.name + ' is surprised and misses their first turn', 'info');
       currentTurn++; guard++;
       if (currentTurn >= combatants.length) { currentTurn = 0; round++; }
     } else break;
@@ -349,19 +334,7 @@ function startCombat() {
   updateRoundDisplay();
   renderCombatants();
   syncCombatState();
-  if (typeof dmSound === 'function') dmSound('combatStart'); // war horn
   if (typeof checkLairActions === 'function') checkLairActions(); // initiative 20, round 1
-  // Offer full-screen combat mode (unless it's already open)
-  if (typeof combatViewOpen === 'undefined' || !combatViewOpen) {
-    var bar = document.createElement('div');
-    bar.id = 'combat-jump-bar';
-    bar.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:5000;display:flex;gap:10px;align-items:center;background:linear-gradient(135deg,rgba(60,20,15,0.97),rgba(40,12,8,0.97));border:1px solid rgba(224,80,80,0.5);border-radius:10px;padding:12px 18px;box-shadow:0 8px 30px rgba(0,0,0,0.7);';
-    bar.innerHTML = '<span style="font-family:Cinzel,serif;font-size:13px;color:#ffb0a0;">⚔ Combat started!</span>' +
-      '<button class="btn btn-gold btn-sm" onclick="enterCombatView()">🎬 Enter Combat View</button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="document.getElementById(\'combat-jump-bar\').remove();">Stay here</button>';
-    document.body.appendChild(bar);
-    setTimeout(function() { var b = document.getElementById('combat-jump-bar'); if (b) b.remove(); }, 12000);
-  }
 }
 
 // BUG FIX: Added safety counter to prevent infinite loop if all combatants are hidden or dead
@@ -370,6 +343,7 @@ function nextTurn() {
   var alive = combatants.filter(function(c) { return c.hp > 0 && !c.hidden; });
   if (alive.length === 0) return;
 
+  openRow = null;
   snapshotBeforeAction('ending ' + ((combatants[currentTurn] || {}).name || 'the') + (combatants[currentTurn] ? "'s" : '') + ' turn');
   // Outgoing combatant: repeat condition saves, tick durations (all auto)
   if (typeof endTurnProcessing === 'function' && combatants[currentTurn]) {
@@ -386,7 +360,7 @@ function nextTurn() {
     // Surprised creatures lose their whole first turn (round 1 only)
     if (round === 1 && c.surprised) {
       c.surprised = false;
-      logCombat('😲 ' + c.name + ' is surprised — skips their first turn', 'info');
+      logCombat(c.name + ' is surprised and misses their first turn', 'info');
       return true;
     }
     if (c.hp > 0) return false;
@@ -419,8 +393,8 @@ function nextTurn() {
       (nowUp.conditions || []).indexOf('Stable') < 0 &&
       typeof requestRolls === 'function' && typeof applyDeathSaveRoll === 'function') {
     (function(dying) {
-      requestRolls('💀 ' + dying.name + ' is dying — death save',
-        [{ id: 'r', label: dying.name + ' — death save (raw d20)', sub: '✕ skip if they\'re rolling on their own phone', adv: 0, skippable: true }],
+      requestRolls(dying.name + ' is dying',
+        [{ id: 'r', label: 'Death save', sub: 'Skip it if they roll on their phone', adv: 0, skippable: true }],
         function(results) {
           if (results.r === undefined) return; // skipped
           applyDeathSaveRoll(dying, results.r);
@@ -430,19 +404,7 @@ function nextTurn() {
     })(nowUp);
   }
 
-  // Reset turn timer if active
-  if (typeof turnTimerActive !== 'undefined' && turnTimerActive) {
-    clearInterval(turnTimerInt);
-    turnTimerSecs = 0;
-    var ttv = document.getElementById('turn-timer-value');
-    if (ttv) { ttv.textContent = '0s'; ttv.style.color = ''; }
-    turnTimerInt = setInterval(function() {
-      turnTimerSecs++;
-      var valEl = document.getElementById('turn-timer-value');
-      if (valEl) valEl.textContent = turnTimerSecs + 's';
-      if (valEl && turnTimerSecs >= 45) valEl.style.color = '#e74c3c';
-    }, 1000);
-  }
+  if (turnTimerActive) startTurnTimer();
 }
 
 // Go to the previous turn
@@ -451,6 +413,8 @@ function prevTurn() {
   var alive = combatants.filter(function(c) { return c.hp > 0 && !c.hidden; });
   if (alive.length === 0) return;
 
+  openRow = null;
+  snapshotBeforeAction('going back a turn');
   var safety = 0;
   var maxIter = combatants.length;
 
@@ -472,158 +436,127 @@ function prevTurn() {
   renderCombatants();
   syncCombatState();
 
-  // Reset turn timer if active
-  if (typeof turnTimerActive !== 'undefined' && turnTimerActive) {
-    clearInterval(turnTimerInt);
-    turnTimerSecs = 0;
-    var ttv = document.getElementById('turn-timer-value');
-    if (ttv) { ttv.textContent = '0s'; ttv.style.color = ''; }
-    turnTimerInt = setInterval(function() {
-      turnTimerSecs++;
-      var valEl = document.getElementById('turn-timer-value');
-      if (valEl) valEl.textContent = turnTimerSecs + 's';
-      if (valEl && turnTimerSecs >= 45) valEl.style.color = '#e74c3c';
-    }, 1000);
-  }
+  if (turnTimerActive) startTurnTimer();
 }
 
 // End combat and stop the timer
 function endCombat() {
-  // Victory fanfare if every enemy is down; a soft close otherwise
-  if (typeof dmSound === 'function') {
-    var hadEnemies = combatants.some(function (c) { return c.type === 'enemy'; });
-    var livingEnemies = combatants.filter(function (c) { return c.type === 'enemy' && c.hp > 0 && !c.hidden; }).length;
-    dmSound(hadEnemies && livingEnemies === 0 ? 'victory' : 'combatEnd');
-  }
-  combatActive = false;
-  currentTurn = -1;
-  round = 0;
+  if (!combatActive) return;
+  snapshotBeforeAction('ending the fight');
+  combatActive = false; currentTurn = -1; round = 0; openRow = null;
   stopTurnTimer();
-  document.getElementById('round-num').textContent = '0';
-  document.getElementById('round-status').textContent = 'Combat Not Started';
-  document.getElementById('turn-indicator').textContent = '';
   renderCombatants();
   syncCombatState();
-  showToast('Combat ended.', 'info');
+  // Loot or XP still waiting? Put it in front of the DM.
+  if (lootWaiting()) { if (document.body.dataset.area === 'play') playSide('loot'); showToast('The fight is over. There\'s loot or XP to hand out.', 'info'); }
+  else showToast('The fight is over', 'info');
 }
 
 function resetCombat() {
-  if (combatants.length && !confirm('Clear everyone out of the tracker?\n\nHero HP is remembered, and Undo brings the fight back.')) return;
-  snapshotBeforeAction('clearing the tracker');
+  if (!combatants.length || !confirm('Clear everyone out of the turn order?\n\nHeroes keep the HP they have now, and Undo brings the fight back.')) return;
+  snapshotBeforeAction('clearing everyone out');
   rememberHeroHp();
-  combatants = [];
-  currentTurn = -1;
-  round = 0;
-  combatActive = false;
+  combatants = []; currentTurn = -1; round = 0; combatActive = false; openRow = null;
   stopTurnTimer();
-  document.getElementById('round-num').textContent = '0';
-  document.getElementById('round-status').textContent = 'Combat Not Started';
-  document.getElementById('turn-indicator').textContent = '';
   renderCombatants();
+  renderMap();
   syncCombatState();
 }
 
+// The line above the map: whose turn, who's next, and the one button to press.
 function updateRoundDisplay() {
-  document.getElementById('round-num').textContent = round;
-  document.getElementById('round-status').textContent = 'Active Combat';
-  var cur = combatants[currentTurn];
-  document.getElementById('turn-indicator').textContent = cur ? 'Current: ' + cur.name : '';
-  var mapBar = document.getElementById('map-turn-indicator');
-  if (mapBar) mapBar.textContent = combatActive ? ('R' + round + ' · ' + (cur ? cur.name : '')) : '';
+  var el = document.getElementById('fight-now'); if (!el) return;
+  var cur = combatActive ? combatants[currentTurn] : null, go = document.getElementById('fight-go');
+  var name = function(c) { return '<b class="' + (c.type === 'enemy' ? 'foe' : c.type === 'ally' ? 'ally' : '') + '">' + esc(c.name) + '</b>'; };
+  var foes = combatants.filter(function(c) { return c.type === 'enemy'; }), won = !!cur && foes.length > 0 && foes.every(function(c) { return c.hp <= 0; });
+  if (cur) {
+    var next = null;
+    for (var i = 1; i < combatants.length && !next; i++) { var n = combatants[(currentTurn + i) % combatants.length]; if (!n.hidden && (n.hp > 0 || (n.type === 'ally' && !n.isDead && n.conditions.indexOf('Stable') < 0))) next = n; }
+    el.innerHTML = 'Round ' + round + name(cur) + (won ? 'Every enemy is down.' : next ? 'then ' + esc(next.name) : '');
+  } else el.textContent = combatants.length ? 'No fight running' : '';
+  go.textContent = won ? 'End the fight' : combatActive ? 'Next turn' : 'Start the fight';
+  go.hidden = !combatants.length;
+  document.getElementById('fight-back').hidden = !combatActive;
+  document.getElementById('fight-end').hidden = !combatActive;
+}
+function fightGo() {
+  if (!combatActive) return startCombat();
+  var foes = combatants.filter(function(c) { return c.type === 'enemy'; });
+  if (foes.length && foes.every(function(c) { return c.hp <= 0; })) return endCombat();
+  nextTurn();
 }
 
+var openRow = null;      // which creature is unfolded: null = whoever's turn it is, 0 = nobody
+var statRow = null;      // whose attacks and traits are showing
+function rowOpen(id) {
+  var shown = openRow === null ? (combatActive && combatants[currentTurn] ? combatants[currentTurn].id : 0) : openRow;
+  openRow = shown === id ? 0 : id; renderCombatants();
+}
+// "Action used, bonus action left, 15 ft left"
+function turnLeft(c) {
+  var u = c.turnUsed || {}, max = maxActionsFor(c), left = Math.max(0, max - (u.actions || 0));
+  var ft = Math.max(0, combatantSpeedFt(c, parseInt(c.speed) || 30) * dashFactor(c) - (u.movedFt || 0));
+  return (left ? (left > 1 ? left + ' actions' : 'Action') : 'No action') + ', ' + (u.bonus ? 'no bonus action' : 'bonus action') + ' and ' + Math.floor(ft / 5) * 5 + ' ft of movement left' + (c.reactionUsed ? '. Reaction used' : '');
+}
+function statText(c) {
+  var d = c.type === 'enemy' ? monsterActionData(c.name) : null, line = function(x) { return '<p><b>' + esc(x.name) + '.</b> ' + esc(x.text) + '</p>'; };
+  if (d) return [].concat(d.actions || [], d.bonus || [], d.reactions || [], d.traits || []).map(line).join('');
+  return (c.actions || []).map(function(a) { return line({ name: a.name, text: (a.bonus !== undefined ? (a.bonus >= 0 ? '+' : '') + a.bonus + ' to hit, ' : '') + (a.dice || '') + ' ' + (a.damageType || '') }); }).join('');
+}
+function rowHTML(c, i) {
+  var turn = combatActive && i === currentTurn, down = c.hp <= 0, open = openRow === null ? turn : openRow === c.id;
+  var pct = Math.max(0, Math.min(100, c.hp / c.maxHp * 100)), id = c.id, hero = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
+  var insp = parseInt(c.inspiration) || 0, ex = exhaustionLevel(c), dying = down && c.type === 'ally' && !c.isDead && c.conditions.indexOf('Stable') < 0;
+  var tags = c.conditions.map(function(cond) {
+    var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[cond];
+    return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
+  }).concat((c.buffs || []).map(function(b) { return '<span class="cond-badge good">' + esc(b.name) + ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds') + '</span>'; }));
+  if (c.concentrating) tags.push('<span class="cond-badge magic">Concentrating: ' + esc(c.concentrating) + '</span>');
+  if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' ×' + insp : '') + '</button>');
+  if (ex) tags.push('<span class="cond-badge" title="' + esc(EXHAUSTION_TEXT[ex] || '') + '">Exhaustion ' + ex + '</span>');
+  if (c.surprised) tags.push('<span class="cond-badge gold">Surprised</span>');
+  if (c.readied) tags.push('<span class="cond-badge gold">Ready: ' + esc(c.readied.action) + (c.readied.trigger ? ' when ' + esc(c.readied.trigger) : '') + '</span>');
+  var pips = function(kind, n) { return [0, 1, 2].map(function(k) { return '<button class="death-pip ' + kind + (k < n ? ' filled' : '') + '" aria-label="' + (kind === 'success' ? 'Saved ' : 'Failed ') + (k + 1) + '" onclick="toggleDeathSave(' + id + ',\'' + kind + '\',' + k + ')"></button>'; }).join(' '); };
+  var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : c.hp + '<span class="max"> / ' + c.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
+  var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden ? ' unseen' : '') + '" data-id="' + id + '">' +
+    '<div class="c-top" onclick="rowOpen(' + id + ')">' +
+      '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.init || '–') + '</button>' +
+      '<div class="c-name ' + c.type + '">' + esc(c.name) + '</div>' +
+      '<div class="c-nums"><span class="hp-number-wrap" id="hp-num-' + id + '">' + hp + '</span><span class="ac">AC ' + c.ac + '</span></div>' +
+      '<div class="combatant-hp-bar"><div class="combatant-hp-fill ' + (pct > 50 ? '' : pct > 25 ? 'medium' : 'low') + '" style="width:' + pct + '%"></div></div>' +
+      '<div class="c-tags">' + tags.join('') + '</div>' +
+    '</div>';
+  if (!open) return html + '</li>';
+  var stats = statText(c);
+  return html + '<div class="c-more">' +
+    (turn && !down ? '<div class="c-left">' + turnLeft(c) + '</div>' : '') +
+    (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
+    '<div class="c-btns"><button class="btn btn-sm ' + (turn ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="openHPModal(' + id + ')">Damage or heal</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="openCondModal(' + id + ')">Conditions</button>' +
+      '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>' +
+    '<div class="c-small">' +
+      (c.readied ? '<button onclick="clearReadied(' + id + ')">Their readied action happens</button>' : '') +
+      (hero ? '<button onclick="openInventoryModal(' + hero.id + ')">Bag</button><button onclick="editPlayer(' + hero.id + ')">Sheet</button><button onclick="toggleCombatantInspiration(' + id + ')">Give inspiration</button>' : '') +
+      '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +
+      '<button onclick="toggleCombatantVisibility(' + id + ')">' + (c.hidden ? 'Show to players' : 'Hide from players') + '</button>' +
+      (!combatActive || round < 2 ? '<button onclick="toggleSurprise(' + id + ')">' + (c.surprised ? 'Not surprised' : 'Surprised') + '</button>' : '') +
+      '<button onclick="removeCombatant(' + id + ')">Remove</button></div>' +
+    (stats ? '<details' + (statRow === id ? ' open' : '') + ' ontoggle="statRow=this.open?' + id + ':(statRow===' + id + '?null:statRow)"><summary>Attacks and traits</summary>' + stats + '</details>' : '') +
+  '</div></li>';
+}
 function renderCombatants() {
   rememberHeroHp();
-  if (partySidebarOpen && typeof renderSidebar === 'function') renderSidebar();
-  if (typeof ensureTokensPlaced === 'function') try { ensureTokensPlaced(); } catch(e) {}
-  var list = document.getElementById('combatant-list');
-  if (combatants.length === 0) {
-    list.innerHTML = '<li class="empty-state"><div class="icon">⚔</div>No combatants yet. Add some above!</li>';
+  try { ensureTokensPlaced(); } catch(e) {}
+  updateRoundDisplay();
+  var list = document.getElementById('combatant-list'); if (!list) return;
+  if (!combatants.length) {
+    list.innerHTML = '<li class="empty-state">Nobody is in the turn order yet.<div class="chips" style="justify-content:center;margin-top:14px;">' + (party.length ? '<button class="btn btn-gold" onclick="addPartyToInitiative()">Add the party</button>' : '<button class="btn btn-gold" onclick="switchTab(\'party\')">Make your first character</button>') + '<button class="btn btn-ghost" onclick="playSide(\'add\')">Add a creature</button></div></li>';
     return;
   }
-  list.innerHTML = combatants.map(function(c, i) {
-    var pct = Math.max(0, c.hp / c.maxHp * 100);
-    var hpClass = pct > 50 ? '' : pct > 25 ? 'medium' : 'low';
-    var isActive = combatActive && i === currentTurn;
-    var isDead = c.hp <= 0;
-    var nameClass = c.type === 'enemy' ? 'enemy' : c.type === 'ally' ? 'ally' : '';
-    var conds = c.conditions.map(function(cond) {
-      var rd = (c.condMeta && c.condMeta[cond] && typeof c.condMeta[cond].rounds === 'number') ? c.condMeta[cond].rounds : null;
-      return '<span class="cond-badge" onclick="removeCondition(' + c.id + ',\'' + esc(cond) + '\')" title="Click to remove">' + esc(cond) + (rd !== null ? ' <span style="color:#e0a860;">' + rd + 'r</span>' : '') + ' ✕</span>';
-    }).join('');
-    var typeColor = c.type === 'enemy' ? '#c0392b' : c.type === 'ally' ? '#27ae60' : '#888';
-    var inspN = parseInt(c.inspiration) || 0;
-    var inspBadge = inspN > 0 ? '<span onclick="spendCombatantInspiration(' + c.id + ')" style="color:#ffe066;font-size:13px;margin-left:4px;cursor:pointer;" title="Inspiration ×' + inspN + ' — click to spend one">★' + (inspN > 1 ? '×' + inspN : '') + '</span>' : '';
-    var concBadge = c.concentrating ? '<span style="background:rgba(100,50,200,0.2);border:1px solid rgba(150,80,255,0.4);color:#b080ff;font-size:9px;font-family:Cinzel,serif;border-radius:3px;padding:1px 5px;margin-left:4px;" title="' + esc(c.concentrating) + '">CONC</span>' : '';
-    var buffBadges = (c.buffs || []).map(function(b) { return '<span style="font-size:11px;margin-left:3px;" title="' + esc(b.name) + ' (' + b.rounds + 'r)">' + (b.icon || '✨') + '</span>'; }).join('');
-    var hiddenBadge = c.hidden ? '<span style="color:#888;font-size:10px;margin-left:4px;" title="Hidden from players">👁</span>' : '';
-    var exLvl = (typeof exhaustionLevel === 'function') ? exhaustionLevel(c) : (c.exhaustion || 0);
-    var exBadge = exLvl > 0 ? '<span style="background:rgba(180,120,40,0.2);border:1px solid rgba(210,150,60,0.5);color:#e0a860;font-size:9px;font-family:Cinzel,serif;border-radius:3px;padding:1px 5px;margin-left:4px;" title="Exhaustion — ' + ((typeof EXHAUSTION_TEXT !== "undefined") ? EXHAUSTION_TEXT[exLvl] : "") + '">😫 ' + exLvl + '</span>' : '';
-    var surpriseBadge = c.surprised ? '<span style="background:rgba(255,180,80,0.2);border:1px solid rgba(255,180,80,0.5);color:#ffb450;font-size:9px;font-family:Cinzel,serif;border-radius:3px;padding:1px 5px;margin-left:4px;" title="Surprised — skips their first turn">😲 surprised</span>' : '';
-    var hiddenStyle = c.hidden ? 'opacity:0.5;' : '';
-    return '<li class="combatant ' + (isActive ? 'active-turn' : '') + ' ' + (isDead ? 'dead' : '') + '" data-id="' + c.id + '" style="border-left:3px solid ' + typeColor + '33;' + hiddenStyle + '">' +
-      '<div class="combatant-init" onclick="editInit(' + c.id + ')" title="Tap to edit initiative" style="cursor:pointer;border-radius:4px;padding:3px;text-align:center;"><span id="init-disp-' + c.id + '">' + c.init + '</span></div>' +
-      '<div>' +
-        '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:2px;margin-bottom:3px;">' +
-          '<span class="combatant-name ' + nameClass + '" style="font-size:16px;">' + esc(c.name) + (isActive ? ' ◀' : '') + '</span>' +
-          inspBadge + concBadge + buffBadges + hiddenBadge + exBadge + surpriseBadge +
-          '<span style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.04em;color:' + typeColor + ';margin-left:4px;opacity:0.8;">' + c.type.toUpperCase() + '</span>' +
-        '</div>' +
-        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<div style="min-width:80px;">' +
-            '<div class="hp-number-wrap" id="hp-num-' + c.id + '" style="color:' + (isDead ? 'var(--blood-light)' : 'var(--text-primary)') + ';font-family:Cinzel,serif;font-size:13px;font-weight:bold;">' +
-              (isDead ? '💀 Down' : c.hp + ' / ' + c.maxHp) +
-              ((c.tempHp > 0 && !isDead) ? ' <span style="color:#64c8ff;" title="Temporary HP">+' + c.tempHp + '🛡</span>' : '') +
-            '</div>' +
-            '<div class="combatant-hp-bar" style="width:90px;"><div class="combatant-hp-fill ' + hpClass + '" style="width:' + pct + '%"></div></div>' +
-          '</div>' +
-          '<div style="font-family:Cinzel,serif;font-size:13px;color:var(--text-secondary);white-space:nowrap;">🛡 ' + c.ac + '</div>' +
-          (conds ? '<div style="display:flex;flex-wrap:wrap;gap:3px;">' + conds + '</div>' : '') +
-        '</div>' +
-        (c.readied ? '<div style="margin-top:4px;font-size:11px;color:#c8a8ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">⏳ Readied: <strong>' + esc(c.readied.action) + '</strong>' + (c.readied.trigger ? ' <span style="color:var(--text-dim);">when ' + esc(c.readied.trigger) + '</span>' : '') + '<button onclick="clearReadied(' + c.id + ')" style="font-size:10px;padding:1px 8px;border:1px solid rgba(150,110,230,0.5);background:rgba(120,90,200,0.15);color:#c8a8ff;border-radius:3px;cursor:pointer;">⚡ Trigger / clear</button></div>' : '') +
-      '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;">' +
-        '<div style="display:flex;gap:3px;">' +
-          '<button onclick="dmOpenActMenu(' + c.id + ')" title="Act as this combatant (attacks/heals through the rules engine)" style="background:none;border:1px solid rgba(212,175,55,0.35);color:var(--gold);width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;">⚔</button>' +
-          '<button onclick="openHPModal(' + c.id + ')" title="Modify HP" style="background:none;border:1px solid var(--border);color:var(--text-dim);width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;">❤</button>' +
-          '<button onclick="openCondModal(' + c.id + ')" title="Add Condition" style="background:none;border:1px solid var(--border);color:var(--text-dim);width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;">⚡</button>' +
-          '<button onclick="toggleCombatantInspiration(' + c.id + ')" title="Grant Inspiration (+1)" style="background:none;border:1px solid var(--border);color:' + (inspN > 0 ? '#ffe066' : 'var(--text-dim)') + ';width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;">★</button>' +
-          '<button onclick="setCombatantConc(' + c.id + ')" title="Set Concentration" style="background:none;border:1px solid var(--border);color:' + (c.concentrating ? '#b080ff' : 'var(--text-dim)') + ';width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:11px;display:flex;align-items:center;justify-content:center;">C</button>' +
-          '<button onclick="dmRequestCheck(' + c.id + ')" title="Ask for an ability/skill check" style="background:none;border:1px solid var(--border);color:var(--text-dim);width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;">🎲</button>' +
-          '<button onclick="toggleCombatantVisibility(' + c.id + ')" title="Toggle Visibility" style="background:none;border:1px solid var(--border);color:' + (c.hidden ? '#e74c3c' : 'var(--text-dim)') + ';width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;">👁</button>' +
-          '<button onclick="toggleSurprise(' + c.id + ')" title="Mark surprised — skips their first turn" style="background:none;border:1px solid var(--border);color:' + (c.surprised ? '#ffb450' : 'var(--text-dim)') + ';width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;">😲</button>' +
-          '<button class="del" onclick="removeCombatant(' + c.id + ')" title="Remove" style="background:none;border:1px solid var(--border);color:var(--text-dim);width:28px;height:28px;border-radius:3px;cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;">✕</button>' +
-        '</div>' +
-      '</div>' +
-    '</li>';
-  }).join('');
-
-  requestAnimationFrame(function() {
-    document.querySelectorAll('.combatant[data-id]').forEach(function(li) {
-      var cid = parseFloat(li.dataset.id);
-      li.addEventListener('mouseenter', function(e) { showCombatantHoverCard(e, cid); });
-      li.addEventListener('mouseleave', hideCombatantHoverCard);
-      li.addEventListener('mousemove', function(e) {
-        // Hide hover card when mouse moves over action buttons
-        var tgt = e.target;
-        var overButton = false;
-        while (tgt && tgt.tagName !== 'LI') {
-          if (tgt.tagName === 'BUTTON' || tgt.tagName === 'SELECT') { overButton = true; break; }
-          tgt = tgt.parentElement;
-        }
-        var card = document.getElementById('combatant-hover-card');
-        if (overButton) {
-          hideCombatantHoverCard();
-          return;
-        }
-        if (card && card.style.display !== 'none') {
-          var x = e.clientX + 16;
-          if (e.clientX + (card.offsetWidth || 280) + 20 > window.innerWidth) x = e.clientX - (card.offsetWidth || 280) - 10;
-          card.style.left = x + 'px';
-        }
-      });
-    });
-  });
+  list.innerHTML = combatants.map(rowHTML).join('');
+  var on = combatActive && combatants[currentTurn], key = on ? round + ':' + on.id : '';
+  if (key !== list.dataset.turn) { list.dataset.turn = key; var li = list.querySelector('.active-turn'), box = list.parentNode; if (li && (li.offsetTop - box.offsetTop < box.scrollTop || li.offsetTop - box.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.offsetTop - 60; }
 }
 
 function openHPModal(id) {
@@ -631,7 +564,7 @@ function openHPModal(id) {
   if (amtEl) amtEl.value = '';
   hpTargetId = id;
   var c = combatants.find(function(x) { return x.id === id; });
-  document.getElementById('modal-title').textContent = 'Modify HP — ' + c.name;
+  document.getElementById('modal-title').textContent = c.name + ', ' + c.hp + ' of ' + c.maxHp + ' HP';
   document.getElementById('hp-amount').value = '';
   document.getElementById('hp-modal').classList.add('show');
   setTimeout(function() { document.getElementById('hp-amount').focus(); }, 50);
@@ -672,18 +605,12 @@ function applyHP(type) {
   if (isDamage && amount > 0) checkConcentration(c, amount);
   if (type === 'temp') {
     if (amount > 0) {
-      var rt = window.currentRound || 0;
-      combatLog.unshift({ round: rt || '—', text: c.name + ' gains ' + amount + ' temp HP (now ' + (c.tempHp || 0) + ')', type: 'heal', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) });
-      if (combatLog.length > 200) combatLog.pop();
-      renderCombatLog();
-      showToast('🛡 ' + c.name + ' — ' + (c.tempHp || 0) + ' temp HP', 'info');
+      logCombat(c.name + ' gained ' + amount + ' temporary HP', 'heal');
+      showToast(c.name + ' has ' + (c.tempHp || 0) + ' temporary HP', 'info');
     }
   } else if (amount > 0 || defNote) {
-    var r = window.currentRound || 0;
-    combatLog.unshift({ round: r || '—', text: isDamage ? c.name + ' took ' + amount + ' damage' + defNote + ' (' + prevHp + '→' + c.hp + ' HP)' : c.name + ' healed ' + amount + ' HP (' + prevHp + '→' + c.hp + ' HP)', type: isDamage ? 'damage' : 'heal', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) });
-    if (combatLog.length > 200) combatLog.pop();
-    renderCombatLog();
-    if (defNote) showToast('🛡 ' + c.name + ':' + defNote, 'info');
+    logCombat(c.name + (isDamage ? ' took ' + amount + ' damage' + defNote : ' healed ' + amount), isDamage ? 'damage' : 'heal', prevHp + ' to ' + c.hp + ' HP');
+    if (defNote) showToast(c.name + ':' + defNote, 'info');
   }
   closeHPModal();
   renderCombatants();
@@ -697,22 +624,15 @@ function applyHP(type) {
       numEl.classList.add(isDamage ? 'hp-damage-flash' : 'hp-heal-flash');
     }
     // Floating number
-    var li = document.querySelector('[data-id="' + c.id + '"]');
+    var li = document.querySelector('.combatant[data-id="' + c.id + '"]');
     if (li && amount > 0) {
       var rect = li.getBoundingClientRect();
       var floater = document.createElement('div');
       floater.className = 'hp-float ' + (isDamage ? 'damage' : 'heal');
       floater.textContent = (isDamage ? '-' : '+') + amount;
-      floater.style.left = (rect.left + rect.width * 0.45) + 'px';
-      floater.style.top  = (rect.top + window.scrollY + 4) + 'px';
+      floater.style.left = (rect.right - 110) + 'px';
+      floater.style.top  = (rect.top + 2) + 'px';
       document.body.appendChild(floater);
-      if (isDamage) {
-        var drip = document.createElement('div');
-        drip.className = 'blood-drip';
-        li.style.position = 'relative';
-        li.appendChild(drip);
-        setTimeout(function() { drip.remove(); }, 900);
-      }
       setTimeout(function() { floater.remove(); }, 1500);
     }
   });
@@ -723,33 +643,33 @@ function closeHPModal() {
   closeModal('hp-modal');
 }
 
+var COND_LIST = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
 function openCondModal(id) {
   condTargetId = id;
-  renderDefenseChips();
-  renderCondDurations();
-  renderCondBuffs();
-  renderExhaustionRow();
+  var c = combatants.find(function(x) { return x.id === id; }); if (!c) return;
+  document.getElementById('cond-title').textContent = c.name;
+  renderCondChips();
   document.getElementById('cond-modal').classList.add('show');
+}
+function renderCondChips() {
+  var c = combatants.find(function(x) { return x.id === condTargetId; }); if (!c) return;
+  document.getElementById('cond-chips').innerHTML = COND_LIST.concat(c.conditions.filter(function(x) { return COND_LIST.indexOf(x) < 0; })).map(function(x) {
+    return '<button class="chip" aria-pressed="' + (c.conditions.indexOf(x) >= 0) + '" title="' + esc((typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[x]) || '') + '" onclick="toggleCondition(\'' + esc(x) + '\')">' + esc(x) + '</button>';
+  }).join('');
+  renderDefenseChips(); renderCondDurations(); renderCondBuffs(); renderExhaustionRow();
 }
 
 // Buff picker + active-buff list inside the condition modal
+// Buff picker + active-buff list inside the condition dialog
 function renderCondBuffs() {
-  var wrap = document.getElementById('cond-buffs');
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
+  var wrap = document.getElementById('cond-buffs'), c = combatants.find(function(x) { return x.id === condTargetId; });
   if (!wrap || !c) return;
-  var lib = (typeof BUFF_LIBRARY !== 'undefined') ? BUFF_LIBRARY : {};
-  var active = (c.buffs || []).map(function(b) {
-    return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;font-size:11px;background:rgba(120,200,120,0.12);border:1px solid rgba(120,200,120,0.4);color:#9fe09f;margin:2px;">' +
-      (b.icon || '✨') + ' ' + esc(b.name) + ' <span style="color:#e0a860;">' + b.rounds + 'r</span>' +
-      '<span onclick="removeCombatantBuff(\'' + b.name.replace(/'/g, "\\'") + '\')" style="cursor:pointer;color:#e08080;margin-left:2px;">✕</span></span>';
+  var on = {}; (c.buffs || []).forEach(function(b) { on[b.name] = b.rounds; });
+  wrap.className = 'chips';
+  wrap.innerHTML = Object.keys(BUFF_LIBRARY).map(function(n) {
+    var js = n.replace(/'/g, "\\'"), act = on[n] !== undefined;
+    return '<button class="chip" aria-pressed="' + act + '" title="' + esc(BUFF_LIBRARY[n].desc || '') + '" onclick="' + (act ? 'removeCombatantBuff' : 'applyCombatantBuff') + '(\'' + esc(js) + '\')">' + esc(n) + (act ? ', ' + on[n] + ' rounds' : '') + '</button>';
   }).join('');
-  var chips = Object.keys(lib).map(function(name) {
-    var b = lib[name];
-    return '<button onclick="applyCombatantBuff(\'' + name.replace(/'/g, "\\'") + '\')" title="' + esc(b.desc || '') + '" style="font-size:11px;padding:3px 9px;border:1px solid var(--border);background:rgba(0,0,0,0.25);color:var(--parchment);border-radius:4px;cursor:pointer;margin:2px;">' + (b.icon || '✨') + ' ' + esc(name) + '</button>';
-  }).join('');
-  wrap.innerHTML =
-    (active ? '<div style="margin-bottom:8px;">' + active + '</div>' : '') +
-    '<div style="display:flex;flex-wrap:wrap;">' + chips + '</div>';
 }
 function applyCombatantBuff(name) {
   var c = combatants.find(function(x) { return x.id === condTargetId; });
@@ -766,22 +686,16 @@ function removeCombatantBuff(name) {
 
 // Per-condition round timers — set a duration, it ticks down each turn end
 function renderCondDurations() {
-  var wrap = document.getElementById('cond-durations');
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
+  var wrap = document.getElementById('cond-durations'), c = combatants.find(function(x) { return x.id === condTargetId; });
   if (!wrap || !c) return;
-  var active = (c.conditions || []).filter(function(cond) {
-    return ['Stable', 'Half Cover', '3/4 Cover'].indexOf(cond) < 0; // permanent-ish, skip
-  });
-  if (!active.length) { wrap.innerHTML = '<div style="font-size:11px;color:#555;">No active conditions to time.</div>'; return; }
+  var active = c.conditions.filter(function(x) { return ['Stable', 'Half Cover', '3/4 Cover'].indexOf(x) < 0; });
+  if (!active.length) { wrap.innerHTML = '<div class="note">Nothing to time yet.</div>'; return; }
   wrap.innerHTML = active.map(function(cond) {
-    var rd = (c.condMeta && c.condMeta[cond] && typeof c.condMeta[cond].rounds === 'number') ? c.condMeta[cond].rounds : null;
-    return '<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">' +
-      '<span style="flex:1;font-size:12px;color:var(--parchment);">' + cond + '</span>' +
-      '<button onclick="bumpCondRounds(\'' + cond.replace(/'/g, "\\'") + '\',-1)" style="width:22px;height:22px;border:1px solid var(--border);background:rgba(0,0,0,0.25);color:var(--text-dim);border-radius:3px;cursor:pointer;">−</button>' +
-      '<span style="min-width:40px;text-align:center;font-size:12px;color:' + (rd !== null ? '#e0a860' : '#555') + ';">' + (rd !== null ? rd + 'r' : '∞') + '</span>' +
-      '<button onclick="bumpCondRounds(\'' + cond.replace(/'/g, "\\'") + '\',1)" style="width:22px;height:22px;border:1px solid var(--border);background:rgba(0,0,0,0.25);color:var(--text-dim);border-radius:3px;cursor:pointer;">+</button>' +
-      (rd !== null ? '<button onclick="clearCondRounds(\'' + cond.replace(/'/g, "\\'") + '\')" title="Remove timer" style="font-size:10px;padding:2px 6px;border:1px solid var(--border);background:none;color:#888;border-radius:3px;cursor:pointer;">∞</button>' : '') +
-    '</div>';
+    var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, js = esc(cond.replace(/'/g, "\\'"));
+    return '<div style="display:flex;align-items:center;gap:8px;padding:3px 0;"><span class="grow">' + esc(cond) + '</span>' +
+      '<button class="btn btn-ghost btn-sm" aria-label="Fewer rounds" onclick="bumpCondRounds(\'' + js + '\',-1)">−</button>' +
+      '<span style="min-width:112px;text-align:center;">' + (typeof rd === 'number' ? rd + (rd === 1 ? ' round' : ' rounds') : 'until you end it') + '</span>' +
+      '<button class="btn btn-ghost btn-sm" aria-label="More rounds" onclick="bumpCondRounds(\'' + js + '\',1)">+</button></div>';
   }).join('');
 }
 
@@ -799,33 +713,13 @@ function bumpCondRounds(cond, delta) {
   syncCombatState();
 }
 
-function clearCondRounds(cond) {
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
-  if (!c || !c.condMeta || !c.condMeta[cond]) return;
-  delete c.condMeta[cond].rounds;
-  renderCondDurations();
-  renderCombatants();
-  syncCombatState();
-}
 
 function renderExhaustionRow() {
-  var wrap = document.getElementById('exhaustion-row');
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
+  var wrap = document.getElementById('exhaustion-row'), c = combatants.find(function(x) { return x.id === condTargetId; });
   if (!wrap || !c) return;
-  var lvl = (typeof exhaustionLevel === 'function') ? exhaustionLevel(c) : (c.exhaustion || 0);
-  var text = (typeof EXHAUSTION_TEXT !== 'undefined') ? EXHAUSTION_TEXT : ['', '', '', '', '', '', ''];
-  var btns = '';
-  for (var i = 0; i <= 6; i++) {
-    var on = i === lvl;
-    var danger = i === 6;
-    btns += '<button onclick="setExhaustionLevel(' + i + ')" style="width:30px;height:30px;border-radius:4px;cursor:pointer;font-family:Cinzel,serif;font-size:13px;border:1px solid ' +
-      (on ? (danger ? '#e05050' : 'var(--gold)') : 'rgba(255,255,255,0.12)') + ';background:' +
-      (on ? (danger ? 'rgba(224,80,80,0.2)' : 'rgba(212,175,55,0.15)') : 'rgba(0,0,0,0.25)') + ';color:' +
-      (on ? (danger ? '#ff8080' : 'var(--gold)') : '#888') + ';">' + i + '</button>';
-  }
-  wrap.innerHTML = '<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">' + btns + '</div>' +
-    (lvl > 0 ? '<div style="font-size:11px;color:' + (lvl >= 5 ? '#ff8080' : 'var(--text-dim)') + ';margin-top:6px;">Level ' + lvl + ': ' + esc(text[lvl]) +
-      (lvl >= 2 ? ' <span style="color:#666;">(includes lower levels)</span>' : '') + '</div>' : '');
+  var lvl = exhaustionLevel(c);
+  wrap.innerHTML = '<div class="chips">' + [0, 1, 2, 3, 4, 5, 6].map(function(i) { return '<button class="chip" aria-pressed="' + (i === lvl) + '" onclick="setExhaustionLevel(' + i + ')">' + (i === 0 ? 'None' : i) + '</button>'; }).join('') + '</div>' +
+    (lvl ? '<div class="note" style="margin-top:6px;">' + esc(EXHAUSTION_TEXT[lvl]) + (lvl > 1 ? ' (and everything below it)' : '') + '</div>' : '');
 }
 
 function setExhaustionLevel(level) {
@@ -845,10 +739,10 @@ function setExhaustionLevel(level) {
   if (level >= 6) {
     c.hp = 0;
     if (c.type === 'ally') c.isDead = true;
-    logCombat('☠ ' + c.name + ' reaches exhaustion 6 — death', 'damage');
-    showToast('☠ ' + c.name + ' dies of exhaustion', 'danger');
+    logCombat(c.name + ' died of exhaustion', 'damage');
+    showToast(c.name + ' died of exhaustion', 'danger');
   } else if (level > 0) {
-    logCombat('😫 ' + c.name + ' is at exhaustion level ' + level, 'info');
+    logCombat(c.name + ' is at exhaustion ' + level, 'info');
   }
   renderExhaustionRow();
   renderCombatants();
@@ -857,90 +751,41 @@ function setExhaustionLevel(level) {
 
 // Defenses editor: resist / immune / vulnerable per damage type
 function renderDefenseChips() {
-  var wrap = document.getElementById('defense-chips');
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
+  var wrap = document.getElementById('defense-chips'), c = combatants.find(function(x) { return x.id === condTargetId; });
   if (!wrap || !c) return;
-  var types = (typeof DAMAGE_TYPES !== 'undefined') ? DAMAGE_TYPES : [];
-  var rows = [
-    { key: 'resist', label: 'RESIST', color: '#90c8ff' },
-    { key: 'immune', label: 'IMMUNE', color: '#8fd050' },
-    { key: 'vuln',   label: 'VULN',   color: '#ff9090' }
-  ];
-  wrap.innerHTML = rows.map(function(row) {
-    var list = c[row.key] || [];
-    return '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-bottom:5px;">' +
-      '<span style="font-size:9px;font-family:Cinzel,serif;letter-spacing:0.08em;color:' + row.color + ';width:52px;flex-shrink:0;">' + row.label + '</span>' +
-      types.map(function(t) {
-        var on = list.indexOf(t) >= 0;
-        return '<button onclick="toggleDefense(\'' + row.key + '\',\'' + t + '\')" style="font-size:10px;padding:2px 7px;border-radius:3px;cursor:pointer;border:1px solid ' + (on ? row.color : 'rgba(255,255,255,0.12)') + ';background:' + (on ? row.color + '22' : 'rgba(0,0,0,0.25)') + ';color:' + (on ? row.color : '#666') + ';">' + t.slice(0, 5) + '</button>';
-      }).join('') +
-    '</div>';
-  }).join('') + renderRevealRow(c);
+  // One button per damage type: each click goes to the next of normal, resists, immune, weak to
+  wrap.innerHTML = '<div class="chips">' + DAMAGE_TYPES.map(function(t) {
+    var st = defenseOf(c, t);
+    return '<button class="chip" aria-pressed="' + !!st + '" onclick="cycleDefense(\'' + t + '\')">' + t.charAt(0).toUpperCase() + t.slice(1) + (st ? ': ' + { resist: 'half', immune: 'none', vuln: 'double' }[st] : '') + '</button>';
+  }).join('') + '</div>' + (c.type === 'enemy' ? renderRevealRow(c) : '');
+}
+function defenseOf(c, t) { return ['immune', 'resist', 'vuln'].find(function(k) { return (c[k] || []).indexOf(t) >= 0; }) || ''; }
+function cycleDefense(t) {
+  var c = combatants.find(function(x) { return x.id === condTargetId; }); if (!c) return;
+  var order = ['', 'resist', 'immune', 'vuln'], next = order[(order.indexOf(defenseOf(c, t)) + 1) % 4];
+  ['resist', 'immune', 'vuln'].forEach(function(k) { c[k] = (c[k] || []).filter(function(x) { return x !== t; }); });
+  if (next) c[next].push(t);
+  renderDefenseChips(); renderCombatants(); syncCombatState();
 }
 
 function renderRevealRow(c) {
-  var opts = [
-    { key: 'typeKnown', label: 'Type',      on: !!c.typeKnown },
-    { key: 'acKnown',   label: 'AC',        on: !!c.acKnown },
-    { key: 'defsKnown', label: 'Defenses',  on: !!c.defsKnown },
-    { key: 'allKnown',  label: 'Everything', on: !!c.allKnown }
-  ];
-  return '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">' +
-    '<span style="font-size:9px;font-family:Cinzel,serif;letter-spacing:0.08em;color:var(--gold);width:52px;flex-shrink:0;" title="What players can see when they inspect this creature">👁 SEEN</span>' +
-    opts.map(function(o) {
-      return '<button onclick="toggleReveal(\'' + o.key + '\')" style="font-size:10px;padding:2px 8px;border-radius:3px;cursor:pointer;border:1px solid ' + (o.on ? 'var(--gold)' : 'rgba(255,255,255,0.12)') + ';background:' + (o.on ? 'rgba(212,175,55,0.15)' : 'rgba(0,0,0,0.25)') + ';color:' + (o.on ? 'var(--gold)' : '#666') + ';">' + o.label + '</button>';
-    }).join('') +
-    '<span style="font-size:9px;color:#555;margin-left:4px;">players also auto-learn AC + defenses by fighting</span>' +
-  '</div>';
+  return '<p style="margin:14px 0 8px;color:var(--soft);"><b style="color:var(--text);">Players can see</b> its name, plus what you turn on here or what they learn by fighting it</p><div class="chips">' +
+    [['typeKnown', 'Creature type'], ['acKnown', 'AC'], ['defsKnown', 'Resistances'], ['allKnown', 'Everything']].map(function(o) {
+      return '<button class="chip" aria-pressed="' + !!c[o[0]] + '" onclick="toggleReveal(\'' + o[0] + '\')">' + o[1] + '</button>';
+    }).join('') + '</div>';
 }
 
-function toggleDefense(key, type) {
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
-  if (!c) return;
-  c[key] = c[key] || [];
-  var idx = c[key].indexOf(type);
-  if (idx >= 0) c[key].splice(idx, 1);
-  else c[key].push(type);
-  renderDefenseChips();
-  renderCombatants();
-  syncCombatState();
-}
-
-// Alias for openCondModal (spec compatibility)
-function openConditionModal(id) {
-  openCondModal(id);
-}
-
-function addCondition(cond) {
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
-  if (!c) return;
-  if (!c.conditions.includes(cond)) { snapshotBeforeAction(cond + ' on ' + c.name); c.conditions.push(cond); }
-  renderCombatants();
-  syncCombatState();
-  closeCondModal();
-}
 
 // Toggle a condition on the currently targeted combatant
 function toggleCondition(cond) {
-  var c = combatants.find(function(x) { return x.id === condTargetId; });
-  if (!c) return;
-  var idx = c.conditions.indexOf(cond);
-  snapshotBeforeAction((idx >= 0 ? 'removing ' : '') + cond + ' on ' + c.name);
-  if (idx >= 0) {
-    c.conditions.splice(idx, 1);
-  } else {
-    c.conditions.push(cond);
-  }
-  renderCombatants();
-  syncCombatState();
+  var c = combatants.find(function(x) { return x.id === condTargetId; }); if (!c) return;
+  var had = c.conditions.indexOf(cond) >= 0;
+  snapshotBeforeAction((had ? 'taking ' : 'putting ') + cond + (had ? ' off ' : ' on ') + c.name);
+  c.conditions = had ? c.conditions.filter(function(x) { return x !== cond; }) : c.conditions.concat(cond);
+  if (had && c.condMeta) delete c.condMeta[cond];
+  renderCondChips(); renderCombatants(); syncCombatState();
 }
 
-// Apply all selected conditions and close the modal
-function applyConditions() {
-  closeCondModal();
-  renderCombatants();
-  syncCombatState();
-}
 
 function removeCondition(id, cond) {
   var c = combatants.find(function(x) { return x.id === id; });
@@ -963,7 +808,7 @@ function toggleCombatantVisibility(id) {
   c.hidden = !c.hidden;
   renderCombatants();
   syncCombatState();
-  showToast(c.hidden ? c.name + ' hidden from players' : c.name + ' visible to players', 'info');
+  showToast((c.hidden ? 'Players can\'t see ' : 'Players can see ') + c.name, 'info');
 }
 
 // Surprise: a marked creature loses its first turn (round 1). Mark before Start Combat.
@@ -973,7 +818,7 @@ function toggleSurprise(id) {
   c.surprised = !c.surprised;
   renderCombatants();
   syncCombatState();
-  showToast(c.surprised ? c.name + ' is surprised — will skip their first turn' : c.name + ' no longer surprised', 'info');
+  showToast(c.name + (c.surprised ? ' will miss their first turn' : ' isn\'t surprised'), 'info');
 }
 
 // Roll initiative for all combatants that don't have a manual initiative set
@@ -992,80 +837,25 @@ function rollInitiativeAll() {
   showToast('Initiative rolled for ' + unset.length + (unset.length === 1 ? ' creature' : ' creatures'), 'success');
 }
 
-// Quick add a monster by name (from MONSTER_DB if available)
-function quickAddMonster() {
-  var nameInput = document.getElementById('quick-monster-name');
-  var name = nameInput ? nameInput.value.trim() : '';
-  if (!name) { showToast('Enter a monster name', 'info'); return; }
-  var db = MONSTER_DB;
-  var match = db.find(function(m) { return m.name.toLowerCase() === name.toLowerCase(); });
-  if (match) {
-    addCombatantFromDB(match);
-  } else {
-    // Add generic monster
-    var init = Math.floor(Math.random() * 20) + 1;
-    combatants.push({ id: uniqueId(), name: name, init: init, hp: 10, maxHp: 10, ac: 10, type: 'enemy', conditions: [] });
-    sortInitiative();
-    renderCombatants();
-    refreshMapRoster();
-    syncCombatState();
-    showToast(name + ' added (generic stats)', 'success');
-  }
-  if (nameInput) nameInput.value = '';
-}
-
-// Clear all combatants from the encounter
-function clearEncounter() {
-  if (combatants.length === 0) return;
-  if (!confirm('Clear all combatants from the encounter?')) return;
-  combatants = [];
-  currentTurn = -1;
-  round = 0;
-  combatActive = false;
-  stopTurnTimer();
-  document.getElementById('round-num').textContent = '0';
-  document.getElementById('round-status').textContent = 'Combat Not Started';
-  document.getElementById('turn-indicator').textContent = '';
-  renderCombatants();
-  showToast('Encounter cleared.', 'info');
-}
 
 // ─── Turn Timer ──────────────────────────────────────────────
 function toggleTurnTimer() {
-  var btn = document.getElementById('turn-timer-btn');
-  var disp = document.getElementById('turn-timer-display');
-  turnTimerActive = !turnTimerActive;
-  if (turnTimerActive) {
-    startTurnTimer();
-    if (disp) disp.style.display = 'block';
-    if (btn) { btn.textContent = '⏱ Stop Timer'; btn.style.color = '#e74c3c'; }
-  } else {
-    stopTurnTimer();
-    if (disp) disp.style.display = 'none';
-    if (btn) { btn.textContent = '⏱ Turn Timer'; btn.style.color = ''; }
-  }
+  if (turnTimerActive) stopTurnTimer(); else { turnTimerActive = true; startTurnTimer(); }
+  document.getElementById('turn-timer-display').hidden = !turnTimerActive;
+  document.getElementById('turn-timer-btn').textContent = turnTimerActive ? 'Stop timing turns' : 'Time each turn';
 }
 
 function startTurnTimer() {
-  clearInterval(turnTimerInt);
-  turnTimerSecs = 0;
+  clearInterval(turnTimerInt); turnTimerSecs = 0;
   var el = document.getElementById('turn-timer-value');
-  if (el) { el.textContent = '0s'; el.style.color = ''; }
-  turnTimerInt = setInterval(function() {
-    turnTimerSecs++;
-    var valEl = document.getElementById('turn-timer-value');
-    if (valEl) valEl.textContent = turnTimerSecs + 's';
-    if (valEl && turnTimerSecs >= 45) valEl.style.color = '#e74c3c';
-  }, 1000);
+  var show = function() { el.textContent = Math.floor(turnTimerSecs / 60) + ':' + String(turnTimerSecs % 60).padStart(2, '0'); el.className = turnTimerSecs >= 60 ? 'long' : ''; };
+  show(); turnTimerInt = setInterval(function() { turnTimerSecs++; show(); }, 1000);
 }
 
 function stopTurnTimer() {
-  clearInterval(turnTimerInt);
-  turnTimerInt = null;
-  turnTimerSecs = 0;
-  turnTimerActive = false;
-  var el = document.getElementById('turn-timer-value');
-  if (el) { el.textContent = '0s'; el.style.color = ''; }
+  clearInterval(turnTimerInt); turnTimerInt = null; turnTimerSecs = 0; turnTimerActive = false;
+  document.getElementById('turn-timer-display').hidden = true;
+  document.getElementById('turn-timer-btn').textContent = 'Time each turn';
 }
 
 // ─── Death Saves ─────────────────────────────────────────────
@@ -1079,99 +869,29 @@ function toggleDeathSave(id, type, index) {
     c.conditions = (c.conditions || []).filter(function(x) { return x !== 'Unconscious'; });
     c.conditions.push('Stable');
     c.deathSuccess = 0; c.deathFail = 0;
-    showToast('⚕ ' + c.name + ' stabilized!', 'success');
+    showToast(c.name + ' is stable', 'success');
   } else if (c.deathFail >= 3) {
-    showToast('💀 ' + c.name + ' has died!', 'danger');
+    showToast(c.name + ' died', 'danger');
   }
   renderCombatants();
   syncCombatState();
 }
 
-// Toggle death saves display for a combatant
-function toggleDeathSaves(id) {
-  var c = combatants.find(function(x) { return x.id === id; });
-  if (!c) return;
-  c.showDeathSaves = !c.showDeathSaves;
-  if (!c.deathSuccess) c.deathSuccess = 0;
-  if (!c.deathFail) c.deathFail = 0;
-  renderCombatants();
-  syncCombatState();
-}
-
-// Roll a death save for a combatant
-function rollDeathSave(id, type) {
-  var c = combatants.find(function(x) { return x.id === id; });
-  if (!c) return;
-  var roll = Math.floor(Math.random() * 20) + 1;
-  if (roll === 20) {
-    // Nat 20 on death save: regain 1 HP
-    c.hp = 1;
-    c.deathSuccess = 0;
-    c.deathFail = 0;
-    showToast('🎉 ' + c.name + ' rolled a natural 20! Regains 1 HP!', 'success');
-    combatLog.unshift({round: currentRound || 0, text: c.name + ' rolled natural 20 on death save — regains 1 HP!', type: 'heal', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
-  } else if (roll === 1) {
-    // Nat 1: two failures
-    c.deathFail = (c.deathFail || 0) + 2;
-    showToast('💀 ' + c.name + ' rolled a natural 1! Two death save failures!', 'danger');
-    combatLog.unshift({round: currentRound || 0, text: c.name + ' rolled natural 1 on death save — two failures!', type: 'damage', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
-  } else if (roll >= 10) {
-    c.deathSuccess = (c.deathSuccess || 0) + 1;
-    showToast(c.name + ' death save success (rolled ' + roll + ')', 'success');
-    combatLog.unshift({round: currentRound || 0, text: c.name + ' death save success (rolled ' + roll + ')', type: 'info', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
-  } else {
-    c.deathFail = (c.deathFail || 0) + 1;
-    showToast(c.name + ' death save failure (rolled ' + roll + ')', 'danger');
-    combatLog.unshift({round: currentRound || 0, text: c.name + ' death save failure (rolled ' + roll + ')', type: 'damage', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
-  }
-  // Check for stabilize or death
-  if (c.deathSuccess >= 3) {
-    c.conditions = (c.conditions || []).filter(function(x) { return x !== 'Unconscious'; });
-    c.conditions.push('Stable');
-    c.deathSuccess = 0; c.deathFail = 0;
-    showToast('⚕ ' + c.name + ' stabilized!', 'success');
-  } else if (c.deathFail >= 3) {
-    showToast('💀 ' + c.name + ' has died!', 'danger');
-  }
-  if (combatLog.length > 200) combatLog.pop();
-  renderCombatLog();
-  renderCombatants();
-  syncCombatState();
-}
 
 // ─── AoE Damage ──────────────────────────────────────────────
 function openAoEModal() {
   aoeSelected = new Set();
-  var list = document.getElementById('aoe-target-list');
-  if (!list) return;
-  list.innerHTML = combatants.filter(function(c) { return !c.isDead && c.hp > 0; }).map(function(c) {
-    return '<label class="aoe-target-item">' +
-      '<input type="checkbox" data-id="' + c.id + '" onchange="aoeToggle(' + c.id + ', this.checked)">' +
-      '<span style="color:' + (c.type === 'ally' ? '#2ecc71' : '#e05050') + '">' + (c.type === 'ally' ? '⚔' : '☠') + '</span>' +
-      '<span>' + c.name + '</span>' +
-      '<span class="target-hp">' + c.hp + '/' + c.maxHp + ' HP</span>' +
-    '</label>';
-  }).join('');
-  var amtEl = document.getElementById('aoe-amount');
-  if (amtEl) amtEl.value = '';
-  openModal('modal-aoe');
+  document.getElementById('aoe-target-list').innerHTML = combatants.filter(function(c) { return !c.isDead; }).map(function(c) {
+    return '<label class="aoe-target-item"><input type="checkbox" data-id="' + c.id + '" onchange="aoeToggle(' + c.id + ', this.checked)"><span class="' + (c.type === 'ally' ? 'ally' : c.type === 'enemy' ? 'foe' : '') + '">' + esc(c.name) + '</span><span class="target-hp">' + c.hp + ' of ' + c.maxHp + ' HP</span></label>';
+  }).join('') || '<div class="note">Nobody is in the turn order.</div>';
+  document.getElementById('aoe-amount').value = '';
+  openModal('modal-aoe'); document.getElementById('aoe-amount').focus();
 }
 
 function aoeToggle(id, checked) {
   if (checked) aoeSelected.add(id); else aoeSelected.delete(id);
 }
 
-// Alias for aoeToggle (spec compatibility)
-function toggleAoETarget(id) {
-  if (aoeSelected.has(id)) {
-    aoeSelected.delete(id);
-  } else {
-    aoeSelected.add(id);
-  }
-  // Update checkbox state if present
-  var cb = document.querySelector('#aoe-target-list input[data-id="' + id + '"]');
-  if (cb) cb.checked = aoeSelected.has(id);
-}
 
 function aoeSelectAll(type) {
   var checkboxes = document.querySelectorAll('#aoe-target-list input[type=checkbox]');
@@ -1186,115 +906,68 @@ function aoeSelectAll(type) {
   });
 }
 
-function applyAoE() {
-  var amt  = parseInt(document.getElementById('aoe-amount').value) || 0;
-  var type = document.querySelector('input[name="aoe-type"]:checked').value;
-  var dmgTypeEl = document.getElementById('aoe-dmg-type');
-  var dmgType = dmgTypeEl ? dmgTypeEl.value : '';
-  if (!amt || !aoeSelected.size) { closeModal('modal-aoe'); return; }
-  var defNotes = [];
-  aoeSelected.forEach(function(id) {
-    var c = combatants.find(function(x) { return x.id === id; });
-    if (!c) return;
-    if (type === 'damage') {
-      var taken = amt;
-      if (typeof applyDamageWithDefenses === 'function') {
-        var def = applyDamageWithDefenses(c, amt, dmgType);
-        taken = def.taken;
-        if (def.notes.length) defNotes.push(c.name + ': ' + def.notes.join(', '));
-      }
-      c.hp = Math.max(0, c.hp - taken);
-      if (c.hp === 0) c.isDead = true;
-      if (taken > 0) checkConcentration(c, taken);
-    } else {
-      c.hp = Math.min(c.maxHp, c.hp + amt);
-      if (c.hp > 0) { c.isDead = false; c.deathSuccess = 0; c.deathFail = 0; }
-    }
+// Goes through the same damage and healing as everything else, so temp HP, death saves,
+// concentration and Undo all behave.
+function applyAoE(kind) {
+  var amt = Math.max(0, parseInt(document.getElementById('aoe-amount').value) || 0), dt = document.getElementById('aoe-dmg-type').value;
+  var who = combatants.filter(function(c) { return aoeSelected.has(c.id); });
+  if (!amt || !who.length) { showToast(amt ? 'Pick who it hits' : 'Type how much', 'info'); return; }
+  snapshotBeforeAction((kind === 'heal' ? 'healing ' : 'damaging ') + who.length + (who.length === 1 ? ' creature' : ' creatures'));
+  var lines = who.map(function(c) {
+    if (kind === 'heal') return c.name + ' +' + healCreature(c, amt);
+    var d = applyDamageWithDefenses(c, amt, dt), r = applyHpDamage(c, d.taken, {});
+    if (d.taken > 0) checkConcentration(c, d.taken);
+    var notes = d.notes.concat(r.notes || []);
+    return c.name + ' −' + d.taken + (notes.length ? ' (' + notes.join(', ') + ')' : '');
   });
-  if (defNotes.length) {
-    combatLog.unshift({ round: currentRound || 0, text: '💥 AoE ' + (dmgType || '') + ' damage — ' + defNotes.join(' · '), type: 'damage', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) });
-    renderCombatLog();
-    showToast('🛡 Defenses applied: ' + defNotes.join(' · '), 'info');
-  }
-  renderCombatants();
-  syncCombatState();
-  showToast('💥 ' + (type === 'damage' ? 'Dealt' : 'Healed') + ' ' + amt + (dmgType ? ' ' + dmgType : '') + ' to ' + aoeSelected.size + ' target' + (aoeSelected.size > 1 ? 's' : ''), type === 'damage' ? 'danger' : 'success');
-  closeModal('modal-aoe');
+  logCombat((kind === 'heal' ? 'Healing: ' : (dt ? dt.charAt(0).toUpperCase() + dt.slice(1) + ' damage: ' : 'Damage: ')) + lines.join(', '), kind === 'heal' ? 'heal' : 'damage');
+  closeModal('modal-aoe'); renderCombatants(); syncCombatState();
 }
 
-// Alias for applyAoE (spec compatibility)
-function applyAoEDamage() {
-  applyAoE();
-}
 
 // ============================================================
 // BATTLE PRESETS
 // ============================================================
 function renderPresets() {
-  var grid = document.getElementById('preset-grid');
-  if (!grid) return;
-  if (!battlePresets.length) {
-    grid.innerHTML = '<div style="color:var(--text-dim);font-size:13px;padding:8px;">No presets saved yet. Build an encounter then click "Save Current as Preset".</div>';
-    return;
-  }
-  grid.innerHTML = battlePresets.map(function(p,i) {
-    return '<div class="preset-card" onclick="loadPreset(' + i + ')">' +
-      '<div class="preset-card-name">' + p.name + '</div>' +
-      '<div class="preset-card-meta">' + p.combatants.length + ' combatants</div>' +
-      '<div style="margin-top:6px;font-size:10px;color:var(--text-dim);">' + p.combatants.map(function(c){return c.name;}).join(', ') + '</div>' +
-      '<button onclick="event.stopPropagation();deletePreset(' + i + ')" style="margin-top:8px;font-size:10px;color:var(--blood-light);background:none;border:none;cursor:pointer;padding:0;">&#10005; Delete</button>' +
-    '</div>';
-  }).join('');
+  var grid = document.getElementById('preset-grid'); if (!grid) return;
+  grid.innerHTML = battlePresets.map(function(p, i) {
+    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(p.name) + '</div><div class="preset-card-meta">' + esc(p.combatants.map(function(c) { return c.name; }).join(', ')) + '</div>' +
+      '<div class="chips" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="loadPreset(' + i + ')">Bring it in</button><button class="btn btn-ghost btn-sm" onclick="deletePreset(' + i + ')">Delete</button></div></div>';
+  }).join('') || (savedEncounters && savedEncounters.length ? '' : '<div class="note">Set a fight up before the session, save it here, and bring it in with one click.</div>');
 }
+
 
 function openSavePresetModal() {
-  if (!combatants.length) { alert('No combatants in tracker to save!'); return; }
-  document.getElementById('preset-name').value = '';
-  document.getElementById('preset-modal').classList.add('show');
+  if (!combatants.length) { showToast('Put someone in the turn order first', 'info'); return; }
+  var name = prompt('Name this fight:', combatants.filter(function(c) { return c.type === 'enemy'; }).map(function(c) { return baseCreatureName(c.name); }).filter(function(n, i, a) { return a.indexOf(n) === i; }).join(' and '));
+  if (!name) return;
+  // Heroes join a fight from the party list, so only the others are kept
+  var keep = combatants.filter(function(c) { return !party.some(function(p) { return p.name === c.name; }); });
+  if (!keep.length) keep = combatants;
+  battlePresets.push({ name: name.trim(), combatants: keep.map(function(c) { return Object.assign({}, JSON.parse(JSON.stringify(c)), { hp: c.maxHp, conditions: [], turnUsed: undefined, _xpBanked: undefined, _dropped: undefined, isDead: false }); }) });
+  savePresets();
+  showToast('Saved "' + name.trim() + '"', 'success');
 }
-
-function closePresetModal() { document.getElementById('preset-modal').classList.remove('show'); }
-
-function savePreset() {
-  var name = document.getElementById('preset-name').value.trim() || 'Unnamed Encounter';
-  battlePresets.push({ name: name, combatants: combatants.map(function(c) { return Object.assign({}, c, {id: Date.now()}); }) });
-  localStorage.setItem('dm_presets', JSON.stringify(battlePresets));
-  renderPresets();
-  closePresetModal();
-}
+function savePresets() { localStorage.setItem('dm_presets', JSON.stringify(battlePresets)); renderPresets(); if (window.cloudSave) window.cloudSave(); }
 
 function loadPreset(idx) {
-  var p = battlePresets[idx];
-  if (!p) return;
-  if (combatants.length && !confirm('This will ADD these combatants to the current tracker. Continue?')) return;
-  p.combatants.forEach(function(c) {
-    addCreature(Object.assign({}, c, { init: Math.floor(Math.random() * 20) + 1 }), { batch: true });
-  });
-  finishRosterChange();
+  var p = battlePresets[idx]; if (!p) return;
+  snapshotBeforeAction('bringing in ' + p.name);
+  p.combatants.forEach(function(c) { addCreature(Object.assign({}, c, { init: Math.floor(Math.random() * 20) + 1 }), { batch: true }); });
+  finishRosterChange(); playSide('order');
 }
 
 function deletePreset(idx) {
-  battlePresets.splice(idx, 1);
-  localStorage.setItem('dm_presets', JSON.stringify(battlePresets));
-  renderPresets();
+  if (!confirm('Delete "' + battlePresets[idx].name + '"?')) return;
+  battlePresets.splice(idx, 1); savePresets();
 }
 
 // ─── Combat Log ──────────────────────────────────────────────
 function renderCombatLog() {
-  var el = document.getElementById('combat-log-list');
-  if (!el) return;
-  if (!combatLog.length) {
-    el.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-dim);font-style:italic;font-size:13px;">No events yet — start combat to see the log</div>';
-    return;
-  }
+  var el = document.getElementById('combat-log-list'); if (!el) return;
   el.innerHTML = combatLog.slice(0, 100).map(function(e) {
-    var col = e.type === 'damage' ? '#e74c3c' : e.type === 'heal' ? '#2ecc71' : e.type === 'round' ? 'var(--gold)' : 'var(--text-dim)';
-    return '<div style="padding:5px 8px;border-bottom:1px solid rgba(255,255,255,0.04);display:flex;gap:8px;align-items:baseline;">' +
-      '<span style="font-size:10px;color:var(--text-dim);white-space:nowrap;flex-shrink:0;">' + e.time + '</span>' +
-      '<span style="font-size:10px;font-family:Cinzel,serif;color:rgba(212,175,55,0.5);flex-shrink:0;">R' + (e.round || '—') + '</span>' +
-      '<span style="font-size:12px;color:' + col + ';">' + esc(e.text) + '</span>' +
-    '</div>';
-  }).join('');
+    return '<div class="log-row ' + esc(e.type || '') + '"><time>' + (e.round && e.round !== '—' ? 'Round ' + esc(e.round) : esc(e.time)) + '</time><span>' + esc(e.text) + (e.detail ? '<small>' + esc(e.detail) + '</small>' : '') + '</span></div>';
+  }).join('') || '<div class="empty-state">Hits, saves and healing get written down here.</div>';
 }
 
 // openEncounterModal and closeEncounterModal defined in ai.js
@@ -1306,14 +979,14 @@ function calcEncounterDifficulty() {
   var MULT = [1,1,1.5,2,2,2,2.5,2.5,3,3,4,4,5,5];
 
   var partyLevels = party.map(function(pc) { return pc.level || 1; });
-  if (!partyLevels.length) { showToast('Add party members first!', 'info'); return; }
+  if (!partyLevels.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
 
   var enemies = combatants.filter(function(c) { return c.type === 'enemy'; });
-  if (!enemies.length) { showToast('Add enemies to the initiative tracker first!', 'info'); return; }
+  if (!enemies.length) { showToast('Add some enemies first', 'info'); return; }
 
   var calcTotalXP = 0;
   enemies.forEach(function(e) {
-    var known = (MONSTER_DB).find(function(m) { return m.name.toLowerCase() === e.name.toLowerCase(); });
+    var known = (MONSTER_DB).find(function(m) { return m.name.toLowerCase() === baseCreatureName(e.name).toLowerCase(); });
     if (known) {
       calcTotalXP += CR_XP[known.cr] || 0;
     } else {
@@ -1331,178 +1004,14 @@ function calcEncounterDifficulty() {
     thresholds.forEach(function(v, i) { thresholds[i] += t[i]; });
   });
 
-  var diff = adjusted < thresholds[0] ? 'TRIVIAL' : adjusted < thresholds[1] ? 'EASY' : adjusted < thresholds[2] ? 'MEDIUM' : adjusted < thresholds[3] ? 'HARD' : 'DEADLY';
-  showToast('Encounter: ' + diff + ' — ' + adjusted.toLocaleString() + ' adj XP (' + enemies.length + ' enem' + (enemies.length !== 1 ? 'ies' : 'y') + ', ' + partyLevels.length + ' PCs)', 'info', 5000);
-  combatLog.unshift({round: currentRound || 0, text: 'Encounter difficulty: ' + diff + ' (' + adjusted.toLocaleString() + ' adj XP)', type: 'info', time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})});
-  renderCombatLog();
+  var diff = adjusted < thresholds[0] ? 'Trivial' : adjusted < thresholds[1] ? 'Easy' : adjusted < thresholds[2] ? 'Medium' : adjusted < thresholds[3] ? 'Hard' : 'Deadly';
+  showToast(diff + ' for ' + partyLevels.length + (partyLevels.length === 1 ? ' hero: ' : ' heroes: ') + adjusted.toLocaleString() + ' XP once the number of enemies is counted. Deadly starts at ' + thresholds[3].toLocaleString() + '.', 'info');
 }
 
-// Alias for calcEncounterDifficulty (spec compatibility)
-function calculateEncounterDifficulty() {
-  calcEncounterDifficulty();
-}
 
 // ============================================================
 // COMBATANT HOVER CARD
 // ============================================================
 // MONSTER_ACTIONS declared in data/monsters.js
 
-// Default actions for unknown creatures
-function getDefaultActions(c) {
-  var type = c.type;
-  if (type === 'ally') {
-    var pc = party.find(function(p) { return p.name === c.name; });
-    if (pc) {
-      var actions = (pc.moves || '').split('\n').filter(Boolean).map(function(m) {
-        var parts = m.split('—');
-        var name = parts[0];
-        var rest = parts.slice(1);
-        return { name: name.trim(), text: rest.join('—').trim() || 'See character sheet.' };
-      });
-      return {
-        cr: 'PC',
-        actions: actions.length ? actions : [{name:'Attack',text:'Based on class and equipped weapons.'}],
-        bonus: [{name:'Class Feature',text:'Check character sheet for bonus actions.'}],
-        reactions: [{name:'Opportunity Attack',text:'When enemy leaves reach, make one melee attack.'}],
-        traits: []
-      };
-    }
-  }
-  var hp = c.maxHp || 10;
-  var atk = Math.floor((c.ac - 10) / 2) + 2;
-  var dmg = Math.max(1, Math.floor(hp / 8));
-  return {
-    cr: '?',
-    actions: [{name:'Attack',text:'+' + atk + ' to hit, reach 5 ft. Hit: ~' + dmg + ' damage.'}],
-    bonus: [], reactions: [{name:'Opportunity Attack',text:'When enemy leaves reach, make one melee attack (reaction).'}],
-    traits: []
-  };
-}
 
-function showCombatantHoverCard(e, combatantId) {
-  if (!e || !e.clientX) return; // mobile touch - skip
-  // Don't show hover card when mouse is over action buttons
-  var tgt = e.target;
-  while (tgt && tgt.tagName !== 'LI') {
-    if (tgt.tagName === 'BUTTON' || tgt.tagName === 'SELECT') return;
-    tgt = tgt.parentElement;
-  }
-  clearTimeout(hoverCardTimeout);
-  hoverCardTimeout = setTimeout(function() {
-    try {
-      var c = combatants.find(function(x) { return x.id === combatantId; });
-      if (!c) return;
-
-      // Find monster data
-      var data = null;
-      var keys = Object.keys(MONSTER_ACTIONS);
-      for (var k = 0; k < keys.length; k++) {
-        if (c.name.toLowerCase().includes(keys[k].toLowerCase())) { data = MONSTER_ACTIONS[keys[k]]; break; }
-      }
-      if (!data) data = getDefaultActions(c);
-
-      // Populate card
-      document.getElementById('hc-name').textContent = c.name;
-      document.getElementById('hc-hp').textContent = c.hp + ' / ' + c.maxHp;
-      document.getElementById('hc-ac').textContent = c.ac;
-      document.getElementById('hc-init').textContent = c.init;
-      var crEl = document.getElementById('hc-cr');
-      crEl.textContent = data.cr ? 'CR ' + data.cr : '';
-      crEl.className = data.cr ? 'hover-cr' : '';
-
-      // Conditions
-      if (c.conditions && c.conditions.length) {
-        document.getElementById('hc-conditions-wrap').style.display = 'block';
-        document.getElementById('hc-conditions').textContent = c.conditions.join(' · ');
-      } else {
-        document.getElementById('hc-conditions-wrap').style.display = 'none';
-      }
-
-      function renderActions(el, arr) {
-        el.innerHTML = arr.map(function(a) {
-          return '<div class="hover-action"><span class="hover-action-name">' + a.name + '.</span> ' + a.text + '</div>';
-        }).join('') || '<div class="hover-action" style="color:var(--text-dim);">None</div>';
-      }
-
-      renderActions(document.getElementById('hc-actions'), data.actions || []);
-
-      var bwrap = document.getElementById('hc-bonus-wrap');
-      var rwrap = document.getElementById('hc-reactions-wrap');
-      var twrap = document.getElementById('hc-traits-wrap');
-
-      if (data.bonus && data.bonus.length) {
-        bwrap.style.display = 'block';
-        renderActions(document.getElementById('hc-bonus'), data.bonus);
-      } else bwrap.style.display = 'none';
-
-      if (data.reactions && data.reactions.length) {
-        rwrap.style.display = 'block';
-        renderActions(document.getElementById('hc-reactions'), data.reactions);
-      } else rwrap.style.display = 'none';
-
-      if (data.traits && data.traits.length) {
-        twrap.style.display = 'block';
-        renderActions(document.getElementById('hc-traits'), data.traits);
-      } else twrap.style.display = 'none';
-
-      // Position card
-      var card = document.getElementById('combatant-hover-card');
-      card.style.display = 'block';
-      card.style.opacity = '0';
-      setTimeout(function() {
-        var cardW = card.offsetWidth, cardH = card.offsetHeight;
-        var x = e.clientX + 16, y = e.clientY + window.scrollY - 20;
-        if (e.clientX + cardW + 20 > window.innerWidth) x = e.clientX - cardW - 10;
-        if (e.clientY + cardH > window.innerHeight) y = Math.max(0, e.clientY + window.scrollY - cardH);
-        card.style.left = x + 'px';
-        card.style.top = y + 'px';
-        card.style.opacity = '1';
-      }, 10);
-    } catch(err) { console.warn('hover card', err); }
-  }, 300);
-}
-
-function hideCombatantHoverCard() {
-  clearTimeout(hoverCardTimeout);
-  var card = document.getElementById('combatant-hover-card');
-  if (card) { card.style.opacity = '0'; setTimeout(function() { card.style.display = 'none'; }, 150); }
-}
-
-// Render hover card content for a combatant (utility wrapper)
-function renderHoverCard(c) {
-  if (!c) return;
-  var data = null;
-  var keys = Object.keys(MONSTER_ACTIONS);
-  for (var k = 0; k < keys.length; k++) {
-    if (c.name.toLowerCase().includes(keys[k].toLowerCase())) { data = MONSTER_ACTIONS[keys[k]]; break; }
-  }
-  if (!data) data = getDefaultActions(c);
-
-  document.getElementById('hc-name').textContent = c.name;
-  document.getElementById('hc-hp').textContent = c.hp + ' / ' + c.maxHp;
-  document.getElementById('hc-ac').textContent = c.ac;
-  document.getElementById('hc-init').textContent = c.init;
-  var crEl = document.getElementById('hc-cr');
-  crEl.textContent = data.cr ? 'CR ' + data.cr : '';
-
-  if (c.conditions && c.conditions.length) {
-    document.getElementById('hc-conditions-wrap').style.display = 'block';
-    document.getElementById('hc-conditions').textContent = c.conditions.join(' · ');
-  } else {
-    document.getElementById('hc-conditions-wrap').style.display = 'none';
-  }
-
-  function renderActions(el, arr) {
-    el.innerHTML = arr.map(function(a) {
-      return '<div class="hover-action"><span class="hover-action-name">' + a.name + '.</span> ' + a.text + '</div>';
-    }).join('') || '<div class="hover-action" style="color:var(--text-dim);">None</div>';
-  }
-
-  renderActions(document.getElementById('hc-actions'), data.actions || []);
-  var bwrap = document.getElementById('hc-bonus-wrap');
-  var rwrap = document.getElementById('hc-reactions-wrap');
-  var twrap = document.getElementById('hc-traits-wrap');
-  if (data.bonus && data.bonus.length) { bwrap.style.display = 'block'; renderActions(document.getElementById('hc-bonus'), data.bonus); } else bwrap.style.display = 'none';
-  if (data.reactions && data.reactions.length) { rwrap.style.display = 'block'; renderActions(document.getElementById('hc-reactions'), data.reactions); } else rwrap.style.display = 'none';
-  if (data.traits && data.traits.length) { twrap.style.display = 'block'; renderActions(document.getElementById('hc-traits'), data.traits); } else twrap.style.display = 'none';
-}

@@ -11,10 +11,9 @@ function monsterAutocomplete(val) {
   const matches = MONSTER_DB.filter(m => m.name.toLowerCase().includes(q)).slice(0, 10);
   if (!matches.length) { dd.classList.remove('open'); return; }
   dd.innerHTML = matches.map((m,i) => {
-    const sign = m.init >= 0 ? '+' : '';
     return `<div class="autocomplete-item" data-idx="${i}" onmousedown="selectMonster(${JSON.stringify(m).replace(/"/g,'&quot;')})">
       <span class="autocomplete-item-name">${m.name}</span>
-      <span class="autocomplete-item-meta">HP ${m.hp} · AC ${m.ac} · Init ${sign}${m.init} · CR ${m.cr}</span>
+      <span class="autocomplete-item-meta">CR ${m.cr}, ${m.hp} HP, AC ${m.ac}</span>
     </div>`;
   }).join('');
   dd.classList.add('open');
@@ -32,21 +31,19 @@ function selectMonster(m) {
 // BUG FIX: Added Enter key support to select highlighted item
 function acKeyNav(e) {
   const dd = document.getElementById('ac-dropdown');
-  const items = dd.querySelectorAll('.autocomplete-item');
-  if (!items.length) return;
+  const items = dd.classList.contains('open') ? dd.querySelectorAll('.autocomplete-item') : [];
+  if (!items.length) { if (e.key === 'Enter') { e.preventDefault(); addCombatant(); } return; }
   if (e.key === 'ArrowDown') {
     e.preventDefault();
     acSelectedIdx = Math.min(acSelectedIdx+1, items.length-1);
-    items.forEach((el,i) => el.style.background = i===acSelectedIdx ? 'rgba(212,175,55,0.15)':'');
+    items.forEach((el,i) => el.style.background = i===acSelectedIdx ? 'var(--line)':'');
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
     acSelectedIdx = Math.max(acSelectedIdx-1, 0);
-    items.forEach((el,i) => el.style.background = i===acSelectedIdx ? 'rgba(212,175,55,0.15)':'');
+    items.forEach((el,i) => el.style.background = i===acSelectedIdx ? 'var(--line)':'');
   } else if (e.key === 'Enter') {
     e.preventDefault();
-    if (acSelectedIdx >= 0 && items[acSelectedIdx]) {
-      items[acSelectedIdx].dispatchEvent(new Event('mousedown'));
-    }
+    items[Math.max(0, acSelectedIdx)].dispatchEvent(new Event('mousedown'));
   } else if (e.key === 'Escape') {
     dd.classList.remove('open');
   }

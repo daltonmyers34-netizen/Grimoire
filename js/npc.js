@@ -113,29 +113,15 @@ function initNPCs() {
 }
 
 function renderNPCs(filter = '') {
-  // keep the NPC-name / roles autocompletes current as NPCs are added/edited
-  if (typeof populateGlobalDatalists === 'function') try { populateGlobalDatalists(); } catch (e) {}
-  const grid = document.getElementById('npc-grid');
-  const filtered = filter
-    ? npcs.filter(n => n.name.toLowerCase().includes(filter) || n.role.toLowerCase().includes(filter) || (n.tags || []).join(' ').toLowerCase().includes(filter) || (n.desc || '').toLowerCase().includes(filter))
-    : npcs;
-  if (filtered.length === 0) {
-    grid.innerHTML = '<div class="empty-state"><div class="icon">🧙</div>No NPCs found.</div>';
-    return;
-  }
-  grid.innerHTML = filtered.map(n => `
-    <div class="npc-card" onclick="showNPCDetail(${n.id})">
-      <div class="npc-card-header">
-        <div>
-          <div class="npc-name">${n.name}</div>
-          <div class="npc-role">${n.race} · ${n.role}</div>
-        </div>
-        <div style="font-family:Cinzel,serif;font-size:11px;color:var(--text-dim);">${n.alignment || ''}</div>
-      </div>
-      <div class="npc-desc">${n.desc}</div>
-      <div class="npc-tags">${(n.tags||[]).map(t => `<span class="tag">${t}</span>`).join('')}</div>
-    </div>
-  `).join('');
+  try { populateGlobalDatalists(); } catch (e) {} // keep the name suggestions current
+  const has = v => String(v || '').toLowerCase().includes(filter);
+  const list = filter ? npcs.filter(n => has(n.name) || has(n.role) || has(n.race) || has(n.desc) || has((n.tags || []).join(' '))) : npcs;
+  document.getElementById('npc-grid').innerHTML = list.map(n => `
+    <div class="npc-card" role="button" tabindex="0" onclick="showNPCDetail(${n.id})" onkeydown="if(event.key==='Enter')showNPCDetail(${n.id})">
+      <div class="npc-name">${esc(n.name)}</div>
+      <div class="npc-role">${esc([n.race, n.role].filter(x => x && x !== 'Unknown').join(', '))}</div>
+      <div class="npc-desc">${esc(n.desc || '')}</div>
+    </div>`).join('') || '<div class="empty-state" style="grid-column:1/-1;">' + (filter ? 'Nobody matches that.' : 'Nobody here yet.') + '</div>';
 }
 
 function filterNPCs() {
@@ -145,62 +131,39 @@ function filterNPCs() {
 function showNPCDetail(id) {
   const n = npcs.find(x => x.id === id);
   if (!n) return;
-  const mod = v => { const m = Math.floor((v - 10) / 2); return (m >= 0 ? '+' : '') + m; };
-  const stats = n.stats || { str:10,dex:10,con:10,int:10,wis:10,cha:10 };
-  const traits = (n.traits || []).map(t => `<div class="trait"><span class="trait-name">${t.name}.</span> ${t.text}</div>`).join('');
+  const mod = v => { const m = Math.floor((v - 10) / 2); return m >= 0 ? '+' + m : '−' + -m; }, st = n.stats || {};
+  const flat = ['str', 'dex', 'con', 'int', 'wis', 'cha'].every(k => (st[k] || 10) === 10);
   document.getElementById('npc-detail-content').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">
-      <div>
-        <div class="npc-detail-name">${n.name}</div>
-        <div style="color:var(--text-dim);font-style:italic;font-size:15px;">${n.race} ${n.role} · ${n.alignment || 'Unknown Alignment'}</div>
-      </div>
-      <button class="btn btn-ghost btn-sm" onclick="closeNPCDetailBtn()" style="margin-top:4px">✕ Close</button>
-    </div>
-    <div class="npc-stat-block">
-      <div style="display:flex;gap:20px;font-size:14px;">
-        <span><strong style="color:#d4b880">HP:</strong> ${n.hp}</span>
-        <span><strong style="color:#d4b880">AC:</strong> ${n.ac}</span>
-        <span><strong style="color:#d4b880">CR:</strong> ${n.cr}</span>
-      </div>
-      <div class="npc-stats-row">
-        ${['STR','DEX','CON','INT','WIS','CHA'].map((s,i) => {
-          const keys = ['str','dex','con','int','wis','cha'];
-          const v = stats[keys[i]] || 10;
-          return `<div class="npc-stat"><div class="npc-stat-name">${s}</div><div class="npc-stat-val">${v}</div><div class="npc-stat-mod">${mod(v)}</div></div>`;
-        }).join('')}
-      </div>
-    </div>
-    <div class="npc-section-title">Description</div>
-    <p style="font-size:16px;line-height:1.7;color:#d4b880">${n.desc}</p>
-    <div class="npc-section-title">Personality & Motivation</div>
-    <p style="font-size:16px;line-height:1.7;color:#d4b880">${n.personality}</p>
-    ${traits ? `<div class="npc-section-title">Traits & Abilities</div>${traits}` : ''}
-    <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
-      ${(n.tags||[]).map(t => `<span class="tag">${t}</span>`).join('')}
-    </div>
-    <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap;">
-      <button class="btn btn-gold btn-sm" onclick="addToInitiativeFromNPC(${n.id})">+ Add to Initiative</button>
-      <button class="btn btn-ghost btn-sm" onclick="editNPC(${n.id})">Edit</button>
-      <button class="btn btn-blood btn-sm" onclick="deleteNPC(${n.id})">Delete NPC</button>
-    </div>
-  `;
+    <div class="npc-detail-name">${esc(n.name)}</div>
+    <div class="dim">${esc([n.race, n.role, n.alignment].filter(x => x && x !== 'Unknown').join(', '))}</div>
+    ${n.desc ? `<div class="npc-section-title">What the players see</div><p>${esc(n.desc)}</p>` : ''}
+    ${n.personality ? `<div class="npc-section-title">What they want, and what they hide</div><p>${esc(n.personality)}</p>` : ''}
+    ${(n.traits || []).length ? `<div class="npc-section-title">Special</div>${n.traits.map(t => `<div class="trait"><span class="trait-name">${esc(t.name)}.</span> ${esc(t.text)}</div>`).join('')}` : ''}
+    <div class="npc-section-title">In a fight</div>
+    <p>${n.hp || 10} HP, AC ${n.ac || 10}${n.cr && n.cr !== '—' ? ', CR ' + esc(n.cr) : ''}</p>
+    ${flat ? '' : `<div class="party-stats-row mt-2">${['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => `<div class="party-stat"><div class="party-stat-val">${mod(st[k] || 10)}</div><div class="party-stat-lbl">${k.toUpperCase()}</div></div>`).join('')}</div>`}
+    ${(n.tags || []).length ? `<div class="mt-2">${n.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
+    <div class="modal-btns">
+      <button class="btn btn-gold" onclick="closeNPCDetailBtn()">Close</button>
+      <button class="btn btn-ghost" onclick="editNPC(${n.id})">Edit</button>
+      <button class="btn btn-ghost" onclick="addToInitiativeFromNPC(${n.id},'ally')">Join the party's side</button>
+      <button class="btn btn-ghost" onclick="addToInitiativeFromNPC(${n.id},'enemy')">Fight the party</button>
+      <span class="grow"></span><button class="btn btn-ghost" onclick="deleteNPC(${n.id})">Delete</button>
+    </div>`;
   document.getElementById('npc-detail-overlay').classList.add('show');
 }
 
-function addToInitiativeFromNPC(id) {
+function addToInitiativeFromNPC(id, side) {
   const n = npcs.find(x => x.id === id);
   if (!n) return;
-  const init = Math.floor(Math.random() * 20) + 1;
-  combatants.push({ id: uniqueId(), name: numberedName(n.name), init, hp: n.hp, maxHp: n.hp, ac: n.ac, type: 'enemy', conditions: [] });
-  sortInitiative();
-  renderCombatants();
-  if (window.cloudSave) window.cloudSave();
+  const init = Math.max(1, Math.floor(Math.random() * 20) + 1 + Math.floor((((n.stats || {}).dex || 10) - 10) / 2));
+  addCreature({ name: n.name, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
   closeNPCDetailBtn();
-  alert(`${n.name} added to initiative with roll of ${init}! Switch to the Initiative tab.`);
+  showToast(n.name + ' is in the turn order at ' + init, 'success');
 }
 
 function deleteNPC(id) {
-  if (!confirm('Delete this NPC?')) return;
+  if (!confirm('Delete this person?')) return;
   npcs = npcs.filter(x => x.id !== id);
   closeNPCDetailBtn();
   renderNPCs();
@@ -216,48 +179,30 @@ function closeNPCDetail(e) {
   if (e.target === document.getElementById('npc-detail-overlay')) closeNPCDetailBtn();
 }
 
-function showAddNPC() {
-  // Clear form for new NPC
-  document.getElementById('anpc-name').value = '';
-  document.getElementById('anpc-role').value = '';
-  document.getElementById('anpc-race').value = '';
-  document.getElementById('anpc-align').value = 'True Neutral';
-  document.getElementById('anpc-desc').value = '';
-  document.getElementById('anpc-personality').value = '';
-  document.getElementById('anpc-hp').value = '';
-  document.getElementById('anpc-ac').value = '';
-  document.getElementById('anpc-cr').value = '';
-  document.getElementById('anpc-tags').value = '';
-  window._editingNpcId = null;
-  var saveBtn = document.querySelector('#npc-add-panel .btn-gold');
-  if (saveBtn) saveBtn.textContent = 'Save NPC';
-  document.getElementById('npc-add-panel').style.display = 'block';
+const NPC_FIELDS = { name: 'name', role: 'role', race: 'race', align: 'alignment', desc: 'desc', personality: 'personality', hp: 'hp', ac: 'ac', cr: 'cr' };
+function fillNPCForm(n, id) {
+  window._editingNpcId = id || null;
+  Object.keys(NPC_FIELDS).forEach(k => { const v = n[NPC_FIELDS[k]]; document.getElementById('anpc-' + k).value = v === undefined || v === '—' ? (k === 'align' ? 'True Neutral' : '') : v; });
+  if (!document.getElementById('anpc-align').value) document.getElementById('anpc-align').value = 'True Neutral';
+  document.getElementById('anpc-tags').value = (n.tags || []).join(', ');
+  document.getElementById('npc-add-title').textContent = id ? n.name : 'Someone new';
+  document.getElementById('npc-paste-btn').hidden = !!id; hideParse();
+  toggleFold('npc-add-panel', true);
+  document.getElementById('npc-add-panel').scrollIntoView({ block: 'nearest' });
+  document.getElementById('anpc-name').focus();
 }
-function hideAddNPC() { document.getElementById('npc-add-panel').style.display = 'none'; window._editingNpcId = null; }
+function showAddNPC() { fillNPCForm({}); }
+function hideAddNPC() { toggleFold('npc-add-panel', false); window._editingNpcId = null; }
 
 function editNPC(id) {
-  var n = npcs.find(x => x.id === id);
+  const n = npcs.find(x => x.id === id);
   if (!n) return;
-  closeNPCDetailBtn();
-  window._editingNpcId = id;
-  document.getElementById('anpc-name').value = n.name || '';
-  document.getElementById('anpc-role').value = n.role || '';
-  document.getElementById('anpc-race').value = n.race || '';
-  document.getElementById('anpc-align').value = n.alignment || 'True Neutral';
-  document.getElementById('anpc-desc').value = n.desc || '';
-  document.getElementById('anpc-personality').value = n.personality || '';
-  document.getElementById('anpc-hp').value = n.hp || '';
-  document.getElementById('anpc-ac').value = n.ac || '';
-  document.getElementById('anpc-cr').value = n.cr || '';
-  document.getElementById('anpc-tags').value = (n.tags || []).join(', ');
-  var saveBtn = document.querySelector('#npc-add-panel .btn-gold');
-  if (saveBtn) saveBtn.textContent = 'Update NPC';
-  document.getElementById('npc-add-panel').style.display = 'block';
+  closeNPCDetailBtn(); switchTab('npcs'); fillNPCForm(n, id);
 }
 
 function saveNPC() {
   const name = document.getElementById('anpc-name').value.trim();
-  if (!name) return alert('Name required');
+  if (!name) { document.getElementById('anpc-name').focus(); return; }
   const data = {
     name,
     role: document.getElementById('anpc-role').value,
@@ -274,13 +219,12 @@ function saveNPC() {
     var existing = npcs.find(x => x.id === window._editingNpcId);
     if (existing) {
       Object.assign(existing, data);
-      showToast('NPC updated: ' + name, 'success');
     }
   } else {
-    data.id = Date.now();
+    data.id = uniqueId();
     data.traits = [];
     data.stats = { str:10,dex:10,con:10,int:10,wis:10,cha:10 };
-    npcs.push(data);
+    npcs.unshift(data);
   }
   window._editingNpcId = null;
   hideAddNPC();
@@ -288,25 +232,15 @@ function saveNPC() {
   if (window.cloudSave) window.cloudSave();
 }
 
-function showParseNPC() {
-  document.getElementById('npc-parse-panel').style.display = 'block';
-  document.getElementById('parse-result').classList.remove('show');
-}
-function hideParse() { document.getElementById('npc-parse-panel').style.display = 'none'; }
+function showParseNPC() { document.getElementById('npc-parse-panel').hidden = false; document.getElementById('parse-input').focus(); }
+function hideParse() { document.getElementById('npc-parse-panel').hidden = true; document.getElementById('parse-input').value = ''; }
 
 function parseNPC() {
   const text = document.getElementById('parse-input').value.trim();
-  if (!text) return;
-  // Simple text parsing
-  const parsed = smartParseText(text, 'npc');
-  const resultEl = document.getElementById('parse-result');
-  resultEl.textContent = `Parsed NPC Created:\n\nName: ${parsed.name}\nRole: ${parsed.role}\nRace: ${parsed.race}\nHP: ${parsed.hp} · AC: ${parsed.ac}\nDescription: ${parsed.desc.substring(0,200)}...\n\n✅ NPC has been added to your library!`;
-  resultEl.classList.add('show');
-  npcs.push(parsed);
-  renderNPCs();
+  if (text) fillNPCForm(smartParseText(text)); // the DM checks it before it's saved
 }
 
-function smartParseText(text, type) {
+function smartParseText(text) {
   const lines = text.split(/[\n.]+/).map(l => l.trim()).filter(Boolean);
   // Extract HP
   const hpMatch = text.match(/hp[:\s]+(\d+)/i) || text.match(/(\d+)\s*hit points/i) || text.match(/hp\s*(\d+)/i);
@@ -322,10 +256,9 @@ function smartParseText(text, type) {
   const roles = ['wizard','warrior','ranger','rogue','cleric','paladin','bard','druid','fighter','sorcerer','warlock','monk','barbarian','innkeeper','merchant','guard','assassin','thief','scholar'];
   const role = roles.find(r => text.toLowerCase().includes(r)) || 'NPC';
   // Get description (first 2 sentences)
-  const desc = lines.slice(0, 2).join('. ');
-  const personality = lines.slice(2, 4).join('. ');
+  const desc = lines.slice(0, 2).join('. ') + (lines.length ? '.' : '');
+  const personality = lines.slice(2).join('. ') + (lines.length > 2 ? '.' : '');
   return {
-    id: Date.now(),
     name,
     role: role.charAt(0).toUpperCase() + role.slice(1),
     race: race.charAt(0).toUpperCase() + race.slice(1),
@@ -345,62 +278,53 @@ function smartParseText(text, type) {
 // LOCATIONS
 // ============================================================
 function renderLocations(filter = '') {
-  const list = document.getElementById('location-list');
-  const filtered = filter
-    ? locations.filter(l => l.name.toLowerCase().includes(filter) || l.type.toLowerCase().includes(filter) || l.desc.toLowerCase().includes(filter))
-    : locations;
-  if (filtered.length === 0) {
-    list.innerHTML = '<div class="empty-state"><div class="icon">🏰</div>No locations found.</div>';
-    return;
-  }
-  list.innerHTML = filtered.map(l => `
-    <div class="location-card" onclick="toggleLocation(${l.id})">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div class="location-name">${l.name}</div>
-          <div class="location-type">${l.type}</div>
-        </div>
-        <button class="btn btn-blood btn-sm" onclick="event.stopPropagation();deleteLocation(${l.id})">Delete</button>
-      </div>
-      <div class="location-desc">${l.desc}</div>
-      <div id="loc-notes-${l.id}" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-        <div style="font-family:Cinzel,serif;font-size:11px;letter-spacing:0.15em;color:var(--blood-light);margin-bottom:6px;">DM NOTES</div>
-        <div style="font-size:15px;color:var(--text-dim);line-height:1.6">${l.notes}</div>
-      </div>
-    </div>
-  `).join('');
+  const has = v => String(v || '').toLowerCase().includes(filter);
+  const list = filter ? locations.filter(l => has(l.name) || has(l.type) || has(l.desc) || has(l.notes)) : locations;
+  document.getElementById('location-list').innerHTML = list.map(l => `
+    <div class="panel">
+      <div class="location-name">${esc(l.name)}</div>
+      <div class="location-type">${esc(String(l.type || '').replace(' / ', ' or ').toLowerCase().replace(/^./, c => c.toUpperCase()))}</div>
+      <p class="location-desc" style="max-width:80ch;">${esc(l.desc || '')}</p>
+      ${locationSecrets(l) ? `<details><summary>Only you see this</summary><p class="location-desc" style="max-width:80ch;white-space:pre-wrap;">${esc(locationSecrets(l))}</p></details>` : ''}
+      <div class="chips mt-2"><button class="btn btn-ghost btn-sm" onclick="editLocation(${l.id})">Edit</button><button class="btn btn-ghost btn-sm" onclick="deleteLocation(${l.id})">Delete</button></div>
+    </div>`).join('') || '<div class="empty-state">' + (filter ? 'No place matches that.' : 'No places yet.') + '</div>';
+}
+// Places written by the AI keep their details, secret and hook apart
+function locationSecrets(l) { return [l.notes, l.details, l.secret && 'Secret: ' + l.secret, l.hook && 'Hook: ' + l.hook].filter(Boolean).join('\n'); }
+let editingPlace = null;
+function editLocation(id) {
+  const l = locations.find(x => x.id === id) || {};
+  editingPlace = l.id || null;
+  document.getElementById('loc-add-title').textContent = l.name || 'A new place';
+  document.getElementById('aloc-name').value = l.name || '';
+  const t = document.getElementById('aloc-type'); if (l.type && ![...t.options].some(o => o.value === l.type)) t.add(new Option(l.type, l.type)); if (l.type) t.value = l.type;
+  document.getElementById('aloc-desc').value = l.desc || '';
+  document.getElementById('aloc-notes').value = locationSecrets(l);
+  toggleFold('loc-add-panel', true);
+  document.getElementById('loc-add-panel').scrollIntoView({ block: 'nearest' }); document.getElementById('aloc-name').focus();
 }
 
-function toggleLocation(id) {
-  const el = document.getElementById('loc-notes-' + id);
-  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
-}
 
 function filterLocations() {
   renderLocations(document.getElementById('loc-search').value.toLowerCase());
 }
 
-function showAddLocation() { document.getElementById('loc-add-panel').style.display = 'block'; }
-function hideAddLocation() { document.getElementById('loc-add-panel').style.display = 'none'; }
+function showAddLocation() { editLocation(null); }
+function hideAddLocation() { toggleFold('loc-add-panel', false); editingPlace = null; }
 
 function saveLocation() {
-  const name = document.getElementById('aloc-name').value.trim();
-  if (!name) return alert('Name required');
-  locations.push({
-    id: Date.now(),
-    name,
-    type: document.getElementById('aloc-type').value,
-    desc: document.getElementById('aloc-desc').value,
-    notes: document.getElementById('aloc-notes').value
-  });
-  hideAddLocation();
-  renderLocations();
-
+  const v = id => document.getElementById(id).value.trim(), name = v('aloc-name');
+  if (!name) { document.getElementById('aloc-name').focus(); return; }
+  let l = locations.find(x => x.id === editingPlace);
+  if (!l) { l = { id: uniqueId() }; locations.unshift(l); }
+  Object.assign(l, { name, type: v('aloc-type'), desc: v('aloc-desc'), notes: v('aloc-notes') });
+  delete l.details; delete l.secret; delete l.hook; // folded into the notes above
+  hideAddLocation(); renderLocations();
   if (window.cloudSave) window.cloudSave();
 }
 
 function deleteLocation(id) {
-  if (!confirm('Delete this location?')) return;
+  if (!confirm('Delete this place?')) return;
   locations = locations.filter(x => x.id !== id);
   renderLocations();
 
@@ -418,13 +342,3 @@ document.addEventListener('input', (e) => {
   if (e.target.id === 'session-notes') { localStorage.setItem('dm-session-notes', e.target.value); if(window.cloudSave) window.cloudSave(); }
   if (e.target.id === 'plot-notes') { localStorage.setItem('dm-plot-notes', e.target.value); if(window.cloudSave) window.cloudSave(); }
 });
-function clearNotes() {
-  if (!confirm('Clear all session notes?')) return;
-  document.getElementById('session-notes').value = '';
-  localStorage.removeItem('dm-session-notes');
-}
-function clearPlotNotes() {
-  if (!confirm('Clear plot hooks & threads?')) return;
-  document.getElementById('plot-notes').value = '';
-  localStorage.removeItem('dm-plot-notes');
-}

@@ -145,10 +145,10 @@ async function loadCloudState(uid, attempt = 0) {
     if (editedBeforeLoad) saveLocalCopy('dm_grimoire_before_cloud_load');
     applyState(JSON.parse(JSON.stringify(state)));
     rememberBase(state); // what the CLOUD has: anything only this page knows gets sent up
-    showToast('\u2601 Campaign loaded from cloud', 'success');
+    
   } else {
     baseState = null; baseParts = {};
-    showToast('\u2601 New cloud save \u2014 data will sync automatically', 'info');
+    showToast('Everything you do here saves by itself', 'info');
   }
   cloudReady = true;
   hideCloudBanner();
@@ -359,7 +359,7 @@ function saveFailed(what, e) {
   if (Date.now() - lastFailToast < 15000) return;
   lastFailToast = Date.now();
   const tooBig = /exceeds the maximum|too big|longer than/i.test((e && e.message) || '');
-  showToast('⚠ ' + what + ': ' + (tooBig ? 'the campaign is over the 1 MB limit. Remove an uploaded map picture or some saved maps.' : ((e && e.message) || 'unknown').slice(0, 90)), 'warn');
+  showToast(what + ': ' + (tooBig ? 'the campaign is over the 1 MB limit. Remove an uploaded map picture or some saved maps.' : ((e && e.message) || 'unknown').slice(0, 90)), 'warn');
 }
 async function flushWrites() { await Promise.all([writePlayerView(), writeState()]); }
 
@@ -384,44 +384,22 @@ function showUserBadge(user) {
   const loginScreen = document.getElementById('login-screen');
   if (loginScreen) loginScreen.remove();
   const badge = document.getElementById('user-badge');
-  if (badge) {
-    badge.innerHTML = `
-      <img src="${user.photoURL||''}" style="width:24px;height:24px;border-radius:50%;margin-right:6px;vertical-align:middle;" onerror="this.style.display='none'">
-      <span style="font-size:12px;color:var(--parchment);vertical-align:middle;">${esc(user.displayName?.split(' ')[0]||'DM')}</span>
-      <button onclick="signOutUser()" style="margin-left:8px;padding:2px 8px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.2);border-radius:3px;color:var(--text-dim);font-size:10px;cursor:pointer;">Sign out</button>
-    `;
-    badge.style.display = 'flex';
-    badge.style.alignItems = 'center';
-  }
+  if (!badge) return;
+  badge.hidden = false;
+  badge.innerHTML = 'Signed in as ' + esc(user.displayName || user.email || 'DM') + ' <button class="link" onclick="signOutUser()">Sign out</button>';
 }
 
 function showLoginScreen() {
-  // Remove existing if any
   const existing = document.getElementById('login-screen');
   if (existing) existing.remove();
   const screen = document.createElement('div');
   screen.id = 'login-screen';
-  screen.style.cssText = `
-    position:fixed;inset:0;z-index:99999;
-    background:radial-gradient(ellipse at center, #2a1505 0%, #0d0602 100%);
-    display:flex;flex-direction:column;align-items:center;justify-content:center;
-    font-family:'Cinzel',serif;
-  `;
   screen.innerHTML = `
-    <div style="text-align:center;max-width:380px;padding:40px 24px;">
-      <div style="font-size:64px;margin-bottom:16px;">📖</div>
-      <div style="font-size:28px;font-weight:700;color:var(--gold);letter-spacing:0.1em;margin-bottom:6px;">DM Grimoire</div>
-      <div style="font-size:13px;color:var(--text-dim);margin-bottom:40px;font-family:'Crimson Text',serif;font-style:italic;">
-        Your campaign, anywhere you are
-      </div>
-      <button onclick="signInWithGoogle()" style="
-        display:flex;align-items:center;gap:12px;margin:0 auto;
-        padding:14px 28px;border-radius:8px;cursor:pointer;font-size:15px;
-        background:white;border:none;color:#1a1a1a;font-family:'Cinzel',serif;
-        font-weight:600;letter-spacing:0.05em;box-shadow:0 4px 20px rgba(0,0,0,0.5);
-        transition:transform 0.15s;
-      " onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='scale(1)'">
-        <svg width="20" height="20" viewBox="0 0 48 48">
+    <div>
+      <h1>Grimoire</h1>
+      <p>Sign in to open your campaign.</p>
+      <button onclick="signInWithGoogle()">
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
           <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.2l6.7-6.7C35.7 2.5 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.8 6C12.4 13 17.8 9.5 24 9.5z"/>
           <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 6.9-10.1 7.1-17z"/>
           <path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7l7.8-6z"/>
@@ -429,19 +407,15 @@ function showLoginScreen() {
         </svg>
         Continue with Google
       </button>
-      <div style="margin-top:28px;font-size:11px;color:var(--text-dim);line-height:1.6;font-family:'Crimson Text',serif;">
-        Your campaign data syncs securely across all your devices.<br>No subscription required.
-      </div>
-    </div>
-  `;
+      <p class="note">Your campaign is saved to your account, so any laptop you sign in on has it.</p>
+    </div>`;
   document.body.appendChild(screen);
 }
 
 function showSyncIndicator() {
   const ind = document.getElementById('sync-indicator');
   if (!ind) return;
-  ind.textContent = '\u2601 Saved';
+  ind.textContent = 'Saved';
   ind.style.opacity = '1';
-  ind.style.color = '#8fd050';
   setTimeout(() => { ind.style.opacity = '0'; }, 2500);
 }

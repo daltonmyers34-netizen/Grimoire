@@ -1,7 +1,7 @@
 // ── Magic Item Library ───────────────────────────────────────────────────────
 // A big set of iconic SRD 5.1 (CC-BY) items, each fully specified so it drops into
-// a character and automates into their stats and combat. Pick one in the ✨ effects
-// editor ("📚 Load from library") to stamp its properties onto an item, then tweak.
+// a character and automates into their stats and combat. Pick one in the effects
+// editor ("Load from library") to stamp its properties onto an item, then tweak.
 //
 // See docs/ITEMS.md for the complete field reference. Quick map:
 //   WEAPON:  dice, damageType, magicBonus(+X hit&dmg), toHitBonus, damageBonus,

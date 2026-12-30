@@ -12,13 +12,13 @@ function collectState() {
     npcs: npcs,
     locations: (typeof locations !== 'undefined' && locations) ? locations : [],
     party: party,
-    presets: JSON.parse(localStorage.getItem('dm_presets') || '[]'),
+    presets: battlePresets,
     worldTotalHours: worldTotalHours,
     worldSeason: worldSeason,
+    weatherNow: weatherNow,
     totalXP: totalXP,
     xpLog: xpLog,
     pendingXP: (typeof pendingXP !== 'undefined') ? pendingXP : [],
-    timerSeconds: timerSeconds,
     currentRound: round,
     currentTurn: currentTurn,
     combatActive: combatActive,
@@ -43,22 +43,22 @@ function collectState() {
 }
 
 function applyState(s) {
-  if (s.combatants)  { combatants = s.combatants; renderCombatants(); }
+  if (s.combatants)  combatants = s.combatants;
   if (s.npcs)        { npcs = s.npcs; renderNPCs(); }
   if (s.locations && s.locations.length) { locations = s.locations; if(typeof renderLocations==='function') renderLocations(); }
-  if (s.party)       { party = s.party; if (typeof migratePartyWeapons === 'function') try { migratePartyWeapons(); } catch(e){}; try { localStorage.setItem('dm_party', JSON.stringify(party)); } catch(e){}; renderParty(); }
-  if (s.presets)     { localStorage.setItem('dm_presets', JSON.stringify(s.presets)); }
-  if (s.worldTotalHours !== undefined) { worldTotalHours = s.worldTotalHours; worldSeason = s.worldSeason||0; var ws = document.getElementById('world-season'); if (ws) ws.value = worldSeason; updateWorldDisplay(); syncTopBar(); }
+  if (s.party)       { party = s.party; if (typeof migratePartyWeapons === 'function') try { migratePartyWeapons(); party.forEach(fixWarlockSlots); } catch(e){}; try { localStorage.setItem('dm_party', JSON.stringify(party)); } catch(e){}; renderParty(); }
+  if (s.presets)     { battlePresets = s.presets; localStorage.setItem('dm_presets', JSON.stringify(s.presets)); renderPresets(); }
+  if (s.worldTotalHours !== undefined) { worldTotalHours = s.worldTotalHours; worldSeason = s.worldSeason||0; var ws = document.getElementById('world-season'); if (ws) ws.value = worldSeason; updateWorldDisplay(); }
+  weatherNow = s.weatherNow || null; renderWeather();
   if (s.totalXP !== undefined) { totalXP = s.totalXP; xpLog = s.xpLog||[]; }
   if (typeof pendingXP !== 'undefined') pendingXP = s.pendingXP || [];
-  if (s.totalXP !== undefined || (s.pendingXP && s.pendingXP.length)) renderXP();
-  if (s.timerSeconds !== undefined) timerSeconds = s.timerSeconds;
+  renderXP();
   if (s.currentRound !== undefined) {
     round = s.currentRound;
-    var re = document.getElementById('round-display'); if(re) re.textContent = s.currentRound;
   }
   if (s.currentTurn !== undefined) { currentTurn = s.currentTurn; }
   if (s.combatActive !== undefined) { combatActive = s.combatActive; }
+  if (s.combatants) renderCombatants(); // whose turn it is only makes sense once the three lines above ran
   if (s.savedEncounters) { savedEncounters = s.savedEncounters; if(typeof renderSavedEncounters==='function') renderSavedEncounters(); }
   if (s.mapState && typeof mapState !== 'undefined') { mapState = s.mapState; if(typeof renderMap==='function') renderMap(); }
   if (s.savedMaps && typeof savedMaps !== 'undefined') { savedMaps = s.savedMaps; if(typeof renderSavedMaps==='function') renderSavedMaps(); }
@@ -78,23 +78,6 @@ function applyState(s) {
   }
 }
 
-function saveSession() {
-  try {
-    var state = collectState();
-    localStorage.setItem(SESSION_KEY, JSON.stringify(state));
-    if (window.cloudSave) window.cloudSave();
-    showToast('Session saved!', 'success');
-  } catch(e) { showToast('Save failed: ' + e.message, 'danger'); }
-}
-
-function loadSession() {
-  try {
-    var raw = localStorage.getItem(SESSION_KEY);
-    if (!raw) { showToast('No saved session found', 'info'); return; }
-    applyState(JSON.parse(raw));
-    showToast('Session restored!', 'success');
-  } catch(e) { showToast('Load failed: ' + e.message, 'danger'); }
-}
 
 function getSessions() {
   try { return JSON.parse(localStorage.getItem(SESSIONS_KEY) || '[]'); }
@@ -112,8 +95,7 @@ function saveNamedSession(name) {
     if (sessions.length > 20) sessions.splice(20);
     localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
     localStorage.setItem(SESSION_KEY, JSON.stringify(state));
-    showToast('Saved as "' + name + '"', 'success');
-    closeSessionsModal();
+    renderSessionsList();
   } catch(e) { showToast('Save failed: ' + e.message, 'danger'); }
 }
 
@@ -145,7 +127,7 @@ function exportSession() {
     a.download = (state.name||'session') + '-' + new Date().toISOString().slice(0,10) + '.json';
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Session exported!', 'success');
+    showToast('Saved to your downloads', 'success');
   } catch(e) { showToast('Export failed: ' + e.message, 'danger'); }
 }
 
@@ -164,7 +146,7 @@ function importSession(file) {
       }
       localStorage.setItem(SESSION_KEY, JSON.stringify(s));
       if (window.cloudSaveNow) window.cloudSaveNow();
-      showToast('Session imported: "' + (s.name||'unnamed') + '"', 'success');
+      showToast('Opened ' + (s.name || 'the file'), 'success');
       closeSessionsModal();
     } catch(err) { showToast('Import failed: ' + err.message, 'danger'); }
   };
@@ -184,58 +166,33 @@ function closeSessionsModal() {
   if (modal) modal.classList.remove('show');
 }
 
+function saveCopy() {
+  var el = document.getElementById('session-name-input'), v = el.value.trim();
+  if (v) { saveNamedSession(v); el.value = ''; } else el.focus();
+}
 function renderSessionsList() {
-  var list = document.getElementById('sessions-list');
-  if (!list) return;
-  var sessions = getSessions();
-  if (!sessions.length) {
-    list.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-dim);font-style:italic;">No saved sessions yet.<br>Enter a name above and click Save.</div>';
-    return;
-  }
-  list.innerHTML = sessions.map(function(s) {
-    var dt = new Date(s.savedAt);
-    var dateStr = dt.toLocaleDateString() + ' ' + dt.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-    var combatantCount = (s.combatants||[]).length;
-    var npcCount = (s.npcs||[]).length;
-    var partyCount = (s.party||[]).length;
-    return '<div style="background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:6px;padding:14px;margin-bottom:10px;">' +
-      '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;">' +
-        '<div>' +
-          '<div style="font-family:Cinzel,serif;font-size:15px;color:var(--gold);">' + esc(s.name||'Unnamed') + '</div>' +
-          '<div style="font-size:11px;color:var(--text-dim);margin-top:2px;">' + dateStr + '</div>' +
-        '</div>' +
-        '<button onclick="deleteNamedSession(\'' + esc(String(s.name||'')).replace(/&#39;/g,"\\&#39;") + '\')" style="background:rgba(139,26,26,0.2);border:1px solid rgba(139,26,26,0.4);color:#e08080;border-radius:4px;padding:3px 8px;cursor:pointer;font-size:11px;">&#128465;</button>' +
-      '</div>' +
-      '<div style="display:flex;gap:8px;font-size:11px;color:var(--text-dim);margin-bottom:10px;">' +
-        '<span>&#9876; ' + combatantCount + ' combatants</span>' +
-        '<span>&#129497; ' + npcCount + ' NPCs</span>' +
-        '<span>&#128101; ' + partyCount + ' party</span>' +
-      '</div>' +
-      '<button onclick="loadNamedSession(\'' + esc(String(s.name||'')).replace(/&#39;/g,"\\&#39;") + '\')" style="width:100%;padding:8px;background:linear-gradient(135deg,var(--gold-dim),var(--gold));color:var(--ink);border:none;border-radius:4px;font-family:Cinzel,serif;font-size:11px;font-weight:bold;cursor:pointer;letter-spacing:0.08em;">&#9654; LOAD SESSION</button>' +
-    '</div>';
+  var list = document.getElementById('sessions-list'); if (!list) return;
+  list.innerHTML = getSessions().map(function(s, i) {
+    var d = new Date(s.savedAt), n = (s.party || []).length;
+    return '<div class="item-row"><div class="grow">' + esc(s.name || 'No name') + '<small>' + d.toLocaleDateString() + ' at ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ', ' + n + (n === 1 ? ' hero' : ' heroes') + '</small></div>' +
+      '<button class="btn btn-ghost btn-sm" onclick="loadCopy(' + i + ')">Open</button><button class="btn btn-ghost btn-sm" onclick="deleteCopy(' + i + ')">Delete</button></div>';
   }).join('');
 }
+function loadCopy(i) { var s = getSessions()[i]; if (s && confirm('Open "' + s.name + '"? It replaces what\'s on screen now.')) loadNamedSession(s.name); }
+function deleteCopy(i) { var s = getSessions()[i]; if (s && confirm('Delete the copy "' + s.name + '"?')) deleteNamedSession(s.name); }
 
-function clearSession() {
-  if (!confirm('Clear all session data? This cannot be undone.')) return;
-  localStorage.removeItem(SESSION_KEY);
-  showToast('Session cleared', 'info');
-}
 
 // ============================================================
 // NEW CAMPAIGN — wipe the slate, keep library assets
 // ============================================================
 function newCampaign() {
-  if (!confirm('Start a NEW campaign?\n\nThis clears: party, initiative, NPCs, locations, XP, notes, DM messages, world time, party inventory, saved encounters, and the battle map.\n\nKept: saved sessions, battle presets, and saved maps.\n\nTip: use "Save Current Session As" first if you want to come back to this campaign.')) return;
+  if (!confirm('Start a new campaign?\n\nIt clears the party, the fight, people, places, quests, loot, XP, notes and the map.\n\nSaved copies, saved fights and saved maps stay. To come back to this campaign later, cancel and keep a copy first (Menu, Saves).')) return;
 
   window.__campaignReset = true; // tells the save guard this emptiness is deliberate
 
   // Combat
   combatants = []; currentTurn = -1; round = 0; combatActive = false;
   if (typeof stopTurnTimer === 'function') try { stopTurnTimer(); } catch(e) {}
-  var rn = document.getElementById('round-num'); if (rn) rn.textContent = '0';
-  var rd = document.querySelector('.round-display span'); if (rd) rd.textContent = 'Combat Not Started';
-  var ti = document.getElementById('turn-indicator'); if (ti) ti.textContent = '';
 
   // Party + inventory
   party = []; localStorage.setItem('dm_party', '[]');
@@ -253,7 +210,7 @@ function newCampaign() {
   worldTotalHours = 6; worldSeason = 0;
   savedEncounters = [];
   quests = [];
-  battlefieldLoot = []; combatLog = []; partyNotes = ''; timerSeconds = 0;
+  battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null;
   worldMap = { image: null, name: '' };
   if (typeof stage !== 'undefined') stage = defaultStage();
   window.saveQueue = [];
@@ -269,7 +226,7 @@ function newCampaign() {
   localStorage.removeItem('dm-plot-notes');
 
   // Re-render everything
-  ['renderCombatants','renderParty','renderNPCs','renderLocations','renderXP','updateWorldDisplay','syncTopBar','renderSavedEncounters','renderPartyInventory','renderMap','renderSavedMaps','renderQuests','renderCombatLog','renderDirector','renderSidebar'].forEach(function(fn) {
+  ['renderCombatants','renderParty','renderNPCs','renderLocations','renderXP','updateWorldDisplay','renderWeather','renderSavedEncounters','renderPartyInventory','renderMap','renderSavedMaps','renderQuests','renderCombatLog','renderDirector'].forEach(function(fn) {
     try { if (typeof window[fn] === 'function') window[fn](); } catch(e) {}
   });
 
@@ -279,7 +236,7 @@ function newCampaign() {
   if (window.cloudSaveNow) window.cloudSaveNow();
   else if (window.cloudSave) window.cloudSave();
   closeSessionsModal();
-  showToast('✦ New campaign started — fresh slate!', 'success');
+  showToast('New campaign started', 'success');
 }
 
 // Auto-save every 60 seconds (silent — no toast)

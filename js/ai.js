@@ -20,7 +20,7 @@ function aiErrorMessage(who, status, body) {
   var msg = '';
   try { msg = JSON.parse(body).error.message || ''; } catch(e) { msg = String(body || '').slice(0, 200); }
   if (/credit balance/i.test(msg)) return 'Your ' + who + ' account is out of credit. Add some on their billing page, then try again.';
-  if (status === 401 && !/cors/i.test(msg)) return who + ' did not accept this key. Copy it again and paste it in with the 🔑 button.';
+  if (status === 401 && !/cors/i.test(msg)) return who + ' did not accept this key. Copy it again and paste it in with the button.';
   if (status === 402) return 'Your ' + who + ' account is out of credit. Add some, then try again.';
   if (status === 429) return who + ' says too many requests. Wait a minute and try again.';
   if (status >= 500) return who + ' is busy right now. Try again in a minute.';
@@ -30,7 +30,7 @@ function aiErrorMessage(who, status, body) {
 // The one place that talks to the AI. imageDataUrl is optional.
 async function askClaude(prompt, imageDataUrl, maxTokens) {
   var key = window.ANTHROPIC_KEY;
-  if (!key) throw new Error('No API key yet. Tap the 🔑 button in the top bar.');
+  if (!key) throw new Error('No API key yet. Tap the button in the top bar.');
   var viaOpenRouter = isOpenRouterKey(key);
   var who = viaOpenRouter ? 'OpenRouter' : 'Anthropic';
   var url, headers, model, content = prompt;
@@ -105,9 +105,9 @@ async function generateNPC() {
   const resultDiv = document.getElementById('npc-gen-result');
 
   btn.disabled = true;
-  btn.textContent = '⏳ Generating...';
+  btn.textContent = 'Writing…';
   resultDiv.style.display = 'block';
-  document.getElementById('npc-gen-card').innerHTML = '<div style="color:var(--text-dim);padding:20px;text-align:center;font-family:Cinzel,serif;">Consulting the fates...</div>';
+  document.getElementById('npc-gen-card').innerHTML = '';
 
   const alignLabel = {good:'Good/Heroic', neutral:'Neutral/Ambiguous', evil:'Evil/Villainous', any:'Any alignment (surprise me)'}[align] || align;
   const raceLabel  = race === 'any' ? 'any race' : race;
@@ -146,80 +146,29 @@ Respond ONLY with a valid JSON object, no markdown fences, no extra text:
     renderGeneratedNPC(npc);
   } catch(e) {
     console.error('NPC generation error:', e);
-    document.getElementById('npc-gen-card').innerHTML =
-      `<div style="color:var(--blood-light);padding:12px;line-height:1.6;">
-        <strong>Error:</strong> ${e.message}<br>
-        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-          <button onclick="promptAPIKey()" style="padding:6px 12px;background:rgba(212,175,55,0.15);border:1px solid var(--gold);border-radius:4px;color:var(--gold);cursor:pointer;font-family:Cinzel,serif;font-size:11px;">🔑 Set API Key</button>
-          <button onclick="generateNPC()" style="padding:6px 12px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);border-radius:4px;color:#f0e6cc;cursor:pointer;font-size:11px;">↺ Retry</button>
-        </div>
-      </div>`;
+    document.getElementById('npc-gen-card').innerHTML = `<p class="foe">${esc(e.message)}</p><div class="chips"><button class="btn btn-ghost btn-sm" onclick="generateNPC()">Try again</button><button class="btn btn-ghost btn-sm" onclick="promptAPIKey()">Check the key</button></div>`;
   }
 
   btn.disabled = false;
-  btn.textContent = '⚡ Generate NPC';
+  btn.textContent = 'Write another';
 }
 
-function renderGeneratedNPC(npc) {
-  const mod = s => { const m = Math.floor((s-10)/2); return m>=0?'+'+m:''+m; };
-  const alignColor = {
-    'Lawful Good':'#3498db','Neutral Good':'#2ecc71','Chaotic Good':'#1abc9c',
-    'Lawful Neutral':'#95a5a6','True Neutral':'#95a5a6','Chaotic Neutral':'#e67e22',
-    'Lawful Evil':'#9b59b6','Neutral Evil':'#e74c3c','Chaotic Evil':'#c0392b'
-  }[npc.alignment] || '#888';
-
-  const statsHTML = npc.stats ? ['STR','DEX','CON','INT','WIS','CHA'].map((s,i) => {
-    const val = [npc.stats.str,npc.stats.dex,npc.stats.con,npc.stats.int,npc.stats.wis,npc.stats.cha][i]||10;
-    return `<div class="party-stat"><div class="party-stat-val">${mod(val)}</div><div class="party-stat-lbl">${s}</div></div>`;
-  }).join('') : '';
-
-  const traitsHTML = (npc.traits||[]).map(t =>
-    `<div style="font-size:12px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
-      <strong style="color:var(--gold-light);">${t.name}.</strong> <span style="color:var(--parchment);">${t.text}</span>
-    </div>`
-  ).join('');
-
-  document.getElementById('npc-gen-card').innerHTML = `
-    <div style="background:linear-gradient(135deg,rgba(20,12,4,0.95),rgba(32,20,8,0.9));border:1px solid rgba(212,175,55,0.3);border-radius:8px;padding:14px;border-top:3px solid ${alignColor};">
-      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
-        <div>
-          <div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);font-weight:bold;">${npc.name}</div>
-          <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">${npc.race} · ${npc.role}</div>
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:11px;color:${alignColor};font-family:Cinzel,serif;">${npc.alignment}</div>
-          <div style="font-size:11px;color:var(--text-dim);">HP ${npc.hp} · AC ${npc.ac} · CR ${npc.cr}</div>
-        </div>
-      </div>
-      ${npc.stats ? `<div class="party-stats-row" style="margin-bottom:10px;">${statsHTML}</div>` : ''}
-      <div style="font-size:13px;color:var(--parchment);line-height:1.6;margin-bottom:8px;"><strong style="color:var(--gold-light);font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;">APPEARANCE</strong><br>${npc.appearance}</div>
-      <div style="font-size:13px;color:var(--parchment);line-height:1.6;margin-bottom:8px;"><strong style="color:var(--gold-light);font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;">PERSONALITY</strong><br>${npc.personality}</div>
-      <div style="font-size:13px;color:var(--parchment);line-height:1.6;margin-bottom:8px;font-style:italic;"><strong style="color:var(--gold-light);font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;">STORY HOOK</strong><br>${npc.hook}</div>
-      ${traitsHTML ? `<div style="margin-top:8px;"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:4px;">TRAITS</div>${traitsHTML}</div>` : ''}
-    </div>`;
+function renderGeneratedNPC(n) {
+  document.getElementById('npc-gen-card').innerHTML = `<div class="written">
+    <h2>${esc(n.name)}</h2><div class="dim">${esc([n.race, n.role, n.alignment].filter(Boolean).join(', '))}. ${esc(n.hp)} HP, AC ${esc(n.ac)}, CR ${esc(n.cr)}</div>
+    <p>${esc(n.appearance)}</p><p>${esc(n.personality)}</p>${n.hook ? `<p><b>How they come in.</b> ${esc(n.hook)}</p>` : ''}
+    ${(n.traits || []).map(t => `<p><b>${esc(t.name)}.</b> ${esc(t.text)}</p>`).join('')}
+    <button class="btn btn-gold" onclick="saveGeneratedNPC()">Keep them</button></div>`;
 }
 
 function saveGeneratedNPC() {
-  if (!lastGeneratedNPC) return;
   const n = lastGeneratedNPC;
-  const newNPC = {
-    id: Date.now(),
-    name: n.name,
-    role: n.role,
-    race: n.race,
-    alignment: n.alignment,
-    tags: [n.alignment.toLowerCase().split(' ')[0], n.role.toLowerCase().split('/')[0]],
-    desc: n.appearance,
-    personality: n.personality + ' ' + (n.hook||''),
-    hp: n.hp, ac: n.ac, cr: n.cr,
-    traits: (n.traits||[]),
-    stats: n.stats ? {str:n.stats.str,dex:n.stats.dex,con:n.stats.con,int:n.stats.int,wis:n.stats.wis,cha:n.stats.cha} : {str:10,dex:10,con:10,int:10,wis:10,cha:10}
-  };
-  npcs.push(newNPC);
-  renderNPCs();
+  if (!n) return;
+  npcs.unshift({ id: uniqueId(), name: n.name, role: n.role, race: n.race, alignment: n.alignment, tags: [], desc: n.appearance,
+    personality: [n.personality, n.hook].filter(Boolean).join(' '), hp: parseInt(n.hp) || 10, ac: parseInt(n.ac) || 10, cr: n.cr, traits: n.traits || [], stats: n.stats });
+  lastGeneratedNPC = null; toggleFold('npc-gen', false); document.getElementById('npc-gen-result').style.display = 'none';
+  renderNPCs(); showToast(n.name + ' is saved', 'success');
   if (window.cloudSave) window.cloudSave();
-  const btn = document.querySelector('[onclick="saveGeneratedNPC()"]');
-  if (btn) { btn.textContent = '✅ Saved!'; setTimeout(() => btn.textContent = '💾 Save to NPC List', 2000); }
 }
 
 // ============================================================
@@ -260,7 +209,7 @@ function extractJSON(raw) {
 
 function importSheetImage(file) {
   var status = document.getElementById('sheet-import-status');
-  if (status) { status.textContent = '⏳ Reading image...'; status.style.color = 'var(--text-dim)'; }
+  if (status) { status.textContent = 'Reading the photo'; }
   var reader = new FileReader();
   reader.onload = function(e) {
     // Downscale big photos so the request stays fast and cheap
@@ -274,15 +223,14 @@ function importSheetImage(file) {
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       try {
-        if (status) status.textContent = '🤖 AI is reading the sheet...';
+        if (status) status.textContent = 'Reading the sheet. This takes about 20 seconds.';
         var raw = await callClaudeVisionAPI(SHEET_PARSE_PROMPT, dataUrl, 3000);
-        console.log('Sheet import raw response:', raw);
         var parsed = extractJSON(raw);
         prefillCharacterForm(parsed);
-        if (status) { status.textContent = '✅ Sheet imported! Review the fields below, then Save.'; status.style.color = '#8fd050'; }
+        if (status) { status.textContent = 'Filled in. Look it over, then save.'; }
       } catch(err) {
         console.error('Sheet import failed:', err);
-        if (status) { status.textContent = '⚠ ' + err.message; status.style.color = 'var(--blood-light)'; }
+        if (status) { status.textContent = err.message; }
       }
     };
     img.src = e.target.result;
@@ -294,16 +242,15 @@ async function importSheetText() {
   var ta = document.getElementById('sheet-import-text');
   var status = document.getElementById('sheet-import-status');
   var text = ta ? ta.value.trim() : '';
-  if (!text) { if (status) status.textContent = 'Paste your character sheet text first'; return; }
+  if (!text) { if (status) status.textContent = 'Paste the sheet first'; return; }
   try {
-    if (status) { status.textContent = '🤖 AI is parsing...'; status.style.color = 'var(--text-dim)'; }
+    if (status) { status.textContent = 'Reading the sheet. This takes about 20 seconds.'; }
     var raw = await callClaudeAPI(SHEET_PARSE_PROMPT + '\n\nSHEET TEXT:\n' + text.slice(0, 8000), 3000);
-    console.log('Sheet import raw response:', raw);
     var parsed = extractJSON(raw);
     prefillCharacterForm(parsed);
-    if (status) { status.textContent = '✅ Sheet imported! Review the fields below, then Save.'; status.style.color = '#8fd050'; }
+    if (status) { status.textContent = 'Filled in. Look it over, then save.'; }
   } catch(err) {
-    if (status) { status.textContent = '⚠ ' + err.message; status.style.color = 'var(--blood-light)'; }
+    if (status) { status.textContent = err.message; }
   }
 }
 
@@ -339,10 +286,13 @@ function prefillCharacterForm(d) {
 // ============================================================
 function openEncounterModal() {
   document.getElementById('encounter-modal').classList.add('show');
-  document.getElementById('enc-result').style.display = 'none';
-  document.getElementById('enc-load-btn').style.display = 'none';
-  document.getElementById('enc-generate-btn').textContent = '⚡ Generate Encounter';
+  ['enc-result', 'enc-load-btn', 'enc-save-btn'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('enc-generate-btn').textContent = 'Make it';
   document.getElementById('enc-generate-btn').disabled = false;
+  if (party.length) {
+    document.getElementById('enc-partysize').value = Math.min(8, party.length);
+    document.getElementById('enc-level').value = Math.round(party.reduce((n, p) => n + (parseInt(p.level) || 1), 0) / party.length);
+  }
   lastEncounterData = null;
 }
 
@@ -360,11 +310,11 @@ async function generateEncounter() {
   const genBtn    = document.getElementById('enc-generate-btn');
   const loadBtn   = document.getElementById('enc-load-btn');
 
-  genBtn.textContent = '⏳ Generating...';
+  genBtn.textContent = 'Writing…';
   genBtn.disabled = true;
   loadBtn.style.display = 'none';
   resultEl.style.display = 'block';
-  resultEl.innerHTML = '<span style="color:var(--text-dim);">Summoning enemies from the aether...</span>';
+  resultEl.innerHTML = '';
 
   const envLabels = {dungeon:'Dungeon/Cave',forest:'Forest/Wilderness',tavern:'Tavern/Town',road:'Road/Plains',mountain:'Mountain/Hills',swamp:'Swamp/Marsh',underdark:'Underdark',sea:'Sea/Coast',ruins:'Ancient Ruins',castle:'Castle/Keep'};
   const diffLabels = {easy:'Easy',medium:'Medium',hard:'Hard',deadly:'Deadly'};
@@ -402,63 +352,31 @@ Rules:
     const enc = extractJSON(raw);
     lastEncounterData = enc;
 
-    // Build display
-    let html = `<div style="color:var(--gold);font-family:Cinzel,serif;font-size:15px;margin-bottom:8px;">⚔ ${enc.title}</div>`;
-    html += `<div style="color:var(--text-dim);margin-bottom:12px;font-style:italic;">${enc.description}</div>`;
-    html += `<div style="display:flex;flex-direction:column;gap:6px;">`;
-    enc.enemies.forEach(e => {
-      const sign = e.initiative_bonus >= 0 ? '+' : '';
-      html += `<div style="background:rgba(180,30,30,0.15);border:1px solid rgba(180,30,30,0.3);border-radius:4px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <span style="color:var(--parchment);font-weight:bold;">${e.count > 1 ? `${e.count}× ` : ''}${e.name}</span>
-        <span style="color:var(--text-dim);font-size:12px;">HP ${e.hp} · AC ${e.ac} · Init ${sign}${e.initiative_bonus}</span>
-        <span style="color:var(--text-dim);font-size:11px;font-style:italic;flex:1;text-align:right;">${e.notes}</span>
-      </div>`;
-    });
-    html += '</div>';
-    resultEl.innerHTML = html;
+    resultEl.innerHTML = `<div class="written"><h2>${esc(enc.title)}</h2><p>${esc(enc.description)}</p>${(enc.enemies || []).map(e => `<p><b>${e.count > 1 ? e.count + ' × ' : ''}${esc(e.name)}.</b> ${e.hp} HP, AC ${e.ac}. ${esc(e.notes || '')}</p>`).join('')}</div>`;
     loadBtn.style.display = 'inline-block';
     var saveEncBtn = document.getElementById('enc-save-btn');
     if (saveEncBtn) saveEncBtn.style.display = 'inline-block';
   } catch(err) {
-    resultEl.innerHTML = `<span style="color:var(--blood-light);">⚠ Error generating encounter: ${err.message}</span>`;
+    resultEl.innerHTML = `<p class="foe mt-3">${esc(err.message)}</p>`;
   }
 
-  genBtn.textContent = '↺ Regenerate';
+  genBtn.textContent = lastEncounterData ? 'Make a different one' : 'Try again';
   genBtn.disabled = false;
 }
 
-function loadEncounterToInitiative() {
-  if (!lastEncounterData) return;
-  let idCounter = Date.now();
-  lastEncounterData.enemies.forEach(e => {
-    for (let i = 0; i < e.count; i++) {
-      const name = e.count > 1 ? `${e.name} ${i + 1}` : e.name;
-      const init = Math.floor(Math.random() * 20) + 1 + (e.initiative_bonus || 0);
-      combatants.push({
-        id: ++idCounter,
-        name,
-        init: Math.max(1, init),
-        hp: e.hp,
-        maxHp: e.hp,
-        ac: e.ac,
-        type: 'enemy',
-        conditions: [],
-        resist: e.resist || [],
-        immune: e.immune || [],
-        vuln: e.vuln || [],
-        actions: e.actions || []
-      });
+function bringInEncounter(enc) {
+  snapshotBeforeAction('bringing in ' + (enc.title || 'that fight'));
+  (enc.enemies || []).forEach(e => {
+    for (let i = 0; i < (parseInt(e.count) || 1); i++) {
+      addCreature({ name: e.name, init: Math.max(1, Math.floor(Math.random() * 20) + 1 + (parseInt(e.initiative_bonus) || 0)), hp: parseInt(e.hp) || 10, maxHp: parseInt(e.hp) || 10,
+        ac: parseInt(e.ac) || 10, type: 'enemy', resist: e.resist || [], immune: e.immune || [], vuln: e.vuln || [], actions: e.actions || [] }, { batch: true });
     }
   });
-  sortInitiative();
-  renderCombatants();
-  if (window.cloudSave) window.cloudSave();
-  closeEncounterModal();
-  // Switch to initiative tab
-  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-  document.getElementById('tab-initiative').classList.add('active');
-  document.querySelector('.nav-tab[onclick*="initiative"]').classList.add('active');
+  finishRosterChange(); playSide('order');
+}
+function loadEncounterToInitiative() {
+  if (!lastEncounterData) return;
+  bringInEncounter(lastEncounterData); closeEncounterModal();
 }
 
 // ============================================================
@@ -466,68 +384,24 @@ function loadEncounterToInitiative() {
 // ============================================================
 function saveEncounter() {
   if (!lastEncounterData) return;
-  var enc = Object.assign({}, lastEncounterData, { id: Date.now(), savedAt: new Date().toISOString() });
-  savedEncounters.push(enc);
-  renderSavedEncounters();
+  savedEncounters.push(Object.assign({}, lastEncounterData, { id: uniqueId(), savedAt: new Date().toISOString() }));
+  renderSavedEncounters(); renderPresets(); closeEncounterModal();
+  showToast('Saved. It\'s under Add when you want it.', 'success');
   if (window.cloudSave) window.cloudSave();
-  var btn = document.getElementById('enc-save-btn');
-  if (btn) { btn.textContent = '✅ Saved!'; setTimeout(() => btn.textContent = '💾 Save Encounter', 2000); }
 }
 
 function renderSavedEncounters() {
-  var grid = document.getElementById('saved-encounters-grid');
-  if (!grid) return;
-  if (!savedEncounters || !savedEncounters.length) {
-    grid.innerHTML = '<div style="color:var(--text-dim);font-size:13px;padding:8px;">No saved encounters yet. Generate an encounter and click "Save Encounter".</div>';
-    return;
-  }
-  grid.innerHTML = savedEncounters.map(function(enc, i) {
-    var enemyList = (enc.enemies || []).map(function(e) {
-      return (e.count > 1 ? e.count + '× ' : '') + e.name;
-    }).join(', ');
-    return '<div class="preset-card" onclick="loadSavedEncounter(' + i + ')">' +
-      '<div class="preset-card-name">' + (enc.title || 'Unnamed Encounter') + '</div>' +
-      '<div class="preset-card-meta" style="margin-top:4px;">' + enemyList + '</div>' +
-      '<div style="margin-top:6px;display:flex;gap:6px;">' +
-        '<button onclick="event.stopPropagation();loadSavedEncounter(' + i + ')" style="font-size:10px;color:var(--gold);background:rgba(212,175,55,0.1);border:1px solid rgba(212,175,55,0.3);border-radius:3px;padding:3px 8px;cursor:pointer;">⚔ Load</button>' +
-        '<button onclick="event.stopPropagation();deleteSavedEncounter(' + i + ')" style="font-size:10px;color:var(--blood-light);background:none;border:none;cursor:pointer;padding:0;">✕ Delete</button>' +
-      '</div>' +
-    '</div>';
+  var grid = document.getElementById('saved-encounters-grid'); if (!grid) return;
+  grid.innerHTML = (savedEncounters || []).map(function(enc, i) {
+    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(enc.title || 'A fight') + '</div><div class="preset-card-meta">' + esc((enc.enemies || []).map(function(e) { return (e.count > 1 ? e.count + ' × ' : '') + e.name; }).join(', ')) + '</div>' +
+      '<div class="chips" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="loadSavedEncounter(' + i + ')">Bring it in</button><button class="btn btn-ghost btn-sm" onclick="deleteSavedEncounter(' + i + ')">Delete</button></div></div>';
   }).join('');
 }
 
-function loadSavedEncounter(idx) {
-  var enc = savedEncounters[idx];
-  if (!enc) return;
-  var idCounter = Date.now();
-  enc.enemies.forEach(function(e) {
-    for (var i = 0; i < e.count; i++) {
-      var name = e.count > 1 ? e.name + ' ' + (i + 1) : e.name;
-      var init = Math.floor(Math.random() * 20) + 1 + (e.initiative_bonus || 0);
-      combatants.push({
-        id: ++idCounter,
-        name: name,
-        init: Math.max(1, init),
-        hp: e.hp,
-        maxHp: e.hp,
-        ac: e.ac,
-        type: 'enemy',
-        conditions: [],
-        resist: e.resist || [],
-        immune: e.immune || [],
-        vuln: e.vuln || [],
-        actions: e.actions || []
-      });
-    }
-  });
-  sortInitiative();
-  renderCombatants();
-  if (window.cloudSave) window.cloudSave();
-  showToast('Encounter "' + enc.title + '" loaded into initiative!', 'success');
-}
+function loadSavedEncounter(idx) { if (savedEncounters[idx]) bringInEncounter(savedEncounters[idx]); }
 
 function deleteSavedEncounter(idx) {
-  if (!confirm('Delete this saved encounter?')) return;
+  if (!confirm('Delete this fight?')) return;
   savedEncounters.splice(idx, 1);
   renderSavedEncounters();
   if (window.cloudSave) window.cloudSave();
@@ -545,9 +419,9 @@ async function generateLocation() {
   const card       = document.getElementById('loc-gen-card');
 
   btn.disabled = true;
-  btn.textContent = '⏳ Conjuring...';
+  btn.textContent = 'Writing…';
   resultDiv.style.display = 'block';
-  card.innerHTML = '<div style="color:var(--text-dim);padding:20px;text-align:center;font-family:Cinzel,serif;">Weaving the scene...</div>';
+  card.innerHTML = '';
 
   const prompt = `You are a D&D 5e location designer. Create a vivid, memorable location for the DM.
 
@@ -574,47 +448,27 @@ Respond ONLY with valid JSON, no markdown:
     lastGeneratedLocation = loc;
     renderGeneratedLocation(loc);
   } catch(e) {
-    card.innerHTML = `<div style="color:var(--blood-light);padding:12px;">Error: ${e.message}</div>`;
+    card.innerHTML = `<p class="foe">${esc(e.message)}</p><div class="chips"><button class="btn btn-ghost btn-sm" onclick="generateLocation()">Try again</button><button class="btn btn-ghost btn-sm" onclick="promptAPIKey()">Check the key</button></div>`;
   }
   btn.disabled = false;
-  btn.textContent = '🗺 Generate Location';
+  btn.textContent = 'Write another';
 }
 
-function renderGeneratedLocation(loc) {
-  const moodColors = {
-    'Eerie/Dark':'#9b59b6','Mystical/Magical':'#3498db','Cozy/Safe':'#2ecc71',
-    'Dangerous/Hostile':'#e74c3c','Ancient/Ruined':'#e67e22','Bustling/Lively':'#f1c40f'
-  };
-  const color = moodColors[loc.mood] || 'var(--gold)';
-  document.getElementById('loc-gen-card').innerHTML = `
-    <div style="background:linear-gradient(135deg,rgba(20,12,4,0.95),rgba(32,20,8,0.9));border:1px solid ${color}44;border-radius:8px;padding:14px;border-top:3px solid ${color};">
-      <div style="font-family:Cinzel,serif;font-size:17px;color:var(--gold);font-weight:bold;margin-bottom:4px;">${loc.name}</div>
-      <div style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">${loc.type} · <span style="color:${color};">${loc.mood}</span></div>
-      <div style="font-size:13px;color:#f0e6cc;line-height:1.7;margin-bottom:10px;font-style:italic;">"${loc.description}"</div>
-      <div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.12em;color:var(--text-dim);margin-bottom:6px;">DETAILS</div>
-      ${(loc.details||[]).map(d=>`<div style="font-size:12px;color:#d4c090;padding:2px 0;padding-left:10px;border-left:2px solid ${color}44;">• ${d}</div>`).join('')}
-      ${loc.secret ? `<div style="margin-top:10px;padding:8px;background:rgba(0,0,0,0.3);border-radius:6px;border-left:3px solid #9b59b6;"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:#9b59b6;margin-bottom:3px;">🔒 SECRET</div><div style="font-size:12px;color:#f0e6cc;">${loc.secret}</div></div>` : ''}
-      ${loc.encounter_hook ? `<div style="margin-top:8px;padding:8px;background:rgba(0,0,0,0.3);border-radius:6px;border-left:3px solid var(--blood-light);"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--blood-light);margin-bottom:3px;">⚡ HOOK</div><div style="font-size:12px;color:#f0e6cc;">${loc.encounter_hook}</div></div>` : ''}
-      ${loc.npcs?.length ? `<div style="margin-top:8px;"><div style="font-size:10px;font-family:Cinzel,serif;letter-spacing:0.1em;color:var(--text-dim);margin-bottom:4px;">POSSIBLE NPCS</div>${loc.npcs.map(n=>`<div style="font-size:12px;color:#d4c090;">🧑 ${n}</div>`).join('')}</div>` : ''}
-    </div>`;
+function renderGeneratedLocation(l) {
+  document.getElementById('loc-gen-card').innerHTML = `<div class="written">
+    <h2>${esc(l.name)}</h2><p>${esc(l.description)}</p>
+    ${(l.details || []).map(d => `<p>${esc(d)}</p>`).join('')}
+    ${l.secret ? `<p><b>Secret.</b> ${esc(l.secret)}</p>` : ''}${l.encounter_hook ? `<p><b>Hook.</b> ${esc(l.encounter_hook)}</p>` : ''}
+    ${(l.npcs || []).length ? `<p><b>Who's there.</b> ${l.npcs.map(esc).join('. ')}</p>` : ''}
+    <button class="btn btn-gold" onclick="saveGeneratedLocation()">Keep it</button></div>`;
 }
 
 function saveGeneratedLocation() {
-  if (!lastGeneratedLocation) return;
-  const loc = lastGeneratedLocation;
-  const newLoc = {
-    id: Date.now(),
-    name: loc.name,
-    type: loc.type,
-    tags: [loc.type.toLowerCase(), loc.mood.toLowerCase().split('/')[0]],
-    desc: loc.description,
-    details: (loc.details||[]).join('\n'),
-    secret: loc.secret || '',
-    hook: loc.encounter_hook || ''
-  };
-  locations.push(newLoc);
-  if (typeof renderLocations === 'function') renderLocations();
+  const l = lastGeneratedLocation;
+  if (!l) return;
+  locations.unshift({ id: uniqueId(), name: l.name, type: l.type, desc: l.description,
+    notes: [(l.details || []).join('\n'), l.secret && 'Secret: ' + l.secret, l.encounter_hook && 'Hook: ' + l.encounter_hook, (l.npcs || []).length && 'Who\'s there: ' + l.npcs.join('. ')].filter(Boolean).join('\n') });
+  lastGeneratedLocation = null; toggleFold('loc-gen', false); document.getElementById('loc-gen-result').style.display = 'none';
+  renderLocations(); showToast(l.name + ' is saved', 'success');
   if (window.cloudSave) window.cloudSave();
-  const btn = document.querySelector('[onclick="saveGeneratedLocation()"]');
-  if (btn) { btn.textContent = '✅ Saved!'; setTimeout(()=>btn.textContent='💾 Save to Locations',2000); }
 }
