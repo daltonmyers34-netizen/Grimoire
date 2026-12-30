@@ -80,9 +80,12 @@ function findBody(e) {
   var o = e.o, go = function(label, js) { return '<button class="btn btn-ghost btn-sm" onclick="' + js + '">' + label + '</button>'; }, shut = "closeModal('find-modal');";
   if (e.k === 'Rule') return ruleHTML(o);
   if (e.k === 'Condition') return para(o);
-  if (e.k === 'Monster') return para(o.hp + ' HP, AC ' + o.ac + ', CR ' + o.cr + (o.creatureType ? ', ' + o.creatureType : '')) + statText({ type: 'enemy', name: o.name }) +
+  if (e.k === 'Monster') return para(o.hp + ' HP, AC ' + o.ac + ', CR ' + o.cr + (o.creatureType ? ', ' + o.creatureType : '')) + statBlock(o.name) +
     '<div class="chips mt-2">' + go('Add to the fight', shut + 'findAddMonster(\'' + esc(o.name.replace(/'/g, "\\'")) + '\')') + '</div>';
-  if (e.k === 'Spell') return para(cap(spellText(o))) + para(o.desc);
+  if (e.k === 'Spell') {
+    readSpell(o.name).then(function(t) { var b = document.getElementById('find-spell'); if (t && b) b.innerHTML = spellTextHTML(t); });
+    return para(cap(spellText(o))) + '<div id="find-spell">' + para(o.desc) + '</div>';
+  }
   if (e.k === 'Item') return para(o.desc) + (party.length ? '<div class="chips mt-2">' + party.map(function(p) { return go('Give to ' + esc(p.name), 'findGiveItem(this,\'' + esc(o.name.replace(/'/g, "\\'")) + '\',' + p.id + ')'); }).join('') + '</div>' : '');
   if (e.k === 'Hero') return '<div class="chips mt-2">' + go('Sheet', shut + 'editPlayer(' + o.id + ')') + go('Bag', shut + 'openInventoryModal(' + o.id + ')') + '</div>';
   if (e.k === 'Person') return para(o.desc) + para(o.personality) + '<div class="chips mt-2">' + go('Open', shut + 'showNPCDetail(' + o.id + ')') + '</div>';

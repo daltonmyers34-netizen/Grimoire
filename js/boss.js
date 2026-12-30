@@ -22,6 +22,7 @@ function maybeLegendaryResist(c, ability) {
 
 // ─── Reset on a fresh encounter ──────────────────────────────
 function resetBossState() {
+  freshMonsters();
   combatants.forEach(function(c) {
     if (c.legendaryResist && c.legendaryResist.max) c.legendaryResist.left = c.legendaryResist.max;
     (c.phases || []).forEach(function(p) { p.fired = false; });

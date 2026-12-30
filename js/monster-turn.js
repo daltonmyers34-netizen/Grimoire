@@ -1,0 +1,439 @@
+// ============================================================
+// A MONSTER'S TURN: its real numbers (MONSTER_STATS), the Act menu,
+// breath weapons and other things that catch several people, its spells,
+// and the editor for home-made creatures.
+// ============================================================
+
+// ── Whose numbers? ───────────────────────────────────────────
+var _statCache = {};
+// "Goblin 2" and "Goblin Sneak" are both goblins. A renamed creature keeps its numbers through c.base.
+function statsName(x) {
+  if (!x || (x.type === 'ally' && !x.base && party.some(function(p) { return p.name === x.name; }))) return '';
+  var n = baseCreatureName(typeof x === 'string' ? x : x.base || x.name).toLowerCase().trim();
+  if (!n) return '';
+  if (_statCache[n] !== undefined) return _statCache[n];
+  var best = '', score = 0;
+  Object.keys(MONSTER_STATS).forEach(function(k) {
+    var kl = k.toLowerCase(), at = (' ' + n + ' ').indexOf(' ' + kl + ' '); if (at < 0) return;
+    var last = at + kl.length === n.length, s = kl === n ? 1e4 : k.length + (last ? 100 : 0);
+    if (MONSTER_STATS[k].extra && !last) return; // "cat burglar" is not a cat
+    if (s > score) { score = s; best = k; }
+  });
+  return (_statCache[n] = best);
+}
+function statsFor(x) { return MONSTER_STATS[statsName(x)] || null; }
+
+// Give a creature on the table everything its stat block says. The words stay in the data file.
+function learnStats(c) {
+  var s = statsFor(c); if (!s) return false;
+  c.base = statsName(c);
+  var made = !c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; });
+  if (made && s.actions) c.actions = s.actions.map(function(a) { var o = JSON.parse(JSON.stringify(a)); delete o.text; return o; });
+  if (!made) return true;
+  if (s.multi > 1 && !c.multiattack) c.multiattack = s.multi;
+  if (s.legendary && !c.legendary) c.legendary = { max: s.legendary, used: 0 };
+  if (s.legendaryResist && !c.legendaryResist) c.legendaryResist = { max: s.legendaryResist, left: s.legendaryResist };
+  [['resist', s.resist], ['immune', s.immune], ['vuln', s.vuln], ['conditionImmune', s.noCond]].forEach(function(k) { if (k[1] && !(c[k[0]] || []).length) c[k[0]] = k[1].slice(); });
+  if (s.speed && !c.speed) c.speed = Math.max.apply(null, (s.speed.match(/\d+/g) || [30]).map(Number));
+  if (s.cr && !c.cr) c.cr = s.cr;
+  return true;
+}
+function crGuess(c) { var s = statsFor(c), n = crToNumber((s && s.cr) || c.cr || '1'); return n < 1 ? 0 : n < 5 ? 2 : n < 9 ? 4 : n < 13 ? 6 : n < 17 ? 8 : 10; }
+var AB_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+function monsterSave(c, ability) {
+  var s = statsFor(c); if (!s || !s.ab) return crGuess(c);
+  return s.saves && s.saves[ability] !== undefined ? s.saves[ability] : Math.floor((s.ab[AB_KEYS.indexOf(ability)] - 10) / 2);
+}
+function monsterCheck(c, key) {
+  var s = statsFor(c); if (!s || !s.ab) return Math.ceil(crGuess(c) / 2);
+  if (s.skills && s.skills[key] !== undefined) return s.skills[key];
+  return Math.floor((s.ab[AB_KEYS.indexOf(SKILL_ABILITY[key] || key)] - 10) / 2);
+}
+function hasMagicResistance(c) { var s = statsFor(c); return !!(s && (s.traits || []).some(function(t) { return t.name === 'Magic Resistance'; })); }
+
+// ── Its spells, as things it can do ──────────────────────────
+function spellAction(cast, name, ab) {
+  var s = findSpell(name); if (!s) return null;
+  var tier = 1 + ((cast.level || 1) >= 5) + ((cast.level || 1) >= 11) + ((cast.level || 1) >= 17), dice = s.dice || '';
+  if (!s.level && dice && s.kind !== 'heal') dice = dice.replace(/^(\d*)d/, function(m, n) { return (parseInt(n) || 1) * tier + 'd'; });
+  var a = { name: s.name, spell: true, level: s.level || 0, kind: 'other', range: s.range || 5, dice: dice, damageType: s.damageType || '', concentration: !!s.concentration, cost: /^(Shield|Counterspell|Hellish Rebuke|Feather Fall|Absorb Elements)$/.test(s.name) ? 'reaction' : spellCost(s) };
+  if (cast.daily && cast.daily[name]) a.perDay = cast.daily[name]; else if (cast.slots && a.level) a.slot = a.level;
+  if (s.applyCondition) a.applyCondition = s.applyCondition;
+  if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile') a.auto = true; }
+  else if (s.kind === 'heal') { a.kind = 'heal'; if (ab && !/[+-]/.test(dice)) a.dice = dice + '+' + Math.max(0, Math.floor((ab - 10) / 2)); }
+  else if (s.kind === 'save') {
+    a.kind = 'attack'; a.forcesSave = true; a.saveAbility = s.saveAbility || 'dex'; a.saveDC = cast.dc; a.saveHalf = !!dice && s.halfOnSave !== false && a.level > 0;
+    if (s.aoeFt) { a.area = { shape: s.aoeShape || 'sphere', ft: s.aoeFt }; if (!s.aoeShape) { if (s.range > 5) a.area.range = s.range; else a.area.self = true; } }
+  }
+  return a;
+}
+function monsterSpells(c) {
+  var s = statsFor(c); if (!s || !s.cast) return [];
+  var ab = s.ab && s.ab[AB_KEYS.indexOf(s.cast.ability)];
+  return s.cast.spells.map(function(n) { return spellAction(s.cast, n, ab); }).filter(Boolean);
+}
+function slotsLeft(c, lvl) { var s = statsFor(c), max = s && s.cast && s.cast.slots && s.cast.slots[lvl] || 0; return Math.max(0, max - ((c.castUsed || {})[lvl] || 0)); }
+
+// Why this one can't be used just now. The DM can press it anyway.
+function spentWhy(c, a) {
+  var used = (c.used || {})[a.name] || 0;
+  if (a.recharge && used) return a.recharge > 5 ? 'used, a 6 brings it back' : 'used, a ' + a.recharge + ' or more brings it back';
+  if (a.perDay && used >= a.perDay) return 'used up for today';
+  if (a.slot && !slotsLeft(c, a.slot)) return 'no level ' + a.slot + ' slots left';
+  if (a.cost === 'legendary' && c.legendary && (c.legendary.used || 0) + (a.legCost || 1) > c.legendary.max) return 'not enough legendary actions left';
+  return '';
+}
+function markUsed(c, a) {
+  if (a.recharge || a.perDay) { c.used = c.used || {}; c.used[a.name] = (c.used[a.name] || 0) + 1; }
+  if (a.slot) { c.castUsed = c.castUsed || {}; c.castUsed[a.slot] = (c.castUsed[a.slot] || 0) + 1; }
+}
+// Top of its turn: roll to see if the breath weapon is back
+function rechargeRolls(c) {
+  (c.actions || []).forEach(function(a) {
+    if (!a.recharge || !c.used || !c.used[a.name]) return;
+    var d = 1 + Math.floor(Math.random() * 6), back = d >= a.recharge; if (back) delete c.used[a.name];
+    showToast(c.name + ' rolled a ' + d + ' for ' + a.name + (back ? '. It\'s ready again.' : '. Not back yet.'), back ? 'warn' : 'info', 5000);
+  });
+}
+function freshMonsters() { combatants.forEach(function(c) { delete c.used; delete c.castUsed; }); }
+
+// ── The Act menu ─────────────────────────────────────────────
+function areaText(r) { return !r ? '' : r.shape === 'cone' ? r.ft + ' ft cone' : r.shape === 'line' ? r.ft + ' ft line' : r.self ? 'everyone within ' + r.ft + ' ft' : r.ft + ' ft around a point'; }
+function actionLine(a) {
+  var bits = [];
+  if (a.cost === 'legendary') { if (a.legCost > 1) bits.push('costs ' + a.legCost); } else if (a.cost === 'bonus') bits.push('bonus action'); else if (a.cost === 'reaction') bits.push('reaction');
+  if (a.kind === 'heal') bits.push('heals ' + (a.dice || ''));
+  else if (a.kind === 'other') { var full = a.spell ? spellText(findSpell(a.name) || {}) : ''; if (full) bits.push(full); }
+  else {
+    if (a.forcesSave) bits.push((ABILITY[low(a.saveAbility)] || a.saveAbility) + ' save, DC ' + a.saveDC); else if (!a.auto) bits.push(signed(a.bonus) + ' to hit');
+    if (a.dice) bits.push(a.dice + (a.damageType ? ' ' + a.damageType : '') + (a.saveHalf ? ', half on a save' : ''));
+    (a.riderDamage || []).forEach(function(r) { bits.push('plus ' + r.dice + ' ' + r.type); });
+    if (a.onHitSave) bits.push('plus ' + a.onHitSave.dice + ' ' + a.onHitSave.type + ' (' + ABILITY[a.onHitSave.ability] + ' save)');
+    if (a.applyCondition) bits.push(low(a.applyCondition));
+    bits.push(a.area ? areaText(a.area) : (a.range || 5) + ' ft' + (a.thrown ? ', or thrown ' + a.thrown + ' ft' : ''));
+  }
+  return bits.filter(Boolean).join(', ');
+}
+function actRow(c, a, i) {
+  var why = spentWhy(c, a);
+  return '<button class="pick-row' + (why ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>';
+}
+function dmOpenActMenu(combatantId) {
+  var c = combatants.find(function(x) { return x.id === combatantId; });
+  if (!c) return;
+  var pc = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
+  if (!pc && (!c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; }))) learnStats(c); // creatures from before the stat blocks
+  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), all = own.concat(spells);
+  if (!all.length) { dmEditActions(combatantId); return; }
+  window.__dmActActions = all;
+  var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
+  if (combatActive) {
+    info.push(left ? left + (left === 1 ? ' action' : ' actions') : 'No action left');
+    if (per > 1 && left) info.push(tu.attacksMade ? per - tu.attacksMade + ' more ' + (per - tu.attacksMade === 1 ? 'attack' : 'attacks') + ' in it' : per + ' attacks each');
+    info.push(tu.bonus ? 'bonus action used' : 'bonus action free');
+  }
+  var rows = function(test) { return all.map(function(a, i) { return test(a) ? actRow(c, a, i) : ''; }).join(''); };
+  var leg = c.legendary && all.some(function(a) { return a.cost === 'legendary'; }) ? '<div class="act-head">Legendary actions, ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' of ' + c.legendary.max + ' left</div>' + rows(function(a) { return a.cost === 'legendary'; }) : '';
+  var levels = spells.map(function(a) { return a.level; }).filter(function(l, i, z) { return z.indexOf(l) === i; }).sort(), cast = s && s.cast;
+  var book = !spells.length ? '' : '<details class="act-spells"' + (own.length < 3 ? ' open' : '') + '><summary>Spells, save DC ' + cast.dc + ', ' + signed(cast.hit) + ' to hit</summary>' + levels.map(function(l) {
+    return '<div class="act-head">' + (l ? 'Level ' + l + (cast.slots && cast.slots[l] ? ', ' + slotsLeft(c, l) + ' of ' + cast.slots[l] + ' slots left' : '') : 'Any time') + '</div>' + rows(function(a) { return a.spell && a.level === l && (a.kind !== 'other' || a.applyCondition); }) +
+      // Light, Mage Hand and the rest: there if needed, out of the way
+      '<div class="chips">' + all.map(function(a, i) { return a.spell && a.level === l && a.kind === 'other' && !a.applyCondition ? '<button class="btn btn-ghost btn-sm' + (spentWhy(c, a) ? ' dim' : '') + '" title="' + esc(cap(actionLine(a))) + '" onclick="dmRunAction(' + c.id + ',' + i + ')">' + esc(a.name) + '</button>' : ''; }).join('') + '</div>';
+  }).join('') + '</details>';
+  popup('dm-act-modal', 540, 2600, '<div class="fold-row" style="align-items:center;margin-bottom:10px;"><h3 class="grow" style="margin:0;">' + esc(c.name) + '</h3>' +
+    (pc ? '' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'dm-act-modal\');dmEditActions(' + combatantId + ')">Edit</button>') + '</div>' +
+    (info.length ? '<div class="note" style="margin-bottom:10px;">' + info.join(', ') + (s && s.multiText && mine ? '. ' + esc(s.multiText) : '') + '</div>' : '') +
+    '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (mine || !combatActive ? leg : '') +
+    (combatActive ? '<div class="chips mt-3">' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
+      : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
+    '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
+    (combatActive ? '<button class="btn btn-ghost" onclick="dmGrantAction(' + combatantId + ')">One more action</button><button class="btn btn-ghost" onclick="dmResetEconomy(' + combatantId + ')">Start turn over</button>' : '') +
+    '<span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'dm-act-modal\')">Close</button></div>');
+}
+function dmRunAction(id, i, targetId) {
+  var a = (window.__dmActActions || [])[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
+  if (a.kind === 'other') return dmUseOther(c, a);
+  if (a.forcesSave) return dmAimArea(id, i, targetId);
+  if (targetId) return dmExecuteAction(id, targetId, i);
+  dmPickTarget(id, i);
+}
+// Universal combat actions for any creature the DM runs (Dodge/Dash/Disengage/Ready).
+function dmMonsterAction(combatantId, key) {
+  var c = combatants.find(function(x) { return x.id === combatantId; }); if (!c) return;
+  if (combatActive && !actionAvailable(c, 'action')) { showToast(c.name + ' has no action left', 'warn'); return; }
+  if (key === 'Ready') {
+    popup('dm-act-modal', 440, 2600, '<h3>' + esc(c.name) + ' waits</h3><div class="field-group"><label for="rd-what">What will it do?</label><input id="rd-what" placeholder="Bite the first one through the door"></div>' +
+      '<div class="field-group mt-2"><label for="rd-when">When?</label><input id="rd-when" placeholder="Someone opens it"></div>' +
+      '<div class="modal-btns"><button class="btn btn-gold" onclick="dmReady(' + combatantId + ')">Ready it</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + combatantId + ')">Back</button></div>');
+    document.getElementById('rd-what').focus(); return;
+  }
+  snapshotBeforeAction(c.name + (key === 'Dodge' ? ' dodging' : key === 'Dash' ? ' dashing' : ' disengaging'));
+  if (combatActive) spendActionFor(c, 'action');
+  var add = { Dodge: 'Dodging', Disengage: 'Disengaged' }[key]; c.conditions = c.conditions || [];
+  if (add && c.conditions.indexOf(add) < 0) c.conditions.push(add);
+  if (key === 'Dash') { var tu = ensureTurnUsed(c); tu.dashed = (Number(tu.dashed) || 0) + 1; }
+  var line = c.name + (key === 'Dodge' ? ' is dodging' : key === 'Dash' ? ' is dashing' : ' disengaged');
+  logCombat(line, 'info'); showToast(line, 'info'); shut('dm-act-modal'); renderCombatants(); syncCombatState();
+}
+function dmReady(id) {
+  var c = combatants.find(function(x) { return x.id === id; }), act = document.getElementById('rd-what').value.trim(), when = document.getElementById('rd-when').value.trim(); if (!c) return;
+  if (!act) { document.getElementById('rd-what').focus(); return; }
+  snapshotBeforeAction(c.name + ' readying'); if (combatActive) spendActionFor(c, 'action');
+  c.readied = { action: act, trigger: when };
+  logCombat(c.name + ' is waiting for something', 'info', act + (when ? ', when ' + low(when) : '')); shut('dm-act-modal'); renderCombatants(); syncCombatState();
+}
+
+function dmPickTarget(attackerId, actionIdx) {
+  var a = (window.__dmActActions || [])[actionIdx], attacker = combatants.find(function(x) { return x.id === attackerId; });
+  if (!a || !attacker) return;
+  var from = (mapState.tokens || {})[attackerId], reach = a.thrown || parseInt(a.range) || 5, heal = a.kind === 'heal';
+  // Whoever they'd most likely pick comes first: the other side, in reach, nearest
+  var list = combatants.filter(function(t) { return heal ? t.type === attacker.type || t.type === 'ally' : t.id !== attackerId && t.hp > 0; }).map(function(t) {
+    var to = (mapState.tokens || {})[t.id], ft = from && to ? dmDistFt(from, to) : null;
+    return { t: t, ft: ft, far: ft !== null && ft > reach, same: t.type === attacker.type };
+  }).sort(function(x, y) { return (heal ? y.same - x.same : x.same - y.same) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
+  popup('dm-act-modal', 440, 2600, '<h3>' + esc(a.name) + ' on whom?</h3>' + list.map(function(x) {
+    return '<button class="pick-row' + (x.far ? ' far' : '') + '" onclick="dmExecuteAction(' + attackerId + ',' + x.t.id + ',' + actionIdx + ')"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
+      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + x.t.ac, x.ft === null ? '' : x.ft + ' ft' + (x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></button>';
+  }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + attackerId + ')">Back</button></div>');
+}
+
+// ── Things that make people save: breath, gazes, blasts ──────
+var _aim = null; // { id, i, a, aims[], at, on{} }
+function sayNames(list) { return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; }
+// Every sensible way to point it, best first: most of the other side, fewest friends
+function areaAims(c, a) {
+  var tok = mapState.tokens || {}, from = tok[c.id], r = a.area, live = combatants.filter(function(t) { return t.id !== c.id && t.hp > 0; });
+  var other = function(t) { return t.type !== c.type; };
+  if (!from || !r) return [];
+  var shape = { aoeFt: r.ft, aoeShape: r.shape }, spots = [];
+  if (r.self) spots.push({ at: from, name: '' });
+  else {
+    var foes = live.filter(function(t) { return other(t) && tok[t.id]; });
+    foes.forEach(function(t, i) {
+      spots.push({ at: tok[t.id], name: (r.shape === 'sphere' ? 'On ' : 'Toward ') + t.name });
+      if (r.shape === 'sphere') foes.slice(i + 1).forEach(function(u) { spots.push({ at: { x: Math.round((tok[t.id].x + tok[u.id].x) / 2), y: Math.round((tok[t.id].y + tok[u.id].y) / 2) }, name: 'Between ' + t.name + ' and ' + u.name }); });
+    });
+  }
+  var seen = {};
+  return spots.map(function(s) {
+    var hit = aoeTargetsFor(shape, from, s.at, live).filter(function(t) { return !r.foes || other(t); }), n = hit.filter(other).length;
+    return { at: { x: s.at.x, y: s.at.y }, name: s.name, hit: hit.map(function(t) { return t.id; }), foes: n, far: r.range ? dmDistFt(from, s.at) > r.range : false, score: n - (hit.length - n) * 1.5 };
+  }).filter(function(s) { var k = s.hit.slice().sort().join(); if (seen[k]) return false; return (seen[k] = true); })
+    .sort(function(x, y) { return x.far - y.far || y.score - x.score; }).slice(0, 6);
+}
+function dmAimArea(id, i, targetId) {
+  var a = window.__dmActActions[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
+  var aims = areaAims(c, a), on = {};
+  if (aims.length) aims[0].hit.forEach(function(t) { on[t] = 1; });
+  else if (a.area) combatants.forEach(function(t) { if (t.type !== c.type && t.hp > 0) on[t.id] = 1; }); // no map: everyone, and the DM unticks
+  else if (targetId) on[targetId] = 1;
+  _aim = { id: id, i: i, a: a, aims: aims, at: aims[0] && aims[0].at, on: on };
+  drawAim();
+}
+function drawAim() {
+  var a = _aim.a, c = combatants.find(function(x) { return x.id === _aim.id; }), tok = mapState.tokens || {}, from = tok[c.id], old = document.getElementById('area-dmg'), typed = old ? old.value : '';
+  var list = combatants.filter(function(t) { return t.hp > 0 && (t.id !== c.id); }).map(function(t) { return { t: t, on: !!_aim.on[t.id], ft: from && tok[t.id] ? dmDistFt(from, tok[t.id]) : null }; })
+    .sort(function(x, y) { return (y.on - x.on) || (x.t.type === c.type) - (y.t.type === c.type) || (x.ft || 0) - (y.ft || 0); });
+  var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
+  popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(cap(actionLine(a))) + '.</p>' +
+    (_aim.aims.length > 1 ? '<div class="chips" style="margin-bottom:12px;">' + _aim.aims.map(function(s, n) { return '<button class="btn btn-sm ' + (s.at === _aim.at ? 'btn-on' : 'btn-ghost') + '" onclick="aimAt(' + n + ')">' + esc(s.name) + (s.far ? ', too far' : '') + '</button>'; }).join('') + '</div>' : '') +
+    '<div class="aim-list">' + list.map(function(x) {
+      return '<label class="aim-row' + (x.on ? ' on' : '') + '"><input type="checkbox"' + (x.on ? ' checked' : '') + ' onchange="aimTick(' + x.t.id + ',this.checked)"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
+        [x.t.hp + ' of ' + x.t.maxHp + ' HP', x.ft === null ? '' : x.ft + ' ft'].filter(Boolean).join(', ') + '</span></label>';
+    }).join('') + '</div>' +
+    (a.dice ? '<div class="fold-row mt-3" style="align-items:center;"><label for="area-dmg" class="grow">Damage, <b>' + esc(a.dice) + '</b></label><input id="area-dmg" type="number" min="0" style="flex:0 0 92px;font-size:22px;text-align:center;" value="' + esc(typed) + '"><button class="btn btn-ghost" onclick="document.getElementById(\'area-dmg\').value=rollDiceExpr(\'' + esc(a.dice) + '\').total">Roll for me</button></div>' : '') +
+    (full && full.text ? '<details class="mt-2"><summary>What it says</summary><p>' + esc(full.text) + '</p></details>' : '') +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="dmFireArea()">' + (a.spell ? 'Cast it' : 'Do it') + '</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
+}
+function aimAt(n) { var s = _aim.aims[n]; _aim.at = s.at; _aim.on = {}; s.hit.forEach(function(t) { _aim.on[t] = 1; }); drawAim(); }
+function aimTick(id, on) { if (on) _aim.on[id] = 1; else delete _aim.on[id]; var i = event && event.target; if (i) i.closest('.aim-row').classList.toggle('on', on); }
+function dmFireArea() {
+  var A = _aim, a = A.a, c = combatants.find(function(x) { return x.id === A.id; }), who = combatants.filter(function(t) { return A.on[t.id] && t.hp > 0; }), box = document.getElementById('area-dmg'); if (!c) return;
+  if (!who.length) { showToast('Tick who gets caught in it', 'info'); return; }
+  var amount = !a.dice ? 0 : box && box.value !== '' ? Math.max(0, parseInt(box.value, 10) || 0) : rollDiceExpr(a.dice).total;
+  if (!combatantCanAct(c).ok) { showToast(c.name + ' can\'t act: ' + low(combatantCanAct(c).reason), 'warn'); return; }
+  snapshotBeforeAction(c.name + "'s " + a.name);
+  if (payFor(c, a, 'dm') === false) return;
+  shut('dm-act-modal');
+  if (a.spell && a.concentration) startConcentrating(c, a.name);
+  var tok = mapState.tokens || {}, from = tok[c.id], shape = a.area ? a.area.shape : '';
+  if (a.area && from && A.at) markBlast(shape, from, A.at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '');
+  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + ' on ' + sayNames(who.map(function(t) { return t.name; })), 'damage', a.dice ? amount + ' ' + (a.damageType || '') + ' before saves' : '');
+  // The table sees it land first, then the saves decide what it did
+  window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
+    aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && A.at ? A.at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
+  renderCombatants(); renderMap();
+  askSaves(who, a, amount, c);
+}
+// Heroes roll on their phones, everyone else in the DM's roll box
+function askSaves(who, a, amount, c) {
+  var meta = function() {
+    var m = { source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
+    if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
+    if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: (a.riderDamage || []).map(function(r) { return { amount: rollDiceExpr(r.dice).total, type: r.type }; }) };
+    return m;
+  };
+  var heroes = who.filter(function(t) { return t.type === 'ally' && party.some(function(p) { return p.name === t.name; }); }), rest = who.filter(function(t) { return heroes.indexOf(t) < 0; });
+  heroes.forEach(function(t) { promptSave(t, a.saveAbility, a.saveDC, meta()); });
+  if (heroes.length) showToast(sayNames(heroes.map(function(t) { return t.name; })) + (heroes.length === 1 ? ' has' : ' have') + ' to make a ' + ABILITY[low(a.saveAbility)] + ' save. Their phones are asking.', 'info', 5000);
+  if (rest.length) requestRolls(a.name + ': ' + ABILITY[low(a.saveAbility)] + ' saves, DC ' + a.saveDC, rest.map(function(t) { return { id: String(t.id), label: t.name, sub: signed(saveBonusFor(t, low(a.saveAbility))), adv: saveAdvFor(t, a.spell) }; }), function(r) {
+    var all = []; rest.forEach(function(t) { var now = combatants.find(function(x) { return x.id === t.id; }); if (!now) return; window.lastActionResult = null; resolveSaveOutcome(now, low(a.saveAbility), a.saveDC, r[String(t.id)], meta()); if (window.lastActionResult) all = all.concat(window.lastActionResult.targets || []); });
+    if (all.length) { window.lastActionResult = { id: uniqueId(), kind: 'spell', after: true, caster: c.name, spellName: a.name, damageType: a.damageType || '', targets: all, notes: [], ts: new Date().toISOString() }; renderCombatants(); }
+  });
+}
+// The shape stays on the map until the next turn, or as long as they concentrate on it
+var BLAST_COLORS = { fire: '255,120,30', cold: '140,205,255', lightning: '150,180,255', thunder: '190,190,215', acid: '150,205,60', poison: '110,180,70', necrotic: '130,95,160', radiant: '255,220,120', psychic: '225,120,190', force: '175,150,255' };
+function markBlast(shape, from, at, ft, type, hold) {
+  var p = { id: uniqueId(), kind: 'aoe', x: at.x, y: at.y, r: Math.max(1, Math.round(ft / 5)), color: BLAST_COLORS[type] || '200,170,120' };
+  if (shape === 'cone' || shape === 'line') { p.shape = shape; p.x = from.x; p.y = from.y; p.tx = at.x; p.ty = at.y; }
+  if (hold) p.hold = hold; else p.brief = true;
+  (mapState.props = mapState.props || []).push(p);
+}
+function clearBlasts(hold) { if (mapState.props) mapState.props = mapState.props.filter(function(p) { return !(p.kind === 'aoe' && (hold ? p.hold === hold : p.brief)); }); }
+function startConcentrating(c, name) {
+  if (c.concentrating) { dropLinkedConditions(c.name, c.concentrating); logCombat(c.name + ' let go of ' + c.concentrating, 'info'); }
+  c.concentrating = name;
+}
+// Buffs, moves and everything else with no dice in it
+function dmUseOther(c, a) {
+  snapshotBeforeAction(c.name + "'s " + a.name);
+  if (payFor(c, a, 'dm') === false) return;
+  shut('dm-act-modal');
+  if (a.concentration) startConcentrating(c, a.name);
+  if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition]) sufferCondition(c, a.applyCondition, { link: a.concentration ? { caster: c.name, spell: a.name } : null });
+  if (a.name === 'Shield') sufferCondition(c, 'Shielded', {});
+  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info');
+  var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
+  showToast(full && full.text ? full.text : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);
+  if (a.spell) window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, spell: true, slotLevel: a.level || 0, damageType: '', targets: [], notes: [], ts: new Date().toISOString() };
+  renderCombatants(); if (window.cloudSave) window.cloudSave();
+}
+
+// ── Suggest a move ───────────────────────────────────────────
+// Focus on whoever is nearly down, count how many a breath catches, stay out of reach when it can,
+// and patch up a badly hurt friend when there's nothing to hit.
+function dmSuggestTactics(combatantId) {
+  var c = combatants.find(function(x) { return x.id === combatantId; }), box = document.getElementById('dm-tactics-box'); if (!c || !box) return;
+  var acts = window.__dmActActions || [], pos = (mapState.tokens || {})[combatantId], mult = Math.max(1, c.multiattack || 1), best = null;
+  var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
+  var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? dmDistFt(pos, p) : null; };
+  acts.forEach(function(a, i) {
+    if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || spentWhy(c, a)) return;
+    if (a.area) {
+      var aim = areaAims(c, a)[0]; if (!aim || aim.far || !aim.foes) return;
+      var each = (avgDiceExpr(a.dice) || 12) * 0.75, s0 = 1000 + each * aim.score * 1.3 - (a.level || 0) * 2;
+      if (!best || s0 > best.score) best = { score: s0, i: i, a: a, n: aim.foes, t: foes.find(function(t) { return aim.hit.indexOf(t.id) >= 0; }), why: ['catches ' + (aim.foes === 1 ? 'one of them' : aim.foes + ' of them')] };
+      return;
+    }
+    var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgDiceExpr(a.dice) || 8) * (melee ? mult : 1);
+    foes.forEach(function(t) {
+      var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);
+      var s = (near ? 1000 : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + (t.hp <= exp ? 40 : 0) + exp + (ctx.net || 0) * 8;
+      if (best && s <= best.score) return;
+      var low1 = foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).sort(function(x, y) { return x.hp - y.hp; })[0];
+      best = { score: s, i: i, a: a, t: t, why: [near ? (low1 === t && foes.length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp ? 'likely to drop them' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
+    });
+  });
+  if (!best) acts.forEach(function(a, i) {
+    var hurt = a.kind === 'heal' && !spentWhy(c, a) && combatants.filter(function(t) { return t.type === c.type && t.hp > 0 && t.hp < t.maxHp * 0.5; }).sort(function(x, y) { return x.hp / x.maxHp - y.hp / y.maxHp; })[0];
+    if (hurt && !best) best = { i: i, a: a, t: hurt, why: ['badly hurt, ' + hurt.hp + ' of ' + hurt.maxHp + ' HP'] };
+  });
+  box.innerHTML = !best ? '<div class="note" style="margin-bottom:10px;">Nobody to go after.</div>'
+    : '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>' + esc(best.a.name + (best.n > 1 ? '' : ' on ' + best.t.name)) + '</b><small>' + esc(cap(best.why.join(', '))) + '</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',' + best.i + ',' + best.t.id + ')">Do it</button></div>';
+}
+
+// ── The stat block, for reading ──────────────────────────────
+function statBlock(x) {
+  var s = statsFor(x), P = function(b, t) { return t ? '<p><b>' + esc(b) + '.</b> ' + esc(t) + '</p>' : ''; }, own = typeof x === 'object' && x.actions;
+  if (!s) return (own || []).map(function(a) { return P(a.name, cap(actionLine(a))); }).join('');
+  var list = function(o) { return o && Object.keys(o).map(function(k) { return cap((ABILITY[k] || k.replace(/_/g, ' ')).toLowerCase()) + ' ' + signed(o[k]); }).join(', '); };
+  var acts = own && own.length ? own.map(function(a) { var f = (s.actions || []).find(function(y) { return y.name === a.name && (y.cost || '') === (a.cost || ''); }); return Object.assign({}, a, { text: f && f.text }); }) : s.actions || [];
+  var A = function(a) { return P(a.name + (a.recharge ? ' (recharge ' + (a.recharge < 6 ? a.recharge + ' to 6' : '6') + ')' : a.perDay ? ' (' + a.perDay + ' a day)' : ''), (a.kind === 'other' || a.forcesSave) && a.text ? a.text : [cap(actionLine(a)), a.text].filter(Boolean).join('. ')); };
+  var leg = acts.filter(function(a) { return a.cost === 'legendary'; });
+  return (s.ab ? '<table class="ab-table"><tr>' + AB_KEYS.map(function(k) { return '<th>' + k.toUpperCase() + '</th>'; }).join('') + '</tr><tr>' + s.ab.map(function(n) { return '<td>' + n + ' (' + signed(Math.floor((n - 10) / 2)) + ')</td>'; }).join('') + '</tr></table>' : '') +
+    P('Speed', s.speed) + P('Saves', list(s.saves)) + P('Skills', list(s.skills)) + P('Resists', (s.resist || []).join(', ')) + P('Immune to', (s.immune || []).concat(s.noCond || []).join(', ').toLowerCase()) + P('Weak to', (s.vuln || []).join(', ')) + (s.note ? '<p>' + esc(s.note) + '.</p>' : '') +
+    P('Senses', s.senses) + P('Speaks', s.languages) + (s.legendaryResist ? P('Legendary resistance', s.legendaryResist + ' a day: turns a failed save into a good one') : '') + P('Attacks', s.multiText) +
+    acts.filter(function(a) { return a.cost !== 'legendary'; }).map(A).join('') +
+    (s.cast ? P('Spells', 'save DC ' + s.cast.dc + ', ' + signed(s.cast.hit) + ' to hit. ' + s.cast.spells.map(function(n) { return n + (s.cast.daily && s.cast.daily[n] ? ' (' + s.cast.daily[n] + ' a day)' : ''); }).join(', ')) : '') +
+    (s.traits || []).map(function(t) { return P(t.name, t.text); }).join('') + (s.reactions || []).map(function(t) { return P(t.name + ' (reaction)', t.text); }).join('') +
+    (leg.length ? '<div class="act-head">Legendary actions, ' + s.legendary + ' a round</div>' + leg.map(A).join('') : '');
+}
+
+// ── The editor ───────────────────────────────────────────────
+var AREA_KINDS = [['', 'One creature'], ['cone', 'Cone'], ['line', 'Line'], ['ball', 'Blast at a point'], ['self', 'All around it']];
+function dmEditActions(combatantId) {
+  var c = combatants.find(function(x) { return x.id === combatantId; });
+  if (!c) return;
+  shut('dm-act-modal'); if (c.type !== 'ally') learnStats(c);
+  var num = function(id, label, v, max) { return '<div class="field-group"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="number" min="0" max="' + max + '" value="' + v + '"></div>'; };
+  window.__aeWas = (c.actions || []).slice();
+  popup('dm-actedit-modal', 840, 2650, '<h3>' + esc(c.name) + '</h3>' +
+    '<div class="ae-row ae-head"><span>Name</span><span>Does</span><span>Reach</span><span>To hit</span><span>Dice</span><span>Damage</span><span>Costs</span><span></span></div>' +
+    '<div id="ae-rows">' + ((c.actions || []).length ? c.actions : [{ bonus: 4 }]).map(aeRow).join('') + '</div>' +
+    '<button class="btn btn-ghost btn-sm mt-2" onclick="dmAddActionRow()">Add another</button>' +
+    '<div class="grid-3 mt-3"><div class="field-group"><label for="ae-creaturetype">Kind of creature</label><select id="ae-creaturetype">' +
+      ['', 'aberration','beast','celestial','construct','dragon','elemental','fey','fiend','giant','humanoid','monstrosity','ooze','plant','undead'].map(function(t) { return '<option value="' + t + '"' + ((c.creatureType || '') === t ? ' selected' : '') + '>' + (t ? cap(t) : 'Not set') + '</option>'; }).join('') + '</select></div>' +
+    '<div class="field-group"><label for="ae-look">Looks like, in 3D</label><input id="ae-look" list="ae-looks" value="' + esc(c.look || '') + '" placeholder="' + esc(baseCreatureName(c.name)) + '"><datalist id="ae-looks">' + MONSTER_DB.map(function(m) { return '<option value="' + esc(m.name) + '">'; }).join('') + '</datalist></div>' +
+    num('ae-multi', 'Attacks per action', c.multiattack || 1, 7) + '</div>' +
+    '<div class="field-group mt-2" style="max-width:320px;"><label for="ae-owner">A player runs it (a summon or pet)</label><input id="ae-owner" list="ae-heroes" value="' + esc(c.owner || '') + '" placeholder="Nobody, you do"><datalist id="ae-heroes">' + party.map(function(p) { return '<option value="' + esc(p.name) + '">'; }).join('') + '</datalist></div>' +
+    '<details class="mt-3"' + (c.legendary || c.legendaryResist || (c.lairActions || []).length || (c.phases || []).length ? ' open' : '') + '><summary>It\'s a boss</summary>' +
+      '<div class="grid-2 mt-2">' + num('ae-legmax', 'Legendary actions a round', (c.legendary && c.legendary.max) || 0, 5) + num('ae-legres', 'Legendary resistances a day', (c.legendaryResist && c.legendaryResist.max) || 0, 9) + '</div>' +
+      '<div class="field-group mt-2"><label for="ae-lair">Lair actions, one a line. You\'re offered them at the top of each round.</label><textarea id="ae-lair" placeholder="Roots grab everyone within 15 ft, Strength save DC 15">' + esc((c.lairActions || []).join('\n')) + '</textarea></div>' +
+      '<div class="field-group mt-2"><label for="ae-phases">When its HP drops to this percent, remind me</label><textarea id="ae-phases" placeholder="50: takes to the air and breathes fire&#10;25: attacks with advantage from here on">' + esc((c.phases || []).map(function(p) { return p.pct + ': ' + p.note; }).join('\n')) + '</textarea></div>' +
+    '</details><div class="modal-btns"><button class="btn btn-gold" onclick="dmSaveActions(' + combatantId + ')">Save</button><button class="btn btn-ghost" onclick="shut(\'dm-actedit-modal\')">Cancel</button></div>', function() {});
+}
+function aeRow(a, n) {
+  var opt = function(v, t, on) { return '<option value="' + v + '"' + (on ? ' selected' : '') + '>' + t + '</option>'; }, kind = a.kind === 'heal' ? 'heal' : a.kind === 'other' ? 'other' : a.forcesSave ? 'save' : 'attack', ar = a.area ? (a.area.shape === 'sphere' ? (a.area.self ? 'self' : 'ball') : a.area.shape) : '';
+  return '<div class="ae-item" data-was="' + (n === undefined ? '' : n) + '" data-kind="' + kind + '"><div class="ae-row"><input class="ae-name" aria-label="Name" value="' + esc(a.name || '') + '" placeholder="Bite">' +
+    '<select class="ae-kind" aria-label="What it does" onchange="this.closest(\'.ae-item\').dataset.kind=this.value">' + opt('attack', 'Attack', kind === 'attack') + opt('save', 'They save', kind === 'save') + opt('heal', 'Heal', kind === 'heal') + opt('other', 'Other', kind === 'other') + '</select>' +
+    '<input class="ae-range" type="number" aria-label="Reach in feet" value="' + (a.range || (a.area && a.area.range) || 5) + '"><input class="ae-bonus" type="number" aria-label="To hit" value="' + (a.bonus || 0) + '">' +
+    '<input class="ae-dice" aria-label="Dice" value="' + esc(a.dice || '') + '" placeholder="2d6+3">' +
+    '<select class="ae-type" aria-label="Damage type">' + opt('', 'Any', !a.damageType) + DAMAGE_TYPES.map(function(t) { return opt(t, cap(t), a.damageType === t); }).join('') + '</select>' +
+    '<select class="ae-cost" aria-label="Costs">' + opt('action', 'Action', !a.cost || a.cost === 'action') + opt('bonus', 'Bonus', a.cost === 'bonus') + opt('legendary', 'Legendary', a.cost === 'legendary') + opt('reaction', 'Reaction', a.cost === 'reaction') + '</select>' +
+    '<button class="x" aria-label="Remove this" onclick="this.closest(\'.ae-item\').remove()">✕</button></div>' +
+    '<div class="ae-save"><select class="ae-ab" aria-label="Which save">' + AB_KEYS.map(function(k) { return opt(k, ABILITY[k] + ' save', low(a.saveAbility || 'dex') === k); }).join('') + '</select><label>DC <input class="ae-dc" type="number" value="' + (a.saveDC || 13) + '"></label>' +
+    '<select class="ae-shape" aria-label="Who it catches">' + AREA_KINDS.map(function(k) { return opt(k[0], k[1], ar === k[0]); }).join('') + '</select><label><input class="ae-ft" type="number" step="5" value="' + ((a.area && a.area.ft) || 15) + '"> ft</label>' +
+    '<select class="ae-half" aria-label="On a good save">' + opt('1', 'Half on a save', a.saveHalf !== false && (a.saveHalf || !a.name)) + opt('', 'Nothing on a save', a.name && !a.saveHalf) + '</select>' +
+    '<select class="ae-cond" aria-label="On a failed save">' + opt('', 'No condition', !a.applyCondition) + ['Prone', 'Poisoned', 'Blinded', 'Restrained', 'Grappled', 'Paralyzed', 'Stunned', 'Unconscious', 'Incapacitated', 'Frightened', 'Charmed', 'Petrified', 'Slowed'].map(function(k) { return opt(k, k, a.applyCondition === k); }).join('') + '</select>' +
+    '<select class="ae-back" aria-label="How often">' + opt('', 'Any time', !a.recharge && !a.perDay) + opt('r5', 'Back on a 5 or 6', a.recharge && a.recharge < 6) + opt('r6', 'Back on a 6', a.recharge === 6) + opt('d1', 'Once a day', a.perDay === 1) + (a.perDay > 1 ? opt('d' + a.perDay, a.perDay + ' a day', true) : '') + '</select></div></div>';
+}
+function dmAddActionRow() {
+  var rows = document.getElementById('ae-rows'); rows.insertAdjacentHTML('beforeend', aeRow({ bonus: 4 }));
+  rows.lastElementChild.querySelector('input').focus();
+}
+function readActionRow(row) {
+  var g = function(k) { return row.querySelector('.ae-' + k).value.trim(); }, name = g('name'); if (!name) return null;
+  // Start from what it was, so poison, riders and the like survive an edit
+  var was = row.dataset.was !== '' ? window.__aeWas[+row.dataset.was] : null, kind = g('kind'), dice = g('dice'), a = Object.assign({}, was || {}, { name: name, kind: kind === 'save' ? 'attack' : kind, bonus: parseInt(g('bonus')) || 0, dice: dice });
+  delete a.improvised; delete a.cost; if (g('cost') !== 'action') a.cost = g('cost');
+  if (kind === 'attack' && !dice && !(was && was.noDamage)) a.dice = '1d6'; if (dice) delete a.noDamage;
+  if (kind === 'heal' && !dice) a.dice = '1d8';
+  a.damageType = g('type') || (kind === 'attack' || kind === 'save' ? inferDamageType(name) : ''); if (!a.damageType) delete a.damageType;
+  if (!a.dice) delete a.dice;
+  a.range = parseInt(g('range')) || 5; if (was && !was.range && a.range === ((was.area && was.area.range) || 5)) delete a.range;
+  if (kind === 'other') delete a.bonus;
+  if (kind !== 'save') { ['forcesSave', 'area', 'saveHalf'].forEach(function(k) { delete a[k]; }); if (was && was.forcesSave) ['saveAbility', 'saveDC', 'applyCondition', 'saveDuration', 'recharge', 'perDay'].forEach(function(k) { delete a[k]; }); return a; }
+  delete a.bonus; delete a.onHitSave;
+  a.forcesSave = true; a.saveAbility = g('ab'); a.saveDC = parseInt(g('dc')) || 13; if (g('half')) a.saveHalf = true; else delete a.saveHalf;
+  var cond = g('cond'), sh = g('shape'), back = g('back'), foes = was && was.area && was.area.foes;
+  if (cond) { if (!was || was.applyCondition !== cond) a.saveDuration = cond === 'Prone' ? undefined : 10; a.applyCondition = cond; if (!a.saveDuration) delete a.saveDuration; } else { delete a.applyCondition; delete a.saveDuration; }
+  delete a.area; if (sh) { a.area = { shape: sh === 'ball' || sh === 'self' ? 'sphere' : sh, ft: parseInt(g('ft')) || 15 }; if (sh === 'self') a.area.self = true; if (sh === 'ball') a.area.range = parseInt(g('range')) || 60; if (foes) a.area.foes = true; }
+  delete a.recharge; delete a.perDay; if (back[0] === 'r') a.recharge = +back[1]; else if (back[0] === 'd') a.perDay = +back.slice(1);
+  return a;
+}
+function dmSaveActions(combatantId) {
+  var c = combatants.find(function(x) { return x.id === combatantId; });
+  if (!c) return;
+  var val = function(id) { return document.getElementById(id).value.trim(); }, int = function(id) { return parseInt(val(id)) || 0; }, put = function(k, v) { if (v) c[k] = v; else delete c[k]; };
+  snapshotBeforeAction('changing ' + c.name);
+  c.actions = Array.from(document.querySelectorAll('#ae-rows .ae-item')).map(readActionRow).filter(Boolean);
+  put('legendary', int('ae-legmax') && { max: int('ae-legmax'), used: (c.legendary && c.legendary.used) || 0 });
+  put('owner', val('ae-owner')); put('creatureType', val('ae-creaturetype')); put('look', val('ae-look')); put('multiattack', int('ae-multi') > 1 && int('ae-multi'));
+  var res = int('ae-legres'); put('legendaryResist', res && { max: res, left: c.legendaryResist && c.legendaryResist.max === res ? c.legendaryResist.left : res });
+  var lair = parseLairActions(val('ae-lair')), phases = parsePhases(val('ae-phases'));
+  phases.forEach(function(p) { var prev = (c.phases || []).find(function(o) { return o.pct === p.pct; }); if (prev && prev.fired) p.fired = true; }); // don't go off twice
+  put('lairActions', lair.length && lair); put('phases', phases.length && phases);
+  shut('dm-actedit-modal'); renderCombatants();
+  if (window.cloudSave) window.cloudSave();
+}

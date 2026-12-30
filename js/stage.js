@@ -60,6 +60,7 @@ function readScene(text) {
   MONSTER_DB.slice().sort(function(a, b) { return b.name.length - a.name.length; }).forEach(function(m) {
     var n = m.name.toLowerCase(), re = new RegExp("\\b(?:(\\d+|an?|one|two|three|four|five|six|pair of|couple of)\\s+)?(?:\\w+\\s)?(" + n.replace(/[^a-z' ]/g, '.').replace(/(l|r)f$/, '$1(?:f|ve)') + ")(e?s)?\\b");
     var hit = rest.match(re); if (!hit) return;
+    if (m.extra && !hit[3] && !(hit[1] && hit[0].trim() === hit[1].trim() + ' ' + hit[2])) return; // "a cat" yes, "the Red Lion" no
     var w = (hit[1] || '').split(' ')[0], count = parseInt(w, 10) || STAGE_NUM[w] || (hit[3] ? 2 : 1);
     out.foes.push({ name: m.name, count: Math.min(8, count) }); rest = rest.replace(hit[0], ' ');
   });
@@ -298,8 +299,7 @@ function stageRefresh(quiet) {
 function tvConnected() { return Date.now() - _tv.seen < 7000; }
 function tvView() {
   var p = projectForPlayers({ mapState: mapState, combatants: combatants, currentTurn: currentTurn });
-  var feed = window.lastActionResult ? Object.assign({}, window.lastActionResult) : null;
-  if (feed) { delete feed.targetAC; delete feed.reaction; var secret = combatants.filter(function(c) { return isSecret(c, mapState); }).map(function(c) { return c.name; }); if (secret.indexOf(feed.attacker) >= 0) delete feed.attacker; if (secret.indexOf(feed.caster) >= 0) delete feed.caster; if (secret.indexOf(feed.target) >= 0) feed = null; }
+  var feed = publicFeed(window.lastActionResult); if (feed) { feed = Object.assign({}, feed); delete feed.targetAC; delete feed.reaction; }
   return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(),
     party: party.map(function(x) { return { name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
 }

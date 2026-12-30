@@ -292,14 +292,6 @@ function buildPlayerView(state) {
   };
 }
 // The result card says "vs AC 15" only once the party has earned that number
-function publicFeed(r) {
-  if (!r) return null;
-  const target = combatants.find(c => c.name === r.target);
-  if (target && target.type !== 'ally' && !target.acKnown && !target.allKnown) {
-    const copy = Object.assign({}, r); delete copy.targetAC; return copy;
-  }
-  return r;
-}
 function publicLog() {
   const secret = combatants.filter(c => isSecret(c, mapState)).map(c => c.name);
   return combatLog.filter(l => !secret.some(n => l.text.includes(n))).slice(0, 25)

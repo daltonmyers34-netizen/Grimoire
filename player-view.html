@@ -19,6 +19,7 @@
 <script src="js/gorge2d.js"></script>
 <script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
+<script src="js/spell-text.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, initializeFirestore, doc, onSnapshot, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -997,7 +998,8 @@ function renderYou(d, pc) {
   const spells = (pc.spells || []).map((s, i) => ({ s, i })), slots = (pc.spellSlots || []).map((s, i) => ({ s, lv: i + 1 })).filter(x => x.s.max > 0);
   if (spells.length) h += '<div class="sec"><h3>Spells' + (n.spellDC ? '<span>Save ' + n.spellDC + ', attack ' + fmtMod(n.spellHit) + '</span>' : '') + '</h3>' +
     (slots.length ? '<div class="slots">' + slots.map(x => '<span>Level ' + x.lv + ' ' + dots(x.s.max - x.s.used, x.s.max) + '</span>').join('') + '</div>' : '') +
-    [...new Set(spells.map(x => x.s.level || 0))].sort((a, b) => a - b).map(l => '<p class="group">' + (l ? 'Level ' + l : 'Cantrips') + '</p><div class="rows">' + spells.filter(x => (x.s.level || 0) === l).map(({ s, i }) => row(esc(s.name) + (s.cost === 'bonus' ? ' <span class="dim">bonus</span>' : ''), spellText(s), turn && free(s.cost) && slotFor(pc, s), 'castNo(' + i + ')', 'Cast')).join('') + '</div>').join('') + '</div>';
+    [...new Set(spells.map(x => x.s.level || 0))].sort((a, b) => a - b).map(l => '<p class="group">' + (l ? 'Level ' + l : 'Cantrips') + '</p><div class="rows">' + spells.filter(x => (x.s.level || 0) === l).map(({ s, i }) => '<div class="row"><button type="button" class="grow" onclick="_pvSpell(' + i + ')"><b>' + esc(s.name) + (s.cost === 'bonus' ? ' <span class="dim">bonus</span>' : '') + '</b><small>' + spellText(s) + '</small></button>' +
+      (turn && free(s.cost) && slotFor(pc, s) ? '<button type="button" class="use" onclick="castNo(' + i + ')">Cast</button>' : '') + '</div>').join('') + '</div>').join('') + '</div>';
 
   h += '<div class="sec"><h3>Abilities<span>Tap to roll</span></h3><div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" onclick="_pvScore(\'' + k + '\')"><small>' + ABILITY[k] + '</small><b>' + fmtMod(mod(n.score[k])) + '</b><small class="dim">' + n.score[k] + (n.saveProf.includes(k) ? ', good save' : '') + '</small></button>').join('') + '</div></div>';
   h += '<div class="sec"><h3>Skills<span>Tap to roll</span></h3><div class="skills">' + Object.keys(SKILLS).map(k => '<button type="button" class="skill' + ((pc.skills || {})[k] ? ' p' : '') + '" onclick="_pvRoll(\'' + k + '\')">' + skillName(k) + '<b>' + fmtMod(n.check[k]) + '</b></button>').join('') + '</div></div>';
@@ -1007,6 +1009,12 @@ function renderYou(d, pc) {
   if (feats.length || moves.length) h += '<div class="sec"><h3>Features</h3>' + (feats.length ? '<p>' + feats.map(esc).join(', ') + '</p>' : '') + moves.map(m => { const [a, ...b] = m.split(/ ?[—–] ?|: /); return '<p style="margin-top:8px;overflow-wrap:anywhere;"><b>' + esc(a) + '</b>' + (b.length ? '. ' + esc(cap(b.join(', '))) : '') + '</p>'; }).join('') + '</div>';
   return h;
 }
+// What the spell says, word for word
+window._pvSpell = async i => {
+  const s = ((myPC(latestData) || {}).spells || [])[i]; if (!s) return;
+  const full = await window.readSpell(s.name), own = s.desc && s.desc !== s.name ? '<p>' + esc(s.desc) + '</p>' : '';
+  showOverlay(head(esc(s.name), s.level > 0 ? 'Level ' + s.level : 'Cantrip') + (full ? window.spellTextHTML(full) : '<div class="spell-text"><p>' + cap(spellText(s)) + '.</p>' + own + '</div>') + btn('Close', CLOSE, 'wide'));
+};
 window.useAct = useAction; window.castNo = i => castSpell(i);
 
 // ── The fight: map, turn order, what happened ────────────────

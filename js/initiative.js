@@ -49,7 +49,7 @@ function syncCombatState() {
 function addCombatant() {
   var val = function(id) { return document.getElementById(id).value.trim(); }, name = val('new-name');
   if (!name) { document.getElementById('new-name').focus(); return; }
-  var db = knownMonster(name), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
+  var db = knownMonster(name) || (val('new-type') === 'enemy' && statsFor(name)), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
   var n = Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
   snapshotBeforeAction('adding ' + (n > 1 ? n + ' ' : '') + name);
   for (var i = 0; i < n; i++) addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: val('new-type') }, { batch: true });
@@ -498,11 +498,6 @@ function turnLeft(c) {
   var ft = Math.max(0, combatantSpeedFt(c, parseInt(c.speed) || 30) * dashFactor(c) - (u.movedFt || 0));
   return (left ? (left > 1 ? left + ' actions' : 'Action') : 'No action') + ', ' + (u.bonus ? 'no bonus action' : 'bonus action') + ' and ' + Math.floor(ft / 5) * 5 + ' ft of movement left' + (c.reactionUsed ? '. Reaction used' : '');
 }
-function statText(c) {
-  var d = c.type === 'enemy' ? monsterActionData(c.name) : null, line = function(x) { return '<p><b>' + esc(x.name) + '.</b> ' + esc(x.text) + '</p>'; };
-  if (d) return [].concat(d.actions || [], d.bonus || [], d.reactions || [], d.traits || []).map(line).join('');
-  return (c.actions || []).map(function(a) { return line({ name: a.name, text: (a.bonus !== undefined ? (a.bonus >= 0 ? '+' : '') + a.bonus + ' to hit, ' : '') + (a.dice || '') + ' ' + (a.damageType || '') }); }).join('');
-}
 function rowHTML(c, i) {
   var turn = combatActive && i === currentTurn, down = c.hp <= 0, open = openRow === null ? turn : openRow === c.id;
   var pct = Math.max(0, Math.min(100, c.hp / c.maxHp * 100)), id = c.id, hero = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
@@ -515,6 +510,7 @@ function rowHTML(c, i) {
   if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' ×' + insp : '') + '</button>');
   if (ex) tags.push('<span class="cond-badge" title="' + esc(EXHAUSTION_TEXT[ex] || '') + '">Exhaustion ' + ex + '</span>');
   if (c.surprised) tags.push('<span class="cond-badge gold">Surprised</span>');
+  if (combatActive && !turn && !down && c.legendary && c.type !== 'ally') tags.push('<button class="cond-badge gold" title="Use one at the end of someone else\'s turn" onclick="event.stopPropagation();dmOpenActMenu(' + id + ')">Legendary: ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' left</button>');
   if (c.readied) tags.push('<span class="cond-badge gold">Ready: ' + esc(c.readied.action) + (c.readied.trigger ? ' when ' + esc(c.readied.trigger) : '') + '</span>');
   var pips = function(kind, n) { return [0, 1, 2].map(function(k) { return '<button class="death-pip ' + kind + (k < n ? ' filled' : '') + '" aria-label="' + (kind === 'success' ? 'Saved ' : 'Failed ') + (k + 1) + '" onclick="toggleDeathSave(' + id + ',\'' + kind + '\',' + k + ')"></button>'; }).join(' '); };
   var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : c.hp + '<span class="max"> / ' + c.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
@@ -527,7 +523,7 @@ function rowHTML(c, i) {
       '<div class="c-tags">' + tags.join('') + '</div>' +
     '</div>';
   if (!open) return html + '</li>';
-  var stats = statText(c);
+  var stats = hero ? '' : statBlock(c);
   return html + '<div class="c-more">' +
     (turn && !down ? '<div class="c-left">' + turnLeft(c) + '</div>' : '') +
     (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
@@ -1012,6 +1008,5 @@ function calcEncounterDifficulty() {
 // ============================================================
 // COMBATANT HOVER CARD
 // ============================================================
-// MONSTER_ACTIONS declared in data/monsters.js
 
 

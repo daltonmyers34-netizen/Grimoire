@@ -24,32 +24,9 @@ function numberedName(name) {
   return max ? base + ' ' + (max + 1) : name;
 }
 
-// "Greatclub: +6 to hit, reach 5 ft. Hit: 13 (2d8+4) bludgeoning." → a usable attack
-function parseMonsterActions(data) {
-  if (!data || !data.actions) return [];
-  return data.actions.map(function(a) {
-    var t = String(a.text || '');
-    var hit = t.match(/([+-]\d+)(?:\s*to hit)?/), dice = t.match(/\d+d\d+(?:\s*[+-]\s*\d+)?/);
-    if (!hit || !dice) return null;
-    var rangeM = t.match(/(?:range\s*)?(\d+)\s*\/\s*\d+/), reach = t.match(/reach\s*(\d+)/i);
-    var type = (t.match(/slashing|piercing|bludgeoning|fire|cold|lightning|thunder|poison|acid|necrotic|radiant|force|psychic/i) || [])[0];
-    return { name: a.name, kind: 'attack', bonus: parseInt(hit[1], 10), dice: dice[0].replace(/\s/g, ''),
-      range: reach ? parseInt(reach[1], 10) : rangeM ? parseInt(rangeM[1], 10) : 5,
-      melee: !!reach || !rangeM, damageType: type ? type.toLowerCase() : inferDamageType(a.name) || undefined };
-  }).filter(Boolean);
-}
 function knownMonster(name) {
   var base = baseCreatureName(name).toLowerCase();
   return MONSTER_DB.find(function(m) { return m.name.toLowerCase() === base; }) || null;
-}
-function monsterActionData(name) {
-  var n = baseCreatureName(name).toLowerCase(), best = null;
-  Object.keys(MONSTER_ACTIONS).forEach(function(k) {
-    var kl = k.toLowerCase();
-    if (n === kl) best = k;
-    else if ((!best || (best.toLowerCase() !== n && k.length > best.length)) && n.indexOf(kl) >= 0) best = k;
-  });
-  return best ? MONSTER_ACTIONS[best] : null;
 }
 
 // Every creature the DM adds goes through here: unique id, readable name, real attacks.
@@ -60,11 +37,7 @@ function addCreature(c, opts) {
   if (c.type === 'enemy') {
     var db = knownMonster(c.name);
     if (!c.creatureType && typeof inferCreatureType === 'function') c.creatureType = inferCreatureType(c.name);
-    if (!c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; })) {
-      var parsed = parseMonsterActions(monsterActionData(c.name));
-      if (parsed.length) c.actions = parsed;
-      else if (!c.actions || !c.actions.length) c.actions = [improvisedAttackFor(c.name, (db && db.cr) || c.cr)];
-    }
+    if (!learnStats(c) && (!c.actions || !c.actions.length)) c.actions = [improvisedAttackFor(c.name, c.cr)];
     if (!c.cr && db) c.cr = db.cr;
   }
   if (!opts.batch) snapshotBeforeAction('adding ' + c.name);
