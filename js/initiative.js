@@ -331,6 +331,8 @@ function startCombat() {
   }
   if (typeof resetBossState === 'function') resetBossState();
   if (typeof startTurnFor === 'function') startTurnFor(combatants[currentTurn]);
+  var boss = combatants.filter(function(c) { return isBoss(c) && !c.hidden && c.hp > 0; }).sort(function(a, b) { return b.maxHp - a.maxHp; })[0];
+  entrance = boss ? { id: boss.id, n: uniqueId() } : null;
   updateRoundDisplay();
   renderCombatants();
   syncCombatState();
@@ -443,7 +445,7 @@ function prevTurn() {
 function endCombat() {
   if (!combatActive) return;
   snapshotBeforeAction('ending the fight');
-  combatActive = false; currentTurn = -1; round = 0; openRow = null;
+  combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null;
   stopTurnTimer();
   renderCombatants();
   syncCombatState();
@@ -536,6 +538,7 @@ function rowHTML(c, i) {
       (hero ? '<button onclick="openInventoryModal(' + hero.id + ')">Bag</button><button onclick="editPlayer(' + hero.id + ')">Sheet</button><button onclick="toggleCombatantInspiration(' + id + ')">Give inspiration</button>' : '') +
       '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +
       '<button onclick="toggleCombatantVisibility(' + id + ')">' + (c.hidden ? 'Show to players' : 'Hide from players') + '</button>' +
+      (!hero && !down ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') +
       (!combatActive || round < 2 ? '<button onclick="toggleSurprise(' + id + ')">' + (c.surprised ? 'Not surprised' : 'Surprised') + '</button>' : '') +
       '<button onclick="removeCombatant(' + id + ')">Remove</button></div>' +
     (stats ? '<details' + (statRow === id ? ' open' : '') + ' ontoggle="statRow=this.open?' + id + ':(statRow===' + id + '?null:statRow)"><summary>Attacks and traits</summary>' + stats + '</details>' : '') +

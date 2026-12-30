@@ -42,6 +42,7 @@ function addCreature(c, opts) {
   }
   if (!opts.batch) snapshotBeforeAction('adding ' + c.name);
   combatants.push(c);
+  if (combatActive && isBoss(c) && !c.hidden) entrance = { id: c.id, n: uniqueId() };
   if (!opts.batch) finishRosterChange();
   return c;
 }

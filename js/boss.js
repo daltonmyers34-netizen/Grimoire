@@ -7,6 +7,20 @@
 //   c.phases           = [ { pct, note, fired } ] — fire when HP crosses the threshold
 // All boss state resets at startCombat (fresh encounter = fresh pools).
 
+// ─── The entrance ────────────────────────────────────────────
+// What the 3D table shows once: a creature steps out (or, with `roar`, a boss
+// takes a turn for the worse). Not saved: it is a moment, not a fact.
+var entrance = null;
+function isBoss(c) { return !!c && c.type === 'enemy' && !!((c.legendary && c.legendary.max) || (c.legendaryResist && c.legendaryResist.max) || (c.lairActions || []).length || (c.phases || []).length); }
+function makeEntrance(id) {
+  var c = combatants.find(function(x) { return x.id === id; });
+  if (!c || c.hp <= 0) return;
+  if (c.hidden) { snapshotBeforeAction('bringing in ' + c.name); c.hidden = false; logCombat(c.name + ' appears', 'round'); }
+  entrance = { id: c.id, n: uniqueId() };
+  renderCombatants();
+  syncCombatState();
+}
+
 // ─── Legendary Resistance ────────────────────────────────────
 // Call right after a save is resolved as FAILED for an enemy. Returns true
 // if the DM spends a resistance (caller should then treat the save as passed).
@@ -60,12 +74,13 @@ function checkBossPhases() {
     c.phases.forEach(function(p) {
       if (!p.fired && pct <= p.pct) {
         p.fired = true;
-        fired.push({ name: c.name, pct: p.pct, note: p.note });
+        fired.push({ id: c.id, name: c.name, pct: p.pct, note: p.note });
         if (typeof logCombat === 'function') logCombat(c.name + ', at ' + p.pct + '% HP: ' + p.note, 'round');
       }
     });
   });
   if (fired.length) {
+    entrance = { id: fired[0].id, n: uniqueId(), roar: true };
     showPhaseBanner(fired);
   }
 }

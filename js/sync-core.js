@@ -118,6 +118,7 @@ function projectForPlayers(state) {
     out.mapState = Object.assign({}, ms, {
       tokens: tokens,
       props: (ms.props || []).filter(function(p) { return p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]; })
+        .map(function(p) { return p.hold ? Object.assign({}, p, { hold: true }) : p; }) // who is keeping it up is the DM's business
     });
   }
   return out;

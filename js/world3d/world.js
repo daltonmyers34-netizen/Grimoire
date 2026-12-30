@@ -7,6 +7,7 @@ import { Figure, loadClips } from './figures.js';
 import { Effects, Mist, Weather, Lurker, TINT } from './effects.js';
 import { Director } from './camera.js';
 import { Hud } from './hud.js';
+import { fly, touch, blast, sweep, bless, lookOf, Zones } from './spells.js';
 // Firestore gives objects back with their keys in another order: compare what they say, not how they are written
 const same = o => JSON.stringify(o || null, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : v);
 
@@ -19,7 +20,7 @@ export class World {
     const r = this.renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opt.manual });
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.info.autoReset = false;
     this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(34, 16 / 9, 0.3, 420);
-    this.sky = new Sky(this.scene); this.fx = new Effects(this); this.dir = new Director(this); this.hud = new Hud(hudRoot); this.hud.camera = this.camera;
+    this.sky = new Sky(this.scene); this.fx = new Effects(this); this.dir = new Director(this); this.zones = new Zones(this); this.hud = new Hud(hudRoot); this.hud.camera = this.camera;
     this.figures = new Map(); this.time = 0; this.scale = 1; this.scaleTo = 1; this.jobs = []; this.torches = []; this.feedId = null; this.acc = 0;
     this.phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900; if (this.phone) this.sky.sun.shadow.mapSize.set(1024, 1024);
     this.q = { dpr: Math.min(window.devicePixelRatio || 1, 1.5), bloom: true, ms: 16, n: 0, t: 0, level: 3 };
@@ -52,19 +53,19 @@ export class World {
   apply(snap) { this.next = snap; if (!this.busy) this.busy = this.drain().catch(e => { console.error(e); if (this.onError) this.onError(e); }).finally(() => { this.busy = null; if (this.next) this.apply(this.next); }); return this.busy; }
   async drain() {
     while (this.next) {
-      const s = this.next; this.next = null; const sc = s.scene || null, map = s.map;
-      const key = same(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, map.props, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, map.props, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
+      const s = this.next; this.next = null; const sc = s.scene || null, map = s.map, solid = map && (map.props || []).filter(p => p.kind !== 'aoe'); // a spell on the ground is not a new map
+      const key = same(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, solid, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, solid, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
       const fresh = key !== this.key; if (fresh) { this.key = key; await this.build(sc, map); }
       this.snap = s; this.map = map; this.mood(sc, fresh);
       if (this.bridge) this.syncBridge(sc, fresh); if (this.place.setStep && fresh) { this.step3 = (sc && sc.step) || 0; this.place.setStep(this.step3, false); }
       await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
-      if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
+      if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); this.zones.sync(map); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
       if (fresh && sc && sc.name && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sc.name, '', 4.2, 'scene'); }
-      this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
+      this.syncEnter(s, fresh); this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
     }
   }
   async build(sc, map) {
-    this.figures.forEach(f => { this.fx.drop(f); f.dispose(); }); this.figures.clear(); this.jobs = []; this.sky.sea = false; this.dir.roll = 0; this.moodKey = ''; this.dir.shot = null; this.hud.letterbox(false);
+    this.figures.forEach(f => { this.fx.drop(f); f.dispose(); }); this.figures.clear(); this.zones.clear(); this.jobs = []; this.sky.sea = false; this.dir.roll = 0; this.moodKey = ''; this.dir.shot = null; this.hud.letterbox(false);
     if (this.place) { this.scene.remove(this.place.group); disposeTree(this.place.group); } if (this.bridge) { this.scene.remove(this.bridge.group); disposeTree(this.bridge.group); this.bridge = null; } if (this.mist) { this.scene.remove(this.mist.group); this.mist.tex.dispose(); disposeTree(this.mist.group); } if (this.lurker) { this.scene.remove(this.lurker.g); disposeTree(this.lurker.g); } this.lurker = null; if (this.phys) this.phys.free(); this.phys = null; this.torches.forEach(t => { this.scene.remove(t.g, t.l); disposeTree(t.g); }); this.torches = [];
     const gorge = sc && sc.template === 'rope-bridge' && map && map.gorge;
     if (gorge) {
@@ -170,28 +171,72 @@ export class World {
   active() { return this.snap && this.snap.active ? this.figures.get(this.snap.turnId) : null; }
   turnChange(s, fresh) { const k = s.active ? s.turnId + ':' + s.round : ''; if (k === this.turnKey) return; this.turnKey = k; if (fresh) return; const f = this.active(); if (this.dir.shot && this.dir.shot.type === 'arrive') this.dir.shot = null; if (f && f.model) this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.12), f.c.type === 'enemy' ? 0xff6a4d : 0x8fdcff, f.radius * 4.5, 0.9); }
 
+  // ── A boss steps out, or takes a turn for the worse ──
+  syncEnter(s, fresh) {
+    const e = s.enter, f = e && this.figures.get(e.id); if (!e || this.entered === e.n) return; if (fresh) { this.entered = e.n; return; } if (!f) return; this.entered = e.n;
+    f.ready.then(() => { if (this.figures.get(e.id) !== f || !f.model || f.isDown()) return; if (e.roar) this.after(1.4, () => this.roar(f), f); else this.enter(f); });
+  }
+  others(f) { return [...this.figures.values()].filter(o => o !== f && !o.isDown() && o.mode === 'stand'); }
+  enter(f) {
+    const foes = this.others(f).filter(o => (o.c.type === 'enemy') !== (f.c.type === 'enemy')), at = foes.reduce((n, o) => n.add(o.pos), new T.Vector3()).divideScalar(foes.length || 1), az = foes.length ? clamp(Math.atan2(at.x - f.pos.x, at.z - f.pos.z), -0.8, 0.8) : 0.2;
+    f.route = []; f.yaw = f.yawTo = az + (az > 0 ? -0.42 : 0.42); this.hud.letterbox(true, true); this.held = true; this.fx.flash(v.set(f.pos.x + Math.sin(az + 0.5) * f.radius * 4, f.root.position.y + f.height * 1.3, f.pos.z + Math.cos(az + 0.5) * f.radius * 4), 0xffe0bc, 150 * Math.max(1, f.radius), 8); this.dir.cue('boss', 5, { who: f, az });
+    this.after(0.9, () => this.roar(f), f); this.after(1.5, () => this.hud.title(f.c.name, '', 3.1, 'boss'), f);
+    this.after(5, () => { this.hud.letterbox(false); this.held = false; if (foes.length) f.face(at); });
+  }
+  roar(f) {
+    const wait = f.rig ? f.attack('breath') : 0.35, big = f.height > 3; if (!f.rig) f.play(/staff|wand/.test(f.look.weapon) ? 'Spellcast_Raise' : 'Cheer', f.big ? 0.8 : 1);
+    this.after(wait, () => { const p = f.root.position.clone(); p.y += 0.15; this.dir.bump(big ? 1.15 : 0.8); this.slow(0.5, 0.7); this.fx.puff(p, big ? 34 : 18, big ? 7 : 4, big ? 2 : 1.3); this.fx.shock(p, 0xffc9a0, f.radius * 8, 0.9);
+      if (this.bridge && !this.bridge.broken && big) this.bridge.shove(0, -0.6); this.others(f).forEach((o, i) => this.after(0.08 + o.pos.distanceTo(f.pos) / 60 + i * 0.02, () => { o.brace = 1.2; if (o.c.type !== f.c.type) o.face(f.pos); o.play('Block_Hit', 0.9); }, o)); }, f);
+  }
+
   // ── Attacks, spells, heals: the DM's last result, acted out ──
   syncFeed(s, fresh) {
     const r = s.feed; if (!r || String(r.id) === String(this.feedId)) return; this.feedId = r.id; if (fresh || (r.ts && Date.now() - new Date(r.ts).getTime() > 15000)) return; const by = n => [...this.figures.values()].find(f => f.c.name === n), a = by(r.attacker || r.caster);
     if (r.kind === 'attack') { const t = by(r.target); if (!t) return; this.strike(a, t, r); }
     else if (r.kind === 'heal') { const t = by(r.target); if (a && a !== t) { a.face(t ? t.pos : a.pos); a.play('Spellcast_Raise'); } if (t) this.after(0.5, () => this.fx.heal(t)); }
-    else if (r.kind === 'spell') {
-      const breath = a && /breath/i.test(r.spellName || r.actionName || '') && (r.targets || []).length + (r.aim ? 1 : 0); if (a && !breath) { if (a.rig) a.attack(); else a.play('Spellcast_Shoot'); } const col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const ts = (r.targets || []).map(t => [by(t.name), t]).filter(x => x[0]);
-      if (ts[0] && a) a.face(ts[0][0].pos); const area = r.aim && this.map; if (breath) { const p = area ? new T.Vector3((r.aim.x + 0.5) * CELL - this.map.cols, 0.8, (r.aim.y + 0.5) * CELL - this.map.rows) : ts[0] ? ts[0][0].center(new T.Vector3()) : null; if (p) { this.breathe(a, p, r.damageType); this.dir.cue('look', 3.2, { at: a.pos.clone().lerp(p, 0.5).setY(1), el: 0.24, dist: clamp(a.pos.distanceTo(p) * 1.5 + 9, 13, 30), az: 0.3 }); } } else if (area) { const p = new T.Vector3((r.aim.x + 0.5) * CELL - this.map.cols, 0.6, (r.aim.y + 0.5) * CELL - this.map.rows); this.after(0.5, () => this.fx.bolt(a ? a.hand(v) : p, p, col, 0.5, () => this.boom(p, col, (r.radius || 20) / 5 * CELL))); }
-      ts.forEach(([f, t], i) => this.after(area || breath ? 1.05 : 0.45 + i * 0.12, () => { const hit = () => { f.center(v); if (t.healed !== undefined) { this.fx.heal(f); return; } if (t.taken > 0) { f.hurt(t.taken > 12); this.fx.burst(v, col, 26, 5, 0.24); this.fx.flash(v, col, 60, 0.6); this.hud.float(f, '−' + t.taken, 'dmg'); this.dir.bump(0.45); } else { f.dodge(); this.hud.float(f, t.save ? 'Saved' : 'Miss', 'miss'); } }; if (area || breath || !a || a === f) hit(); else this.fx.bolt(a.hand(v), f.center(w), col, clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), hit); }));
-    }
+    else if (r.kind === 'spell') this.cast(a, r, by);
+  }
+  // What the caster does, how it gets there, and what it does to each of them. A blast the DM is still
+  // waiting on saves for lands first (`at`); the results follow on their own (`after`).
+  cast(a, r, by) {
+    const name = r.spellName || r.actionName || '', kind = lookOf(name, r.damageType), ts = (r.targets || []).map(t => [by(t.name), t]).filter(x => x[0]), m = this.map, area = r.aim && m;
+    const show = (f, t) => {
+      if (t.healed !== undefined) { this.fx.heal(f); return; }
+      if (t.taken > 0) { f.hurt(t.taken > (f.c.maxHp || 40) * 0.2); this.hud.float(f, '−' + t.taken, 'dmg'); this.dir.bump(0.45); }
+      else if (t.buffed || r.buff) bless(this, f);
+      else if (t.save ? t.save.saved : t.hit === false) { f.dodge(); this.hud.float(f, t.save ? 'Saved' : 'Miss', 'miss'); }
+    };
+    if (r.after) { ts.forEach(([f, t], i) => this.after(0.15 + i * 0.12, () => { if (t.taken > 0) this.fx.burst(f.center(v), TINT[kind] || TINT[''], 18, 4, 0.18); show(f, t); })); return; }
+    const spot = area ? new T.Vector3((r.aim.x + 0.5) * CELL - m.cols, 0.8, (r.aim.y + 0.5) * CELL - m.rows) : null, R = (r.radius || r.aoeFt || 20) / 5 * CELL, first = spot || (ts[0] && ts[0][0].pos) || ((by((r.at || [])[0]) || {}).pos);
+    if (a && first && !(ts[0] && ts[0][0] === a && !area) && !r.self) a.face(first);
+    const out = area && a && (r.shape === 'cone' || r.shape === 'line'), breath = /breath/i.test(name); let hits = 0.5;
+    if (a) { if (a.rig) hits = a.attack(out || breath ? 'breath' : undefined); else a.play(r.buff || r.self ? 'Spellcast_Raise' : 'Spellcast_Shoot'); }
+    if (r.spell && name) this.hud.title(name, a ? a.c.name : '', 2.6, 'spell');
+    if (area) {
+      const at = a ? a.pos.clone().lerp(spot, out ? 0.6 : 0.75) : spot.clone(); at.y = 1; this.dir.cue('look', 3.6, { at, el: 0.26, dist: clamp((a && !r.self ? a.pos.distanceTo(spot) : 0) + R * 1.5, 13, 34), az: 0.25 });
+      if (out) { const end = spot.clone().sub(a.pos).setY(0); if (!end.lengthSq()) end.set(0, 0, 1); end.normalize().multiplyScalar(R).add(a.pos).setY(0.7); this.after(hits, () => sweep(this, kind, a, end, r.shape === 'line')); hits += kind === 'lightning' ? 0.1 : clamp(R / 26, 0.25, 0.9); }
+      else if (r.self || !a || kind === 'lightning' || kind === 'radiant' || kind === 'psychic' || kind === 'vines' || kind === 'tendrils' || kind === 'fog' || kind === 'dark') this.after(hits, () => blast(this, kind, spot, R));
+      else { const secs = clamp(a.pos.distanceTo(spot) / 30, 0.2, 0.6); this.after(hits, () => fly(this, kind, a.hand(new T.Vector3()), spot, secs, () => blast(this, kind, spot, R))); hits += secs; }
+    } else (r.at || []).map(by).filter(Boolean).forEach(f => this.after(hits, () => touch(this, kind, f)));
+    // Everyone caught in it ducks while the dice are out
+    (r.at || []).map(by).filter(f => f && !f.isDown()).forEach((f, i) => this.after(hits + 0.05 + i * 0.05, () => f.play('Block_Hit', 0.9)));
+    ts.forEach(([f, t], i) => {
+      if (area) { this.after(hits + 0.12 + i * 0.07, () => show(f, t)); return; }
+      const land = () => { if (t.healed === undefined && !t.buffed && !r.buff && t.hit !== false) touch(this, kind, f); show(f, t); };
+      this.after((a ? hits : 0.1) + i * 0.14, () => { if (!a || a === f || t.healed !== undefined || t.buffed || r.buff) land(); else fly(this, kind, a.hand(new T.Vector3()), f.center(new T.Vector3()), clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), land); });
+    });
+    if (r.buff && !ts.length && a) this.after(0.5, () => bless(this, a));
   }
   breathe(a, to, type) { const kind = String(type || '').toLowerCase() || (a.rig && a.rig.breath) || 'fire'; a.face(to); const wait = a.rig ? a.attack('breath') : 0.3; this.after(wait, () => { this.fx.breath(o => a.hand(o), to, kind); this.dir.bump(0.8); }); }
-  boom(p, col, R) { this.fx.shock(p, col, R, 0.7); this.fx.burst(p, col, 90, R * 1.7, 0.6, { life: 0.9 }); this.fx.burst(p, 0xfff0c0, 40, R, 0.4); this.fx.puff(p, 26, R * 0.6, 2.4, 0x4a4040, 0.5); this.fx.flash(p, col, 220, 0.9); this.dir.bump(1.1); if (this.bridge && Math.abs(p.x) < this.place.half) this.bridge.shove(0, -0.6, 0.5); }
   strike(a, t, r) {
     const ranged = a && a.pos.distanceTo(t.pos) > 6.5, big = r.crit; if (a) { a.face(t.pos); if (!a.isDown()) t.face(a.pos); this.dir.cue('attack', big ? 3.4 : 2.5, { a, b: t, close: big }); if (big) this.slow(0.32, 0.9, 0.25); }
     if (a && a.rig && /breath/i.test(r.actionName || '')) { this.breathe(a, t.center(new T.Vector3()), r.damageType); this.after(1.0, () => { t.center(v); if (r.hit) { t.hurt(true); this.fx.burst(v, TINT[String(r.damageType || '').toLowerCase()] || TINT.fire, 40, 6, 0.3); if (r.amount) this.hud.float(t, '−' + r.amount, 'dmg crit'); } else { t.dodge(); this.hud.float(t, 'Miss', 'miss'); } }); return; }
-    const magic = a && (/staff|wand/.test(a.look.weapon) || (a.rig && a.rig.ray)), spell = /bolt|ray|blast|missile|fire|flame|orb|spark|frost|chill|beam/i.test(r.actionName || ''), col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const wait = a ? a.attack(ranged && !magic && !a.big && !a.rig && a.look.weapon !== 'bow' ? 'bow' : undefined) : 0.1;
+    const kind = r.spell ? lookOf(r.actionName, r.damageType) : String(r.damageType || '').toLowerCase(); if (r.spell && r.actionName) this.hud.title(r.actionName, a ? a.c.name : '', 2.2, 'spell'); const magic = a && (r.spell || /staff|wand/.test(a.look.weapon) || (a.rig && a.rig.ray)), spell = /bolt|ray|blast|missile|fire|flame|orb|spark|frost|chill|beam/i.test(r.actionName || ''), col = TINT[String(r.damageType || '').toLowerCase()] || TINT['']; const wait = a ? a.attack(ranged && !magic && !a.big && !a.rig && a.look.weapon !== 'bow' ? 'bow' : undefined) : 0.1;
     const hit = () => {
-      t.center(v); if (r.hit) { const heavy = a && a.big; t.hurt(big || heavy); if (!ranged && a) this.fx.slash(v, a.yaw, big ? 0xffd070 : 0xfff1d0); this.fx.burst(v, magic || spell ? col : 0xffb27a, big ? 46 : 20, big ? 7 : 4.4, big ? 0.3 : 0.18); this.fx.flash(v, magic || spell ? col : 0xffc890, big ? 90 : 34, 0.4); this.dir.bump(big ? 1 : heavy ? 0.75 : 0.35); if (heavy && this.bridge && this.inGorge(t.pos.x, t.pos.z)) this.bridge.shove(0, -0.5); if (big) this.hud.title('Critical hit', '', 1.7, 'crit'); if (r.amount) this.hud.float(t, '−' + r.amount, big ? 'dmg crit' : 'dmg'); }
+      t.center(v); if (r.hit) { const heavy = a && a.big; t.hurt(big || heavy); if (!ranged && a) this.fx.slash(v, a.yaw, big ? 0xffd070 : 0xfff1d0); if (magic || spell) touch(this, kind, t); else this.fx.burst(v, 0xffb27a, big ? 46 : 20, big ? 7 : 4.4, big ? 0.3 : 0.18); if (!magic && !spell) this.fx.flash(v, 0xffc890, big ? 90 : 34, 0.4); this.dir.bump(big ? 1 : heavy ? 0.75 : 0.35); if (heavy && this.bridge && this.inGorge(t.pos.x, t.pos.z)) this.bridge.shove(0, -0.5); if (big) this.hud.title('Critical hit', '', 1.7, 'crit'); if (r.amount) this.hud.float(t, '−' + r.amount, big ? 'dmg crit' : 'dmg'); }
       else { t.dodge(); this.hud.float(t, 'Miss', 'miss'); }
     };
-    this.after(wait, () => { if (!ranged || !a) return hit(); const time = clamp(a.pos.distanceTo(t.pos) / 34, 0.12, 0.6), from = a.hand(new T.Vector3()), to = t.center(new T.Vector3()); if (!r.hit) to.add(w.set(0.8, 0.9, -0.6)); if (magic || spell) this.fx.bolt(from, to, col, time, hit); else this.fx.arrow(from, to, time, hit); });
+    this.after(wait, () => { if (!ranged || !a) return hit(); const time = clamp(a.pos.distanceTo(t.pos) / 34, 0.12, 0.6), from = a.hand(new T.Vector3()), to = t.center(new T.Vector3()); if (!r.hit) to.add(w.set(0.8, 0.9, -0.6)); if (magic || spell) fly(this, kind, from, to, time, hit); else this.fx.arrow(from, to, time, hit); });
   }
 
   // Compile every look the fight might need before it starts, so the first hit never stutters
@@ -219,7 +264,7 @@ export class World {
     this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; this.sky.update(dt, t, this.dir.focus, this.dir.dist); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
     if (this.storm && Math.random() < dt * 0.12) { this.sky.flash = 1; if (Math.random() < 0.5) this.after(0.13, () => { this.sky.flash = 0.7; }); }
     for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
-    this.fx.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);
+    this.fx.update(dt); this.zones.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);
   }
   render() { if (!this.place) return; this.renderer.info.reset(); this.comp.render(); this.hud.far = this.dir.dist; this.hud.place(this.figures); }
   loop() { let last = performance.now(); const tick = now => { requestAnimationFrame(tick); const ms = now - last; last = now; this.step(ms / 1000); this.render(); if (ms < 500) this.tune(ms); }; requestAnimationFrame(tick); }

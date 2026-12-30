@@ -3,14 +3,14 @@
 import { T, clamp, damp } from './kit.js';
 import { Figure, loadClips } from './figures.js';
 
-const CSS = `.cr{position:fixed;inset:0;z-index:9500;display:grid;grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);background:#14100e;color:#f0e6cc;font:17px/1.35 'Crimson Text',Georgia,serif}
+const CSS = `.cr{position:fixed;inset:0;z-index:9500;display:grid;grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);background:#14100e;color:#f0e6cc;font:17px/1.35 'Alegreya Sans',system-ui,sans-serif}
 .cr *{box-sizing:border-box}.cr-top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 8px}.cr-top h2{flex:1;margin:0;font:700 19px/1.15 Cinzel,serif;color:#e8c765;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cr button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}.cr-b{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid rgba(212,175,55,.45);background:rgba(212,175,55,.1);font:700 14px Cinzel,serif!important}.cr-b.go{background:#d4af37;color:#1d1408!important;border-color:#d4af37}
-.cr-b:disabled{opacity:.5}.cr-view{position:relative;min-height:0;touch-action:pan-y;cursor:grab;background:radial-gradient(ellipse at 50% 78%,#4a3a2c 0,#241b17 52%,#14100e 100%)}.cr-view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cr button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}.cr-b{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid rgba(212,175,55,.45);background:none;font-weight:700!important;font-size:16px!important}.cr-b.go{background:#d4af37;color:#1d1408!important;border-color:#d4af37}
+.cr-b:disabled{opacity:.5}.cr-view{position:relative;min-height:0;touch-action:pan-y;cursor:grab;background:#2a211b}.cr-view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cr-dice{position:absolute;right:12px;bottom:12px;background:rgba(20,16,14,.8)!important}.cr-load{position:absolute;inset:0;display:grid;place-items:center;color:#cbbd9f}.cr-load[hidden]{display:none}
 .cr-panel{min-height:0;display:flex;flex-direction:column;border-top:1px solid rgba(212,175,55,.3);background:#1c1512}.cr-tabs{display:flex;overflow-x:auto;flex-shrink:0;border-bottom:1px solid rgba(255,255,255,.08)}
-.cr-tabs button{flex:1 0 auto;min-height:46px;padding:0 15px;border:0;background:none;font:700 14px Cinzel,serif;color:#b5a88c;border-bottom:3px solid transparent}.cr-tabs button[aria-selected=true]{color:#f3d675;border-color:#d4af37}
-.cr-opts{flex:1;min-height:0;overflow-y:auto;padding:12px 14px calc(env(safe-area-inset-bottom) + 18px)}.cr-opts h3{margin:0 0 8px;font:700 14px Cinzel,serif;color:#d9c48a}.cr-opts div+h3{margin-top:18px}.cr-opts p{margin:6px 0 0;color:#cbbd9f;font-size:15px}
+.cr-tabs button{flex:1 0 auto;min-height:46px;padding:0 15px;border:0;background:none;font-weight:700;color:#b5a88c;border-bottom:3px solid transparent}.cr-tabs button[aria-selected=true]{color:#f3d675;border-color:#d4af37}
+.cr-opts{flex:1;min-height:0;overflow-y:auto;padding:12px 14px calc(env(safe-area-inset-bottom) + 18px)}.cr-opts h3{margin:0 0 8px;font-weight:700;font-size:16px;color:#cbbd9f}.cr-opts div+h3{margin-top:18px}.cr-opts p{margin:6px 0 0;color:#cbbd9f;font-size:15px}
 .cr-row{display:flex;flex-wrap:wrap;gap:8px}.cr-o{min-height:44px;padding:0 15px;border-radius:22px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05)}.cr-o[aria-pressed=true]{border-color:#e8c765;background:rgba(212,175,55,.25);color:#ffe9a8}
 .cr-s{width:46px;height:46px;border-radius:50%;border:2px solid rgba(255,255,255,.2);padding:0}.cr-s[aria-pressed=true]{outline:3px solid #ffe08a;outline-offset:2px}
 .cr button:focus-visible{outline:3px solid #ffe08a;outline-offset:2px}
@@ -24,7 +24,7 @@ export async function openCreator({ pc, onSave }) {
   let av = window.cleanAvatar(pc.avatar) || window.guessAvatar(pc), tab = 0, fig = null, want = 0, dead = false, dirty = false; const before = document.activeElement;
   const root = el('cr', document.body); root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Design the look of ' + pc.name);
   const top = el('cr-top', root), shut = el('cr-b', top, 'Close', 'button'); el('', top, pc.name, 'h2'); const save = el('cr-b go', top, 'Save', 'button');
-  const view = el('cr-view', root), cv = el('', view, '', 'canvas'), dice = el('cr-b cr-dice', view, '🎲 Surprise me', 'button'), wait = el('cr-load', view, 'Getting dressed'), panel = el('cr-panel', root), tabs = el('cr-tabs', panel), opts = el('cr-opts', panel); tabs.setAttribute('role', 'tablist'); save.disabled = true;
+  const view = el('cr-view', root), cv = el('', view, '', 'canvas'), dice = el('cr-b cr-dice', view, 'Surprise me', 'button'), wait = el('cr-load', view, 'Getting dressed'), panel = el('cr-panel', root), tabs = el('cr-tabs', panel), opts = el('cr-opts', panel); tabs.setAttribute('role', 'tablist'); save.disabled = true;
   const close = () => { if (dead) return; dead = true; removeEventListener('keydown', key); if (fig) fig.dispose(); if (R) { R.dispose(); R.forceContextLoss(); } root.remove(); if (before && before.focus) before.focus(); };
   const key = e => { if (e.key === 'Escape') leave(); }; const leave = () => { if (!dirty || confirm('Leave without saving this look?')) close(); }; shut.onclick = leave; addEventListener('keydown', key);
 

@@ -285,7 +285,7 @@ function askSaves(who, a, amount, c) {
 // The shape stays on the map until the next turn, or as long as they concentrate on it
 var BLAST_COLORS = { fire: '255,120,30', cold: '140,205,255', lightning: '150,180,255', thunder: '190,190,215', acid: '150,205,60', poison: '110,180,70', necrotic: '130,95,160', radiant: '255,220,120', psychic: '225,120,190', force: '175,150,255' };
 function markBlast(shape, from, at, ft, type, hold) {
-  var p = { id: uniqueId(), kind: 'aoe', x: at.x, y: at.y, r: Math.max(1, Math.round(ft / 5)), color: BLAST_COLORS[type] || '200,170,120' };
+  var p = { id: uniqueId(), kind: 'aoe', type: type || '', spell: hold ? hold.split('|')[1] : '', x: at.x, y: at.y, r: Math.max(1, Math.round(ft / 5)), color: BLAST_COLORS[type] || '200,170,120' };
   if (shape === 'cone' || shape === 'line') { p.shape = shape; p.x = from.x; p.y = from.y; p.tx = at.x; p.ty = at.y; }
   if (hold) p.hold = hold; else p.brief = true;
   (mapState.props = mapState.props || []).push(p);

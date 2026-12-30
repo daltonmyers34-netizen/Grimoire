@@ -1,6 +1,6 @@
 // The camera operator. House rule: every hero and every foe the table may see stays
 // in the picture. `to.all` lists who must fit; fit() works out the closest shot that
-// holds them. Only the bridge fall, and the DM's "Close-ups" camera, may leave people out.
+// holds them. Only the bridge fall, a boss's entrance, and the DM's "Close-ups" camera, may leave people out.
 import { T, clamp, damp, lerp, smooth, noise } from './kit.js';
 const v = new T.Vector3(), w = new T.Vector3();
 export class Director {
@@ -29,7 +29,7 @@ export class Director {
   frame(dt) {
     this.to.all = null; this.to.min = 11; this.to.out = 1; if (this.mode === 'close' || this.mode === 'hold') return this.closeups(dt);
     const W = this.world, to = this.to, pl = W.place, gorge = pl && pl.gorge, figs = [...W.figures.values()].filter(f => f.model && f.root.visible && !f.leaving), s = this.shot;
-    if (s && (s.type === 'held' || s.type === 'break' || s.type === 'aftermath') || !figs.length) return this.closeups(dt);
+    if (s && (s.type === 'held' || s.type === 'break' || s.type === 'aftermath' || s.type === 'boss') || !figs.length) return this.closeups(dt);
     if (s) { s.t += dt; if (s.t > s.secs) this.shot = null; }
     // Fallen foes stop pulling the camera back; fallen heroes never do
     let who = figs.filter(f => !(f.c.type === 'enemy' && f.c.hp <= 0) || (s && (f === s.b || f === s.a))); if (!who.length) who = figs;
@@ -60,6 +60,7 @@ export class Director {
       if (s.type === 'held') { const g = this.group(W.onBridge(), 1.6) || { c: new T.Vector3(0, -0.6, pl.zc), r: 4 }; to.f.copy(g.c); to.f.y -= 0.1; to.f.x = lerp(g.c.x, s.x, 0.22); to.az = -Math.sign(s.x || 1) * 0.5; to.el = 0.07 + p * 0.03; to.dist = clamp(g.r * 2.3, 9, 14) - p * 1.6; to.fov = 33; to.k = 2.4; }
       else if (s.type === 'break') { const g = this.group(s.who.filter(f => f.root.position.y > -40), 2); to.f.set(g ? g.c.x * 0.35 : 0, g ? lerp(-1, g.c.y, smooth(p * 2.4)) : -5, pl.zc); to.az = Math.sign(s.x || 1) * 0.1; to.el = lerp(0.1, 0.46, smooth(p * 1.7)); to.dist = 21; to.fov = 40; to.k = 3; }
       else if (s.type === 'aftermath') { const g = this.group(s.who, 2.4); if (g) { to.f.copy(g.c); to.f.y += 0.3; to.az = drift * 0.2 + 0.12; to.el = 0.36; to.dist = clamp(g.r * 2.4, 10, 18); to.k = 1.6; } }
+      else if (s.type === 'boss') { const f = s.who, h = f.height * (f.rig && f.rig.wings && f.rig.wings.length ? 1.2 : f.rig ? 1.12 : 1); to.f.copy(f.root.position); to.f.y += h * lerp(0.42, 0.56, smooth(p)); to.az = s.az; to.el = lerp(0.03, 0.1, smooth(p)); to.dist = Math.max(h * 2.7, f.radius * 5.6, 6) * lerp(1.18, 0.96, smooth(p)); to.fov = 36; to.k = 2.6; if (!s.cut) { s.cut = true; this.focus.copy(to.f); this.az = to.az; this.el = to.el; this.dist = to.dist; } }
       else if (s.type === 'attack' && s.a.model && s.b.model) { s.a.center(v); s.b.center(w); const d = v.distanceTo(w); to.f.lerpVectors(v, w, 0.56); const dir = Math.atan2(w.x - v.x, w.z - v.z); let az = dir + Math.PI * (up ? 0.86 : 0.62); az = Math.atan2(Math.sin(az), Math.cos(az)); if (Math.cos(az) < 0.2) az = Math.atan2(Math.sin(az), 0.35); to.az = clamp(az, -1.05, 1.05); to.el = 0.19; to.dist = clamp(d * 1.45 + 5.2, 7.5, 22) * (s.close ? 0.82 : 1); to.k = 3.2; }
       else if (s.type === 'look') { to.f.copy(s.at); to.az = s.az || 0.1; to.el = s.el || 0.5; to.dist = (s.dist || 20) * (up ? 1.6 : 1); to.k = 1.7; }
       else if (s.type === 'arrive') { to.f.set(0, -0.6, gorge ? pl.zc : 0); to.az = lerp(-0.75, 0.12, smooth(p)); to.el = lerp(0.2, 0.3, smooth(p)); to.dist = lerp(46, 30, smooth(p)) * (up ? 1.3 : 1); to.k = 2.5; }

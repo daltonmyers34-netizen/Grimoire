@@ -30,7 +30,8 @@ function stageCuts() { var s = liveScene(); return s && s.bridge ? s.bridge.cuts
 // What the TV and phones may know about the place (never the DM's own text)
 function stageForPlayers() {
   var s = liveScene();
-  return { camera: stage.camera, scene: s ? {
+  var e = entrance && combatants.find(function(c) { return c.id === entrance.id; });
+  return { camera: stage.camera, enter: e && !e.hidden ? Object.assign({}, entrance) : null, scene: s ? {
     id: s.id, template: s.template, name: s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
     step: s.step || 0, settled: !s.fallen || !!s.fallen.done
@@ -390,7 +391,7 @@ function renderDirector() {
   if (actId === 'stage-text') { renderDraft(); return; }
   var on = tvConnected(), others = Object.keys(stage.scenes).map(function(k) { return stage.scenes[k]; }).filter(function(x) { return x.id !== stage.liveId; }).sort(function(a, b) { return (b.made || 0) - (a.made || 0); });
   var bridge = s && s.template === 'rope-bridge' && mapState.gorge, cuts = stageCuts(), onIt = bridge ? onTheBridge() : [];
-  var html = '<div class="panel st-top"><div class="st-tv ' + (on ? 'on' : '') + '"><span class="dot"></span>' + (on ? 'The TV is showing the table' : 'The TV screen is not open') + '</div><button class="btn ' + (on ? 'btn-ghost' : 'btn-gold') + '" onclick="openTV()">' + (on ? 'Find the TV window' : 'Open the TV screen') + '</button>' +
+  var html = '<div class="panel st-top"><div class="st-tv ' + (on ? 'on' : '') + '"><span class="dot"></span>' + (on ? 'The TV is showing the table' : 'The 3D table is not open') + '</div><button class="btn ' + (on ? 'btn-ghost' : 'btn-gold') + '" onclick="openTV()">' + (on ? 'Find the TV window' : 'Open the 3D table') + '</button>' +
     (on ? '' : '<p class="st-hint">Set the TV as a second screen (not a copy), drag the window over, press F to fill it.</p>') + '<div class="st-cam"><span>Camera</span>' + stagePick(STAGE_CAMS, stage.camera, 'stageCamera') + '</div></div>';
   if (s) {
     html += '<div class="panel st-live"><div class="st-head"><h2>' + esc(s.name) + '</h2><button class="btn btn-ghost btn-sm" data-undo="long" onclick="undoLastAction()">Undo</button><button class="btn btn-ghost btn-sm" onclick="stageLeave()">Leave this place</button></div>';
