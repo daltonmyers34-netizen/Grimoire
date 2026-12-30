@@ -138,7 +138,7 @@ function publicCharacter(pc) {
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
   if (typeof spellCost === 'function') {
-    out.spells = (pc.spells || []).map(function(s) { return spellCost(s) === 'bonus' ? Object.assign({}, s, { cost: 'bonus' }) : s; });
+    out.spells = (pc.spells || []).map(function(s) { s = castReady(pc, s); if (spellCost(s) === 'bonus') s.cost = 'bonus'; return s; });
     out.cunning = hasCunningAction(pc);
   }
   if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
@@ -206,6 +206,7 @@ function sanitizeRequest(raw, now) {
     var n = parseInt(req[k], 10);
     req[k] = isNaN(n) ? lo : Math.max(lo, Math.min(hi, n));
   };
+  delete req.dm; // only the DM's own window may skip the rules
   clamp('roll', 1, 20); clamp('slotLevel', 0, 9);
   clamp('damage', 0, 999); clamp('damageRoll', 0, 999); clamp('baseSpeed', 0, 120);
   return req;

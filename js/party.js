@@ -28,6 +28,8 @@ var SKILL_LIST = [
   { key: 'survival',        label: 'Survival',         ability: 'wis' }
 ];
 
+// The boxes on the character sheet for powers the rules act on
+var PC_FEATS = { 'pc-feat-rage': 'Rage', 'pc-feat-reckless': 'Reckless Attack', 'pc-feat-surge': 'Action Surge', 'pc-feat-secondwind': 'Second Wind', 'pc-feat-sneak': 'Sneak Attack', 'pc-feat-uncanny': 'Uncanny Dodge', 'pc-feat-smite': 'Divine Smite', 'pc-feat-bardic': 'Bardic Inspiration', 'pc-feat-extraattack': 'Extra Attack' };
 var _skillValues = {};
 
 function buildSkillsGrid() {
@@ -124,6 +126,7 @@ function restoreAllSlots(pcId) {
 }
 
 function autoFillSpellSlots() {
+  engineFeatures(document.getElementById('pc-class').value, parseInt(document.getElementById('pc-level').value) || 1).forEach(function(f) { Object.keys(PC_FEATS).forEach(function(id) { if (PC_FEATS[id] === f) document.getElementById(id).checked = true; }); });
   var cls = document.getElementById('pc-class').value;
   var level = parseInt(document.getElementById('pc-level').value) || 1;
   var slots = getDefaultSlots(cls, level);
@@ -188,7 +191,7 @@ function sendPartyMessage() {
 function renderParty() {
   var grid = document.getElementById('party-grid'); if (!grid) return;
   if (!party.length) {
-    grid.innerHTML = '<div class="party-empty">No heroes yet. Add one here, or invite the players and let them make their own on their phones.<div class="chips" style="justify-content:center;margin-top:16px;"><button class="btn btn-gold" onclick="openAddPlayerModal()">Add a character</button><button class="btn btn-ghost" onclick="openPlayerView()">Invite players</button></div></div>';
+    grid.innerHTML = '<div class="party-empty">No heroes yet. Add one here, or invite the players and let them make their own on their phones.<div class="chips" style="justify-content:center;margin-top:16px;"><button class="btn btn-gold" onclick="addCharacter()">Add a character</button><button class="btn btn-ghost" onclick="openPlayerView()">Invite players</button></div></div>';
     return;
   }
   var fmt = function(n) { return n >= 0 ? '+' + n : '−' + Math.abs(n); }, nth = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
@@ -252,6 +255,13 @@ function pmSwitchTab(name) {
   });
 }
 
+// The quick way in: the same step by step maker the players get
+function addCharacter() {
+  var lv = party.length ? Math.round(party.reduce(function(n, p) { return n + (parseInt(p.level) || 1); }, 0) / party.length) : 1;
+  openHeroMaker({ dm: true, level: lv, names: party.map(function(p) { return p.name; }), onSheet: openAddPlayerModal, onDone: function(ch) {
+    var pc = buildHero(ch); party.push(pc); savePartyStorage(); renderParty(); renderCombatants(); showToast(pc.name + ' is in the party', 'success'); if (window.cloudSaveNow) window.cloudSaveNow();
+  } });
+}
 function openAddPlayerModal() {
   pmSwitchTab('basics');
   document.getElementById('player-modal-title').textContent = 'New character';
@@ -261,7 +271,7 @@ function openAddPlayerModal() {
   document.getElementById('pc-class').value = 'Fighter';
   document.getElementById('pc-level').value = 1;
   document.getElementById('pc-maxhp').value = '';
-  document.getElementById('pc-ac').value = '';
+  document.getElementById('pc-acauto').checked = true; document.getElementById('pc-ac').value = ''; document.getElementById('pc-sub').value = ''; acAutoChanged();
   document.getElementById('pc-init-bonus').value = 0;
   var spReset = document.getElementById('pc-speed'); if (spReset) spReset.value = 30;
   ['str','dex','con','int','wis','cha'].forEach(function(s) { document.getElementById('pc-' + s).value = 10; });
@@ -270,7 +280,7 @@ function openAddPlayerModal() {
   populateSpellRows([]);
   window._pendingPortrait = undefined;
   var pp0 = document.getElementById('pc-portrait-preview'); if (pp0) pp0.style.display = 'none';
-  ['pc-feat-rage','pc-feat-reckless','pc-feat-surge','pc-feat-secondwind','pc-feat-sneak','pc-feat-uncanny','pc-feat-smite','pc-feat-bardic','pc-feat-extraattack'].forEach(function(id) {
+  Object.keys(PC_FEATS).forEach(function(id) {
     var el = document.getElementById(id); if (el) el.checked = false;
   });
   document.getElementById('player-modal').classList.add('show');
@@ -371,6 +381,8 @@ function commitLevelUp(id) {
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(function(k) { var v = parseInt(document.getElementById('lu-' + k).value); if (v > 0) pc[k] = v; });
   // A better Constitution counts for every level already gained
   var gain = Math.max(1, roll + mod(pc.con)) + (mod(pc.con) - was) * (lv - 1);
+  var news = heroPowers(Object.assign({}, pc, { level: lv })).filter(function(p) { return !heroPowers(pc).some(function(q) { return q.name === p.name; }); }).map(function(p) { return p.name; });
+  engineFeatures(pc.cls, lv).forEach(function(f) { if (engineFeatures(pc.cls, lv - 1).indexOf(f) < 0 && (pc.features = pc.features || []).indexOf(f) < 0) pc.features.push(f); });
   pc.level = lv; pc.xp = heroXP(pc);
   pc.maxhp = (parseInt(pc.maxhp) || 10) + gain;
   if (typeof pc.currentHp === 'number' && pc.currentHp > 0) pc.currentHp += gain;
@@ -385,7 +397,7 @@ function commitLevelUp(id) {
   else if (book) { var used = pc.spellSlots.reduce(function(n, s) { return n + (s.used || 0); }, 0); pc.spellSlots = book; var top = book[book.length - 1]; top.used = Math.min(top.max, used); }
   recomputePcCombat(pc); savePartyStorage(); renderParty(); renderXP(); renderCombatants();
   document.getElementById('levelup-modal').remove();
-  showToast(pc.name + ' is level ' + lv + ', with ' + gain + ' more HP' + slots, 'success');
+  showToast(pc.name + ' is level ' + lv + ', with ' + gain + ' more HP' + slots + (news.length ? '. New: ' + news.join(', ') : ''), 'success');
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -401,7 +413,7 @@ function editPlayer(id) {
   document.getElementById('pc-race').value = pc.race || '';
   document.getElementById('pc-level').value = pc.level || 1;
   document.getElementById('pc-maxhp').value = pc.maxhp || '';
-  document.getElementById('pc-ac').value = pc.ac || '';
+  document.getElementById('pc-acauto').checked = !!pc.acAuto; document.getElementById('pc-ac').value = pc.ac || ''; document.getElementById('pc-sub').value = pc.sub || ''; acAutoChanged();
   document.getElementById('pc-init-bonus').value = pc.initBonus || 0;
   var spEl = document.getElementById('pc-speed'); if (spEl) spEl.value = pc.speed || 30;
   document.getElementById('pc-str').value = pc.str || 10;
@@ -417,9 +429,7 @@ function editPlayer(id) {
   var pp = document.getElementById('pc-portrait-preview');
   if (pp) { if (pc.portrait) { pp.src = pc.portrait; pp.style.display = 'block'; } else pp.style.display = 'none'; }
   (function() {
-    var FEAT_IDS = { 'pc-feat-rage': 'Rage', 'pc-feat-reckless': 'Reckless Attack', 'pc-feat-surge': 'Action Surge',
-      'pc-feat-secondwind': 'Second Wind', 'pc-feat-sneak': 'Sneak Attack', 'pc-feat-uncanny': 'Uncanny Dodge',
-      'pc-feat-smite': 'Divine Smite', 'pc-feat-bardic': 'Bardic Inspiration', 'pc-feat-extraattack': 'Extra Attack' };
+    var FEAT_IDS = PC_FEATS;
     Object.keys(FEAT_IDS).forEach(function(id) {
       var el = document.getElementById(id);
       if (el) el.checked = (pc.features || []).indexOf(FEAT_IDS[id]) >= 0;
@@ -437,6 +447,7 @@ function editPlayer(id) {
 }
 
 // BUG FIX: Preserve dynamic fields (inspiration, exhaustion, lastRest) when editing
+function acAutoChanged() { var a = document.getElementById('pc-ac'), on = document.getElementById('pc-acauto').checked; a.disabled = on; a.placeholder = on ? 'Worked out' : '10'; }
 function savePlayer() {
   var editId = document.getElementById('edit-player-id').value;
   var existingPC = editId ? party.find(function(p) { return p.id === parseInt(editId); }) : null;
@@ -449,7 +460,7 @@ function savePlayer() {
     race: document.getElementById('pc-race').value.trim(),
     level: parseInt(document.getElementById('pc-level').value) || 1,
     maxhp: parseInt(document.getElementById('pc-maxhp').value) || 10,
-    ac: parseInt(document.getElementById('pc-ac').value) || 10,
+    ac: parseInt(document.getElementById('pc-ac').value) || 10, acAuto: document.getElementById('pc-acauto').checked, sub: document.getElementById('pc-sub').value.trim(),
     initBonus: parseInt(document.getElementById('pc-init-bonus').value) || 0,
     speed: parseInt(document.getElementById('pc-speed').value) || 30,
     avatar: existingPC && existingPC.avatar, avatarFace: existingPC && existingPC.avatarFace,
@@ -471,9 +482,8 @@ function savePlayer() {
     })(),
     features: (function() {
       var f = [];
-      var FEAT_IDS = { 'pc-feat-rage': 'Rage', 'pc-feat-reckless': 'Reckless Attack', 'pc-feat-surge': 'Action Surge',
-        'pc-feat-secondwind': 'Second Wind', 'pc-feat-sneak': 'Sneak Attack', 'pc-feat-uncanny': 'Uncanny Dodge',
-        'pc-feat-smite': 'Divine Smite', 'pc-feat-bardic': 'Bardic Inspiration', 'pc-feat-extraattack': 'Extra Attack' };
+      var FEAT_IDS = PC_FEATS; // anything without a box here (a fighting style) is kept
+      f = ((existingPC && existingPC.features) || []).filter(function(x) { return !Object.keys(FEAT_IDS).some(function(id) { return FEAT_IDS[id] === x; }); });
       Object.keys(FEAT_IDS).forEach(function(id) {
         var el = document.getElementById(id);
         if (el && el.checked) f.push(FEAT_IDS[id]);

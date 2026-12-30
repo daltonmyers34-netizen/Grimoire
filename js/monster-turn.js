@@ -60,6 +60,7 @@ function spellAction(cast, name, ab) {
   var a = { name: s.name, spell: true, level: s.level || 0, kind: 'other', range: s.range || 5, dice: dice, damageType: s.damageType || '', concentration: !!s.concentration, cost: /^(Shield|Counterspell|Hellish Rebuke|Feather Fall|Absorb Elements)$/.test(s.name) ? 'reaction' : spellCost(s) };
   if (cast.daily && cast.daily[name]) a.perDay = cast.daily[name]; else if (cast.slots && a.level) a.slot = a.level;
   if (s.applyCondition) a.applyCondition = s.applyCondition;
+  if (workOf(s.name).pool) { a.pool = true; delete a.applyCondition; a.dice = workOf(s.name).dice || dice; a.damageType = ''; }
   if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile') a.auto = true; }
   else if (s.kind === 'heal') { a.kind = 'heal'; if (ab && !/[+-]/.test(dice)) a.dice = dice + '+' + Math.max(0, Math.floor((ab - 10) / 2)); }
   else if (s.kind === 'save') {
@@ -125,7 +126,7 @@ function dmOpenActMenu(combatantId) {
   var pc = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
   if (!pc && (!c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; }))) learnStats(c); // creatures from before the stat blocks
   var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), all = own.concat(spells);
-  if (!all.length) { dmEditActions(combatantId); return; }
+  if (!all.length && !(pc && (pc.spells || []).length)) { dmEditActions(combatantId); return; }
   window.__dmActActions = all;
   var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
   if (combatActive) {
@@ -144,7 +145,7 @@ function dmOpenActMenu(combatantId) {
   popup('dm-act-modal', 540, 2600, '<div class="fold-row" style="align-items:center;margin-bottom:10px;"><h3 class="grow" style="margin:0;">' + esc(c.name) + '</h3>' +
     (pc ? '' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'dm-act-modal\');dmEditActions(' + combatantId + ')">Edit</button>') + '</div>' +
     (info.length ? '<div class="note" style="margin-bottom:10px;">' + info.join(', ') + (s && s.multiText && mine ? '. ' + esc(s.multiText) : '') + '</div>' : '') +
-    '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (mine || !combatActive ? leg : '') +
+    '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') +
     (combatActive ? '<div class="chips mt-3">' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
       : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
     '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
@@ -264,7 +265,9 @@ function dmFireArea() {
   // The table sees it land first, then the saves decide what it did
   window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
     aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && A.at ? A.at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
+  if (a.pool) { window.lastActionResult.targets = poolSpell(a.name, who, amount, workOf(a.name).rounds); window.lastActionResult.at = null; }
   renderCombatants(); renderMap();
+  if (a.pool) { if (window.cloudSave) window.cloudSave(); return; }
   askSaves(who, a, amount, c);
 }
 // Heroes roll on their phones, everyone else in the DM's roll box

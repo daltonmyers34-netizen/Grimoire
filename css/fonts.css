@@ -7,6 +7,8 @@
 @font-face { font-family: 'Cinzel'; font-weight: 600; font-display: swap; src: url(../assets/fonts/cinzel-latin-600-normal.woff2) format('woff2'); }
 @font-face { font-family: 'Cinzel'; font-weight: 700; font-display: swap; src: url(../assets/fonts/cinzel-latin-700-normal.woff2) format('woff2'); }
 
+[hidden] { display: none !important; } /* hidden means hidden, whatever else a rule says */
+
 /* One palette for the DM screen and the phones. Red = enemies, teal = heroes, gold = the one thing to press. */
 :root {
   --ui: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;

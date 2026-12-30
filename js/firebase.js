@@ -159,14 +159,14 @@ async function loadCloudState(uid, attempt = 0) {
 
 // Live listener: merge in what another device saved, keep what this one changed
 // (Compared by content, not by author: two devices' saves can arrive as one update.)
-let remoteWaiting = null;
+let remoteWaiting = null, lastSent = '';
 function watchOtherDevices(uid) {
   if (unsubSnapshot) unsubSnapshot();
   unsubSnapshot = onSnapshot(stateRef(uid), snap => {
     if (snap.metadata.hasPendingWrites) return;
     const data = snap.data();
     if (!data || !data.state) return;
-    remoteWaiting = data.state;
+    remoteWaiting = data;
     if (!stBusy) takeRemote();
   }, err => {
     console.warn('state listener:', err.message);
@@ -174,8 +174,10 @@ function watchOtherDevices(uid) {
   });
 }
 function takeRemote() {
-  const remote = remoteWaiting; remoteWaiting = null;
-  if (!remote || !cloudReady) return;
+  const got = remoteWaiting; remoteWaiting = null;
+  if (!got || !cloudReady) return;
+  if (got.writer === TAB_ID && (got.updatedAt || '') < lastSent) return; // our own older save coming back; the newer one follows
+  const remote = got.state;
   if (!changedParts(baseParts, campaignParts(remote)).length) return;
   const merged = mergeCampaign(baseParts, collectState(), remote);
   applyState(JSON.parse(JSON.stringify(merged.state)));
@@ -328,7 +330,7 @@ async function writeState() {
   const now = campaignParts(state);
   const dirty = changedParts(baseParts, now);
   if (!dirty.length) return;
-  stBusy = true;
+  stBusy = true; lastSent = state.savedAt;
   try {
     // Only the parts that changed are sent: two devices stop trampling each
     // other, and an HP change no longer re-uploads the battle map.

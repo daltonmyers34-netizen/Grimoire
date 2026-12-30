@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/pins.css">
+<link rel="stylesheet" href="css/maker.css">
 </head>
 <body data-area="play" data-tab="initiative">
 
@@ -80,7 +81,7 @@
     <h1>The party</h1>
     <button class="btn btn-ghost" onclick="sendPartyMessage()">Message everyone</button>
     <button class="btn btn-ghost" onclick="openPlayerView()">Invite players</button>
-    <button class="btn btn-gold" onclick="openAddPlayerModal()">Add a character</button>
+    <button class="btn btn-gold" onclick="addCharacter()">Add a character</button>
   </div>
   <div id="party-grid" class="party-grid"></div>
 </div>
@@ -112,6 +113,7 @@
         <div class="field-group"><label for="pc-level">Level</label><select id="pc-level" onchange="autoFillSpellSlots()"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option><option value="17">17</option><option value="18">18</option><option value="19">19</option><option value="20">20</option></select></div>
       </div>
       <div class="grid-4 mt-2"><div class="field-group"><label for="pc-maxhp">Full HP</label><input id="pc-maxhp" type="number"></div><div class="field-group"><label for="pc-ac">AC, no gear</label><input id="pc-ac" type="number"></div><div class="field-group"><label for="pc-speed">Speed</label><input id="pc-speed" type="number" value="30"></div><div class="field-group"><label for="pc-init-bonus">Extra initiative</label><input id="pc-init-bonus" type="number" value="0"></div></div>
+      <div class="fold-row mt-2" style="align-items:end;"><label class="st-check grow"><input type="checkbox" id="pc-acauto" onchange="acAutoChanged()"> Work out AC from Dexterity and armor</label><div class="field-group grow"><label for="pc-sub">Subclass</label><input id="pc-sub" autocomplete="off"></div></div>
       <div class="six mt-3"><div class="field-group"><label for="pc-str">STR</label><input id="pc-str" type="number" value="10"></div><div class="field-group"><label for="pc-dex">DEX</label><input id="pc-dex" type="number" value="10"></div><div class="field-group"><label for="pc-con">CON</label><input id="pc-con" type="number" value="10"></div><div class="field-group"><label for="pc-int">INT</label><input id="pc-int" type="number" value="10"></div><div class="field-group"><label for="pc-wis">WIS</label><input id="pc-wis" type="number" value="10"></div><div class="field-group"><label for="pc-cha">CHA</label><input id="pc-cha" type="number" value="10"></div></div>
       <div class="field-group mt-3"><label for="pc-moves">Other things they can do, one a line</label><textarea id="pc-moves" placeholder="Darkvision: sees 60 ft in the dark"></textarea></div>
       <div class="chips mt-3" style="align-items:center;"><img id="pc-portrait-preview" alt="" style="width:52px;height:52px;border-radius:8px;object-fit:cover;display:none;">
@@ -621,6 +623,8 @@
 <script src="js/sync-core.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/avatar.js"></script>
+<script src="js/data/classes.js"></script>
+<script src="js/newhero.js"></script>
 <script src="js/roster.js"></script>
 <script src="js/initiative.js"></script>
 <script src="js/npc.js"></script>
@@ -643,6 +647,7 @@
 <script src="js/spell-text.js"></script>
 <script src="js/find.js"></script>
 <script src="js/player-actions.js"></script>
+<script src="js/spellwork.js"></script>
 <script src="js/monster-turn.js"></script>
 <script src="js/play.js"></script>
 <script src="js/boss.js"></script>
