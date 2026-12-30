@@ -645,7 +645,7 @@ function showCheckWaitBar() {
   bar.id = 'check-wait-bar'; bar.className = 'wait-bar';
   bar.innerHTML = '<div class="wait-row"><span>Waiting for <strong>' + esc(p.pcName) + '</strong>: ' + esc(p.label) + ', DC ' + p.dc + '</span>' +
     '<button class="btn btn-gold btn-sm" onclick="dmRollPendingCheck()">Roll for them</button>' +
-    '<button class="btn btn-ghost btn-sm" aria-label="Cancel this check" onclick="window.pendingCheck=null;showCheckWaitBar();cloudSaveNow&&cloudSaveNow()">✕</button></div>';
+    '<button class="btn btn-ghost btn-sm" aria-label="Cancel this check" onclick="window.pendingCheck=null;showCheckWaitBar();cloudSaveNow&&cloudSaveNow()">Cancel</button></div>';
   document.body.appendChild(bar);
 }
 function dmRollPendingCheck() {
@@ -742,7 +742,7 @@ function renderSaveWaitBar() {
   bar.innerHTML = '<div class="wait-title">Waiting for saves</div>' + q.map(function(s) {
     return '<div class="wait-row"><span><strong>' + esc(s.pcName) + '</strong> ' + esc(ABILITY[s.ability] || s.ability) + ', DC ' + s.dc + (s.source ? ', ' + esc(s.source) : '') + '</span>' +
       '<button class="btn btn-gold btn-sm" onclick="dmRollPendingSave(' + s.id + ')">Roll for them</button>' +
-      '<button class="btn btn-ghost btn-sm" aria-label="Cancel this save" onclick="cancelSave(' + s.id + ')">✕</button></div>';
+      '<button class="btn btn-ghost btn-sm" aria-label="Cancel this save" onclick="cancelSave(' + s.id + ')">Cancel</button></div>';
   }).join('');
   document.body.appendChild(bar);
 }
@@ -1442,7 +1442,7 @@ function showDamageWaitBar(attacker, target, crit) {
   var bar = document.createElement('div');
   bar.id = 'damage-wait-bar'; bar.className = 'wait-bar';
   bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(attacker.name) + '</strong> ' + (crit ? 'crits ' : 'hits ') + esc(target.name) + ' and is rolling damage</span>' +
-    '<button class="btn btn-gold btn-sm" onclick="dmRollPendingDamage()">Roll for them</button><button class="btn btn-ghost btn-sm" aria-label="Hide this" onclick="shut(\'damage-wait-bar\')">✕</button></div>';
+    '<button class="btn btn-gold btn-sm" onclick="dmRollPendingDamage()">Roll for them</button><button class="btn btn-ghost btn-sm" onclick="shut(\'damage-wait-bar\')">Hide</button></div>';
   document.body.appendChild(bar);
 }
 
@@ -2284,8 +2284,7 @@ function processStashTake(req) {
   if (!pc || !entry) return;
   var item = entry.item ? Object.assign({}, entry.item, { id: uniqueId(), equipped: false }) : (typeof resolveItemFromName === 'function') ? resolveItemFromName(entry.name)
     : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: entry.name, qty: 1, slot: 'gear', equipped: false };
-  pc.inventory = pc.inventory || [];
-  pc.inventory.push(item);
+  bagIt(pc, item);
   partyInventory = partyInventory.filter(function(e) { return String(e.id) !== String(req.stashId); });
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   if (typeof savePartyStorage === 'function') savePartyStorage();
@@ -2301,7 +2300,7 @@ function processStashContribute(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; });
   var item = pc && (pc.inventory || []).find(function(i) { return i.id === req.itemId; });
   if (!pc || !item) return;
-  partyInventory.push({ id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: item.name + ((item.qty || 1) > 1 ? ' ×' + item.qty : ''), desc: item.desc || '', value: item.value || '', date: '', item: JSON.parse(JSON.stringify(item)) });
+  partyInventory.push({ id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: item.name + ((item.qty || 1) > 1 ? ' (' + item.qty + ')' : ''), desc: item.desc || '', value: item.value || '', date: '', item: JSON.parse(JSON.stringify(item)) });
   pc.inventory = pc.inventory.filter(function(i) { return i.id !== req.itemId; });
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   if (typeof savePartyStorage === 'function') savePartyStorage();

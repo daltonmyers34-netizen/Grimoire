@@ -114,10 +114,12 @@ function sayBeat(b) {
 function writeRecap(beats) {
   // A quest begun and finished in one evening is told once
   beats = beats.filter(function(b) { return b.k !== 'quest' || !beats.some(function(o) { return o.k === 'done' && o.what === b.what; }); });
+  // Two levels in one evening are told once, at the higher one
+  beats = beats.filter(function(b, i) { return b.k !== 'level' || !beats.some(function(o, j) { return j > i && o.k === 'level' && o.who === b.who && storyDay(o.t) === storyDay(b.t); }); });
   var out = '', i = 0, inFight = false, take = function(k, same) { var l = []; while (beats[i] && beats[i].k === k && (!l.length || !same || same(l[0], beats[i]))) l.push(beats[i++]); return l; };
   while (i < beats.length) {
     var b = beats[i], line, fightish = ['kill', 'down', 'died', 'scene'].indexOf(b.k) >= 0, gap = b.k === 'fight' || (inFight && !fightish);
-    if (b.k === 'level') { var l = take('level', function(a, c) { return a.level === c.level; }); line = sayNames(l.map(function(x) { return x.who; })) + ' reached level ' + b.level + '.'; }
+    if (b.k === 'level') { var l = take('level', function(a, c) { return a.level === c.level; }); line = (l.length > 2 && l.length >= party.length ? 'Everyone' : sayNames(l.map(function(x) { return x.who; }))) + ' reached level ' + b.level + '.'; }
     else if (b.k === 'joined') line = sayNames(take('joined').map(function(x) { return x.who; })) + ' joined the party.';
     else if (b.k === 'got') { var by = {}; take('got').forEach(function(x) { (by[x.who] = by[x.who] || []).push(theItem(x.what)); }); line = sayNames(Object.keys(by).map(function(w) { return w + ' got ' + sayNames(by[w]); })) + '.'; }
     else { line = sayBeat(b); i++; }

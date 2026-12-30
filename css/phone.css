@@ -88,6 +88,7 @@ details summary { min-height: 40px; display: flex; align-items: center; cursor: 
 .logline { padding: 6px 0; border-top: 1px solid var(--line); font-size: 16px; color: var(--soft); }
 
 /* ===== Tabs at the thumb ===== */
+.pay { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 5; border-color: var(--gold-dim); } .pay .picks { max-height: 30vh; overflow: auto; } .pay summary { min-height: 44px; display: flex; align-items: center; color: var(--soft); cursor: pointer; }
 #pv-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; display: flex; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); } #pv-nav:empty { display: none; }
 .nav-b { flex: 1; min-height: 56px; text-align: center; font-size: 17px; font-weight: 500; color: var(--soft); border-top: 3px solid transparent; } .nav-b[aria-current] { color: var(--text); font-weight: 700; border-top-color: var(--gold); }
 .nav-b i { font-style: normal; background: var(--gold); color: #1b1408; border-radius: 9px; padding: 0 6px; font-size: 14px; font-weight: 700; margin-left: 4px; }

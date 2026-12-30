@@ -146,7 +146,7 @@ function togglePartyInspiration(id) {
   if (c) { c.inspiration = pc.inspiration; if (typeof renderCombatants === 'function') renderCombatants(); if (typeof syncCombatState === 'function') syncCombatState(); }
   savePartyStorage();
   renderParty();
-  showToast(pc.name + ' has Inspiration' + (pc.inspiration > 1 ? ' ×' + pc.inspiration : ''), 'success');
+  showToast(pc.name + ' has Inspiration' + (pc.inspiration > 1 ? ' (' + pc.inspiration + ')' : ''), 'success');
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -689,7 +689,7 @@ function renderInventoryModal(pcId) {
       '<button class="btn btn-gold" onclick="addInventoryItem(' + pcId + ')">Add</button><button class="btn btn-ghost" onclick="openItemLibrary(' + pcId + ',0)">Browse magic items</button></div>' +
     '<div class="mt-3">' + (pc.inventory || []).slice().sort(function(a, b) { return worn(a) - worn(b); }).map(function(it) {
       var line = itemLine(it), wear = ['weapon', 'armor', 'shield', 'wearable', 'light'].indexOf(it.slot) >= 0, args = pcId + ',' + it.id;
-      return '<div class="item-row"><div class="grow"><b>' + esc(it.name) + '</b>' + (it.qty > 1 ? ' ×' + it.qty : '') + (line ? '<small>' + esc(line) + '</small>' : it.desc ? '<small>' + esc(it.desc) + '</small>' : '') + '</div>' +
+      return '<div class="item-row"><div class="grow"><b>' + esc(it.name) + '</b>' + (it.qty > 1 ? ' (' + it.qty + ')' : '') + (line ? '<small>' + esc(line) + '</small>' : it.desc ? '<small>' + esc(it.desc) + '</small>' : '') + '</div>' +
         (wear ? '<button class="btn btn-sm ' + (it.equipped ? 'btn-on' : 'btn-ghost') + '" aria-pressed="' + !!it.equipped + '" onclick="dmToggleEquip(' + args + ')">' + (it.equipped ? (it.slot === 'weapon' || it.slot === 'light' ? 'Held' : 'Worn') : (it.slot === 'weapon' || it.slot === 'light' ? 'Hold' : 'Wear')) + '</button>' : '') +
         '<button class="btn btn-ghost btn-sm" onclick="editItemEffects(' + args + ')">Change</button><button class="x" aria-label="Remove ' + esc(it.name) + '" onclick="deleteInventoryItem(' + args + ')">✕</button></div>';
     }).join('') + '</div>' + ((pc.inventory || []).length ? '' : '<div class="note mt-2">Nothing in here yet.</div>') +
@@ -714,6 +714,18 @@ function newItem(name, qty) {
   if (item.slot === 'shield' && !item.acBonus) item.acBonus = 2;
   if (item.slot === 'light' && !item.lightFt) item.lightFt = 20;
   return item;
+}
+
+// Put something in a hero's bag. Things you carry several of go on one pile
+function bagIt(pc, item, qty) {
+  qty = Math.max(1, parseInt(qty || item.qty) || 1); pc.inventory = pc.inventory || [];
+  var it = Object.assign({}, item, { id: uniqueId(), qty: qty, equipped: false }); delete it.price; delete it.per;
+  var piles = ['potion', 'light', 'ammo', 'gear'].indexOf(it.slot || 'gear') >= 0 && !it.charges;
+  var pile = piles && pc.inventory.find(function(x) { return x.name.toLowerCase() === it.name.toLowerCase() && (x.slot || 'gear') === (it.slot || 'gear') && !x.charges; });
+  if (pile) { pile.qty = (parseInt(pile.qty) || 1) + qty; return pile; }
+  if (piles || qty === 1) { pc.inventory.push(it); return it; }
+  it.qty = 1; pc.inventory.push(it); for (var n = 1; n < qty; n++) pc.inventory.push(Object.assign({}, it, { id: uniqueId() })); // two swords, one for each hand
+  return it;
 }
 
 function dmToggleEquip(pcId, itemId) {
@@ -789,7 +801,7 @@ function ensureSpellDatalist() {
   dl.id = 'spell-db-names';
   var all = SPELL_DB.concat(typeof homebrewSpells !== 'undefined' ? homebrewSpells : []);
   dl.innerHTML = all.map(function(s) {
-    return '<option value="' + s.name.replace(/"/g, '&quot;') + '">' + (s.level === 0 ? 'Cantrip' : 'L' + s.level) + (SPELL_DB.indexOf(s) < 0 ? ' · homebrew' : '') + '</option>';
+    return '<option value="' + s.name.replace(/"/g, '&quot;') + '">' + (s.level === 0 ? 'Cantrip' : 'Level ' + s.level) + (SPELL_DB.indexOf(s) < 0 ? ', homebrew' : '') + '</option>';
   }).join('');
   document.body.appendChild(dl);
 }

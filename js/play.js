@@ -228,8 +228,7 @@ function cvGiveItem(lootId, idx) {
   var item = (typeof resolveItemFromName === 'function')
     ? resolveItemFromName(name)
     : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, qty: 1, slot: (typeof inferItemSlot === 'function') ? inferItemSlot(name) : 'gear', equipped: false };
-  pc.inventory = pc.inventory || [];
-  pc.inventory.push(item);
+  bagIt(pc, item);
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   e.given[idx] = pc.name;
   if (typeof logCombat === 'function') logCombat(pc.name + ' got ' + name, 'info');
@@ -261,7 +260,7 @@ function processPickupLoot(req) {
       if ((e.given || {})[i]) return;
       var it = (typeof resolveItemFromName === 'function') ? resolveItemFromName(name)
         : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, qty: 1, slot: 'gear', equipped: false };
-      pc.inventory.push(it);
+      bagIt(pc, it);
       e.given = e.given || {}; e.given[i] = pc.name; got++;
     });
     if (e.gp && !e.gpGiven) { pc.gold = (pc.gold || 0) + e.gp; e.gpGiven = true; got++; }
@@ -287,8 +286,7 @@ function processPickupLoot(req) {
     if (!name || (e.given || {})[idx]) return; // already taken
     var item = (typeof resolveItemFromName === 'function') ? resolveItemFromName(name)
       : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, qty: 1, slot: 'gear', equipped: false };
-    pc.inventory = pc.inventory || [];
-    pc.inventory.push(item);
+    bagIt(pc, item);
     if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
     e.given = e.given || {}; e.given[idx] = pc.name;
     if (typeof logCombat === 'function') logCombat(pc.name + ' took ' + name + ' from ' + e.from, 'info');

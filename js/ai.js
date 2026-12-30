@@ -352,7 +352,7 @@ Rules:
     const enc = extractJSON(raw);
     lastEncounterData = enc;
 
-    resultEl.innerHTML = `<div class="written"><h2>${esc(enc.title)}</h2><p>${esc(enc.description)}</p>${(enc.enemies || []).map(e => `<p><b>${e.count > 1 ? e.count + ' × ' : ''}${esc(e.name)}.</b> ${e.hp} HP, AC ${e.ac}. ${esc(e.notes || '')}</p>`).join('')}</div>`;
+    resultEl.innerHTML = `<div class="written"><h2>${esc(enc.title)}</h2><p>${esc(enc.description)}</p>${(enc.enemies || []).map(e => `<p><b>${e.count > 1 ? e.count + ' ' + esc(manyOf(e.name)) : esc(e.name)}.</b> ${e.hp} HP, AC ${e.ac}. ${esc(e.notes || '')}</p>`).join('')}</div>`;
     loadBtn.style.display = 'inline-block';
     var saveEncBtn = document.getElementById('enc-save-btn');
     if (saveEncBtn) saveEncBtn.style.display = 'inline-block';
@@ -393,7 +393,7 @@ function saveEncounter() {
 function renderSavedEncounters() {
   var grid = document.getElementById('saved-encounters-grid'); if (!grid) return;
   grid.innerHTML = (savedEncounters || []).map(function(enc, i) {
-    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(enc.title || 'A fight') + '</div><div class="preset-card-meta">' + esc((enc.enemies || []).map(function(e) { return (e.count > 1 ? e.count + ' × ' : '') + e.name; }).join(', ')) + '</div>' +
+    return '<div class="preset-card" style="cursor:default;"><div class="preset-card-name">' + esc(enc.title || 'A fight') + '</div><div class="preset-card-meta">' + esc((enc.enemies || []).map(function(e) { return (e.count > 1 ? e.count + ' ' + manyOf(e.name) : e.name); }).join(', ')) + '</div>' +
       '<div class="chips" style="margin-top:8px;"><button class="btn btn-ghost btn-sm" onclick="loadSavedEncounter(' + i + ')">Bring it in</button><button class="btn btn-ghost btn-sm" onclick="deleteSavedEncounter(' + i + ')">Delete</button></div></div>';
   }).join('');
 }

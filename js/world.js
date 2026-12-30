@@ -75,7 +75,7 @@ function pendingXPTotal() {
 function awardPendingXP() {
   if (!pendingXP.length) return;
   var count = {}; pendingXP.forEach(function(e) { var n = baseCreatureName(e.creature); count[n] = (count[n] || 0) + 1; });
-  var why = Object.keys(count).map(function(n) { return count[n] > 1 ? count[n] + ' × ' + n : n; }).join(', '), total = pendingXPTotal(), held = pendingXP;
+  var why = Object.keys(count).map(function(n) { return count[n] > 1 ? count[n] + ' ' + manyOf(n) : n; }).join(', '), total = pendingXPTotal(), held = pendingXP;
   snapshotBeforeAction('giving XP');
   pendingXP = [];
   if (!giveXP(total, why)) { pendingXP = held; dropSnapshot(); }

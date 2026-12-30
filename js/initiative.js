@@ -56,7 +56,7 @@ function addCombatant() {
   finishRosterChange();
   ['new-name', 'new-init', 'new-hp', 'new-ac'].forEach(function(id) { document.getElementById(id).value = ''; });
   document.getElementById('new-count').value = 1; document.getElementById('new-name').focus();
-  showToast((n > 1 ? n + ' × ' : '') + name + ' added', 'success');
+  showToast((n > 1 ? n + ' ' + manyOf(name) : name) + ' added', 'success');
 }
 
 // After the roster changes, place any new token and redraw + sync the map so
@@ -88,7 +88,7 @@ function toggleCombatantInspiration(id) {
   renderCombatants();
   syncCombatState();
   if (typeof logCombat === 'function') logCombat(c.name + ' gained Inspiration', 'heal');
-  showToast(c.name + ' has Inspiration' + (c.inspiration > 1 ? ' ×' + c.inspiration : ''), 'success');
+  showToast(c.name + ' has Inspiration' + (c.inspiration > 1 ? ' (' + c.inspiration + ')' : ''), 'success');
 }
 
 function spendCombatantInspiration(id) {
@@ -113,7 +113,7 @@ function togglePartyInspiration(id) {
   if (c) { c.inspiration = pc.inspiration; if (typeof renderCombatants === 'function') renderCombatants(); if (typeof syncCombatState === 'function') syncCombatState(); }
   savePartyStorage();
   renderParty();
-  showToast(pc.name + ' has Inspiration' + (pc.inspiration > 1 ? ' ×' + pc.inspiration : ''), 'success');
+  showToast(pc.name + ' has Inspiration' + (pc.inspiration > 1 ? ' (' + pc.inspiration + ')' : ''), 'success');
 }
 
 function setCombatantConc(id) {
@@ -457,7 +457,7 @@ function rowHTML(c, i) {
     return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
   }).concat((c.buffs || []).map(function(b) { return '<span class="cond-badge good">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</span>'; }));
   if (c.concentrating) tags.push('<span class="cond-badge magic">Concentrating: ' + esc(c.concentrating) + '</span>');
-  if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' ×' + insp : '') + '</button>');
+  if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' (' + insp + ')' : '') + '</button>');
   if (ex) tags.push('<span class="cond-badge" title="' + esc(EXHAUSTION_TEXT[ex] || '') + '">Exhaustion ' + ex + '</span>');
   if (c.surprised) tags.push('<span class="cond-badge gold">Surprised</span>');
   if (combatActive && !turn && !down && c.legendary && c.type !== 'ally') tags.push('<button class="cond-badge gold" title="Use one at the end of someone else\'s turn" onclick="event.stopPropagation();dmOpenActMenu(' + id + ')">Legendary: ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' left</button>');

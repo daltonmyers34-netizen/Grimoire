@@ -265,8 +265,8 @@ async function renderCloudBackups() {
   box.innerHTML = list.map(function(b, i) {
     var st = b.state || {};
     return '<div class="backup-row"><div><strong>' + esc(b.label || 'Backup') + '</strong><span>' +
-      esc(new Date(b.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + ' · ' +
-      (st.party || []).length + ' heroes · ' + (st.quests || []).length + ' quests</span></div>' +
+      esc(new Date(b.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '. ' +
+      (st.party || []).length + ' heroes, ' + (st.quests || []).length + ' quests</span></div>' +
       '<button class="btn btn-ghost btn-sm" onclick="restoreCloudBackup(' + i + ')">Restore</button></div>';
   }).join('');
 }

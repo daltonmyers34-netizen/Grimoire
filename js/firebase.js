@@ -289,7 +289,7 @@ function buildPlayerView(state) {
     pendingRest: window.restAsk || null,
     pendingDamage: window.pendingDamage || null,
     battlefieldLoot: (state.battlefieldLoot || []).map(e => ({ id: e.id, from: e.from, items: (e.items || []).slice(), gp: e.gp || 0, given: e.given || {}, gpGiven: !!e.gpGiven })),
-    shops: (state.shops || []).filter(s => s.open).map(s => ({ id: s.id, name: s.name, npcName: s.npcName, buyback: s.buyback, items: s.items })),
+    shops: (state.shops || []).filter(s => s.open).map(s => ({ id: s.id, name: s.name, npcName: s.npcName, buyback: s.buyback, quick: !!s.quick, items: s.items })),
     trades: (state.trades || []).filter(t => t.status === 'pending' || t.status === 'awaiting-player' || (Date.now() - (t.ts || 0) < 60000)),
     lastRejection: window.lastRejection || null,
     recentLog: publicLog(),
