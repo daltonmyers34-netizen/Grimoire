@@ -181,6 +181,13 @@
       <button class="btn btn-gold" onclick="addCombatant()">Add</button>
     </div>
     <p class="note" id="fight-odds" style="margin:10px 0 0;" aria-live="polite"></p>
+    <h3>Or a whole fight</h3>
+    <div style="display:grid;grid-template-columns:1.5fr 1fr auto;gap:8px;align-items:end;">
+      <div class="field-group"><label for="quick-who">Who</label><select id="quick-who"></select></div>
+      <div class="field-group"><label for="quick-hard">How hard</label><select id="quick-hard"><option value="1">Easy</option><option value="2" selected>Fair</option><option value="3">Hard</option><option value="4">Deadly</option></select></div>
+      <button class="btn btn-ghost" onclick="quickFight()">Add</button>
+    </div>
+    <p class="note" id="quick-said" style="margin:10px 0 0;" aria-live="polite"></p>
     <h3>Fights you saved</h3>
     <div id="preset-grid" style="display:grid;gap:8px;"></div>
     <div id="saved-encounters-grid" style="display:grid;gap:8px;margin-top:8px;"></div>

@@ -16,6 +16,7 @@ function playSide(name) {
     // Once everyone is in, the same button is only for rolling again
     var b = document.getElementById('add-party-btn'), all = party.length && party.every(function(p) { return combatants.some(function(c) { return c.pcId === p.id || c.name === p.name; }); });
     b.className = 'btn ' + (all ? 'btn-ghost' : 'btn-gold'); b.textContent = all ? 'Roll initiative again' : 'Add the party';
+    var who = document.getElementById('quick-who'); if (!who.options.length) who.innerHTML = delveOptions(true, ''); document.getElementById('quick-said').innerHTML = '';
     renderPresets(); renderOdds(); document.getElementById('new-name').focus(); }
 }
 function lootWaiting() {
