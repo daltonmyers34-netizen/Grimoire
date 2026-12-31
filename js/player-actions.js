@@ -28,6 +28,7 @@ var CONDITION_EFFECTS = {
   'Deafened':     {},
   'Exhaustion':   { selfDis: true },
   'Stable':       {},
+  'Burning':      {},
   // Class-feature stances (toggled, not afflictions)
   'Raging':       { resistPhysical: true, bonusMeleeDamage: 2 },
   'Reckless':     { selfAdv: true, attackersAdv: true },
@@ -148,6 +149,7 @@ var BUFF_LIBRARY = {
   'Hasted (Speed)':{ rounds: 10, effects: { ac: 2, extraAction: 1, speed: 30 },               desc: 'Faster, harder to hit, one more action' },
   'Invisible':     { rounds: 10, effects: { advAttack: true },                               desc: 'Unseen until they attack or cast' },
   'Flying':        { rounds: 10, effects: { speed: 20 },                                      desc: 'In the air, 20 ft faster' },
+  'Antitoxin':     { rounds: 600, effects: { againstPoison: true },                           desc: 'Advantage on saves against poison' },
   'Protected':     { rounds: 10, effects: { ac: 1, save: 1 },                                 desc: '+1 to AC and saves' }
 };
 
@@ -186,7 +188,7 @@ function applyBuff(c, key, rounds) {
   var r = rounds || preset.rounds || 10;
   c.buffs.push({ id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, rounds: r, icon: preset.icon || '', effects: preset.effects || {} });
   if (preset.effects && preset.effects.tempHp) grantTempHp(c, preset.effects.tempHp);
-  if (typeof logCombat === 'function') logCombat(c.name + ' gained ' + name + ' for ' + r + ' rounds', 'heal');
+  if (typeof logCombat === 'function') logCombat(c.name + ' gained ' + name + (r > 60 ? '' : ' for ' + r + ' rounds'), 'heal');
   if (typeof showToast === 'function') showToast(c.name + ' has ' + name, 'success');
   if (typeof renderCombatants === 'function') renderCombatants();
   if (window.cloudSave) window.cloudSave();
@@ -217,6 +219,7 @@ function startTurnFor(c) {
   c.turnUsed = { actions: 0, bonus: false, movedFt: 0 };
   c._surgeExtra = 0;
   c.reactionUsed = false;
+  askBurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -858,7 +861,7 @@ function conditionAttackMod(c) {
 
 // A player's request got refused — tell THEIR screen, not just the DM's
 function rejectPlayer(c, msg) {
-  window.lastRejection = { id: Date.now(), combatantId: (c && c.id) || c, msg: msg, ts: new Date().toISOString() };
+  window.lastRejection = { id: Date.now(), combatantId: (c && c.id) || c, name: (c && c.name) || '', msg: msg, ts: new Date().toISOString() };
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -919,7 +922,7 @@ function undoLastAction() {
   var step = undoStack.pop();
   if (!step) { showToast('Nothing to undo', 'info'); return; }
   var s = JSON.parse(step.data);
-  combatants = s.combatants; round = s.round; currentTurn = s.currentTurn; combatActive = s.combatActive;
+  combatants = s.combatants.filter(function(c) { return !c.passing; }); round = s.round; currentTurn = s.currentTurn; combatActive = s.combatActive;
   if (s.map) mapState = s.map; else { mapState.tokens = s.tokens; mapState.props = s.props; }
   // Journals may have been written since: keep the newer text
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
@@ -1037,7 +1040,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
         else { var sn = rollDiceExpr(doubled(sneak, result.crit)).total; amount += sn; result.notes.push(sn + ' of it from Sneak Attack'); }
       }
       var dmgType = a.damageType || inferDamageType(a.name);
-      var def = applyDamageWithDefenses(target, amount, dmgType);
+      var def = a.onlyHurts && a.onlyHurts.indexOf(low(target.creatureType || '')) < 0 ? { taken: 0, notes: ['it does nothing to ' + target.name] } : applyDamageWithDefenses(target, amount, dmgType);
       result.rawAmount = amount;
       result.amount = def.taken;
       learnDefense(target, dmgType, def.notes);
@@ -1161,6 +1164,7 @@ function payFor(attacker, a, source) {
     }
     attacker.legendary.used = (attacker.legendary.used || 0) + (a.legCost || 1);
   }
+  if (a.oneUse && !takeOne(heroOf(attacker), a.sourceItemId)) { undoLastSilently(); if (player) rejectPlayer(attacker, 'You have no ' + a.name + ' left'); return false; }
   // Wands and staves: spend a charge
   if (a.sourceItemId && a.chargesMax !== undefined && !spendItemCharge(attacker, a)) {
     showToast(a.name + ' has no charges left', 'warn');
@@ -1340,14 +1344,16 @@ function processPlayerAction(req) {
     else if (req.type === 'addCharacter') processPlayerAddCharacter(req);
     else if (req.type === 'setSpells') processPlayerSetSpells(req);
     else if (req.type === 'levelUp') processPlayerLevelUp(req);
-    else if (req.type === 'usePower') processUsePower(req);
+    else if (req.type === 'usePower') withHeroes(function() { processUsePower(req); });
     else if (req.type === 'deathSave') processPlayerDeathSave(req);
     else if (req.type === 'toggleFeature') processToggleFeature(req);
     else if (req.type === 'equipItem') processEquipItem(req);
     else if (req.type === 'journal') processJournal(req);
     else if (req.type === 'setLook') processSetLook(req);
-    else if (req.type === 'castSpell') processCastSpell(req);
-    else if (req.type === 'useItem') processUseItem(req);
+    else if (req.type === 'castSpell') { if (combatActive) processCastSpell(req); else processQuietCast(req); }
+    else if (req.type === 'useItem') withHeroes(function() { processUseItem(req); });
+    else if (req.type === 'steady') processSteady(req);
+    else if (req.type === 'douse') processDouse(req);
     else if (req.type === 'reaction') processPlayerReaction(req);
     else if (req.type === 'smite') processPlayerSmite(req);
     else if (req.type === 'inspire') processPlayerInspire(req);
@@ -1931,6 +1937,7 @@ var ITEM_PRESETS = {
   'potion of greater healing':  { slot: 'potion', healDice: '4d4+4' },
   'potion of superior healing': { slot: 'potion', healDice: '8d4+8' },
   'potion of supreme healing':  { slot: 'potion', healDice: '10d4+20' },
+  'antitoxin':                  { slot: 'potion', buff: 'Antitoxin' },
   'healing potion':             { slot: 'potion', healDice: '2d4+2' },
   'arrows':         { slot: 'ammo' },
   'arrow':          { slot: 'ammo' },
@@ -2126,7 +2133,7 @@ function resolveItemFromName(name) {
 function migratePartyWeapons() {
   if (typeof party === 'undefined' || !Array.isArray(party)) return;
   party.forEach(function(pc) {
-    (pc.inventory || []).forEach(function(it) { if (it && it.slot === 'weapon') hydrateWeaponStats(it, true); });
+    (pc.inventory || []).forEach(function(it) { if (it && it.slot === 'weapon') hydrateWeaponStats(it, true); if (it && it.slot === 'gear' && /^antitoxin$/i.test(it.name)) { it.slot = 'potion'; it.buff = 'Antitoxin'; } });
     if (typeof recomputePcCombat === 'function') try { recomputePcCombat(pc); } catch(e) {}
   });
 }
@@ -2217,7 +2224,7 @@ function effectiveActions(pc) {
       if (!acts.some(function(a) { return a.name.toLowerCase() === ga.name.toLowerCase(); })) acts.push(ga);
     });
   });
-  return acts;
+  return acts.concat(throwables(pc));
 }
 
 // Build the usable action(s) an item grants (grantAction + grantSpell), tagged with
@@ -2475,6 +2482,7 @@ function processCastSpell(req) {
   if (kept && spell.again === 'free' && ensureTurnUsed(caster)['did ' + spell.name]) { rejectPlayer(caster, 'You already did that this turn'); return; }
   var slot = null;
   if (spell.atWill && !more && !kept) slotLevel = spell.castAt || spell.level || 0;
+  else if (req.ritual && !combatActive && asRitual(pc, spell)) spell.slow = true;
   else if ((spell.level || 0) > 0 && !more && !kept) {
     slot = (pc.spellSlots || [])[slotLevel - 1];
     if (!slot || slot.used >= slot.max) {
@@ -2533,7 +2541,7 @@ function processCastSpell(req) {
     var most = spell.aoeFt ? 99 : spellReach(spell, slotLevel - (spell.level || 0)) + (twin && !twoShots ? 1 : 0);
     byHand.forEach(function(id) { var t = combatants.find(function(x) { return x.id === id; }); if (t && targets.indexOf(t) < 0 && targets.length < most) targets.push(t); });
   }
-  if (!targets.length) { if (spell.aoeFt) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name, 'info'); }
+  if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
 
   // Upcast: +upcastDice per level above base
   var dice = spell.dice || '';

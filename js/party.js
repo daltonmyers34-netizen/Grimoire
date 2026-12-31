@@ -675,7 +675,7 @@ function openInventoryModal(pcId) {
 var ITEM_KINDS = [['weapon', 'Weapon'], ['armor', 'Armor'], ['shield', 'Shield'], ['wearable', 'Worn'], ['potion', 'Potion'], ['light', 'Light'], ['ammo', 'Ammunition'], ['gear', 'Gear']];
 // "+1, 1d8 slashing, +2d6 fire, crits on 19"
 function itemLine(it) {
-  var out = [];
+  var out = [], g = gearSays(it); if (g) return g;
   if (it.magicBonus) out.push('+' + it.magicBonus);
   if (it.dice) out.push(it.dice + (it.damageType ? ' ' + it.damageType : ''));
   (it.riderDamage || []).forEach(function(r) { out.push('+' + r.dice + (r.type ? ' ' + r.type : '')); });

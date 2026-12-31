@@ -586,7 +586,7 @@ function closeHPModal() {
   closeModal('hp-modal');
 }
 
-var COND_LIST = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
+var COND_LIST = ['Blinded', 'Burning', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
 function openCondModal(id) {
   condTargetId = id;
   var c = combatants.find(function(x) { return x.id === id; }); if (!c) return;

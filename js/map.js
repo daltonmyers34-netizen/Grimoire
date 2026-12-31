@@ -283,17 +283,15 @@ function mapTokenList(forPlayers) {
       } else {
         pos = { x: mapState.cols - 2 - (placedEnemies % (mapState.cols - 2)), y: 1 };
       }
-      // avoid stacking on an occupied cell or a wall
-      var tries = 0;
+      // taken, or a wall: the closest free square to it
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
                cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
                gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
       };
-      while (tries < 80 && blocked(pos)) {
-        pos.x = (pos.x + 1) % mapState.cols;
-        if (pos.x === 0) pos.y = (pos.y + 1) % mapState.rows;
-        tries++;
+      if (blocked(pos)) {
+        var all = [], want = pos; for (var ry = 0; ry < mapState.rows; ry++) for (var rx = 0; rx < mapState.cols; rx++) all.push({ x: rx, y: ry });
+        pos = all.sort(function(p, q) { return Math.hypot(p.x - want.x, p.y - want.y) - Math.hypot(q.x - want.x, q.y - want.y); }).find(function(p) { return !blocked(p); }) || want;
       }
       mapState.tokens[c.id] = pos;
       mapNeedsSync = true;

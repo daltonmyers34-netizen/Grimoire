@@ -140,13 +140,13 @@ function publicCharacter(pc) {
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
   if (typeof spellCost === 'function') {
-    out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; return s; });
+    out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; if (asRitual(pc, s)) s.ritual = true; return s; });
     if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs
     out.cunning = hasCunningAction(pc);
   }
   if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
   if (typeof itemLine === 'function') out.inventory = (pc.inventory || []).map(function(i) {
-    return Object.assign({}, i, { line: itemLine(i), worth: pileValue(i), spot: equipGroupFor(i) });
+    return Object.assign({}, i, { line: itemLine(i), worth: pileValue(i), spot: equipGroupFor(i), kit: (gearOf(i) || {}).kit ? true : undefined });
   });
   return out;
 }

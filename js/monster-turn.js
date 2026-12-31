@@ -268,7 +268,7 @@ function dmFireArea() {
   if (a.spell && a.concentration) startConcentrating(c, a.name);
   var tok = mapState.tokens || {}, from = tok[c.id], shape = a.area ? a.area.shape : '';
   if (a.area && from && A.at) markBlast(shape, from, A.at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '');
-  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + ' on ' + sayNames(who.map(function(t) { return t.name; })), 'damage', a.dice ? amount + ' ' + (a.damageType || '') + ' before saves' : '');
+  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + ' on ' + sayNames(who.map(function(t) { return t.name; })), 'damage', a.pool ? 'enough for ' + amount + ' HP' : a.dice ? amount + (a.damageType ? ' ' + a.damageType : '') + ' before saves' : '');
   // The table sees it land first, then the saves decide what it did
   window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
     aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && A.at ? A.at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };

@@ -9,6 +9,7 @@ const CONDITION_INFO = {
   'Paralyzed':    'Can\'t move, speak or act. Fails Strength and Dexterity saves. Attacks have advantage, and a hit from 5 ft away is a critical.',
   'Petrified':    'Turned to stone. Can\'t move or act and doesn\'t know what\'s going on. Takes half damage, fails Strength and Dexterity saves, and attacks have advantage.',
   'Poisoned':     'Disadvantage on attacks and checks.',
+  'Burning':      '1d4 fire at the start of each turn. An action and a Dexterity check of 10 puts it out.',
   'Prone':        'On the ground. Getting up takes half their speed. Their attacks have disadvantage. Attacks against them have advantage from 5 ft away, disadvantage from further.',
   'Restrained':   'Can\'t move. Attacks against them have advantage, their own have disadvantage. Disadvantage on Dexterity saves.',
   'Stunned':      'Can\'t move or act. Fails Strength and Dexterity saves, and attacks have advantage.',

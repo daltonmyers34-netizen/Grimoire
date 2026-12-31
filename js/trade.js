@@ -22,7 +22,7 @@ var ITEM_PRICE_DB = {
   // gear / consumables
   'potion of healing': 50, 'potion of greater healing': 150, 'potion of superior healing': 450, 'potion of supreme healing': 1350,
   'torch': 1, 'lantern': 5, 'hooded lantern': 5, 'candle': 1, 'rope': 1, 'rations': 1, 'bedroll': 1, 'tent': 2,
-  'healer\'s kit': 5, 'thieves\' tools': 25, 'spyglass': 1000, 'holy water': 25, 'antitoxin': 50, 'oil': 1,
+  'healer\'s kit': 5, 'thieves\' tools': 25, 'spyglass': 1000, 'holy water': 25, 'antitoxin': 50, 'alchemist\'s fire': 50, 'acid': 25, 'oil': 1,
   'spellbook': 50, 'arcane focus': 10, 'component pouch': 25, 'holy symbol': 5, 'druidic focus': 5, 'lute': 35, 'signet ring': 5, 'silvered dagger': 102, 'pelt': 2, 'waterskin': 1, 'shovel': 2, 'crowbar': 2, 'grappling hook': 2, 'chalk': 1, 'backpack': 2, 'blanket': 1, 'ale': 1, 'hot meal': 1, 'bottle of wine': 10, 'bed for the night': 1, 'room for the night': 2, 'news from the road': 1,
   'arrows': 1, 'crossbow bolts': 1, 'sling bullets': 1, 'blowgun needles': 1
 };
@@ -59,7 +59,7 @@ function pileValue(it) { var n = Math.max(1, parseInt(it.qty) || 1); return item
 // ─── Shop CRUD (DM) ──────────────────────────────────────────
 // What a new shop has on its shelves. The magic shop picks a few at random each time
 var SHOP_KINDS = {
-  'General store': ['Rope*5', 'Torch*20', 'Rations*20', 'Lantern*3', 'Oil*10', 'Bedroll*4', 'Tent*2', 'Waterskin*6', 'Grappling hook*2', 'Crowbar*2', 'Shovel*2', 'Healer\'s kit*2'],
+  'General store': ['Rope*5', 'Torch*20', 'Rations*20', 'Lantern*3', 'Oil*10', 'Bedroll*4', 'Tent*2', 'Waterskin*6', 'Grappling hook*2', 'Crowbar*2', 'Shovel*2', 'Healer\'s kit*2', 'Alchemist\'s fire*2', 'Acid*2'],
   'Blacksmith': ['Dagger*5', 'Handaxe*4', 'Mace*2', 'Shortsword*3', 'Longsword*3', 'Rapier', 'Warhammer*2', 'Battleaxe*2', 'Greatsword', 'Shield*3', 'Chain shirt*2', 'Scale mail', 'Chain mail'],
   'Bows and leather': ['Shortbow*2', 'Longbow*2', 'Light crossbow*2', 'Arrows*10', 'Crossbow bolts*10', 'Quarterstaff*3', 'Spear*4', 'Leather armor*3', 'Studded leather*2'],
   'Healer': ['Potion of Healing*6', 'Potion of Greater Healing*2', 'Healer\'s kit*4', 'Antitoxin*3', 'Holy water*3'],

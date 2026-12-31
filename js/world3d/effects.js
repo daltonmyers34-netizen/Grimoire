@@ -43,6 +43,7 @@ export class Effects {
   conditions(f, dt, t) {
     if (!f.model || !f.root.visible) return; const p = f.root.position, h = f.isDown() ? 0.5 : f.height, R = f.radius, r = this.r, chance = k => r() < k * dt, has = n => f.has(n);
     const mote = (o) => this.glow.add(Object.assign({ x: p.x + (r() - 0.5) * R * 2, y: p.y + r() * h, z: p.z + (r() - 0.5) * R * 2, life: 1, s0: 0.14, s1: 0.03 }, o));
+    if (has('Burning')) { for (let n = 120 * Math.min(dt, 0.1) + r(); n > 1; n--) { const a = r() * 6.28, up = r(), wide = Math.max(R, h * 0.36), q = wide * (0.95 - up * 0.35 + r() * 0.25), big = 0.2 + wide * 0.24; this.glow.add({ x: p.x + Math.cos(a) * q, y: p.y + h * up * 0.8, z: p.z + Math.sin(a) * q, vy: 1.5 + r() * 1.6, life: 0.5 + r() * 0.4, s0: big, s1: 0.04, r: 1.8, gr: 0.38 + r() * 0.32, b: 0.08 }); } if (chance(5)) this.dust.add({ x: p.x, y: p.y + h, z: p.z, vy: 1.3, life: 1.4, s0: 0.2, s1: 0.6, a: 0.35, r: 0.12, gr: 0.11, b: 0.1 }); }
     if (has('Poisoned') && chance(9)) this.dust.add({ x: p.x + (r() - 0.5) * R * 1.6, y: p.y + h * (0.5 + r() * 0.5), z: p.z + (r() - 0.5) * R * 1.6, vy: 0.7, life: 1.3, s0: 0.12, s1: 0.3, a: 0.75, r: 0.42, gr: 0.85, b: 0.2 });
     if (has('Raging') && chance(26)) mote({ vy: 1.6 + r(), r: 1.6, gr: 0.35, b: 0.12, s0: 0.2 });
     if ((has('Blessed') || has('Hastened') || has('Helped')) && chance(8)) mote({ vy: 0.7, r: 1.4, gr: 1.1, b: has('Hastened') ? 1.6 : 0.5 });

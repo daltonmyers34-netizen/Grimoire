@@ -30,6 +30,7 @@ function edgeOn(c, key, o) {
     if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave');
     if (o.condition === 'Charmed' && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && pc && (knows(pc, 'Dwarven Resilience') || /stout/i.test(pc.race))) good.push('poison barely touches you');
+    if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && (c && c.buffs || []).some(function(b) { return b.effects && b.effects.againstPoison; })) good.push('Antitoxin');
     if (tired >= 3) bad.push('you\'re exhausted');
   } else {
     if (tired >= 1) bad.push('you\'re exhausted');
@@ -62,6 +63,7 @@ function shrugsOff(c, cond) {
   if (cond === 'Frightened' && auraFrom(c, 'Aura of Courage').length) return 'the paladin is close';
   if (cond === 'Charmed' && auraFrom(c, 'Aura of Devotion').length) return 'the paladin is close';
   if (/Frightened|Charmed/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
+  if (cond === 'Burning' && (c.immune || []).indexOf('fire') >= 0) return 'fire does nothing';
   return cond === 'Poisoned' && knows(pc, 'Purity of Body') ? 'poison does nothing' : '';
 }
 

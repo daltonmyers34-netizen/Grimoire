@@ -379,7 +379,7 @@ function chooseTarget(o) { // title, sub, who[], from, range, then(target)
     return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
-  onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id)); });
+  onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
 }
 function chooseMany(o) { // the same list, but tap up to o.max of them
   const d = latestData, from = o.from && whereIs(d, o.from), on = new Set(o.picked ? [String(o.picked.id)] : []);
@@ -387,10 +387,13 @@ function chooseMany(o) { // the same list, but tap up to o.max of them
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-many-go"></button>'));
   const go = el('pv-many-go'), show = () => { go.disabled = !on.size; go.textContent = on.size > 1 ? 'Cast it on ' + on.size : on.size ? 'Cast it' : 'Pick someone'; };
   onPick('many', id => { const b = document.querySelector('.pv-overlay [data-many="' + id + '"]'); if (on.has(id)) on.delete(id); else if (on.size < o.max) on.add(id); else return; b.classList.toggle('on', on.has(id)); b.setAttribute('aria-pressed', on.has(id)); show(); });
-  go.addEventListener('click', () => { closeOverlay(); o.then((latestData.combatants || []).filter(c => on.has(String(c.id)))); }); show();
+  go.addEventListener('click', () => { closeOverlay(); o.then((quiet(latestData) ? o.who : latestData.combatants || []).filter(c => on.has(String(c.id)))); }); show();
 }
 const addDice = (dice, n) => String(dice).replace(/^(\d+)d/, (m, k) => k * n + 'd'); // 2 levels of 1d6 is 2d6
 const foesOf = (d, me) => (d.combatants || []).filter(c => !c.hidden && c.id !== me.id && c.hp > 0).sort((a, b) => (a.type === 'ally') - (b.type === 'ally'));
+// Between fights nobody has to be in the turn order: then the party itself is who you can pick
+const quiet = d => !d.combatActive;
+const partyFolk = d => (d.party || []).map(p => (d.combatants || []).find(c => c.type === 'ally' && c.name === p.name) || { id: 'pc:' + p.id, name: p.name, type: 'ally', conditions: [], hp: typeof p.currentHp === 'number' ? p.currentHp : p.maxhp, maxHp: p.maxhp }).concat((d.combatants || []).filter(c => c.type === 'ally' && !c.hidden && !(d.party || []).some(p => p.name === c.name)));
 const friendsOf = d => (d.combatants || []).filter(c => c.type === 'ally' && !c.hidden);
 function stopped(me) {
   const can = pvCanAct(me);
@@ -418,6 +421,7 @@ function attackRoll(a, me, t) {
 const PV_COND_INFO = {
   'Prone': 'You can only crawl, at half speed. Attacks from up close have advantage against you, attacks from afar have disadvantage, and so do yours. Standing up costs half your movement.',
   'Poisoned': 'Disadvantage on attacks and ability checks.',
+  'Burning': 'You\'re on fire. 1d4 damage at the start of each of your turns until you put it out: an action, and a Dexterity check of 10 or more.',
   'Blinded': 'You can\'t see. Your attacks have disadvantage and attacks against you have advantage.',
   'Restrained': 'You can\'t move. Your attacks and Dexterity saves have disadvantage, and attacks against you have advantage.',
   'Grappled': 'Someone is holding you, so you can\'t move. Use your action to break free.',
@@ -520,7 +524,7 @@ function openMapAttack(target) {
   el('pv-info-btn').addEventListener('click', () => showMonsterInfo(target));
 }
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
-const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.range || 5) + ' ft' + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
+const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.range || 5) + ' ft' + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
 const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
   !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.concentration ? 'concentration' : '', s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
@@ -575,6 +579,16 @@ function pvTurnOptions(d, kind) {
     if (feats.includes('Rage')) add(other, 'Rage', PV_DO.Rage, () => toggleFeature('Rage'), (me.conditions || []).includes('Raging') ? 'Already on' : gone('rage'));
     if (feats.includes('Second Wind')) add(other, 'Second Wind', PV_DO['Second Wind'], secondWind, gone('wind'));
     if (feats.includes('Bardic Inspiration')) add(other, 'Bardic Inspiration', PV_DO['Bardic Inspiration'], inspireReq, gone('bardic'));
+  }
+  // A friend is bleeding out, or you're on fire: that comes first
+  if (!bonus) {
+    const kit = (pc.inventory || []).find(i => i.kit);
+    if ((me.conditions || []).includes('Burning')) out.unshift({ group: 'You\'re on fire', name: 'Put out the fire', text: 'Roll on the ground. A Dexterity check of 10 or more.', run: () => steadyRoll(null), why: stop });
+    (d.combatants || []).filter(c => c.id !== me.id && c.type === 'ally' && downed(c)).forEach(c => {
+      const far = here && whereIs(d, c) && gapFt(here, whereIs(d, c)) > 5 ? 'Get within 5 ft first' : '', group = c.name + ' is dying';
+      out.unshift({ group, name: 'Stop the bleeding', text: 'A Medicine check of 10 or more.', run: () => steadyRoll(c), why: stop || far });
+      if (kit) out.unshift({ group, name: kit.name, text: 'It just works. ' + c.name + ' stops dying.', run: () => { ask('steady', { combatantId: me.id, targetId: c.id, itemId: kit.id }); note('Patching up ' + c.name); }, why: stop || far });
+    });
   }
   const friendNear = here && friendsOf(d).some(c => c.id !== me.id && whereIs(d, c) && gapFt(here, whereIs(d, c)) <= 5);
   (pc.inventory || []).filter(i => i.slot === 'potion' && (i.qty === undefined || i.qty > 0)).forEach(it => {
@@ -684,7 +698,7 @@ function bendSheet(p, w) {
 }
 function castSpell(i, target, bend) {
   bending = bend || null;
-  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (!s || !isMyTurn(d) && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
+  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (s && quiet(d)) { quietCast(s, pc); return; } if (!s || !isMyTurn(d) && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
   const more = raysLeft(myCombatant(d)); if (more && low(more.name) === low(s.name)) { aimSpell(s, more.slot, target); return; }
   const kept = keptSpell(myCombatant(d), s); if (kept) { aimSpell(s.sureAgain ? Object.assign({}, s, { sure: true }) : s, kept.slot, target); return; }
   const lvl = s.level || 0; if (!lvl || s.atWill) { aimSpell(s, s.castAt || lvl, target); return; }
@@ -693,6 +707,25 @@ function castSpell(i, target, bend) {
   if (free.length === 1 || !s.grows) { aimSpell(s, free[0].level, target); return; } // only ask when a bigger slot does more
   showOverlay(head(esc(s.name), 'Which slot do you spend?') + slots.map(o => pick('data-slot="' + o.level + '"', 'Level ' + o.level, o.level > lvl ? s.more ? 'Reaches ' + (s.many + s.more * (o.level - lvl)) : s.upcastDice ? 'Adds ' + addDice(s.upcastDice, o.level - lvl) : '' : s.many > 1 ? 'Reaches ' + s.many : '', o.free + ' of ' + o.max + ' left', o.free <= 0)).join('') + btn('Cancel', CLOSE, 'wide'));
   onPick('slot', l => { closeOverlay(); aimSpell(s, +l, target); });
+}
+// Not in a fight: pick who, or just say you cast it. The DM hears about it either way
+function quietCast(s, pc) {
+  const d = latestData, lvl = s.level || 0, me = partyFolk(d).find(c => c.name === pc.name), aimed = (s.kind === 'heal' || s.kind === 'buff') && !s.free && !s.foe && (s.range || s.aoeFt), own = !aimed && (s.kind === 'heal' || s.kind === 'buff') && !s.free && !s.foe;
+  if (me.hp <= 0) { say(esc(s.name), 'You\'re down. Someone has to help you first.'); return; }
+  const go = (slot, ritual) => {
+    if (!aimed) { if (own) finishCast(s, slot, { targetId: me.id, ritual }, me); else { closeOverlay(); ask('castSpell', { pcId: pc.id, spell: s, slotLevel: slot, ritual }); note('Casting ' + s.name + '…', 8000); } return; }
+    const most = s.aoeFt ? 6 : (s.many || 1) + (s.more || 0) * Math.max(0, slot - lvl);
+    if (most > 1) chooseMany({ title: esc(s.name), sub: 'Pick up to ' + most + '.', who: partyFolk(d), from: me, max: most, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id), ritual }, null, ts.length) });
+    else chooseTarget({ title: esc(s.name), sub: 'On whom?', who: partyFolk(d), from: me, then: t => finishCast(s, slot, { targetId: t.id, ritual }, t) });
+  };
+  const rows = []; if (s.ritual) rows.push({ v: 'r', name: 'As a ritual', text: 'Takes ten minutes more and no slot' });
+  if (!lvl || s.atWill) rows.unshift({ v: s.castAt || lvl, name: 'Cast it', text: 'It costs nothing' });
+  else (pc.spellSlots || []).map((sl, k) => ({ lv: k + 1, free: sl.max - sl.used, max: sl.max })).filter(o => o.lv >= lvl && o.free > 0).filter((o, k) => s.grows || !k).forEach(o => rows.push({ v: o.lv, name: s.grows ? 'Level ' + o.lv : 'Cast it', text: 'Uses a level ' + o.lv + ' slot. ' + o.free + ' of ' + o.max + ' left' + (o.lv > lvl && s.upcastDice ? '. Adds ' + addDice(s.upcastDice, o.lv - lvl) : '') }));
+  if (!rows.length) { say(esc(s.name), 'You have no spell slots left for this one.'); return; }
+  const picked = v => { closeOverlay(); go(v === 'r' ? lvl : +v, v === 'r'); };
+  if (rows.length === 1 && aimed) { picked(rows[0].v); return; }
+  showOverlay(head(esc(s.name), aimed || own ? '' : 'Tell the table what you do with it.') + rows.map(r => pick('data-slot="' + r.v + '"', r.name, r.text)).join('') + btn('Cancel', CLOSE, 'wide'));
+  onPick('slot', picked);
 }
 function aimSpell(s, slot, target) {
   if (bending && bending.id === 'distant') s = Object.assign({}, s, { range: s.range <= 5 ? 30 : s.range * 2 });
@@ -837,7 +870,7 @@ function finishCast(s, slotLevel, targeting, target, many) {
   }
   const d = latestData, pc = myPC(d), me = myCombatant(d), up = Math.max(0, slotLevel - (s.level || 0));
   const riders = target && s.kind === 'attack' && !s.sure ? ((me && me.buffs) || []).map(b => [b.effects || {}, b.name]).filter(([e]) => e.extraDamageOnHit && !e.weapon && (!e.onlyVs || e.onlyVs === target.id)).map(([e, n]) => ({ dice: e.extraDamageOnHit, type: e.extraDamageType || s.damageType, label: n.replace(/ on .*/, '') })) : [];
-  let extra, extraDice; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me.id, pcId: pc.id, spell: s, slotLevel, roll, damageRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined }, targeting)); bending = null; note('Casting ' + s.name + '…', 8000); };
+  let extra, extraDice; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me ? me.id : undefined, pcId: pc.id, spell: s, slotLevel, roll, damageRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined }, targeting)); bending = null; note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
     if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
     amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: riders.length ? [{ dice: dbl(s.dice) + (up && s.upcastDice ? ' + ' + addDice(dbl(s.upcastDice), up) : ''), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { extraDice = more; send(roll, v); }, auto: () => send(roll, null) });
@@ -847,6 +880,12 @@ function finishCast(s, slotLevel, targeting, target, many) {
   rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice ? 'Now the damage' : 'Cast it', kind: 'attack', who: me, send: (roll, more) => { extra = more; amount(roll); } });
 }
 
+// Medicine to stop a friend dying, Dexterity to put yourself out. Both need a 10
+function steadyRoll(t) {
+  const d = latestData, pc = myPC(d), me = myCombatant(d), key = t ? 'medicine' : 'dex', edge = (nums(pc).edge || {})[key] || {}; if (!me) return;
+  rollSheet({ title: t ? 'Stop the bleeding' : 'Put out the fire', sub: t ? 'Medicine. You need a 10 to save ' + esc(t.name) + '.' : 'Dexterity. You need a 10.', bonus: nums(pc).check[key], adv: edge.n || 0, why: edge.why || '', floor: floorFor(key), go: 'Go', kind: 'check', counted: true, who: me,
+    send: (roll, extra, total) => { closeOverlay(); ask(t ? 'steady' : 'douse', { combatantId: me.id, targetId: t ? t.id : undefined, roll, extra }); note(total >= 10 ? (t ? t.name + ' is going to make it' : 'The fire is out') : total + '. Not enough', 6000); } });
+}
 // ── Helping, inspiring, waiting for the moment ───────────────
 const mates = d => friendsOf(d).filter(c => c.id !== myCombatant(d).id && c.hp > 0 && !c.owner);
 function helpReq() {
@@ -973,7 +1012,7 @@ function showReactionPrompt(pr, who) {
 // ── What just happened ───────────────────────────────────────
 // Your own rolls get the full card. Everyone else's get a line, so nobody's planning is interrupted.
 function showActionResult(r) {
-  const mine = tableMode || myUnits(latestData).some(u => [r.attacker, r.caster, r.target].includes(u.name) || (r.targets || []).some(t => t.name === u.name));
+  const self = (myPC(latestData) || {}).name, mine = tableMode || self && ([r.attacker, r.caster, r.target].includes(self) || (r.targets || []).some(t => t.name === self)) || myUnits(latestData).some(u => [r.attacker, r.caster, r.target].includes(u.name) || (r.targets || []).some(t => t.name === u.name));
   const spell = r.kind === 'spell', by = r.caster || r.attacker, name = r.spellName || r.actionName || '';
   if (!mine) { note(spell ? by + ' casts ' + name : r.kind === 'heal' ? r.target + ' gets ' + r.amount + ' HP back' : by + (r.hit ? ' hits ' + r.target + (r.amount !== undefined ? ' for ' + r.amount : '') : ' misses ' + r.target)); return; }
   clearNote(); buzz(spell ? 'hit' : r.kind === 'heal' ? 'heal' : r.crit ? 'crit' : r.hit ? 'hit' : 'miss');
@@ -1137,7 +1176,7 @@ function tags(c, small) {
   }
   return out.length ? '<div class="tags">' + out.join('') + '</div>' : '';
 }
-const health = (d, pc) => { const c = (d.combatants || []).find(x => x.type === 'ally' && x.name === pc.name); return { c, hp: c ? c.hp : pc.shape ? pc.shape.hp : pc.maxhp || 0, max: c ? c.maxHp : pc.shape ? pc.shape.maxHp : pc.maxhp || 0 }; };
+const health = (d, pc) => { const c = (d.combatants || []).find(x => x.type === 'ally' && x.name === pc.name); return { c, hp: c ? c.hp : pc.shape ? pc.shape.hp : typeof pc.currentHp === 'number' ? Math.min(pc.currentHp, pc.maxhp || 0) : pc.maxhp || 0, max: c ? c.maxHp : pc.shape ? pc.shape.maxHp : pc.maxhp || 0 }; };
 const downed = c => c && c.hp <= 0 && !c.isDead && !(c.conditions || []).includes('Stable');
 
 function renderTop(d, pc) {
@@ -1214,7 +1253,7 @@ function renderYou(d, pc) {
   if (spells.length) h += '<div class="sec"><h3>Spells' + (n.spellDC ? '<span>Save ' + n.spellDC + ', attack ' + fmtMod(n.spellHit) + '</span>' : '') + '</h3>' +
     (slots.length ? '<div class="slots">' + slots.map(x => '<span>Level ' + x.lv + ' ' + dots(x.s.max - x.s.used, x.s.max) + '</span>').join('') + '</div>' : '') +
     [...new Set(spells.map(x => x.s.level || 0))].sort((a, b) => a - b).map(l => '<p class="group">' + (l ? 'Level ' + l : 'Cantrips') + '</p><div class="rows">' + spells.filter(x => (x.s.level || 0) === l).map(({ s, i }) => '<div class="row"><button type="button" class="grow" onclick="_pvSpell(' + i + ')"><b>' + esc(s.name) + (s.cost === 'bonus' || s.cost === 'reaction' ? ' <span class="dim">' + s.cost + '</span>' : '') + '</b><small>' + spellText(s) + '</small></button>' +
-      ((s.cost === 'reaction' ? d.combatActive && me && !me.reactionUsed && me.hp > 0 : turn && free(s.cost)) && slotFor(pc, s) && !ON_A_HIT.test(s.name) ? '<button type="button" class="use" onclick="castNo(' + i + ')">Cast</button>' : '') + '</div>').join('') + '</div>').join('') + (d.combatActive || !LIST_LETTER[pc.cls] ? '' : btn('Change your spells', '_pvSpells()', 'wide')) + '</div>';
+      ((quiet(d) ? s.cost !== 'reaction' && (s.level > 0 || s.kind === 'heal' || s.kind === 'buff' || s.free) && !pc.shape : s.cost === 'reaction' ? me && !me.reactionUsed && me.hp > 0 : turn && free(s.cost)) && (slotFor(pc, s) || quiet(d) && s.ritual) && !ON_A_HIT.test(s.name) ? '<button type="button" class="' + (quiet(d) ? 'b' : 'use') + '" onclick="castNo(' + i + ')">Cast</button>' : '') + '</div>').join('') + '</div>').join('') + (d.combatActive || !LIST_LETTER[pc.cls] ? '' : btn('Change your spells', '_pvSpells()', 'wide')) + '</div>';
   else if (LIST_LETTER[pc.cls] && heroLimits(heroChoices(pc)).top && !d.combatActive) h += '<div class="sec"><h3>Spells</h3>' + btn('Pick your spells', '_pvSpells()', 'wide') + '</div>';
 
   if (limits(pc).length) h += '<div class="sec"><h3>Uses left</h3><div class="rows">' + limits(pc).map(p => '<button type="button" class="row" onclick="_pvPowerUse(\'' + p.key + '\')"><span class="grow"><b>' + esc(p.name) + '</b><small>' + (p.line ? esc(p.line) : backWhen(p)) + '</small></span>' + (p.max === 99 ? '' : p.max <= 6 ? dots(p.left, p.max) : '<b>' + p.left + '<span class="dim"> of ' + p.max + '</span></b>') + '</button>').join('') + '</div></div>';
@@ -1672,7 +1711,7 @@ if (dmUid) {
     // Your DM's app said no: that belongs on this screen, not theirs
     let refused = false;
     const rej = d.lastRejection;
-    if (rej && selectedPcId && String(rej.id) !== String(window._shownRejId) && myUnits(d).some(u => u.id === rej.combatantId)) {
+    if (rej && selectedPcId && String(rej.id) !== String(window._shownRejId) && (rej.name === (myPC(d) || {}).name || myUnits(d).some(u => u.id === rej.combatantId))) {
       window._shownRejId = rej.id;
       if (Date.now() - new Date(rej.ts || 0).getTime() < 15000) { refused = true; clearNote(); buzz('miss'); say('Not this time', esc(rej.msg)); }
     }

@@ -187,3 +187,16 @@ function castForGo() {
   var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name }, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice') };
   shut('dm-act-modal'); processCastSpell(req);
 }
+
+// ── Casting between fights ───────────────────────────────────
+// Given ten more minutes, these need no slot (SRD 5.1)
+var RITUALS = ['Alarm', 'Animal Messenger', 'Augury', 'Commune', 'Commune With Nature', 'Comprehend Languages', 'Contact Other Plane', 'Detect Magic', 'Detect Poison and Disease', 'Divination', 'Find Familiar', 'Floating Disk', 'Forbiddance', 'Gentle Repose', 'Identify', 'Illusory Script', 'Instant Summons', 'Locate Animals or Plants', 'Magic Mouth', 'Meld Into Stone', 'Phantom Steed', 'Purify Food and Drink', 'Silence', 'Speak with Animals', 'Telepathic Bond', 'Tiny Hut', 'Unseen Servant', 'Water Breathing', 'Water Walk'];
+function asRitual(pc, s) { return /^(Bard|Cleric|Druid|Wizard)$/.test(pc.cls) && RITUALS.indexOf(s.name) >= 0; }
+// Nobody has to be in the turn order for a healing word. The phone names heroes as 'pc:<id>'
+function processQuietCast(req) {
+  withHeroes(function() {
+    var idOf = function(id) { var pc = party.find(function(p) { return 'pc:' + p.id === String(id); }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c ? c.id : id; };
+    req.combatantId = idOf('pc:' + req.pcId); if (req.targetId) req.targetId = idOf(req.targetId); if (Array.isArray(req.targetIds)) req.targetIds = req.targetIds.map(idOf);
+    processCastSpell(req);
+  });
+}
