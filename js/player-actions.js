@@ -1203,6 +1203,7 @@ function payFor(attacker, a, source) {
       note = 'attack ' + tuE.attacksMade + ' of ' + per; tuE.swung = tuE.swung || {}; tuE.swung[plainName(a.name)] = (tuE.swung[plainName(a.name)] || 0) + 1;
       if (tuE.attacksMade >= per) { spendActionFor(attacker, cost); tuE.attacksMade = 0; delete tuE.swung; }
     } else spendActionFor(attacker, cost); // spent whether it hits or not
+    if (a.spell) noteSpell(attacker, a.name, a.level || 0, cost);
   }
   if (a.cost === 'reaction' && combatActive) attacker.reactionUsed = true;
   if (a.cost === 'legendary' && attacker.legendary) {
@@ -2575,6 +2576,10 @@ function processCastSpell(req) {
     return;
   }
 
+  // Two spells in one turn: the DM may allow it
+  var fresh = !kept && !more && !breath && !spell.itemId, both = fresh && !req.dm && !req.fair && twoSpells(caster, spell.level || 0, castCost);
+  if (both) return askFair(caster, [caster.name + ' wants to cast ' + spell.name + '. ' + both], function() { req.fair = true; processCastSpell(req); }, function() { rejectPlayer(caster, castCost === 'bonus' ? 'A bonus action spell only goes with a cantrip, and you cast ' + caster.turnUsed.bigSpell : 'After a bonus action spell only a cantrip fits this turn'); if (window.cloudSaveNow) window.cloudSaveNow(); }, true);
+
   if (spell.go && req.center) { var bad = spell.spot ? cantSpot(caster, spell, req.center) : cantLand(caster, spell, req.center); if (bad) { rejectPlayer(caster, bad); return; } }
 
   // An enemy mage may have something to say about it
@@ -2589,7 +2594,7 @@ function processCastSpell(req) {
   snapshotBeforeAction(caster.name + "'s " + spell.name, !!(spell.spot || spell.prop)); // those change the map itself
   showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
   if (more) rays.left--;
-  else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = { name: spell.name, left: shots - 1, slot: slotLevel }; }
+  else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = { name: spell.name, left: shots - 1, slot: slotLevel }; }
   if (breath) spendUse(pc, 'breath');
   if (spell.atWill && spell.paidBy !== 'free' && !more && !kept) spendUse(pc, spell.paidBy);
   if (spell.itemId && !more && !kept) spendItemCharge(caster, { sourceItemId: spell.itemId });

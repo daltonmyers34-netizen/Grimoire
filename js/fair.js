@@ -44,6 +44,7 @@ function brokenRules(c, a) {
   if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); return out; }
   if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
   if (!theirTurn(c)) { out.push('It\'s ' + up.name + '\'s turn, not ' + c.name + '\'s.'); return out; }
+  if (a.spell && !a.again && twoSpells(c, a.level || 0, cost)) out.push(twoSpells(c, a.level || 0, cost));
   if (cost === 'free' || a.withAttacks || a.flurry && tu.flurry > 0) return out;
   if (cost === 'bonus') { if (tu.bonus) out.push(c.name + ' has used its bonus action.'); return out; }
   var swing = a.kind === 'attack' && !a.forcesSave && !a.spell, per = swing ? swingsWith(c, a) : 1, M = per > 1 && multiOf(c), most = M && M.most[plainName(a.name)], did = (tu.swung || {})[plainName(a.name)] || 0;
@@ -51,13 +52,22 @@ function brokenRules(c, a) {
   else if (!actionAvailable(c, 'action')) out.push(tu.attacksMade ? c.name + ' has started its multiattack. ' + a.name + ' isn\'t part of it.' : c.name + ' has used its action.');
   return out;
 }
+// A spell with your bonus action leaves only a cantrip for your action, and the other way round
+function twoSpells(c, level, cost) {
+  var tu = c.turnUsed || {}; if (!combatActive || cost !== 'action' && cost !== 'bonus') return '';
+  if (cost === 'action' && level > 0 && tu.quickSpell) return c.name + ' cast ' + tu.quickSpell + ' as a bonus action. After that only a cantrip fits this turn.';
+  if (cost === 'bonus' && tu.bigSpell) return c.name + ' cast ' + tu.bigSpell + ' this turn. A bonus action spell only goes with a cantrip.';
+  return '';
+}
+function noteSpell(c, name, level, cost) { var tu = ensureTurnUsed(c); if (cost === 'bonus') tu.quickSpell = name; else if (cost === 'action' && level > 0) tu.bigSpell = name; }
 // Runs `go` right away when it's all by the book, or after a yes
-function askFair(c, broken, go, no) {
+// `player`: a player asked for it, so the DM allows it or not
+function askFair(c, broken, go, no, player) {
   if (!strictCombat || !broken.length || _fairFree === fairNow(c)) return go();
   var done = function(f) { shut('fair-modal'); if (f) f(); };
-  popup('fair-modal', 420, 3200, '<h3>Are you sure?</h3>' + broken.map(function(t) { return '<p class="mt-2">' + esc(t) + '</p>'; }).join('') +
-    '<div class="modal-btns"><button class="btn btn-gold" id="fair-yes">Do it anyway</button><button class="btn btn-ghost" id="fair-no">Cancel</button>' +
-    (combatActive ? '<button class="btn btn-ghost" style="flex:1 0 100%;" id="fair-all">Yes to everything ' + esc(c.name) + ' does this turn</button>' : '') + '</div>', function() { done(no); });
+  popup('fair-modal', 420, 3200, '<h3>' + (player ? 'Allow it?' : 'Are you sure?') + '</h3>' + broken.map(function(t) { return '<p class="mt-2">' + esc(t) + '</p>'; }).join('') +
+    '<div class="modal-btns"><button class="btn btn-gold" id="fair-yes">' + (player ? 'Allow it' : 'Do it anyway') + '</button><button class="btn btn-ghost" id="fair-no">' + (player ? 'Not this time' : 'Cancel') + '</button>' +
+    (combatActive && !player ? '<button class="btn btn-ghost" style="flex:1 0 100%;" id="fair-all">Yes to everything ' + esc(c.name) + ' does this turn</button>' : '') + '</div>', function() { done(no); });
   document.getElementById('fair-yes').onclick = function() { done(go); };
   document.getElementById('fair-no').onclick = function() { done(no); };
   var all = document.getElementById('fair-all'); if (all) all.onclick = function() { _fairFree = fairNow(c); done(go); };

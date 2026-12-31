@@ -587,7 +587,7 @@ function pvTurnOptions(d, kind) {
     if (k) { if ((s.again === 'bonus') === bonus) out.unshift({ group: s.again === 'free' ? 'Free' : 'Keep going', name: s.name, text: s.mark ? 'Put it on someone new. No slot needed' : 'No slot needed. ' + spellText(s), run: () => castSpell(i), why: s.again === 'free' ? tu['did ' + s.name] ? 'Done this turn' : can.ok ? '' : stop : stop || (s.mark && marked(d, me, s) ? marked(d, me, s).name + ' is still up' : '') }); return; }
     if ((s.cost === 'bonus') !== bonus || s.cost === 'reaction') return;
     if (rays && low(rays.name) === low(s.name)) { out.unshift({ group: 'Keep going', name: s.name, text: rays.left + ' more ray' + (rays.left > 1 ? 's' : '') + '. ' + s.dice + ' ' + low(s.damageType) + ' each', run: () => castSpell(i), why: can.ok ? '' : stop }); return; }
-    add('Cast a spell', s.name, (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ' + spellText(s), () => castSpell(i), slotFor(pc, s) ? '' : 'No spell slots left');
+    add('Cast a spell', s.name, (bonus ? tu.bigSpell : s.level > 0 && tu.quickSpell) ? 'Your DM has to allow it, you already cast ' + (bonus ? tu.bigSpell : tu.quickSpell) : (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ' + spellText(s), () => castSpell(i), slotFor(pc, s) ? '' : 'No spell slots left');
   });
   limits(pc).forEach(p => p.ways.forEach(w => {
     if (w.peace || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
