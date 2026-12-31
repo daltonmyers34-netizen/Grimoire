@@ -1401,7 +1401,7 @@ function heroBaseSpeed(c) {
   var pc = party.find(function(p) { return p.name === c.name; });
   return parseInt((pc && pc.shape && pc.shape.speed) || (pc && pc.speed) || c.speed, 10) || 30;
 }
-function processPlayerMove(req) {
+function processPlayerMove(req, sure) { // sure: the app itself is walking them up to something
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   if (!c || c.type !== 'ally') return;
   if (!requireTurn(c)) return;
@@ -1439,7 +1439,7 @@ function processPlayerMove(req) {
   var from = mapState.tokens[c.id];
   var ways = from ? walkFrom(mapState, from, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })) : {}, way = from ? ways[x + ',' + y] : 0;
   if (way === undefined) { rejectPlayer(c, 'There\'s no way through to there'); return; }
-  if (!combatActive && (mapState.fog || []).indexOf(x + ',' + y) >= 0) { rejectPlayer(c, 'You can\'t see what\'s there yet'); return; }
+  if (!combatActive && !sure && (mapState.fog || []).indexOf(x + ',' + y) >= 0) { rejectPlayer(c, 'You can\'t see what\'s there yet'); return; }
   var dist = way;
   if (combatActive) {
     var tu = ensureTurnUsed(c);
@@ -1466,6 +1466,7 @@ function processPlayerMove(req) {
   if (combatActive) carveFogAroundParty(c, walked);
   var saw = sayNames(met.map(function(o) { return o.name; }).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
   if (saw) { rejectPlayer(c, cap(saw) + (found.length ? '. Tap it to take it apart.' : ''), 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
+  if (met.length) renderCombatants();
   if (sprung) { rejectPlayer(c, 'Something clicks under your foot', 'Uh oh'); fireTrap(sprung, c); }
   if (typeof renderMap === 'function') renderMap();
   if (combatActive) { logCombat(c.name + ' moved', 'info'); showToast(c.name + ' moved', 'info'); }

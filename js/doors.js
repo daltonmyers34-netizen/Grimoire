@@ -35,10 +35,10 @@ function doorDo(id, what) {
 function walkUpTo(c, p, what) {
   var at = mapState.tokens[c.id]; if (dmDistFt(at, p) <= 5 && (thingKind(p) === 'door' || !wallIn(at, p))) return true;
   if (combatActive) { rejectPlayer(c, 'Get next to ' + what + ' first'); return false; }
-  var W = walkFrom(mapState, at, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })), spot = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; })
-    .filter(function(q) { return Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 1 && mapState.fog.indexOf(q.x + ',' + q.y) < 0 && openSquare(q.x, q.y, c) && !wallIn(q, p); }).sort(function(a, b) { return a.ft - b.ft; })[0];
-  if (!spot) { rejectPlayer(c, 'There\'s no way to ' + what + ' from here'); return false; }
-  processPlayerMove({ combatantId: c.id, x: spot.x, y: spot.y }); at = mapState.tokens[c.id]; return at.x === spot.x && at.y === spot.y; // something may have stopped them on the way
+  var W = walkFrom(mapState, at, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })), spots = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; })
+    .filter(function(q) { return Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 1 && !wallIn(q, p); }).sort(function(a, b) { return a.ft - b.ft; }), spot = spots.find(function(q) { return openSquare(q.x, q.y, c); });
+  if (!spot) { rejectPlayer(c, spots.length ? 'Someone is standing in front of ' + what : 'There\'s no way to ' + what + ' from here'); return false; }
+  processPlayerMove({ combatantId: c.id, x: spot.x, y: spot.y }, true); at = mapState.tokens[c.id]; return at.x === spot.x && at.y === spot.y; // something may have stopped them on the way
 }
 
 // ── A player at the door ─────────────────────────────────────
