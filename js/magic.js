@@ -171,9 +171,13 @@ function unravel(t, o) {
   };
   if (!names.length) return { no: 'There\'s no spell on ' + t.name };
   var easy = names.filter(function(n) { return on[n] <= top; }), hard = names.filter(function(n) { return on[n] > top; }); easy.forEach(end);
-  if (hard.length) setTimeout(function() {
+  var tried = function(n, ok) { if (ok) end(n); logCombat(o.caster.name + (ok ? ' ended ' : ' couldn\'t end ') + n + ' on ' + t.name, 'info'); renderCombatants(); if (window.cloudSave) window.cloudSave(); }, pc = heroOf(o.caster);
+  // A hero rolls on their own phone, one spell after the other
+  var ask = function() { var n = hard.shift(); if (!n) return; _countering = function(ok) { tried(n, ok); ask(); }; promptCheck(o.caster, low(CASTING_ABILITY[pc.cls] || 'int'), 10 + on[n], { label: 'Dispel ' + n, source: 'Dispel Magic', contest: { counter: true } }); };
+  if (hard.length && pc) setTimeout(ask, 0);
+  else if (hard.length) setTimeout(function() {
     requestRolls('Stronger magic on ' + t.name, hard.map(function(n) { return { id: n, label: n, sub: o.caster.name + ' rolls, ' + signed(o.mod) + ', needs ' + (10 + on[n]) }; }), function(r) {
-      hard.forEach(function(n) { var ok = (parseInt(r[n], 10) || 1) + o.mod >= 10 + on[n]; if (ok) end(n); logCombat(o.caster.name + (ok ? ' ended ' : ' couldn\'t end ') + n + ' on ' + t.name, 'info'); }); renderCombatants(); if (window.cloudSave) window.cloudSave();
+      hard.forEach(function(n) { tried(n, (parseInt(r[n], 10) || 1) + o.mod >= 10 + on[n]); });
     });
   }, 0);
   return easy.length ? 'free of ' + sayNames(easy) : { no: 'The magic on ' + t.name + ' is strong' };

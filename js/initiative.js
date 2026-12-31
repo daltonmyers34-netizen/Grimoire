@@ -319,23 +319,7 @@ function nextTurn() {
   // New round → the lair stirs on initiative 20
   if (roundAdvanced && typeof checkLairActions === 'function') checkLairActions();
 
-  // Downed ally's turn: prompt the DM for their death save
-  // (skippable — they might be rolling on their own phone)
-  var nowUp = combatants[currentTurn];
-  if (nowUp && nowUp.type === 'ally' && nowUp.hp <= 0 && !nowUp.isDead &&
-      (nowUp.conditions || []).indexOf('Stable') < 0 &&
-      typeof requestRolls === 'function' && typeof applyDeathSaveRoll === 'function') {
-    (function(dying) {
-      requestRolls(dying.name + ' is dying',
-        [{ id: 'r', label: 'Death save', sub: 'Skip it if they roll on their phone', adv: 0, skippable: true }],
-        function(results) {
-          if (results.r === undefined) return; // skipped
-          applyDeathSaveRoll(dying, results.r);
-          renderCombatants();
-          syncCombatState();
-        });
-    })(nowUp);
-  }
+  showDeathBar(); // a dying hero rolls on their own phone, the DM can do it for them
 
   if (turnTimerActive) startTurnTimer();
 }
@@ -450,7 +434,7 @@ function rowHTML(c, i) {
   if (ex) tags.push('<span class="cond-badge" title="' + esc(EXHAUSTION_TEXT[ex] || '') + '">Exhaustion ' + ex + '</span>');
   if (c.surprised) tags.push('<span class="cond-badge gold">Surprised</span>');
   if (combatActive && !turn && !down && c.legendary && c.type !== 'ally') tags.push('<button class="cond-badge gold" title="Use one at the end of someone else\'s turn" onclick="event.stopPropagation();dmOpenActMenu(' + id + ')">Legendary: ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' left</button>');
-  if (c.readied) tags.push('<span class="cond-badge gold">Ready: ' + esc(c.readied.action) + (c.readied.trigger ? ' when ' + esc(c.readied.trigger) : '') + '</span>');
+  if (c.readied) tags.push('<button class="cond-badge gold ready" title="Press it when it happens" onclick="event.stopPropagation();clearReadied(' + c.id + ')">Ready to ' + esc(low(c.readied.action)) + (c.readied.trigger ? ', when ' + esc(low(c.readied.trigger)) : '') + ' <b>Now</b></button>');
   var pips = function(kind, n) { return [0, 1, 2].map(function(k) { return '<button class="death-pip ' + kind + (k < n ? ' filled' : '') + '" aria-label="' + (kind === 'success' ? 'Saved ' : 'Failed ') + (k + 1) + '" onclick="toggleDeathSave(' + id + ',\'' + kind + '\',' + k + ')"></button>'; }).join(' '); };
   var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : now.hp + '<span class="max"> / ' + now.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
   var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden || lurks(c) ? ' unseen' : '') + '" data-id="' + id + '">' +
@@ -471,7 +455,6 @@ function rowHTML(c, i) {
       '<button class="btn btn-ghost btn-sm" onclick="openCondModal(' + id + ')">Conditions</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>' +
     '<div class="c-small">' +
-      (c.readied ? '<button onclick="clearReadied(' + id + ')">Their readied action happens</button>' : '') +
       (hero ? '<button onclick="openInventoryModal(' + hero.id + ')">Bag</button><button onclick="editPlayer(' + hero.id + ')">Sheet</button><button onclick="toggleCombatantInspiration(' + id + ')">Give inspiration</button>' : '') +
       '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +
       (down ? '' : '<button onclick="dmChangeShape(' + id + ')">' + (sh ? 'Change back' : 'Change shape') + '</button>') +

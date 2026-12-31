@@ -956,7 +956,7 @@ function undoLastAction() {
   if (typeof stage !== 'undefined' && s.stage) { stage = s.stage; if (typeof renderDirector === 'function') renderDirector(); }
   ['lastActionResult', 'pendingSave', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite'].forEach(function(k) { window[k] = null; });
   window.saveQueue = []; if (typeof _stageFoes !== 'undefined') _stageFoes = {};
-  ['save-wait-bar', 'damage-wait-bar', 'check-wait-bar', 'dm-roll-modal'].forEach(function(id) { var el = document.getElementById(id); if (el) el.remove(); });
+  ['save-wait-bar', 'damage-wait-bar', 'check-wait-bar', 'death-wait-bar', 'dm-roll-modal'].forEach(function(id) { var el = document.getElementById(id); if (el) el.remove(); });
   _rollGroups = {};
   if (typeof story !== 'undefined') { story.beats = s.beats || []; storyBaseline(); renderStory(); }
   if (typeof savePartyStorage === 'function') savePartyStorage();
@@ -1863,7 +1863,18 @@ function wallIn(a, b) { return wallBetween(mapState, a, b, (liveScene() || {}).s
 function whoWalks(c) { return Object.assign({}, c, { nimble: raceTraits(heroOf(c) || {}).indexOf('Halfling Nimbleness') >= 0 }); }
 
 // ─── Player-entered death saves (private: that player + DM) ──
+function showDeathBar() {
+  var c = combatActive && combatants[currentTurn], bar = document.getElementById('death-wait-bar');
+  if (!c || c.type !== 'ally' || c.hp > 0 || c.isDead || (c.conditions || []).indexOf('Stable') >= 0 || (c.turnUsed || {}).deathRolled) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'death-wait-bar'; bar.className = 'wait-bar'; document.body.appendChild(bar); }
+  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(c.name) + '</strong> is dying and rolls a death save</span><button class="btn btn-gold btn-sm" onclick="dmDeathSave(' + c.id + ')">Roll for them</button></div>';
+}
+function dmDeathSave(id) {
+  var c = byId(id); if (!c) return;
+  requestRolls(c.name + ' is dying', [{ id: 'r', label: 'Death save', sub: '10 or more is good', adv: 0 }], function(r) { snapshotBeforeAction(c.name + "'s death save"); applyDeathSaveRoll(c, r.r); renderCombatants(); syncCombatState(); });
+}
 function applyDeathSaveRoll(c, roll) {
+  if (combatActive) { ensureTurnUsed(c).deathRolled = true; showDeathBar(); }
   if (roll === 20) {
     c.hp = 1;
     c.deathSuccess = 0; c.deathFail = 0;
@@ -1895,7 +1906,7 @@ function applyDeathSaveRoll(c, roll) {
 
 function processPlayerDeathSave(req) {
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
-  if (!c || c.type !== 'ally' || c.hp > 0) return;
+  if (!c || c.type !== 'ally' || c.hp > 0 || combatActive && (c.turnUsed || {}).deathRolled) return; // the DM was quicker
   var roll = Math.max(1, Math.min(20, parseInt(req.roll) || 1));
   snapshotBeforeAction(c.name + "'s death save");
   applyDeathSaveRoll(c, roll);
@@ -3128,7 +3139,12 @@ function takeOpportunityAttack(attackerId, targetId) {
 // From a phone: { askId, name, roll, extra }, or no name when they let it go
 function processSwing(req) {
   var L = leaving, c = byId(req.combatantId), t = L && byId(L.moverId);
-  if (!L || String(L.id) !== String(req.askId) || !c || !t || !L.heroes.some(function(h) { return h.id === c.id; })) { if (req.name && c) rejectPlayer(c, 'Too late, they\'re gone'); return; }
+  if (!L || String(L.id) !== String(req.askId) || !c || !t && !L.ready || !L.heroes.some(function(h) { return h.id === c.id; })) { if (req.name && c) rejectPlayer(c, 'Too late, they\'re gone'); return; }
+  if (L.ready) { // what they had ready: they pick the target now
+    var at = byId(req.targetId), r = trustedAction(c, L.ready); leaveSettled(c.id); shut('oa-modal');
+    if (!req.name || !at || !r) { showToast(c.name + ' keeps waiting', 'info'); if (window.cloudSaveNow) window.cloudSaveNow(); return; }
+    c.readied = null; c.reactionUsed = true; return strikeWith(c, at, Object.assign({}, r, { cost: 'reaction' }), req);
+  }
   leaveSettled(c.id);
   var a = req.name && trustedAction(c, req.name); if (!a || swingsAt(c, 5).every(function(x) { return x.name !== a.name; })) { if (window.cloudSaveNow) window.cloudSaveNow(); return; }
   c.reactionUsed = true; strikeWith(c, t, Object.assign({}, a, { cost: 'reaction' }), req);
@@ -3342,6 +3358,7 @@ function processPlayerReady(req) {
   if (combatActive && !actionAvailable(c, 'action')) { rejectPlayer(c, 'Already used your action this turn'); return; }
   if (combatActive) spendActionFor(c, 'action');
   c.readied = { action: String(req.action || 'an action').slice(0, 60), trigger: String(req.trigger || '').slice(0, 120) };
+  var atk = req.attack && trustedAction(c, req.attack); if (atk) c.readied.attack = atk.name;
   logCombat(c.name + ' is ready to ' + low(c.readied.action) + (c.readied.trigger ? ', when ' + low(c.readied.trigger) : ''), 'info');
   showToast(c.name + ' is waiting for the right moment', 'info');
   renderCombatants();
@@ -3352,7 +3369,14 @@ function processPlayerReady(req) {
 function clearReadied(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });
   if (!c || !c.readied) return;
+  // A hero with an attack ready: their phone asks at whom, and they roll it
+  if (c.readied.attack && c.type === 'ally' && !c.reactionUsed && combatantCanAct(c).ok) {
+    leaving = { id: uniqueId(), ready: c.readied.attack, when: c.readied.trigger || '', heroes: [{ id: c.id, name: c.name }] };
+    popup('oa-modal', 420, 2680, '<h3>Now, ' + esc(c.name) + '</h3><p class="note" style="margin-bottom:14px;">' + esc(c.readied.action) + '. ' + esc(c.owner || c.name) + ' can answer on the phone.</p><div class="modal-btns"><button class="btn btn-ghost" onclick="leaving=null;shut(\'oa-modal\');dmOpenActMenu(' + c.id + ')">Attack for them</button><button class="btn btn-ghost" onclick="letThemGo()">Not yet</button></div>', letThemGo);
+    if (window.cloudSaveNow) window.cloudSaveNow(); return;
+  }
   logCombat(c.name + ' is done waiting', 'info');
+  if (c.type !== 'ally') setTimeout(function() { dmOpenActMenu(combatantId); }, 0);
   c.readied = null;
   c.reactionUsed = true; // a readied action uses your reaction
   renderCombatants();
