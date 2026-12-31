@@ -99,6 +99,7 @@ function brokenRules(c, a) {
   if (fx(c, 'order') && cost !== 'reaction') out.push(c.name + ' was told to ' + low(ORDERS[fx(c, 'order').effects.order].name) + ' and has to do just that.');
   if (a.spell && !a.again && castingTime(a.name)) out.push(a.name + ' takes ' + castingTime(a.name) + ' to cast.');
   if (a.spell && !a.again && twoSpells(c, a.level || 0, cost)) out.push(twoSpells(c, a.level || 0, cost));
+  if (a.name === 'Reel' && tu.reeled) out.push(c.name + ' has reeled people in this turn already.');
   if (cost === 'free' || a.withAttacks || a.flurry && tu.flurry > 0) return out;
   if (cost === 'bonus') { if (tu.bonus) out.push(c.name + ' has used its bonus action.'); return out; }
   var swing = a.kind === 'attack' && !a.forcesSave && !a.spell, per = swing ? swingsWith(c, a) : 1, M = per > 1 && multiOf(c), most = M && M.most[plainName(a.name)], did = (tu.swung || {})[plainName(a.name)] || 0;

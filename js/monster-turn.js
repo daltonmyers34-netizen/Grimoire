@@ -126,9 +126,9 @@ function actionLine(a) {
 }
 function actRow(c, a, i) {
   var why = spentWhy(c, a), off = !why && combatActive && theirTurn(c) && combatantCanAct(c).ok && brokenRules(c, a).length > 0; // no action left for it
-  var near = why || a.kind !== 'attack' || a.area || a.forcesSave ? [] : inReach(c, a);
+  var near = why || a.kind !== 'attack' || a.area || a.forcesSave && (a.spell || !oneAtATime(c, a)) ? [] : inReach(c, a);
   return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), firstWords(c, a), why || gripRule(c, a)].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
-    (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + (coverOf(c, t, a) ? ', in cover' : '') + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + (!a.forcesSave && coverOf(c, t, a) ? ', in cover' : '') + '</button>'; }).join('') + '</div>' : '') + '</div>';
 }
 // The nearest few on the other side this can hit from here
 function inReach(c, a) {
@@ -223,6 +223,11 @@ function dmPickTarget(attackerId, actionIdx) {
 }
 
 // ── Things that make people save: breath, gazes, blasts ──────
+// A glare, a charm, a kiss: one creature at a time. A song or a whirlwind catches everyone near
+function oneAtATime(c, a) {
+  if (a.area || !a.forcesSave) return false; if (a.spell) { var W = workOf(a.name); return !W.many && !W.more; }
+  return !/Storm|Slam|Whelm|Whirlwind|Engulf|Song/.test(a.name) && !/\b(each|every) (creature|humanoid)|creatures /i.test(a.text || actText(c, a));
+}
 var _aim = null; // { id, i, a, aims[], at, on{} }
 function sayNames(list) { return list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]; }
 // Every sensible way to point it, best first: most of the other side, fewest friends
@@ -253,34 +258,37 @@ function dmAimArea(id, i, targetId) {
   if (aims.length) aims[0].hit.forEach(function(t) { on[t] = 1; });
   else if (a.area) combatants.forEach(function(t) { if (t.type !== c.type && t.hp > 0) on[t.id] = 1; }); // no map: everyone, and the DM unticks
   else if (targetId) on[targetId] = 1;
+  else if (oneAtATime(c, a)) { var only = inReach(c, a); if (only.length === 1) on[only[0].id] = 1; }
   _aim = { id: id, i: i, a: a, aims: aims, at: aims[0] && aims[0].at, on: on };
   if (targetId && !a.area && !a.dice && !a.spell) return dmFireArea(); // one creature picked already and nothing to type
   drawAim();
 }
 function drawAim() {
   var a = _aim.a, c = combatants.find(function(x) { return x.id === _aim.id; }), tok = mapState.tokens || {}, from = tok[c.id], old = document.getElementById('area-dmg'), typed = old ? old.value : '';
-  var list = combatants.filter(function(t) { return t.hp > 0 && (t.id !== c.id); }).map(function(t) { return { t: t, on: !!_aim.on[t.id], ft: from && tok[t.id] ? gapFt(from, tok[t.id]) : null }; })
-    .sort(function(x, y) { return (y.on - x.on) || (x.t.type === c.type) - (y.t.type === c.type) || (x.ft || 0) - (y.ft || 0); });
+  var one = oneAtATime(c, a), reach = a.area ? 0 : parseInt(a.range, 10) || 0;
+  var list = combatants.filter(function(t) { return t.hp > 0 && t.id !== c.id && (!one || a.spell || t.type !== c.type || _aim.all); }).map(function(t) { var ft = from && tok[t.id] ? gapFt(from, tok[t.id]) : null; return { t: t, on: !!_aim.on[t.id], ft: ft, far: !!reach && ft !== null && ft > reach }; })
+    .sort(function(x, y) { return (y.on - x.on) || (x.t.type === c.type) - (y.t.type === c.type) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(cap(actionLine(a))) + '.</p>' +
     (_aim.aims.length > 1 ? '<div class="chips" style="margin-bottom:12px;">' + _aim.aims.map(function(s, n) { return '<button class="btn btn-sm ' + (s.at === _aim.at ? 'btn-on' : 'btn-ghost') + '" onclick="aimAt(' + n + ')">' + esc(s.name) + (s.far ? ', too far' : '') + '</button>'; }).join('') + '</div>' : '') +
     (a.area && a.area.calm ? '<p class="note">' + (list.some(function(x) { return x.on; }) ? (a.area.solid ? 'In the way, and ends up beside it: ' : 'Standing in it: ') + esc(sayNames(list.filter(function(x) { return x.on; }).map(function(x) { return x.t.name; }))) + '.' : 'Nobody is standing there.') + ' You can erase squares of it afterwards.</p>' : '<div class="aim-list">' + list.map(function(x) {
-      return '<label class="aim-row' + (x.on ? ' on' : '') + '"><input type="checkbox"' + (x.on ? ' checked' : '') + ' onchange="aimTick(' + x.t.id + ',this.checked)"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
-        [x.t.hp + ' of ' + x.t.maxHp + ' HP', x.ft === null ? '' : x.ft + ' ft'].filter(Boolean).join(', ') + '</span></label>';
-    }).join('') + '</div>') +
+      return '<label class="aim-row' + (x.on ? ' on' : '') + '"><input type="' + (one ? 'radio" name="aim-one' : 'checkbox') + '"' + (x.on ? ' checked' : '') + ' onchange="aimTick(' + x.t.id + ',this.checked)"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
+        [x.t.hp + ' of ' + x.t.maxHp + ' HP', x.ft === null ? '' : x.ft + ' ft' + (x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></label>';
+    }).join('') + '</div>' + (one && !a.spell && !_aim.all && combatants.some(function(t) { return t.type === c.type && t.id !== c.id && t.hp > 0; }) ? '<button class="btn btn-ghost btn-sm" onclick="_aim.all=1;drawAim()">Somebody on its own side</button>' : '')) +
     (a.dice ? '<div class="fold-row mt-3" style="align-items:center;"><label for="area-dmg" class="grow">Damage, <b>' + esc(a.dice) + '</b></label><input id="area-dmg" type="number" min="0" style="flex:0 0 92px;font-size:22px;text-align:center;" value="' + esc(typed) + '"><button class="btn btn-ghost" onclick="document.getElementById(\'area-dmg\').value=rollDiceExpr(\'' + esc(a.dice) + '\').total">Roll for me</button></div>' : '') +
     (full && full.text ? '<details class="mt-2"><summary>What it says</summary><p>' + esc(full.text) + '</p></details>' : '') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="dmFireArea()">' + (a.spell ? 'Cast it' : 'Do it') + '</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
 }
 function aimAt(n) { var s = _aim.aims[n]; _aim.at = s.at; _aim.on = {}; s.hit.forEach(function(t) { _aim.on[t] = 1; }); drawAim(); }
-function aimTick(id, on) { if (on) _aim.on[id] = 1; else delete _aim.on[id]; var i = event && event.target; if (i) i.closest('.aim-row').classList.toggle('on', on); }
+function aimTick(id, on) { var a = _aim.a; if (oneAtATime(byId(_aim.id), a)) { _aim.on = {}; _aim.on[id] = 1; document.querySelectorAll('.aim-row').forEach(function(r) { r.classList.toggle('on', r.querySelector('input').checked); }); return; } if (on) _aim.on[id] = 1; else delete _aim.on[id]; var i = event && event.target; if (i) i.closest('.aim-row').classList.toggle('on', on); }
 function dmFireArea() {
   var A = _aim, a = A.a, c = combatants.find(function(x) { return x.id === A.id; }), who = combatants.filter(function(t) { return A.on[t.id] && t.hp > 0; }), box = document.getElementById('area-dmg'); if (!c) return;
   var stays = A.at && a.area && (a.area.calm || a.concentration && a.spell); if (a.area && a.area.calm) who = [];
-  if (!who.length && !stays) { showToast('Tick who gets caught in it', 'info'); return; }
+  if (!who.length && !stays) { showToast(oneAtATime(c, a) ? 'Pick who it\'s for' : 'Tick who gets caught in it', 'info'); return; }
   var amount = !a.dice ? 0 : box && box.value !== '' ? Math.max(0, parseInt(box.value, 10) || 0) : rollDiceExpr(a.dice).total;
   if (foeCastWaits(c, a, dmFireArea)) return;
-  var loose = combatActive ? who.map(function(t) { return whyNotThem(c, a, t); }).filter(Boolean).slice(0, 1) : [];
+  var loose = combatActive ? who.map(function(t) { return whyNotThem(c, a, t); }).filter(Boolean).slice(0, 1) : [], tok = mapState.tokens || {}, reach = a.area ? 0 : parseInt(a.range, 10) || 0;
+  if (combatActive && reach && tok[c.id]) who.forEach(function(t) { var ft = tok[t.id] ? gapFt(tok[c.id], tok[t.id]) : 0; if (ft > reach && loose.length < 3) loose.push(t.name + ' is ' + ft + ' ft away and ' + a.name + ' reaches ' + reach + ' ft.'); });
   askFair(c, loose, function() {
     snapshotBeforeAction(c.name + "'s " + a.name);
     if (payFor(c, a, 'dm') === false) return;
@@ -418,6 +426,12 @@ function dmSuggestTactics(combatantId, quiet) {
   var acts = window.__dmActActions || [], pos = (mapState.tokens || {})[combatantId], mult = Math.max(1, c.multiattack || 1), best = null;
   var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
   var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? gapFt(pos, p) + (wallIn(pos, p) ? 500 : 0) : null; }; // behind a wall is as good as miles away
+  // A roper grabs from afar, reels in and only then bites
+  var reel = acts.findIndex(function(a) { return a.name === 'Reel'; }), caught = reel >= 0 && theirTurn(c) && !brokenRules(c, acts[reel]).length && (c.turnUsed || {}).attacksMade ? heldBy(c).filter(function(t) { return dist(t) > 5; }) : [];
+  if (caught.length && !acts.some(function(a) { return a.applyCondition === 'Restrained' && !brokenRules(c, a).length && foes.some(function(t) { return !gripOn(t) && dist(t) !== null && dist(t) <= a.range; }); })) {
+    if (quiet) document.getElementById('suggest-btn').hidden = true; box.innerHTML = '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>Reel</b><small>' + esc(cap(sayNames(caught.map(function(t) { return t.name; }))) + (caught.length === 1 ? ' is' : ' are') + ' in its grip and still out of reach') + '</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',' + reel + ')">Do it</button></div>'; return true;
+  }
+  var M = multiOf(c), swung = (c.turnUsed || {}).swung || {}, swings = function(a) { var k = plainName(a.name), most = M && (M.most[k] || (M.only ? 1 : 0)); return most ? Math.max(1, Math.min(mult, most - (swung[k] || 0))) : mult; };
   var eyes = acts[0] && acts[0].rays && theirTurn(c) && !brokenRules(c, acts[0]).length && rayTargets(c, 120);
   if (eyes && eyes.length) { if (quiet) document.getElementById('suggest-btn').hidden = true; box.innerHTML = '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>Eye rays</b><small>' + esc(cap(sayNames(eyes.slice(0, 4).map(function(t) { return t.name; }))) + (eyes.length === 1 ? ' is' : ' are') + ' in sight') + '</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',0)">Do it</button></div>'; var same = box.nextElementSibling; if (same && same.querySelector('b') && same.querySelector('b').textContent === 'Eye rays') same.hidden = true; return true; }
   acts.forEach(function(a, i) {
@@ -429,13 +443,13 @@ function dmSuggestTactics(combatantId, quiet) {
       if (!best || s0 > best.score) best = { score: s0, i: i, a: a, n: aim.foes, t: foes.find(function(t) { return aim.hit.indexOf(t.id) >= 0; }), why: ['catches ' + (aim.foes === 1 ? 'one of them' : aim.foes + ' of them')] };
       return;
     }
-    var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgHit(a) || 8) * (melee ? mult : 1);
+    var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgHit(a) || 8) * (melee ? swings(a) : 1), far = reel >= 0 && a.applyCondition && theirTurn(c) ? 40 : 0;
     foes.forEach(function(t) {
       if (whyNotThem(c, a, t) || a.only && a.only !== t.id || !a.dice && hasCond(t, a.applyCondition)) return;
       var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);
       var go = near || a.spell || combatActive && !theirTurn(c) ? null : walkUp(c, t, a);
       var bonus = a.forcesSave ? saveBonusFor(t, a.saveAbility || 'dex', c) : 0, odds = Math.max(0.05, Math.min(0.95, a.auto ? 0.95 : a.forcesSave ? ((a.saveDC || 13) - 1 - bonus) / 20 : (21 - (acNow(t) || 13) + (a.bonus || 0)) / 20)); // how likely it is to work on them
-      var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + ((t.hp <= exp ? 40 : 0) + (a.dice ? exp : 0) + (a.applyCondition && !hasCond(t, a.applyCondition) && !shrugsOff(t, a.applyCondition, c) ? 14 : 0)) * odds * 1.6 + (ctx.net || 0) * 4;
+      var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + ((t.hp <= exp ? 40 : 0) + (a.dice ? exp : 0) + (a.applyCondition && !hasCond(t, a.applyCondition) && !shrugsOff(t, a.applyCondition, c) ? 14 + far : 0)) * odds * 1.6 + (ctx.net || 0) * 4;
       if (best && s <= best.score) return;
       var low1 = foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).sort(function(x, y) { return x.hp - y.hp; })[0];
       best = { score: s, i: i, a: a, t: t, go: go, far: !near && !go, why: [go ? (go.charge ? (go.charge.leap ? 'pounces from ' : 'charges ') + go.ft + ' ft' + (go.charge.leap ? ' away' : '') + (go.charge.dice ? ' for ' + go.charge.dice + ' more' : '') + (go.charge.save ? ', and they save or fall' : '') : 'walks ' + go.ft + ' ft to get there') + (go.free.length ? '. ' + sayNames(go.free.map(function(f) { return f.name; })) + (go.free.length > 1 ? ' get' : ' gets') + ' a free swing at it' : '') : near ? (low1 === t && foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp && odds >= 0.4 ? 'could drop them' : '', a.forcesSave && odds >= 0.6 ? 'they\'ll probably fail the save' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };

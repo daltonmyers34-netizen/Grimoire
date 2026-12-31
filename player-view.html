@@ -668,7 +668,7 @@ function pvTurnOptions(d, kind) {
   }));
   const gone = key => { const p = limits(pc).find(x => x.key === key); return p && !p.left ? 'None left. ' + backWhen(p) : ''; };
   if (bonus && pc.shape && pc.shape.kind === 'wild') add('Your powers', 'Change back', 'Be yourself again, with your own HP.', () => _pvChangeBack());
-  const other = 'Something else', feat = (f, asB) => add(other, f, PV_DO[f], () => toggleFeature(f, asB), (me.conditions || []).includes(PV_FEATURES[f]) ? 'Already on' : '');
+  const other = 'Something else', feat = (f, asB) => add(other, f, PV_DO[f], () => toggleFeature(f, asB), (me.conditions || []).includes(PV_FEATURES[f]) ? 'Already on' : /^D(ash|isengage)$/.test(f) && pvSpeedNow(d, me) < 5 ? 'You can\'t move' : '');
   const free = (f, why) => out.push({ group: 'Free', name: f, text: PV_DO[f], run: () => toggleFeature(f), why: why || (can.ok ? '' : stop) });
   if (!bonus) {
     ['Dash', 'Dodge', 'Disengage', 'Hide'].forEach(f => feat(f));
@@ -1098,7 +1098,7 @@ function inspireReq() {
 function wrestle(what, asBonus) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), n = nums(pc).check; if (!me || !isMyTurn(d)) return;
   const roll = (kind, t) => { const key = kind === 'escape' && n.acrobatics > n.athletics ? 'acrobatics' : 'athletics', has = c => (me.conditions || []).includes(c), adv = (has('Raging') && key === 'athletics' ? 1 : 0) - (has('Poisoned') || has('Frightened') || nums(pc).tired > 0 ? 1 : 0);
-    rollSheet({ title: { grapple: 'Grab ', down: 'Knock down ', push: 'Push ', escape: 'Break free' }[kind] + (t ? esc(t.name) : ''), sub: 'Your ' + (key === 'athletics' ? 'Athletics' : 'Acrobatics') + ' against theirs.', bonus: n[key], adv, why: adv > 0 ? 'you\'re raging' : adv < 0 ? 'you\'re not at your best' : '', go: 'Go', kind: 'check', counted: true, who: me,
+    rollSheet({ title: { grapple: 'Grab ', down: 'Knock down ', push: 'Push ', escape: 'Break free' }[kind] + (t ? esc(t.name) : ''), sub: 'Your ' + (key === 'athletics' ? 'Athletics' : 'Acrobatics') + (kind === 'escape' ? ' to get loose.' : ' against theirs.'), bonus: n[key], adv, why: adv > 0 ? 'you\'re raging' : adv < 0 ? 'you\'re not at your best' : '', go: 'Go', kind: 'check', counted: true, who: me,
       send: (r, extra, total) => { closeOverlay(); ask('wrestle', { combatantId: me.id, targetId: t ? t.id : me.id, what: kind, roll: r, extra, asBonus }); note('You got ' + total + '. Now they roll.', 8000); } }); };
   if (what === 'escape') { roll('escape'); return; }
   chooseTarget({ title: what === 'grapple' ? 'Grab who?' : 'Shove who?', sub: what === 'grapple' ? 'You need a free hand.' : '', who: foesOf(d, me), from: me, range: 5, then: t => {

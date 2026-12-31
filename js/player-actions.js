@@ -1154,7 +1154,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       }
 
       hitExtras(attacker, target, a, result);
-      logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + saidFor(result.amount, result.mixed ? '' : a.damageType) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
+      logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + (a.noDamage && !result.amount ? '' : saidFor(result.amount, result.mixed ? '' : a.damageType)) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
       showToast(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' for ' + result.amount, 'success');
       leavesBehind(attacker, target, a, result); usedUp(attacker, a);
       if (a.spell) { var left = spellLeaves(target, a.name, { caster: attacker, dc: a.saveDC || ((statsFor(attacker) || {}).cast || {}).dc || 13, taken: result.amount, link: a.concentration ? { caster: attacker.name, spell: a.name } : null }); if (left) logCombat(target.name + ' is ' + left, 'info'); }

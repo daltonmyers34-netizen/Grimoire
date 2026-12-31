@@ -89,8 +89,10 @@ function dieNow(t) { t.hp = 0; t.tempHp = 0; if (t.type === 'ally') { t.isDead =
 function dragIn(c, t, ft) {
   var A = mapState.tokens[c.id], B = mapState.tokens[t.id]; if (!A || !B) return false; var moved = false;
   for (var i = 0; i < Math.round(ft / 5); i++) {
-    if (gapFt(A, B) <= 5) break; var x = B.x + Math.sign(A.x - B.x), y = B.y + Math.sign(A.y - B.y); if (!openSquare(x, y, t)) break;
-    B = mapState.tokens[t.id] = { x: x, y: y }; moved = true;
+    if (gapFt(A, B) <= 5) break; var sx = Math.sign(A.x - B.x), sy = Math.sign(A.y - B.y), now = Math.hypot(A.x - B.x, A.y - B.y);
+    // Straight in, or past whoever is in the way
+    var step = [[sx, sy], [sx, 0], [0, sy], [sx || 1, sy || 1], [sx || -1, sy || -1]].map(function(s) { return { x: B.x + s[0], y: B.y + s[1] }; }).find(function(s) { return Math.hypot(A.x - s.x, A.y - s.y) < now && openSquare(s.x, s.y, t) && !wallIn(B, s); }); if (!step) break;
+    B = mapState.tokens[t.id] = step; moved = true;
   }
   if (moved) { t.flung = (t.flung || 0) + 1; renderMap(); syncMapState(); }
   return moved;

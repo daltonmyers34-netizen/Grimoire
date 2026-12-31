@@ -10,6 +10,10 @@ function byId(id) { return combatants.find(function(x) { return String(x.id) ===
 function gripOn(c) { return (c.conditions || []).indexOf('Grappled') >= 0 && c.condMeta && c.condMeta.Grappled || null; }
 function heldBy(c) { return combatants.filter(function(t) { var g = gripOn(t); return g && String(g.by) === String(c.id); }); }
 function apartFt(a, b) { var p = (mapState.tokens || {})[a.id], q = (mapState.tokens || {})[b.id]; return p && q ? gapFt(p, q) : 0; }
+// A grip holds as far as the arm that made it: a roper's tendril 50 ft, a hand 5
+function gripFt(c) {
+  return ((statsFor(c) || {}).actions || []).concat(c.actions || []).reduce(function(n, a) { return a.kind === 'attack' && (/^(Grappled|Restrained)$/.test(a.applyCondition || '') || /grappled/i.test(a.text || '')) ? Math.max(n, parseInt(a.range) || 5) : n; }, 5);
+}
 function bestWrestle(c) { return checkBonusFor(c, 'acrobatics') > checkBonusFor(c, 'athletics') ? 'acrobatics' : 'athletics'; }
 
 // ── A player tries it ────────────────────────────────────────
@@ -90,7 +94,7 @@ function letGo(t, line, detail) {
 function tidyGrips() {
   combatants.forEach(function(t) {
     var g = gripOn(t); if (!g || !g.by) return; var c = byId(g.by);
-    if (!c || c.hp <= 0 || t.hp <= 0 || !combatantCanAct(c).ok || apartFt(c, t) > 10) letGo(t, t.hp > 0 ? t.name + ' is free again' : '');
+    if (!c || c.hp <= 0 || t.hp <= 0 || !combatantCanAct(c).ok || apartFt(c, t) > Math.max(10, gripFt(c))) letGo(t, t.hp > 0 ? t.name + ' is free again' : '');
   });
   combatants.forEach(function(c) { if ((c.conditions || []).indexOf('Grappling') >= 0 && !heldBy(c).length) c.conditions = c.conditions.filter(function(x) { return x !== 'Grappling'; }); });
 }
@@ -98,7 +102,7 @@ function tidyGrips() {
 function dragAlong(c, from) {
   var at = mapState.tokens[c.id]; if (!at || !from) return;
   heldBy(c).forEach(function(t) {
-    if (apartFt(c, t) <= 5) return; var best = null;
+    if (apartFt(c, t) <= gripFt(c)) return; var best = null;
     for (var dx = -1; dx <= 1; dx++) for (var dy = -1; dy <= 1; dy++) {
       var x = at.x + dx, y = at.y + dy; if (!dx && !dy || !openSquare(x, y, t)) continue;
       if (gorgeAt(mapState, x) && !gorgeOnBridge(mapState, x, y)) continue;

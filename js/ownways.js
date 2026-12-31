@@ -9,8 +9,8 @@ var OWN_WAYS = {
   'Move': function(c) { return maySlip(c, /Tarrasque/.test(statsName(c) || c.name) ? 0.5 : 1); },
   'Whirlwind of Sand': function(c) { c.slip = { ft: 60, at: turnStamp() }; return 'Drag ' + c.name + ' up to 60 ft. Nobody gets a swing at it'; },
   'Reel': function(c) {
-    var got = combatants.filter(function(t) { return hasCond(t, 'Grappled') && ((t.condMeta || {}).Grappled || {}).by === c.id && dragIn(c, t, 25); });
-    return got.length ? sayNames(got.map(function(t) { return t.name; })) + (got.length > 1 ? ' are' : ' is') + ' reeled in' : 'Nobody is in its grip who could come closer';
+    var got = combatants.slice().sort(function(x, y) { return apartFt(c, x) - apartFt(c, y); }).filter(function(t) { return hasCond(t, 'Grappled') && ((t.condMeta || {}).Grappled || {}).by === c.id && dragIn(c, t, 25); });
+    if (got.length) logCombat(cap(sayNames(got.map(function(t) { return t.name; }))) + (got.length > 1 ? ' were' : ' was') + ' dragged closer', 'info'); ensureTurnUsed(c).reeled = true; return got.length ? sayNames(got.map(function(t) { return t.name; })) + (got.length > 1 ? ' are' : ' is') + ' reeled in' : 'Nobody is in its grip who could come closer';
   },
   'Phantasms': function(c) { SPELL_GIVES['mirror image'](c, {}); return 'There are four of them now'; },
   'Haste': function(c) { giveEffect(c, 'Haste', 2, { ac: 2, saveEdge: 'dex' }); return c.name + ' speeds up. It can slam as a bonus action until the end of its next turn'; },
