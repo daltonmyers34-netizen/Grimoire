@@ -219,7 +219,7 @@ function startTurnFor(c) {
   c.turnUsed = { actions: 0, bonus: false, movedFt: 0 };
   c._surgeExtra = 0;
   c.reactionUsed = false;
-  askBurn(c);
+  askBurn(c); knit(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -291,6 +291,7 @@ function rollD20WithAdvState(advState) {
 // ─── Defenses: resistance / immunity / vulnerability ─────────
 // Returns {taken, notes[]} applying 5e order: immune → resist → vulnerable.
 function applyDamageWithDefenses(target, amount, dmgType) {
+  if (amount > 0) hurtWith(target, dmgType);
   var notes = [];
   var taken = amount;
   var conds = target.conditions || [];
@@ -360,6 +361,7 @@ function applyHpDamage(target, taken, opts) {
   }
 
   var prevHp = target.hp;
+  if (prevHp > 0 && taken >= prevHp && target.type !== 'ally' && staysUp(target, taken, opts, notes)) { target.hp = 1; return { realTaken: soaked + prevHp - 1, absorbed: absorbed, notes: notes }; }
   var overkill = taken - prevHp; // damage that spills past 0
   if (taken > 0 && overkill >= (target.maxHp || 1) && prevHp > 0) {
     target.hp = 0;
@@ -484,6 +486,7 @@ function computeAttackContext(attacker, target, action) {
     if (eff.selfDis) { dis = true; notes.push('you are ' + cn.toLowerCase() + ' (disadvantage)'); }
     if (eff.selfAdv) { adv = true; notes.push('you are ' + cn.toLowerCase() + ' (advantage)'); }
   });
+  var hunt = hunts(attacker, target, isMelee); if (hunt) { adv = true; notes.push(hunt + ' (advantage)'); }
   if (buffMods(attacker).advAttack) { adv = true; notes.push('buffed (advantage)'); }
   if (exhaustionLevel(attacker) >= 3) { dis = true; notes.push('exhaustion ' + exhaustionLevel(attacker) + ' (disadvantage)'); }
   (target.conditions || []).forEach(function(cn) {

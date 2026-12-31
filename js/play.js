@@ -168,7 +168,7 @@ function cvCheckEnemyXP() {
     if (c.type !== 'enemy' || c.hp > 0 || c._xpBanked) return;
     c._xpBanked = true;
     if (autoLoot && c.loot === undefined && !c.lootGp) { var l = generateDropLoot(c); c.loot = l.items; c.lootGp = l.gp; }
-    bankMonsterXP(c);
+    bankMonsterXP(c); setTimeout(function() { lastBreath(c); }, 0);
   });
 }
 

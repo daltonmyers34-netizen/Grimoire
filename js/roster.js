@@ -11,7 +11,9 @@ function sortInitiative() {
 }
 
 // Two goblins become "Goblin 1" and "Goblin 2" the moment the second one arrives.
-function baseCreatureName(name) { return String(name || '').replace(/\s+\d+$/, ''); }
+function baseCreatureName(name) { // older saves say "Mephit (Ice) 2"
+  return String(name || '').replace(/\s+\d+$/, '').replace(/^(Mephit|Dragon Wyrmling|Slaad) \((\w+)\)$/i, '$2 $1').replace(/^Modron \((\w+)\)$/i, '$1').replace(/^Faerie Dragon \(Young\)$/i, 'Faerie Dragon');
+}
 function numberedName(name) {
   var base = baseCreatureName(name), max = 0, plain = null;
   combatants.forEach(function(c) {

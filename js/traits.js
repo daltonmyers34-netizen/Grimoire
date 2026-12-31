@@ -28,6 +28,7 @@ function edgeOn(c, key, o) {
     }
     if (o.magic && hasMagicResistance(c)) good.push('magic resistance');
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
+    if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (o.condition === 'Charmed' && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
     if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave');
     if (o.condition === 'Charmed' && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && pc && (knows(pc, 'Dwarven Resilience') || /stout/i.test(pc.race))) good.push('poison barely touches you');
@@ -76,8 +77,8 @@ function critDiceFor(c, a, crit) {
   return n ? d.replace(/^(\d+)d/, function(x, k) { return +k + n + 'd'; }) : d;
 }
 function alwaysRiders(c, t, a) {
-  var pc = heroOf(c), out = []; if (!pc || pc.shape || !a.fromItem) return out;
-  var tu = combatActive ? ensureTurnUsed(c) : {}, once = function(key, r) { if (tu[key]) return; tu[key] = true; out.push(r); };
+  var pc = heroOf(c), out = [], tu = combatActive ? ensureTurnUsed(c) : {}, once = function(key, r) { if (tu[key]) return; tu[key] = true; out.push(r); };
+  if (!pc) natureRiders(c, t, a, once); if (!pc || pc.shape || !a.fromItem) return out;
   if (a.melee && knows(pc, 'Improved Divine Smite')) out.push({ dice: '1d8', type: 'radiant' });
   if (pc.prey === 'colossus' && t.hp > 0 && t.hp < t.maxHp) once('slayer', { dice: '1d8', type: a.damageType || '', label: 'Colossus Slayer' });
   if (knows(pc, 'Divine Strike')) once('strike', { dice: (heroLv(pc) >= 14 ? 2 : 1) + 'd8', type: 'radiant', label: 'Divine Strike' });
