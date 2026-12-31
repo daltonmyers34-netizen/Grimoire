@@ -28,18 +28,20 @@ function spotTraps(c, at) {
 }
 // Somebody rolled Perception or Investigation: is there anything within 30 ft they could have found?
 // The DM hears what it is and what it takes, and decides
+function fogAtProp(p) { return (mapState.fog || []).indexOf(p.x + ',' + p.y) >= 0; }
 function searchRound(c, total) {
   var at = c && mapState.tokens[c.id]; if (!at) return;
   var near = (mapState.props || []).filter(function(p) {
-    if (!p.secret || p.done || dmDistFt(at, p) > 30) return false; if (thingKind(p) !== 'door') return thingKind(p) === 'trap' && !wallIn(at, p);
+    if (p.mimic) return dmDistFt(at, p) <= 30 && !fogAtProp(p) && !wallIn(at, p); if (!p.secret || p.done || dmDistFt(at, p) > 30) return false; if (thingKind(p) !== 'door') return thingKind(p) === 'trap' && !wallIn(at, p);
     return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function(v) { var q = { x: p.x + v[0], y: p.y + v[1] }, k = q.x + ',' + q.y; return (mapState.walls || []).indexOf(k) < 0 && mapState.fog.indexOf(k) < 0 && !wallIn(at, q); });
   }); if (!near.length) return;
-  var says = function(p) { return (thingKind(p) === 'door' ? 'a secret door' : 'a hidden trap') + ' (' + (p.dc || 15) + ')'; }, got = near.filter(function(p) { return total >= (p.dc || 15); });
+  var says = function(p) { return (p.mimic ? 'that the chest is a mimic' : thingKind(p) === 'door' ? 'a secret door' : 'a hidden trap') + ' (' + (p.dc || 15) + ')'; }, got = near.filter(function(p) { return total >= (p.dc || 15); });
   if (!got.length) { showToast(c.name + ' got ' + total + ' and misses ' + near.map(says).join(' and '), 'info', 9000); return; }
   popup('search-modal', 400, 2640, '<h3>' + esc(c.name) + ' looks around</h3><p style="margin-bottom:12px;">With ' + total + ' they\'d find ' + got.map(says).join(' and ') + '.</p>' +
     '<div class="modal-btns"><button class="btn btn-gold grow" id="search-yes">They find it</button><button class="btn btn-ghost" onclick="shut(\'search-modal\')">Not yet</button></div>', function() {});
   document.getElementById('search-yes').onclick = function() {
-    shut('search-modal'); snapshotBeforeAction('finding something', true); var ids = got.map(function(p) { return p.id; }), what = sayNames(got.map(function(p) { return thingKind(p) === 'door' ? 'a secret door' : 'a trap'; }));
+    shut('search-modal'); var teeth = got.filter(function(p) { return p.mimic; }); got = got.filter(function(p) { return !p.mimic; }); teeth.forEach(function(p) { mimicWakes(p, c, true); }); if (!got.length) return;
+    snapshotBeforeAction('finding something', true); var ids = got.map(function(p) { return p.id; }), what = sayNames(got.map(function(p) { return thingKind(p) === 'door' ? 'a secret door' : 'a trap'; }));
     ids.forEach(function(id) { var p = propById(id); if (p) delete p.secret; });
     logCombat(c.name + ' found ' + what, 'info'); rejectPlayer(c, cap(what) + '. It\'s on the map now', 'You found something'); renderMap(); syncMapState(); if (window.cloudSaveNow) window.cloudSaveNow();
   };
@@ -68,7 +70,17 @@ function chestLoot() {
 }
 function fillChest(p) { var l = chestLoot(); p.loot = l.items; p.gp = l.gp; }
 function chestSays(p) { return (p.loot || []).concat(p.gp ? [p.gp + ' gold'] : []).join(', '); }
+// Some chests have teeth: the prop goes and the creature stands there
+function mimicWakes(p, c, noticed) {
+  snapshotBeforeAction('the mimic', true); mapState.props = mapState.props.filter(function(o) { return o !== p; });
+  var m = addCreature({ name: 'Mimic', type: 'enemy', init: Math.floor(Math.random() * 20) + 2 }, { batch: true }); mapState.tokens[m.id] = { x: p.x, y: p.y };
+  finishRosterChange(); entrance = { id: m.id, n: uniqueId() };
+  logCombat(c ? c.name + (noticed ? ' noticed that the chest was a mimic' : ' reached for the chest, and it was a mimic') : 'The chest was a mimic', 'round'); showToast(combatLog[0].text + (combatActive ? '' : '. Start the fight when you\'re ready'), 'info', 9000);
+  if (c) rejectPlayer(c, noticed ? 'That\'s no chest. It\'s a mimic.' : 'It has teeth, and it\'s awake. That\'s no chest, it\'s a mimic.', 'The chest moves');
+  renderCombatants(); renderMap(); syncMapState(); if (window.cloudSaveNow) window.cloudSaveNow();
+}
 function openChest(p, c) {
+  if (p.mimic) return mimicWakes(p, c);
   if (!p.loot && !p.gp) { if (autoLoot) fillChest(p); else p.loot = []; }
   var l = { id: uniqueId(), from: 'Chest', items: (p.loot || []).slice(), gp: p.gp || 0, given: {}, gpGiven: false }, what = chestSays(p); p.opened = l.id; delete p.loot; delete p.gp; delete p.locked; delete p.tried;
   if (what) battlefieldLoot.push(l); logCombat((c ? c.name + ' opened a chest' : 'The chest is open') + (what ? '. Inside: ' + what : '. It\'s empty'), 'info'); showToast(combatLog[0].text, 'info');
@@ -81,8 +93,8 @@ function thingMenu(id) {
   var p = propById(id); if (!p) return; var kind = thingKind(p); if (kind === 'door') return doorMenu(id);
   var ref = JSON.stringify(id).replace(/"/g, '&quot;'), b = function(what, label, cls) { return '<button class="btn ' + (cls || 'btn-ghost') + '" onclick="thingDo(' + ref + ',\'' + what + '\')">' + label + '</button>'; }, h, says, all;
   if (kind === 'chest') {
-    h = 'Chest'; says = p.opened ? 'It\'s open. What was in it is under Loot.' : (chestSays(p) ? 'Inside: ' + esc(chestSays(p)) + '.' : p.loot || !autoLoot ? 'It\'s empty.' : 'Something suitable will be in it.') + (p.locked ? ' Locked, ' + p.locked + ' to open.' : '');
-    all = p.opened ? '' : b('open', 'Open it', 'btn-gold') + b('put', 'Put something in') + b('gold', 'Set the gold') + b('fill', 'Fill it for me') + (chestSays(p) ? b('empty', 'Empty it') : '') + (p.locked ? b('unlock', 'Unlock it') : b('lock', 'Lock it'));
+    h = p.mimic ? 'Mimic' : 'Chest'; says = p.mimic ? 'It looks like a chest, until somebody opens it.' : p.opened ? 'It\'s open. What was in it is under Loot.' : (chestSays(p) ? 'Inside: ' + esc(chestSays(p)) + '.' : p.loot || !autoLoot ? 'It\'s empty.' : 'Something suitable will be in it.') + (p.locked ? ' Locked, ' + p.locked + ' to open.' : '');
+    all = p.opened ? '' : p.mimic ? b('open', 'It wakes up now', 'btn-gold') + b('tame', 'Make it an ordinary chest') : b('open', 'Open it', 'btn-gold') + b('put', 'Put something in') + b('gold', 'Set the gold') + b('fill', 'Fill it for me') + (chestSays(p) ? b('empty', 'Empty it') : '') + (p.locked ? b('unlock', 'Unlock it') : b('lock', 'Lock it')) + b('teeth', 'Make it a mimic');
   } else {
     var t = TRAPS[p.kind] || TRAPS.darts; h = t.name; says = t.line + '. ' + trapDice({ kind: TRAPS[p.kind] ? p.kind : 'darts' }) + ' ' + t.type + ', ' + ABILITY[t.save] + ' save, DC ' + p.dc + '. ' + (p.done ? 'It\'s harmless now.' : p.secret ? 'The players can\'t see it.' : 'The players can see it.');
     all = '<div class="chips">' + Object.keys(TRAPS).map(function(k) { return '<button class="chip" aria-pressed="' + (k === p.kind) + '" onclick="thingDo(' + ref + ',\'kind:' + k + '\')">' + TRAPS[k].name + '</button>'; }).join('') + '</div>' + b('dc', 'Change the DC') + (p.done ? b('arm', 'Set it again') : (p.secret ? b('show', 'The players notice it') : b('hide', 'Hide it')) + b('off', 'Make it harmless'));
@@ -95,7 +107,8 @@ function thingDo(id, what) {
   if (what === 'gold') return askText('How much gold?', { value: p.gp || 0, number: true }, function(v) { p.gp = Math.max(0, parseInt(v, 10) || 0); again(); });
   if (what === 'lock') return askText('How hard is the lock?', { value: 15, number: true, ok: 'Lock it' }, function(v) { p.locked = Math.max(1, Math.min(40, parseInt(v, 10) || 15)); delete p.tried; again(); });
   if (what === 'dc') return askText('How hard is it to notice, dodge or disarm?', { value: p.dc, number: true }, function(v) { p.dc = Math.max(1, Math.min(40, parseInt(v, 10) || 13)); again(); });
-  if (what === 'open') { shut('door-modal'); snapshotBeforeAction('opening the chest'); return openChest(p); }
+  if (what === 'open') { shut('door-modal'); if (!p.mimic) snapshotBeforeAction('opening the chest'); return openChest(p); }
+  if (what === 'teeth') p.mimic = true; if (what === 'tame') delete p.mimic;
   if (what === 'fill') fillChest(p); if (what === 'empty') { p.loot = []; p.gp = 0; } if (what === 'unlock') { delete p.locked; delete p.tried; }
   if (what === 'show') delete p.secret; if (what === 'hide') p.secret = true; if (what === 'off') { p.done = true; delete p.secret; } if (what === 'arm') { delete p.done; p.secret = true; }
   if (what.indexOf('kind:') === 0) p.kind = what.slice(5); again();

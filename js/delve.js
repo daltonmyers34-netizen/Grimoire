@@ -60,6 +60,9 @@ function makeDelve(who, hard) {
       mapState.tokens[c.id] = spots.shift(); n++; if (last && !k) boss = name;
     });
   });
+  // Now and then a chest on the way that isn't one
+  var mid = rooms.slice(1, -1), r = level > 1 && mid.length && Math.random() < 0.25 && mid[Math.floor(Math.random() * mid.length)], mimic = r && !mapState.props.some(function(p) { return p.x === r.cx && p.y === r.cy; }) && !combatants.some(function(c) { var t = mapState.tokens[c.id]; return t && t.x === r.cx && t.y === r.cy; });
+  if (mimic) mapState.props.push({ id: uniqueId(), x: r.cx, y: r.cy, icon: 'chest', size: 0.8, mimic: true });
   finishRosterChange(); renderMap(); syncMapState(); switchTab('initiative'); playSide('order');
-  showToast(kind.name + ': ' + rooms.length + ' rooms and ' + n + ' monsters. ' + cap(anA(boss)) + ' waits in the last room.', 'success', 9000);
+  showToast(kind.name + ': ' + rooms.length + ' rooms and ' + n + ' monsters. ' + cap(anA(boss)) + ' waits in the last room.' + (mimic ? ' One of the chests is a mimic.' : ''), 'success', 9000);
 }

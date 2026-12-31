@@ -123,7 +123,7 @@ function projectForPlayers(state) {
       tokens: tokens, walls: (ms.walls || []).concat(sham),
       props: (ms.props || []).filter(function(p) { return !p.secret && (p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]); })
         .map(function(p) {
-          if (p.loot || p.gp) { p = Object.assign({}, p); delete p.loot; delete p.gp; } if (thingKind(p) === 'trap') p = { id: p.id, x: p.x, y: p.y, icon: 'trap', size: p.size, done: p.done, name: (TRAPS[p.kind] || TRAPS.darts).name };
+          if (p.loot || p.gp || p.mimic) { p = Object.assign({}, p); delete p.loot; delete p.gp; delete p.mimic; } if (thingKind(p) === 'trap') p = { id: p.id, x: p.x, y: p.y, icon: 'trap', size: p.size, done: p.done, name: (TRAPS[p.kind] || TRAPS.darts).name };
           if (p.locked) { p = Object.assign({}, p, { locked: !!p.tried }); if (!p.tried) delete p.locked; } return p.hold ? Object.assign({}, p, { hold: true }) : p; }) // who is keeping it up is the DM's business
     });
   }
