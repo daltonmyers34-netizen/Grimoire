@@ -7,6 +7,7 @@ import { Figure, loadClips } from './figures.js';
 import { Effects, Mist, Weather, Lurker, TINT } from './effects.js';
 import { Director } from './camera.js';
 import { Hud } from './hud.js';
+import { voyage, warmWorld } from './voyage.js';
 import { fly, touch, blast, sweep, bless, lookOf, Zones } from './spells.js';
 // Firestore gives objects back with their keys in another order: compare what they say, not how they are written
 const same = o => JSON.stringify(o || null, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : v);
@@ -50,7 +51,11 @@ export class World {
   }
 
   // ── Snapshot in ────────────────────────────────────────────
-  apply(snap) { this.next = snap; if (!this.busy) this.busy = this.drain().catch(e => { console.error(e); if (this.onError) this.onError(e); }).finally(() => { this.busy = null; if (this.next) this.apply(this.next); }); return this.busy; }
+  apply(snap) { this.travel(snap); this.next = snap; if (!this.busy) this.busy = this.drain().catch(e => { console.error(e); if (this.onError) this.onError(e); }).finally(() => { this.busy = null; if (this.next) this.apply(this.next); }); return this.busy; }
+  // On the way somewhere: over everything, and before the next place is built behind it
+  travel(s) {
+    const t = s.trip; if (!this.snap) { this.went = t ? t.id : 0; return warmWorld(s.world); } if (!t) return warmWorld(s.world); if (this.went === t.id || !s.world || s.active) return; this.went = t.id; voyage(this.hud.root, s.world, t);
+  }
   async drain() {
     while (this.next) {
       const s = this.next; this.next = null; const sc = s.scene || null, map = s.map, solid = map && (map.props || []).filter(p => p.kind !== 'aoe'); // a spell on the ground is not a new map

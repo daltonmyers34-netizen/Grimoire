@@ -71,6 +71,18 @@ function planWorld(seed) {
   }
   return P;
 }
+// The way from a to b in picture pixels: along the roads where there are some, round the hills, by ship if it has to be
+function worldRoute(P, a, b) {
+  var R = 4, S = P.S * R, gw = Math.floor(P.w / R), gh = Math.floor(P.h / R), road = {}, cell = function(p) { return [Math.max(1, Math.min(gw - 2, Math.round(p[0] / S))), Math.max(1, Math.min(gh - 2, Math.round(p[1] / S)))]; };
+  P.roads.forEach(function(r) { r.line.forEach(function(p) { road[Math.round(p[0] / S) + ',' + Math.round(p[1] / S)] = 1; }); });
+  var from = cell(a), to = cell(b), D = new Float64Array(gw * gh).fill(1e9), back = new Int32Array(gw * gh).fill(-1), Q = worldHeap(), start = from[1] * gw + from[0], goal = to[1] * gw + to[0], k; if (start === goal) return [a, b]; D[start] = 0; Q.push(0, start);
+  while (Q.size()) {
+    var cur = Q.pop(); if (cur[1] === goal) break; if (cur[0] > D[cur[1]]) continue; var x = cur[1] % gw, y = (cur[1] - x) / gw;
+    for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) { var nx = x + i, ny = y + j; if ((!i && !j) || nx < 1 || ny < 1 || nx >= gw - 1 || ny >= gh - 1) continue;
+      var q = P.H[ny * R * P.w + nx * R], c = road[nx + ',' + ny] ? 0.45 : q < 0.015 ? 3 : 1 + Math.max(0, q - 0.3) * 20, d = cur[0] + c * (i && j ? 1.41 : 1), n = ny * gw + nx; if (d < D[n]) { D[n] = d; back[n] = cur[1]; Q.push(d, n); } }
+  }
+  var line = []; for (k = goal; k >= 0; k = back[k]) line.push([(k % gw) * S, Math.floor(k / gw) * S]); line.reverse(); line = line.filter(function(p, i) { return i % 2 === 0 || i === line.length - 1; }); line[0] = a; line[line.length - 1] = b; return line;
+}
 function worldCurve(ctx, pts, every) { var p = pts.filter(function(q, i) { return i % every === 0 || i === pts.length - 1; }); ctx.beginPath(); if (!p.length) return; ctx.moveTo(p[0][0], p[0][1]); for (var i = 1; i < p.length - 1; i++) ctx.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2); ctx.lineTo(p[p.length - 1][0], p[p.length - 1][1]); ctx.stroke(); }
 
 function paintWorld(P) {

@@ -31,7 +31,7 @@ function stageCuts() { var s = liveScene(); return s && s.bridge ? s.bridge.cuts
 function stageForPlayers() {
   var s = liveScene();
   var e = entrance && combatants.find(function(c) { return c.id === entrance.id; });
-  return { camera: stage.camera, place: sceneSign(), day: dayForPlayers(), enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
+  return { camera: stage.camera, trip: voyage && !combatActive ? voyage : null, place: sceneSign(), day: dayForPlayers(), enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
     id: s.id, template: s.template, name: s.name === 'This Place' ? '' : s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
     step: s.step || 0, settled: !s.fallen || !!s.fallen.done
@@ -328,7 +328,7 @@ function tvConnected() { return Date.now() - _tv.seen < 7000; }
 function tvView() {
   var p = projectForPlayers({ mapState: mapState, combatants: combatants, currentTurn: currentTurn });
   var feed = publicFeed(window.lastActionResult); if (feed) { feed = Object.assign({}, feed); delete feed.targetAC; delete feed.reaction; }
-  return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(), pendingInit: window.initAsk || null,
+  return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(), worldMap: voyage || !worldMap.image ? publicWorld(worldMap) : null, pendingInit: window.initAsk || null,
     party: party.map(function(x) { return { id: x.id, name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
 }
 function heldWeapon(pc) {

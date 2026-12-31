@@ -231,7 +231,7 @@ function sceneNamed(name) { return tonight.list.find(function(s) { return s.map 
 function sceneFlag(s) {
   var p = s.name && (worldMap.pins || []).find(function(q) { return low(q.name) === low(s.name); }), step = undoStack[undoStack.length - 1]; if (!p || worldMap.at === p.id) return;
   if (step) step.flag = { at: worldMap.at || null, party: worldMap.party || null, pin: p.id, hidden: !!p.hidden };
-  moveParty(p);
+  moveParty(p); setOff(p.name); // before the new place is there
 }
 function sceneFlagBack(f) { // only if it still stands where the scene put it
   var p = pinById(f.pin); if (!p || worldMap.at !== p.id) return;

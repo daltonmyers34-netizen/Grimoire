@@ -97,10 +97,10 @@ function askTrip(name) {
   if (combatActive || !party.length) return;
   popup('trip-modal', 420, 2500, '<h3>' + esc(name) + '</h3><p class="note">How long did it take to get there?</p><div class="chips mt-3">' +
     [['An hour', 60], ['Half a day', 360], ['A day', 1440], ['3 days', 4320], ['A week', 10080]].map(function(t) { return '<button class="btn btn-ghost" onclick="trip(' + t[1] + ',\'' + esc(String(name).replace(/\\/g, '').replace(/'/g, '\\\'')) + '\')">' + t[0] + '</button>'; }).join('') +
-    '</div><p class="note mt-3">A day or more counts as sleeping on the way, so everyone arrives rested.</p><label class="st-check mt-2"><input type="checkbox"' + (roadOn ? ' checked' : '') + ' onchange="setRoad(this.checked)">Something happens on the way</label><div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'trip-modal\')">No time at all</button></div>', function() { shut('trip-modal'); });
+    '</div><p class="note mt-3">A day or more counts as sleeping on the way, so everyone arrives rested.</p><label class="st-check mt-2"><input type="checkbox"' + (roadOn ? ' checked' : '') + ' onchange="setRoad(this.checked)">Something happens on the way</label><div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'trip-modal\');setOff(\'' + esc(String(name).replace(/\\/g, '').replace(/'/g, '\\\'')) + '\')">No time at all</button></div>', function() { shut('trip-modal'); setOff(name); });
 }
 function trip(mins, name) {
-  shut('trip-modal'); snapshotBeforeAction('the trip to ' + name); for (var night = 0; night < Math.min(7, Math.floor(mins / 1440)); night++) restUp();
+  shut('trip-modal'); setOff(name, mins); snapshotBeforeAction('the trip to ' + name); for (var night = 0; night < Math.min(7, Math.floor(mins / 1440)); night++) restUp();
   passTime(mins, { inside: true, why: 'The party travelled to ' + name }); if (roadOn && mins >= 360) openRoad(name);
 }
 

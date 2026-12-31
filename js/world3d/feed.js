@@ -8,7 +8,7 @@ export function snapFromView(d) {
     return { id: c.id, name: String(c.name), type: c.type, hero: !!pc, hp: +c.hp || 0, maxHp: +c.maxHp || 1, tempHp: c.tempHp || 0, conditions: (c.conditions || []).map(String), concentrating: !!c.concentrating, isDead: !!c.isDead, deathSuccess: c.deathSuccess || 0, deathFail: c.deathFail || 0, creatureType: c.creatureType || '', look: c.look || '', flung: c.flung || 0, blinked: c.blinked || 0, seen: c.seen || {}, cls: pc ? pc.cls || pc.class || '' : '', race: pc ? pc.race || '' : '', weapon: w || '', portrait: pc ? pc.portrait || '' : '', avatar: (pc && pc.avatar) || null };
   });
   const ask = d.pendingInit, rolls = ask && !d.combatActive ? (ask.heroes || []).map(h => { const pc = party.find(p => p.id === h.pcId), c = pc && creatures.find(x => x.name === pc.name); return pc && { id: c ? c.id : '', name: pc.name, portrait: pc.portrait || '', total: (ask.got || {})[h.pcId] || 0 }; }).filter(Boolean) : null;
-  return { rolls, scene: st.scene || null, place: st.place || '', day: st.day || null, camera: st.camera || 'auto', enter: st.enter || null, tell: tellOf(d, st.tell), map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
+  return { rolls, scene: st.scene || null, place: st.place || '', day: st.day || null, camera: st.camera || 'auto', enter: st.enter || null, tell: tellOf(d, st.tell), trip: st.trip || null, world: d.worldMap || null, map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
 }
 export function listen({ uid, onView, onState }) {
   let local = 0, chan = null, cloud = false;

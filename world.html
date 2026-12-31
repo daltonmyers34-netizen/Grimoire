@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Grimoire, 3D table</title>
-<link rel="icon" href="assets/icon/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/world.css"></head>
+<link rel="icon" href="assets/icon/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/fonts.css"><link rel="stylesheet" href="css/pins.css"><link rel="stylesheet" href="css/world.css"></head>
 <body>
 <canvas id="stage"></canvas><div id="hud"></div>
 <div id="lost" role="status" hidden></div>
@@ -8,6 +8,7 @@
 <div id="veil"><div><h1>Grimoire</h1><p id="say">Setting the table</p></div></div>
 <script src="js/places.js"></script>
 <script src="js/walls.js"></script>
+<script src="js/worldpaint.js"></script>
 <script type="module">
 const $ = id => document.getElementById(id), say = t => { $('say').textContent = t; };
 const full = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
