@@ -18,6 +18,22 @@ const CSS = `.cr{position:fixed;inset:0;z-index:9500;display:grid;grid-template-
 const TABS = [['Body', [['body', 'Clothes'], ['build', 'Size'], ['outfit', 'Clothes color'], ['cape', 'Cape']]], ['Face', [['head', 'Who are you?'], ['skin', 'Skin, fur or scales'], ['eyes', 'Glowing eyes'], ['ears', 'Ears'], ['beard', 'Beard']]], ['Hair', [['hair', 'Hair'], ['hairColor', 'Hair color'], ['hat', 'On your head']]], ['Gear', [['weapon', 'In your hand'], ['shield', 'Shield']]], ['Extras', [['wings', 'Wings'], ['horns', 'Horns'], ['tail', 'Tail']]]];
 const WHY = { hair: a => a.head !== 'person', hairColor: a => a.head !== 'person', beard: a => a.head !== 'person', ears: a => a.head !== 'person' };
 
+// A picture of the head, for wherever there's no room for the rest
+const shoot = (R, S, fig, time) => {
+  const hd = fig.bones.head.getWorldPosition(new T.Vector3()), k = fig.look.scale, c = new T.PerspectiveCamera(24, 1, 0.1, 30); fig.yaw = fig.yawTo = -0.35; fig.update(0.0001, time); S.updateMatrixWorld(true); hd.y += (fig.look.head ? 0.42 : 0.3) * k;
+  c.position.set(hd.x, hd.y + 0.1 * k, hd.z + (fig.look.head || fig.look.horns ? 4.6 : 3.7) * k); c.lookAt(hd); const bg = S.background; S.background = new T.Color(0x2a4354); R.render(S, c); S.background = bg;
+};
+const lights = S => { const sun = new T.DirectionalLight(0xffe0ba, 3.6), rim = new T.DirectionalLight(0x86a8ff, 2.2); sun.position.set(-3, 6, 6); rim.position.set(4, 4, -5); S.add(sun, rim, new T.HemisphereLight(0xcfdcff, 0x5a4636, 1.7)); return sun; };
+const FLAT = new T.Vector3(0, 1, 0), nowhere = () => ({ bridge: null, fx: {}, inGorge: () => false, path: (a, b) => [b.clone()], surface: (x, z, o) => { o.n.copy(FLAT); o.y = 0; return o; } });
+// The same picture without opening the editor: for the people the party has met (js/met.js)
+let studio = null;
+export async function headShot(avatar, px) {
+  if (!studio) { const cv = document.createElement('canvas'), R = new T.WebGLRenderer({ canvas: cv, antialias: true, preserveDrawingBuffer: true }), S = new T.Scene(); R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.setPixelRatio(1); R.setSize(px * 2, px * 2, false); S.fog = new T.FogExp2(0x241b17, 0); lights(S); studio = { cv, R, S }; await loadClips(); }
+  const { cv, R, S } = studio, f = new Figure(nowhere(), { id: 7, name: '', type: 'ally', hero: true, cls: '', race: '', weapon: '', hp: 1, maxHp: 1, conditions: [], avatar }); await f.ready; f.ring.visible = false; S.add(f.root); f.update(0.016, 0);
+  shoot(R, S, f, 0); const o = document.createElement('canvas'); o.width = o.height = px; o.getContext('2d').drawImage(cv, 0, 0, px, px); S.remove(f.root); f.dispose(); const w = o.toDataURL('image/webp', 0.82); return w.startsWith('data:image/webp') ? w : o.toDataURL('image/jpeg', 0.8);
+}
+export function headShotDone() { if (studio) { studio.R.dispose(); studio.R.forceContextLoss(); studio = null; } }
+
 export async function openCreator({ pc, onSave }) {
   const A = window.AVATAR, el = (c, p, t, tag = 'div') => { const d = document.createElement(tag); d.className = c; if (t) d.textContent = t; if (p) p.appendChild(d); return d; };
   if (!document.getElementById('cr-css')) { const s = document.createElement('style'); s.id = 'cr-css'; s.textContent = CSS; document.head.appendChild(s); }
@@ -31,9 +47,9 @@ export async function openCreator({ pc, onSave }) {
   // ── The turntable ──
   let R = null; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch (e) { wait.textContent = "This phone can't draw 3D. Try another browser."; return { close }; }
   R.shadowMap.enabled = true; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
-  const S = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, 0.1, 60), sun = new T.DirectionalLight(0xffe0ba, 3.6), rim = new T.DirectionalLight(0x86a8ff, 2.2); S.fog = new T.FogExp2(0x241b17, 0); sun.position.set(-3, 6, 6); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -2, near: 1, far: 20 }); sun.shadow.bias = -0.002; rim.position.set(4, 4, -5); S.add(sun, rim, new T.HemisphereLight(0xcfdcff, 0x5a4636, 1.7));
+  const S = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, 0.1, 60), sun = lights(S); S.fog = new T.FogExp2(0x241b17, 0); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 5, bottom: -2, near: 1, far: 20 }); sun.shadow.bias = -0.002;
   const disc = new T.Mesh(new T.CylinderGeometry(1.7, 1.85, 0.22, 40), new T.MeshStandardMaterial({ color: 0x5b4a3c, roughness: 0.95 })); disc.position.y = -0.11; disc.receiveShadow = true; S.add(disc);
-  const up = new T.Vector3(0, 1, 0), W = { bridge: null, fx: {}, inGorge: () => false, path: (a, b) => [b.clone()], surface: (x, z, o) => { o.n.copy(up); o.y = 0; return o; } };
+  const W = nowhere();
   let spin = -0.35, spinV = 0, drag = null, reach = 3.2, last = performance.now(), time = 0;
   view.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; drag = e.clientX; view.setPointerCapture(e.pointerId); }); view.addEventListener('pointermove', e => { if (drag === null) return; spinV = (e.clientX - drag) * 0.012; spin += spinV; drag = e.clientX; }); for (const n of ['pointerup', 'pointercancel']) view.addEventListener(n, () => { drag = null; });
   const size = () => { const w = view.clientWidth || 1, h = view.clientHeight || 1; R.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }; new ResizeObserver(size).observe(view); size();
@@ -49,8 +65,7 @@ export async function openCreator({ pc, onSave }) {
   };
   // A head shot for the turn order, the map and the party list
   const face = () => {
-    const hd = fig.bones.head.getWorldPosition(new T.Vector3()), k = fig.look.scale, c = new T.PerspectiveCamera(24, 1, 0.1, 30), y0 = fig.yaw; fig.yaw = fig.yawTo = -0.35; fig.update(0.0001, time); S.updateMatrixWorld(true); hd.y += (fig.look.head ? 0.42 : 0.3) * k;
-    c.position.set(hd.x, hd.y + 0.1 * k, hd.z + (fig.look.head || fig.look.horns ? 4.6 : 3.7) * k); c.lookAt(hd); const bg = S.background; S.background = new T.Color(0x2a4354); R.setPixelRatio(1); R.setSize(160, 160, false); R.render(S, c); const o = document.createElement('canvas'); o.width = o.height = 128; o.getContext('2d').drawImage(cv, 0, 0, 128, 128); S.background = bg; fig.yaw = fig.yawTo = y0; size(); return o.toDataURL('image/jpeg', 0.82);
+    const y0 = fig.yaw; R.setPixelRatio(1); R.setSize(160, 160, false); shoot(R, S, fig, time); const o = document.createElement('canvas'); o.width = o.height = 128; o.getContext('2d').drawImage(cv, 0, 0, 128, 128); fig.yaw = fig.yawTo = y0; size(); return o.toDataURL('image/jpeg', 0.82);
   };
 
   // ── The choices ──

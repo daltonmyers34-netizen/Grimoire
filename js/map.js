@@ -364,7 +364,8 @@ function drawMapTokens(ctx, m, forPlayers) {
     }
     // portrait or initials
     var pcFace = (typeof party !== 'undefined') && party.find(function(p) { return p.name === t.name && (p.portrait || p.avatarFace); });
-    var face = pcFace && !t.dead ? portraitImg(pcFace.portrait || pcFace.avatarFace) : null;
+    var known = !pcFace && !t.dead && npcs.find(function(n) { return n.met && n.face && (n.name === t.name || n.met.name === t.name); });
+    var face = pcFace && !t.dead ? portraitImg(pcFace.portrait || pcFace.avatarFace) : known ? portraitImg(known.face) : null;
     if (face) {
       ctx.save();
       ctx.beginPath();

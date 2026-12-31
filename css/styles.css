@@ -210,6 +210,7 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; } 
 .npc-stat-block { background: var(--well); border-radius: 6px; padding: 12px; margin: 12px 0; }
 .npc-stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; text-align: center; margin-top: 10px; }
 .npc-stat-name, .npc-stat-mod { font-size: 15px; color: var(--dim); } .npc-stat-val { font-size: 19px; font-weight: 700; }
+.npc-top, .meet-top { display: flex; align-items: center; gap: 14px; } .npc-top .npc-name { margin: 0; } .meet-top { margin-bottom: 14px; } .meet-top h3 { margin: 0 0 4px; } .folk-face { flex: none; display: grid; place-items: center; border-radius: 50%; background: #2a4354 center/cover; font: 600 22px var(--display); color: var(--soft); }
 .npc-section-title { font-weight: 700; margin: 16px 0 6px; } .trait { margin-bottom: 8px; } .trait-name { font-weight: 700; }
 .parse-result { background: var(--well); border-radius: 6px; padding: 14px; margin-top: 10px; white-space: pre-wrap; display: none; } .parse-result.show { display: block; }
 .preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }

@@ -69,7 +69,7 @@ export class World {
       if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); this.zones.sync(map, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
       const sign = (sc && sc.name) || s.place; if (fresh && sign && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sign, '', 4.2, 'scene'); }
       const day = s.day && s.day.n + s.day.part; if (day && this.day && day !== this.day && !fresh && !s.active) this.hud.title(s.day.part[0].toUpperCase() + s.day.part.slice(1), 'Day ' + s.day.n, 3.6, 'scene'); this.day = day;
-      this.hud.tell(s.tell); this.hud.rolls(s.rolls); this.syncEnter(s, fresh); this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
+      this.hud.tell(s.tell); this.meet(s.tell); this.hud.rolls(s.rolls); this.syncEnter(s, fresh); this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
     }
   }
   async build(sc, map) {
@@ -316,7 +316,24 @@ export class World {
     for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
     this.fx.update(dt); this.zones.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);
   }
-  render() { if (!this.place) return; this.renderer.info.reset(); this.comp.render(); this.hud.far = this.dir.dist; this.hud.place(this.figures); }
+  // Somebody the party meets steps up to the glass, over whatever is on the table
+  meet(t) {
+    const on = t && t.who && t.avatar, M = this.met; if (M) M.want = on && M.id === t.id ? 1 : 0; if (!on || M && M.id === t.id) return; if (M) this.unmeet();
+    const s = new T.Scene(), sun = new T.DirectionalLight(0xffe0ba, 3.4), rim = new T.DirectionalLight(0x86a8ff, 2.4), c = new T.PerspectiveCamera(26, 1, 0.1, 40); sun.position.set(-3, 5, 6); rim.position.set(4, 4, -5); s.add(sun, rim, new T.HemisphereLight(0xcfdcff, 0x5a4636, 1.5)); s.fog = new T.FogExp2(0, 0);
+    // Drawn apart with smooth edges, then laid over the darkened picture
+    const rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 }), veil = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 }, m: { value: rt.texture } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: 'uniform float k;uniform sampler2D m;varying vec2 u;void main(){vec4 f=texture2D(m,u);gl_FragColor=vec4(f.rgb/max(f.a,.001),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\nfloat v=.8*k*(1.-f.a),a=f.a+v;gl_FragColor=vec4((gl_FragColor.rgb*f.a+vec3(.03,.022,.035)*v)/max(a,.001),a);}' })), over = new T.Scene(); veil.frustumCulled = false; over.add(veil);
+    const up = new T.Vector3(0, 1, 0), W = { bridge: null, fx: {}, inGorge: () => false, path: (a, b) => [b.clone()], surface: (x, z, o) => { o.n.copy(up); o.y = 0; return o; } }, f = new Figure(W, { id: 7, name: t.name, type: 'ally', hero: true, cls: '', race: '', weapon: '', hp: 1, maxHp: 1, conditions: [], avatar: t.avatar });
+    const m = this.met = { id: t.id, s, c, f, veil, over, rt, k: 0, want: 1, t: 0 }; f.ready.then(() => { if (this.met !== m) return; f.ring.visible = false; s.add(f.root); m.in = true; });
+  }
+  unmeet() { const M = this.met; this.met = null; if (M) { M.f.dispose(); M.veil.geometry.dispose(); M.veil.material.dispose(); M.rt.dispose(); } }
+  drawMet() {
+    const M = this.met; if (!M || !M.in) return; const now = performance.now(), dt = Math.min(0.05, (now - (M.last || now)) / 1000), R = this.renderer; M.last = now; M.t += dt; M.k = clamp(M.k + (M.want ? dt / 0.9 : -dt / 0.6), 0, 1); if (!M.want && !M.k) return this.unmeet();
+    const e = 1 - Math.pow(1 - M.k, 3), w = this.hud.w || 1, h = this.hud.h || 1, tall = w < h, H = M.f.height; M.veil.material.uniforms.k.value = e;
+    M.f.yaw = M.f.yawTo = (tall ? 0 : 0.28) - (1 - e) * 1.1 + Math.sin(M.t * 0.5) * 0.05; M.f.update(dt, M.t); M.c.aspect = w / h; M.c.position.set(0, H * 0.66, (tall ? 9.5 : 6.4) - M.t * 0.03); M.c.lookAt(0, H * (tall ? 0.42 : 0.6), 0); M.c.setViewOffset(w, h, tall ? 0 : w * (0.24 + (1 - e) * 0.5), tall ? (1 - e) * h * 0.6 : 0, w, h); M.c.updateProjectionMatrix();
+    const a = R.autoClear, tm = R.toneMapping, ex = R.toneMappingExposure; R.autoClear = false; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; const W = Math.round(w * this.q.dpr), G = Math.round(h * this.q.dpr); if (M.rt.width !== W || M.rt.height !== G) M.rt.setSize(W, G); const cc = R.getClearColor(new T.Color()), ca = R.getClearAlpha(); R.setClearColor(0, 0); R.setRenderTarget(M.rt); R.clear(); R.render(M.s, M.c); R.setRenderTarget(null); R.setClearColor(cc, ca); R.render(M.over, M.c); R.autoClear = a; R.toneMapping = tm; R.toneMappingExposure = ex;
+  }
+  render() { if (!this.place) return; this.renderer.info.reset(); this.comp.render(); this.drawMet(); this.hud.far = this.dir.dist; this.hud.place(this.figures); }
   loop() { let last = performance.now(); const tick = now => { requestAnimationFrame(tick); const ms = now - last; last = now; this.step(ms / 1000); this.render(); if (ms < 500) this.tune(ms); }; requestAnimationFrame(tick); }
 
   // ── Little portraits for the turn order, photographed from the models ──

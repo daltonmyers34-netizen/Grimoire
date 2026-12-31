@@ -48,7 +48,7 @@ function fromAvatar(c) {
 }
 export function cast(c) {
   if (c.hero && c.look) { const m = castMonster('', '', c.look); if (m) return Object.assign({ model: 'knight', weapon: 'none', scale: 1, skin: SKINS[0], cloth: CLOTH[0], bones: {}, kind: 'person' }, Object.fromEntries(Object.entries(m).filter(e => e[1] !== null))); } // a druid as a bear
-  if (c.avatar && c.hero) return fromAvatar(c);
+  if (c.avatar && !(c.look && !c.hero)) return fromAvatar(c);
   const n = String(c.name || '').toLowerCase(), cls = String(c.cls || '').toLowerCase(), race = String(c.race || '').toLowerCase(), h = strHash(c.name);
   const o = { model: 'knight', weapon: 'one', scale: 1, skin: SKINS[h % SKINS.length], cloth: CLOTH[(h >> 3) % CLOTH.length], bones: {}, kind: 'person' };
   if (c.hero || cls) {
@@ -103,7 +103,11 @@ function dress(f, m) {
   if (o.head) { hide(/_Head|_Hat|_Helmet|_Skull|_Jaw|_Eyes/); const hs = R.joint(H, 0, 0, 0); hs.scale.setScalar(1.04); const p = addHead(R, hs, o.head.kind, o.head, o.head); f.jaw = p.jaw; f.tent = p.tent; }
   if (o.twoHeads) for (const k of [-1]) { const h2 = R.joint(H, k * 0.95, -0.05, 0); h2.rotation.z = -k * 0.25; addHead(R, h2, 'ape', { top: 0xb09a7a, low: 0xc8b090 }); }
   if (o.custom) { m.traverse(b => { if (b.isMesh && /_Hat|_Helmet/.test(b.name) && !b.userData.worn) b.visible = false; }); if (!o.cape) hide(/_Cape|_Cloak/); }
-  if (o.beard) { const long = o.beard[0] === 'long', n = long ? 7 : 5; for (let i = 0; i < n; i++) { const k = i - (n - 1) / 2; R.put(H, cone(long ? 0.13 : 0.11, long ? 0.62 - Math.abs(k) * 0.09 : 0.26, 5), o.beard[1], { p: [k * 0.115, long ? -0.2 : -0.1, 0.43 - Math.abs(k) * 0.045], r: [Math.PI - 0.1, 0, 0] }); } R.put(H, loft([[-0.26, 0.0, 0.42], [0, 0.05, 0.53], [0.26, 0.0, 0.42]], [0.05, 0.075, 0.05], 5), o.beard[1]); }
+  if (o.beard) { // along the jaw from ear to ear, full at the chin, and a moustache under the nose
+    const long = o.beard[0] === 'long', c = o.beard[1], low = darker(c, 0.82); for (const k of [-1, 1]) { R.put(H, loft([[k * 0.5, 0.0, 0.1], [k * 0.45, -0.2, 0.26], [k * 0.27, -0.33, 0.4], [0, -0.38, 0.45]], [0.05, 0.1, 0.13, 0.14], 6), c); R.put(H, loft([[0, -0.1, 0.52], [k * 0.13, -0.13, 0.52], [k * 0.27, -0.24, 0.44]], [0.05, 0.055, 0.02], 5), c); }
+    if (long) { R.put(H, loft([[0, -0.3, 0.36], [0, -0.52, 0.4], [0, -0.78, 0.38], [0, -1.02, 0.33]], [[0.34, 0.14], [0.3, 0.15], [0.19, 0.12], [0.03, 0.03]], 8), [c, low]); for (const k of [-1, 1]) R.put(H, loft([[k * 0.2, -0.36, 0.46], [k * 0.19, -0.6, 0.5], [k * 0.1, -0.86, 0.42]], [0.08, 0.075, 0.015], 5), c); }
+    else R.put(H, loft([[0, -0.3, 0.42], [0, -0.45, 0.44], [0, -0.56, 0.41]], [[0.24, 0.12], [0.18, 0.11], [0.05, 0.04]], 7), [c, low]);
+  }
   if (o.ears) for (const k of [-1, 1]) R.put(H, cone(0.12, 0.46, 4), o.ears, { p: [k * 0.6, 0.22, -0.04], r: [-0.25, 0, -k * 1.05], s: [1, 1, 0.45] });
   if (o.bald || o.hatless || o.bareHead) hide(/_Hat|_Helmet/); if (o.bald || (o.wings && !o.custom) || o.spines || o.zombie || o.wrap || o.genie || (o.head && !o.cape)) hide(/_Cape|_Cloak/);
   if (o.horns) addHorns(R, H, o.horns.kind, o.horns.color || 0x3a2c28, o.horns.s || 1);

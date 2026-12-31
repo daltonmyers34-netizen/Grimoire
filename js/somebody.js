@@ -78,12 +78,12 @@ function drawSomebody() {
   m.innerHTML = '<h3>' + esc(s.name) + '</h3><p class="note">' + esc(s.race + ' ' + low(s.job)) + '. Tap a line to change it.</p><div class="somebody mt-3">' + row('look', 'What you notice', s.look) + row('voice', 'How they talk', s.voice) + row('story', 'What they want', s.story[0]) + row('story', 'What they don\'t say', s.story[1]) + row('tie', 'In your story', s.tie) + '</div>' +
     '<div class="fold-row mt-3"><div class="field-group"><label for="somebody-job">Who</label><select id="somebody-job" onchange="_somebodyJob=this.value;somebody=makeUp(this.value,somebody);drawSomebody()"><option value="">Anyone</option>' + Object.keys(FOLK_JOBS).map(function(j) { return '<option' + (j === window._somebodyJob ? ' selected' : '') + '>' + j + '</option>'; }).join('') + '</select></div>' +
     '<button class="btn btn-ghost" style="align-self:end;" onclick="another(somebody,\'name\');drawSomebody()">Another name</button><button class="btn btn-ghost" style="align-self:end;" onclick="somebody=makeUp(_somebodyJob,somebody);drawSomebody()">Somebody else</button></div>' +
-    '<div class="modal-btns"><button class="btn btn-gold" onclick="keepSomebody()">Keep them</button><button class="btn btn-ghost" onclick="shut(\'somebody-modal\')">Close</button></div>';
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="keepSomebody()">Keep them</button><button class="btn btn-ghost" onclick="keepSomebody(true)">They meet them now</button><button class="btn btn-ghost" onclick="shut(\'somebody-modal\')">Close</button></div>';
 }
-function keepSomebody() {
+function keepSomebody(meet) {
   var s = somebody, m = knownMonster(FOLK_JOBS[s.job].is) || {}, dot = function(t) { return t ? t + '.' : ''; };
   npcs.unshift({ id: uniqueId(), name: s.name, role: s.job, race: s.race, alignment: '', desc: dot(s.look), personality: [s.voice, s.story[0], s.story[1], s.tie].map(dot).filter(Boolean).join('\n'), base: FOLK_JOBS[s.job].is, hp: m.hp || 4, ac: m.ac || 10, cr: String(m.cr === undefined ? 0 : m.cr), tags: [], traits: [], stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } });
-  shut('somebody-modal'); renderNPCs(); showToast(s.name + ' is with your people now, under World', 'success'); if (window.cloudSave) window.cloudSave();
+  shut('somebody-modal'); renderNPCs(); if (meet) askMeet(npcs[0].id); else showToast(s.name + ' is with your people now, under World', 'success'); if (window.cloudSave) window.cloudSave();
 }
 // Find: typing "innkeeper" offers one
 function jobFor(q) { q = low(q).trim(); return q.length < 3 ? '' : Object.keys(FOLK_JOBS).find(function(j) { return FOLK_JOBS[j].words.split(' ').some(function(w) { return w.indexOf(q) === 0; }); }) || ''; }

@@ -71,6 +71,11 @@ function hpBandPct(c) {
 }
 // Who sees through fog and darkness only matters (and only shows) while there is some
 function inMurk() { return typeof keenOf === 'function' && (mapState.props || []).some(function(p) { return p.kind === 'aoe' && MURK.test(p.spell || ''); }); }
+// One of the DM's own people (js/met.js) has the same face on the table as on the phones
+function withFace(out, c) {
+  var one = typeof folkOf === 'function' && folkOf(c); if (!one) return out; if (one.met) out.who = one.id;
+  if (!out.look && !one.own && (one.met || one.look)) out.avatar = folkLook(one); return out;
+}
 function publicCombatant(c) {
   if (c.type === 'ally') {
     var ally = Object.assign({}, c); if (typeof plainToSee === 'function') ally.seen = plainToSee(c);
@@ -82,7 +87,7 @@ function publicCombatant(c) {
     if (run) ally.run = run.why + '. Your turn goes to getting away' + (run.from ? ' from ' + run.from.name : '') + ', so Dash if you can.';
     if (whoWalks(c).nimble) ally.nimble = true; ally.ease = easeOf(c); if (c.owner && natural(c, 'Pack Tactics')) ally.pack = true; if (inMurk()) ally.keen = keenOf(c);
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
-    return ally;
+    return withFace(ally, c);
   }
   var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
@@ -96,6 +101,7 @@ function publicCombatant(c) {
   };
   if (typeof hideOf === 'function' && (c.hideKnown || c.defsKnown || full)) { var h = hideOf(c); if (h) out.hide = h.cut; }
   if (typeof blurs === 'function' && blurs(c)) out.blurs = blurs(c); if (typeof fx === 'function' && fx(c, 'lit')) out.lit = fx(c, 'lit').name; if (c.hp < c.maxHp) out.hurt = 1;
+  withFace(out, c);
   if (c.tempHp > 0) out.tempHp = full ? c.tempHp : 10;
   if (c.acKnown || full) out.ac = acNow(c);
   if (c.typeKnown || full) out.creatureType = c.creatureType;
@@ -184,7 +190,7 @@ function heroNumbers(pc) {
 // Anyone holding the link can send anything, so nothing here is trusted:
 // markup characters are swapped for look-alikes, numbers are clamped, and
 // oversized or deeply nested junk is dropped.
-var REQUEST_LONG_TEXT = { journal: ['text'], partyNote: ['text'], setLook: ['face'] };
+var REQUEST_LONG_TEXT = { journal: ['text'], partyNote: ['text'], personNote: ['text', 'was'], setLook: ['face'] };
 function cleanText(s, max) {
   return String(s).slice(0, max)
     .replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”').replace(/`/g, '’')
@@ -204,7 +210,7 @@ function cleanValue(v, max, depth) {
   return out;
 }
 var REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
-var STALE_OK = { journal: 1, partyNote: 1, addCharacter: 1, setLook: 1 };
+var STALE_OK = { journal: 1, partyNote: 1, personNote: 1, addCharacter: 1, setLook: 1 };
 function sanitizeRequest(raw, now) {
   if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string') return null;
   // A sword swing from last week must not land when the app next opens

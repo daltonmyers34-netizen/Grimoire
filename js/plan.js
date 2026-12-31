@@ -241,7 +241,7 @@ function planAt(name) { switchTab('tonight'); var i = document.getElementById('t
 function sceneArrive(s) {
   s.foes.forEach(function(f) {
     var db = knownMonster(f.name) || {}, mine = f.c || (db.hp ? {} : (combatants.concat.apply([], battlePresets.map(function(p) { return p.combatants; })).find(function(c) { return low(baseCreatureName(c.name)) === low(f.name); }) || {}));
-    for (var i = 0; i < f.count; i++) addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: f.name, type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide }), { batch: true });
+    for (var i = 0; i < f.count; i++) addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide }), { batch: true });
   });
 }
 function sceneSet(s, sm, pic) {
@@ -277,5 +277,6 @@ function renderSceneBar() {
     (sceneOpen ? (s.say ? '<p class="scene-read">' + esc(s.say) + '</p>' : '') + (s.notes ? '<p class="note scene-notes">' + esc(s.notes) + '</p>' : '') + (h ? '<button class="btn btn-ghost btn-sm" onclick="askHand(' + h.id + ')">' + (handGiven(h) ? 'They have ' : 'Hand out ') + esc(h.title) + '</button>' : '') : '') + '</div>';
   // In a fight only more creatures can come next; anywhere else has to wait
   if (next && (!combatActive || next.map === 'stay')) out += '<div class="scene-next"><span class="grow">Next: ' + esc(sceneTitle(next)) + '</span><button class="btn btn-ghost btn-sm" onclick="sceneGo(' + next.id + ')">' + (next.map === 'stay' ? 'Bring them in' : 'Go') + '</button></div>';
+  strangersHere().slice(0, 3).forEach(function(n) { out += '<div class="scene-next"><span class="grow">The players haven\'t met ' + esc(firstName(n)) + '</span><button class="btn btn-ghost btn-sm" onclick="askMeet(' + n.id + ')">They meet</button></div>'; });
   box.innerHTML = out; box.hidden = !out;
 }

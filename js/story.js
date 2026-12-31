@@ -107,6 +107,7 @@ function sayBeat(b) {
     case 'kill': return b.who + ' killed ' + theFoe(b.foe) + (b.crit ? ' with a critical hit' : b.how ? ' with ' + b.how : '') + '.';
     case 'down': return b.who + ' went down' + (!b.up ? '' : b.up === b.who ? ' and got back up alone' : b.up === 'someone' ? ' but got back up' : ', and ' + b.up + ' got them back up') + '.';
     case 'died': return b.who + ' died.';
+    case 'met': return 'You met ' + sayMet(b) + '.';
     case 'joined': return b.who + ' joined the party.';
     case 'level': return b.who + ' reached level ' + b.level + '.';
     case 'got': return b.who + ' got ' + theItem(b.what) + '.';
@@ -127,6 +128,7 @@ function writeRecap(beats) {
     var b = beats[i], line, fightish = ['kill', 'down', 'died', 'scene'].indexOf(b.k) >= 0, gap = b.k === 'fight' || (inFight && !fightish);
     if (b.k === 'level') { var l = take('level', function(a, c) { return a.level === c.level; }); line = (l.length > 2 && l.length >= party.length ? 'Everyone' : sayNames(l.map(function(x) { return x.who; }))) + ' reached level ' + b.level + '.'; }
     else if (b.k === 'joined') line = sayNames(take('joined').map(function(x) { return x.who; })) + ' joined the party.';
+    else if (b.k === 'met') { var m = take('met'); line = 'You met ' + (m.length > 1 ? sayNames(m.map(function(x) { return x.who; })) : sayMet(m[0])) + '.'; }
     else if (b.k === 'got') { var by = {}; take('got').forEach(function(x) { (by[x.who] = by[x.who] || []).push(theItem(x.what)); }); line = sayNames(Object.keys(by).map(function(w) { return w + ' got ' + sayNames(by[w]); })) + '.'; }
     else { line = sayBeat(b); i++; }
     if (b.k === 'fight') inFight = true; else if (!fightish) inFight = false;
@@ -155,7 +157,7 @@ function renderStory() {
       (story.draft ? '<button class="btn btn-ghost" onclick="story.draft=\'\';storySaved();renderStory()">Start again from the list</button>' : '') + '</div>'
     : '<p class="empty-state">Play, and it writes itself: fights, who went down, good loot, quests and levels. Change anything you like, then show it to the players when you sit down again.</p>') + '</div>';
   if (r) html += '<div class="panel"><div class="panel-title">On the players\' phones</div><textarea class="notes-area" aria-label="The recap players see" oninput="story.recap.text=this.value;storySaved()">' + esc(r.text) + '</textarea>' +
-    '<div class="chips mt-3"><button class="btn ' + (telling && !telling.hand ? 'btn-gold' : 'btn-ghost') + '" onclick="tellOnTV()">' + (telling && !telling.hand ? 'Clear it off the TV' : 'Show it on the TV') + '</button><button class="btn btn-ghost" onclick="hideRecap()">Take it off their phones</button></div></div>';
+    '<div class="chips mt-3"><button class="btn ' + (telling && !telling.hand && !telling.who ? 'btn-gold' : 'btn-ghost') + '" onclick="tellOnTV()">' + (telling && !telling.hand && !telling.who ? 'Clear it off the TV' : 'Show it on the TV') + '</button><button class="btn btn-ghost" onclick="hideRecap()">Take it off their phones</button></div></div>';
   html += '</div><div><div class="panel"><div class="panel-title">What happened</div>' + story.beats.map(function(b) {
     var d = storyDay(b.t), h = d === day ? '' : '<h3 class="story-day">' + d + '</h3>'; day = d;
     return h + '<div class="story-beat"><span>' + esc(sayBeat(b)) + '</span><button class="btn btn-ghost btn-sm" onclick="forgetBeat(' + b.id + ')">Leave out</button></div>';
@@ -177,7 +179,7 @@ function showRecap() {
   if (window.cloudSaveNow) window.cloudSaveNow(); renderStory(); showToast('It\'s on their phones', 'success');
 }
 function hideRecap() { if (!story.recap) return; story.old = [story.recap].concat(story.old).slice(0, 30); story.recap = null; telling = null; if (window.cloudSaveNow) window.cloudSaveNow(); renderStory(); }
-function tellOnTV() { telling = telling && !telling.hand ? null : { id: uniqueId() }; storySaved(); renderStory(); if (telling && !tvConnected()) showToast('It shows when the 3D table is open', 'info'); }
+function tellOnTV() { telling = telling && !telling.hand && !telling.who ? null : { id: uniqueId() }; storySaved(); renderStory(); if (telling && !tvConnected()) showToast('It shows when the 3D table is open', 'info'); }
 async function polishRecap() {
   var b = document.getElementById('recap-ai'), was = recapText(); b.disabled = true; b.textContent = 'Writing';
   try {

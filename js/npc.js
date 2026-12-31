@@ -13,8 +13,8 @@ function renderNPCs(filter = '') {
   const list = filter ? npcs.filter(n => has(n.name) || has(n.role) || has(n.race) || has(n.desc) || has((n.tags || []).join(' '))) : npcs;
   document.getElementById('npc-grid').innerHTML = list.map(n => `
     <div class="npc-card" role="button" tabindex="0" onclick="showNPCDetail(${n.id})" onkeydown="if(event.key==='Enter')showNPCDetail(${n.id})">
-      <div class="npc-name">${esc(n.name)}</div>
-      <div class="npc-role">${esc([n.race, n.role].filter(x => x && x !== 'Unknown').join(', '))}</div>
+      <div class="npc-top">${faceHTML(n, 52)}<div class="grow"><div class="npc-name">${esc(n.name)}</div>
+      <div class="npc-role">${esc([n.race, n.role].filter(x => x && x !== 'Unknown').join(', '))}</div></div>${n.met ? '<span class="ally">Met</span>' : ''}</div>
       <div class="npc-desc">${esc(n.desc || '')}</div>
     </div>`).join('') || '<div class="empty-state" style="grid-column:1/-1;">' + (filter ? 'Nobody matches that.' : 'Nobody here yet. People your players meet go here. In a hurry? "Make somebody up" gives you one with something to want and something to hide.') + '</div>';
 }
@@ -29,8 +29,10 @@ function showNPCDetail(id) {
   const mod = v => { const m = Math.floor((v - 10) / 2); return m >= 0 ? '+' + m : '−' + -m; }, st = n.stats || {};
   const flat = ['str', 'dex', 'con', 'int', 'wis', 'cha'].every(k => (st[k] || 10) === 10);
   document.getElementById('npc-detail-content').innerHTML = `
-    <div class="npc-detail-name">${esc(n.name)}</div>
+    <div class="npc-top">${faceHTML(n, 84)}<div class="grow"><div class="npc-detail-name">${esc(n.name)}</div>
     <div class="dim">${esc([n.race, n.role, n.alignment].filter(x => x && x !== 'Unknown').join(', '))}</div>
+    <div class="chips mt-2">${n.met ? `<button class="btn btn-ghost btn-sm" onclick="askMeet(${n.id})">What the players know</button>${tvConnected() ? `<button class="btn btn-ghost btn-sm" onclick="closeNPCDetailBtn();personOnTV(${n.id})">Show on the TV</button>` : ''}` : `<button class="btn btn-gold btn-sm" onclick="askMeet(${n.id})">They meet ${esc(firstName(n))}</button>`}<button class="btn btn-ghost btn-sm" onclick="designFolk(${n.id})">Change their look</button></div></div></div>
+    ${n.known ? `<div class="npc-section-title">What the players wrote</div><p style="white-space:pre-line;">${esc(n.known)}</p>` : ''}
     ${n.desc ? `<div class="npc-section-title">What the players see</div><p>${esc(n.desc)}</p>` : ''}
     ${n.personality ? `<div class="npc-section-title">What they want, and what they hide</div><p style="white-space:pre-line;">${esc(n.personality)}</p>` : ''}
     ${(n.traits || []).length ? `<div class="npc-section-title">Special</div>${n.traits.map(t => `<div class="trait"><span class="trait-name">${esc(t.name)}.</span> ${esc(t.text)}</div>`).join('')}` : ''}
@@ -39,7 +41,7 @@ function showNPCDetail(id) {
     ${flat ? '' : `<div class="party-stats-row mt-2">${['str', 'dex', 'con', 'int', 'wis', 'cha'].map(k => `<div class="party-stat"><div class="party-stat-val">${mod(st[k] || 10)}</div><div class="party-stat-lbl">${k.toUpperCase()}</div></div>`).join('')}</div>`}
     ${(n.tags || []).length ? `<div class="mt-2">${n.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}
     <div class="modal-btns">
-      <button class="btn btn-gold" onclick="closeNPCDetailBtn()">Close</button>
+      <button class="btn btn-ghost" onclick="closeNPCDetailBtn()">Close</button>
       <button class="btn btn-ghost" onclick="editNPC(${n.id})">Edit</button>
       <button class="btn btn-ghost" onclick="addToInitiativeFromNPC(${n.id},'ally')">Join the party's side</button>
       <button class="btn btn-ghost" onclick="addToInitiativeFromNPC(${n.id},'enemy')">Fight the party</button>
@@ -52,14 +54,14 @@ function addToInitiativeFromNPC(id, side) {
   const n = npcs.find(x => x.id === id);
   if (!n) return;
   const init = Math.max(1, Math.floor(Math.random() * 20) + 1 + Math.floor((((n.stats || {}).dex || 10) - 10) / 2));
-  addCreature({ name: n.name, base: n.base, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
+  addCreature({ name: tableName(n.name), base: n.base, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
   closeNPCDetailBtn();
   showToast(n.name + ' is in the turn order at ' + init, 'success');
 }
 
 function deleteNPC(id) {
   const n = npcs.find(x => x.id === id); if (!n || !isSure('Delete ' + (n.name || 'this person') + '?', 'Delete', function() { deleteNPC(id); })) return;
-  npcs = npcs.filter(x => x.id !== id);
+  npcs = npcs.filter(x => x.id !== id); if (telling && telling.who === id) telling = null;
   closeNPCDetailBtn();
   renderNPCs();
 

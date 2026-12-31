@@ -1186,7 +1186,7 @@ function syncPrompts(d) {
   next.show(next.item, next.who);
   openPrompt = next;
 }
-setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); newHands(latestData); } }, 3000);
+setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
 const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
@@ -1399,7 +1399,7 @@ window._pvTab = openTab;
 
 // ── Drawing the page ─────────────────────────────────────────
 // A live update redraws it. Carry over anything half-typed, the cursor, what's folded open, and where the map was.
-const DRAFTS = ['pv-journal', 'pv-party-notes', 'pv-stash-search'];
+const DRAFTS = ['pv-journal', 'pv-party-notes', 'pv-stash-search', 'pv-folk-search'];
 function captureInputs(root) {
   const keep = { vals: {}, open: [], map: null, focus: null };
   root.querySelectorAll('input[id],textarea[id],select[id]').forEach(x => { if (x.value !== x.defaultValue || x.tagName === 'SELECT') keep.vals[x.id] = x.value; });
@@ -1682,6 +1682,8 @@ function renderParty(d, pc) {
   const open = (d.quests || []).filter(q => q.status === 'active'), done = (d.quests || []).filter(q => q.status === 'resolved'), stash = d.partyInventory || [];
   let h = heroesHTML(d);
   h += '<div class="sec"><h3>Quests</h3>' + (open.map(q => '<div class="row"><span class="grow"><b>' + esc(q.title) + '</b>' + (q.giver ? '<small>From ' + esc(q.giver) + '</small>' : '') + (q.notes ? '<span class="msg" style="display:block;margin-top:3px;">' + esc(q.notes) + '</span>' : '') + '</span></div>').join('') || '<p class="empty">Nothing to do yet.</p>') + (done.length ? '<p class="dim" style="margin-top:8px;">Done: ' + esc(done.map(q => q.title).join(', ')) + '</p>' : '') + '</div>';
+  const folk = d.people || [];
+  if (folk.length) h += '<div class="sec"><h3>People you\'ve met</h3>' + (folk.length > 7 ? '<input id="pv-folk-search" type="search" value="' + esc(folkQuery) + '" oninput="_pvFolkSearch(this.value)" placeholder="Search" aria-label="Search the people you\'ve met" style="margin-bottom:6px;">' : '') + '<div class="rows" id="pv-folk-list">' + folkRows(d) + '</div></div>';
   const hands = myHands(d);
   if (hands.length) h += '<div class="sec"><h3>Handouts</h3><div class="rows">' + hands.map(x => '<button type="button" class="row" onclick="_pvHand(' + x.id + ')"><span class="grow"><b>' + esc(x.title) + '</b></span></button>').join('') + '</div></div>';
   if (d.recap) h += '<div class="sec"><h3>Last time</h3><p class="msg tale">' + esc(d.recap.text) + '</p></div>';
@@ -1691,6 +1693,27 @@ function renderParty(d, pc) {
   h += '<div class="sec"><h3>Group notes<span id="pv-notes-state">Everyone can write here</span></h3><textarea id="pv-party-notes" rows="4" aria-label="Group notes" placeholder="Plans, clues, who owes who gold">' + esc(d.partyNotes) + '</textarea></div>';
   h += '<div class="sec"><h3>Your journal<span id="pv-journal-state">You and your DM</span></h3><textarea id="pv-journal" rows="7" aria-label="Your journal">' + esc(pc.journal) + '</textarea></div>';
   return h;
+}
+// Who was that innkeeper again? Everybody the party has met, and what the players wrote about them
+let folkQuery = '', folkAll = false;
+const person = p => ({ name: p.name, portrait: p.pic });
+const folkRows = d => { const l = (d.people || []).filter(p => low([p.name, p.as, p.look, p.note].join(' ')).includes(low(folkQuery))), few = folkQuery || folkAll ? l : l.slice(0, 7);
+  return few.map(p => '<button type="button" class="row" onclick="_pvPerson(' + p.id + ')">' + face(person(p), 46) + '<span class="grow"><b class="name">' + esc(p.name) + '</b>' + (p.as ? '<small>' + esc(p.as) + '</small>' : '') + (p.note ? '<small class="folk-note">' + esc(p.note) + '</small>' : '') + '</span></button>').join('') + (l.length > few.length ? btn('Show all ' + l.length, '_pvFolkAll()', 'wide') : '') || '<p class="empty">Nobody by that name.</p>'; };
+window._pvFolkSearch = v => { folkQuery = v || ''; el('pv-folk-list').innerHTML = folkRows(latestData); };
+window._pvFolkAll = () => { folkAll = true; el('pv-folk-list').innerHTML = folkRows(latestData); };
+window._pvPerson = (id, fresh) => {
+  const p = (latestData.people || []).find(x => x.id === id); if (!p) return;
+  showOverlay((fresh ? '<p class="dim" style="text-align:center;">You meet</p>' : '') + '<div class="folk">' + face(person(p), 128) + '<h2 class="name">' + esc(p.name) + '</h2>' + (p.as ? '<p class="dim">' + esc(p.as) + '</p>' : '') + '</div>' + (p.look ? '<p class="msg" style="margin-bottom:16px;">' + esc(p.look) + '</p>' : '') +
+    '<label class="folk-say" for="pv-folk-note">What you know about them<small>Everyone can write here</small></label><textarea id="pv-folk-note" rows="3" maxlength="2000">' + esc(p.note) + '</textarea>' + btn('Done', '_pvPersonDone(' + id + ')', 'wide use'));
+};
+window._pvPersonDone = async id => {
+  const t = el('pv-folk-note'), p = (latestData.people || []).find(x => x.id === id), text = t ? t.value.trim() : ''; if (!p || text === (t.defaultValue || '').trim()) { closeOverlay(); return; }
+  const was = t.defaultValue || ''; closeOverlay(); if (await ask('personNote', { id, text, was })) { p.note = text; renderRoot(latestData); note('Saved for everyone'); }
+};
+function newPeople(d) {
+  if (tableMode || !selectedPcId || document.querySelector('.pv-overlay')) return;
+  const seen = (store.get('people') || '').split(','), key = p => p.id + ':' + p.at, fresh = (d.people || []).filter(p => !seen.includes(key(p)) && Math.abs(Date.now() - p.at) < 900000);
+  if (!fresh.length) return; const p = fresh[fresh.length - 1]; store.set('people', seen.concat(key(p)).slice(-60).join(',')); buzz('turn'); window._pvPerson(p.id, true);
 }
 // What the DM handed over: a letter, a poster, a map. It opens by itself the first time
 const myHands = d => (d.handouts || []).filter(h => h.to === 'all' || (!tableMode && (h.to || []).some(id => String(id) === String(selectedPcId))));
@@ -1915,7 +1938,7 @@ function drawPlayerMap(d) {
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
     }
     const pcFace = (d.party || []).find(p => p.name === c.name && (p.portrait || p.avatarFace));
-    const face = pcFace && !dead ? pvPortraitImg(pcFace.portrait || pcFace.avatarFace) : null;
+    const met = c.who && (d.people || []).find(p => p.id === c.who), face = dead ? null : pcFace ? pvPortraitImg(pcFace.portrait || pcFace.avatarFace) : met && met.pic ? pvPortraitImg(met.pic) : null;
     if (face) {
       ctx.save();
       ctx.beginPath();
@@ -2022,7 +2045,7 @@ if (dmUid) {
       lastFeedId = d.actionFeed.id; sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh && selectedPcId) showActionResult(d.actionFeed);
     }
-    if (!refused) { syncPrompts(d); newHands(d); itemNews(d); }
+    if (!refused) { syncPrompts(d); newHands(d); newPeople(d); itemNews(d); }
     offline(false);
   }, err => { console.error('Snapshot error:', err); offline(true); setTimeout(listen, 4000); });
   listen();

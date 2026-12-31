@@ -109,7 +109,7 @@ function findBody(e) {
   }
   if (e.k === 'Item') return para(o.desc) + (party.length ? '<div class="chips mt-2">' + party.map(function(p) { return go('Give to ' + esc(p.name), 'findGiveItem(this,\'' + esc(o.name.replace(/'/g, "\\'")) + '\',' + p.id + ')'); }).join('') + '</div>' : '');
   if (e.k === 'Hero') return '<div class="chips mt-2">' + go('Sheet', shut + 'editPlayer(' + o.id + ')') + go('Bag', shut + 'openInventoryModal(' + o.id + ')') + '</div>';
-  if (e.k === 'Person') return para(o.desc) + para(o.personality) + '<div class="chips mt-2">' + go('Open', shut + 'showNPCDetail(' + o.id + ')') + '</div>';
+  if (e.k === 'Person') return para(o.desc) + para(o.personality) + '<div class="chips mt-2">' + go('Open', shut + 'showNPCDetail(' + o.id + ')') + (o.met ? '' : go('They meet ' + firstName(o), shut + 'askMeet(' + o.id + ')')) + '</div>';
   if (e.k === 'Place') return para(o.desc) + para(locationSecrets(o)) + '<div class="chips mt-2">' + go('Edit', shut + "switchTab('locations');editLocation(" + o.id + ')') + '</div>';
   if (e.k === 'Scene') return '<p>' + sceneLine(o) + '</p>' + para(o.say) + para(o.notes) + '<div class="chips mt-2">' + (o.id === tonight.at ? '' : go(o.map === 'stay' ? 'Bring them in' : 'Go there', shut + 'sceneGo(' + o.id + ')')) + go('Edit', shut + "switchTab('tonight');sceneEdit(" + o.id + ')') + '</div>';
   if (e.k === 'Handout') return para(o.text) + para(handWho(o)) + '<div class="chips mt-2">' + go('Hand it out', shut + 'askHand(' + o.id + ')') + go('Edit', shut + 'editHandout(' + o.id + ')') + '</div>';

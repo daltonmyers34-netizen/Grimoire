@@ -12,7 +12,7 @@ export class Hud {
   // "Last time", read out loud: the lines come up at about the speed of a voice
   tell(t) {
     const was = this.told; this.root.classList.toggle('telling', !!t); if (!t) { this.told = null; return; } if (was && was.id === t.id && was.text === t.text && was.pic === t.pic) return; this.told = t;
-    if (t.paper) return this.paper(t); this.story && this.story.classList.remove('paper');
+    if (this.story) this.story.classList.remove('paper', 'who', 'pic'); if (t.paper) return this.paper(t); if (t.who) return this.who(t);
     const p = this.story || (this.story = el('w-tell', this.root)), still = was && was.id === t.id; let at = 1.2; p.innerHTML = ''; p.style.fontSize = t.text.length < 420 ? '2.5em' : t.text.length < 850 ? '2em' : '1.55em';
     t.text.split(/\n+/).forEach(par => { const d = el('', p); (par.match(/[^.!?]+[.!?]*[”"']*\s*/g) || [par]).forEach(s => { const x = document.createElement('span'); x.textContent = s; if (!still) x.style.animationDelay = at.toFixed(1) + 's'; else x.style.animation = 'none'; at += s.split(/\s+/).length / 3 + 0.35; d.appendChild(x); }); });
   }
@@ -27,6 +27,12 @@ export class Hud {
     const p = this.story || (this.story = el('w-tell', this.root)); p.classList.add('paper'); p.innerHTML = ''; p.style.fontSize = '';
     if (t.pic) { const i = document.createElement('img'); i.alt = ''; i.src = t.pic; p.appendChild(i); }
     if (t.text) { const s = el('w-sheet' + (t.text.length > 800 && !t.pic ? ' long' : ''), p, t.text); let k = 2; do { s.style.fontSize = k + 'em'; k -= 0.1; } while (k > 0.6 && (s.scrollHeight > s.clientHeight + 2 || s.scrollWidth > s.clientWidth + 2)); }
+  }
+  // Somebody new: the figure itself is drawn by World.meet, the words stand beside it
+  who(t) {
+    const p = this.story || (this.story = el('w-tell', this.root)); p.classList.add('who'); p.innerHTML = ''; p.style.fontSize = '';
+    if (t.pic) { p.classList.add('pic'); const i = document.createElement('img'); i.alt = ''; i.src = t.pic; p.appendChild(i); }
+    const d = el('words', p); el('nm', d, t.name); if (t.as) el('as', d, t.as); if (t.text) el('txt', d, t.text);
   }
   face(id, url) { this.faces.set(id, url); this.key = ''; }
   chip(f, active) {
