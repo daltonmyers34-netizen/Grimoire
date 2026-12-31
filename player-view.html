@@ -84,7 +84,7 @@ function avatarColor(name) {
   for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
   return FACE_COLORS[h % FACE_COLORS.length];
 }
-function initials(name) { return String(name).split(' ').map(w => w[0]).join('').toUpperCase().slice(0, 2); }
+function initials(name) { return String(name).replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/ +/).map(w => w[0]).join('').toUpperCase().slice(0, 2); }
 function mod(score) { return Math.floor((score - 10) / 2); }
 function fmtMod(n) { return n >= 0 ? '+' + n : '' + n; }
 function hpPct(cur, max) { return Math.max(0, Math.min(100, (cur / (max || 1)) * 100)); }

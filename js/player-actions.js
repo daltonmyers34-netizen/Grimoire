@@ -869,6 +869,7 @@ function pvLogTime() {
 // text is what everyone reads; detail is the numbers behind it and stays with the DM
 function low(s) { return String(s || '').toLowerCase(); }
 function also(notes) { return (notes || []).length ? '. ' + notes.map(cap).join('. ') : ''; }
+function saidFor(n, type) { return n > 0 ? ' for ' + n + (type ? ' ' + low(type) : '') : ', but it did no harm'; }
 function saidHeal(n) { return n > 0 ? ' and healed ' + n : ', who was already at full health'; }
 function saidHit(who, n, type) { return n > 0 ? ' hit ' + who + ' for ' + n + (type ? ' ' + low(type) : '') : ' did nothing to ' + who; }
 function logCombat(text, type, detail) {
@@ -1076,7 +1077,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
         promptSave(target, ven.ability, ven.dc, { source: a.name, half: { amount: venAmt, type: ven.type, onSave: ven.half ? 'half' : 'none', caster: attacker.name, after: true }, condition: ven.condition || '', prompt: 'The ' + ven.type + ' is in your blood. Roll a d20.' });
       }
 
-      logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + ' for ' + result.amount + (a.damageType && !result.mixed ? ' ' + low(a.damageType) : '') + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
+      logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + saidFor(result.amount, result.mixed ? '' : a.damageType) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
       showToast(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' for ' + result.amount, 'success');
     } else {
       result.amount = 0;
@@ -2603,7 +2604,7 @@ function processCastSpell(req) {
         if (extra.sum.length > 1) { entry.taken += extra.riderTotal || 0; entry.defNotes.unshift(extra.sum.join(', ')); entry.mixed = true; }
         if (low(spell.name) === 'vampiric touch' && def.taken > 0) { healCreature(caster, Math.floor(def.taken / 2)); entry.defNotes.push(caster.name + ' heals ' + Math.floor(def.taken / 2)); }
         if (def.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def.taken);
-        logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + ' for ' + entry.taken + (spell.damageType && !entry.mixed ? ' ' + low(spell.damageType) : '') + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
+        logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + saidFor(entry.taken, entry.mixed ? '' : spell.damageType) + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
         onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
       } else {
         logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name, 'info', total + ' against AC ' + entry.ac);
@@ -3242,12 +3243,12 @@ function dropLinkedConditions(casterName, spellName) {
       if (m && m.linkedCaster === casterName && m.linkedSpell === spellName) {
         c.conditions = c.conditions.filter(function(x) { return x !== cond; });
         delete meta[cond];
-        dropped.push(c.name + ' loses ' + cond);
+        dropped.push(c.name + ' is no longer ' + low(cond));
       }
     });
   });
   if (dropped.length) {
-    logCombat(dropped.join(', ') + (dropped.length === 1 ? ' has' : ' have') + ' ended', 'info');
+    logCombat(sayNames(dropped), 'info');
     renderCombatants();
   }
 }

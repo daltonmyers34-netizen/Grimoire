@@ -114,7 +114,7 @@ function tickKept(c) { if (c.ongoing) c.ongoing = c.ongoing.filter(function(k) {
 function endLinkedEffects(casterName, spellName) {
   var gone = [];
   combatants.forEach(function(c) {
-    (c.buffs || []).filter(function(b) { return b.link && b.link.caster === casterName && b.link.spell === spellName; }).forEach(function(b) { endEffect(c, b); gone.push(c.name + ' loses ' + b.name); });
+    (c.buffs || []).filter(function(b) { return b.link && b.link.caster === casterName && b.link.spell === spellName; }).forEach(function(b) { endEffect(c, b); gone.push(/ on /.test(b.name) ? b.name + ' ended' : c.name + ' no longer has ' + b.name); });
     if (c.name === casterName && c.ongoing) c.ongoing = c.ongoing.filter(function(k) { return !(k.conc && k.name === spellName); });
   });
   return gone;
