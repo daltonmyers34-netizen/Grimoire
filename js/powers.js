@@ -53,11 +53,11 @@ function limitedPowers(pc) {
   if (fights) add('indomitable', 'Indomitable', step([[9, 1], [13, 2], [17, 3]]), 'long', []);
   as('Bard'); if (f.indexOf('Bardic Inspiration') >= 0) add('bardic', 'Bardic Inspiration', Math.max(1, mod('cha')), lv >= 5 ? 'short' : 'long', []);
   if (as('Monk')) add('ki', 'Ki', lv >= 2 ? lv : 0, 'short', [
-    { id: 'flurry', cost: 'bonus', name: 'Flurry of Blows', text: 'Two unarmed strikes. Do it after you attack.' },
+    { id: 'flurry', cost: 'bonus', name: 'Flurry of Blows', text: 'Two unarmed strikes, after you attack.' },
     { id: 'dodge', cost: 'bonus', name: 'Patient Defense', text: 'Dodge as a bonus action.' },
     { id: 'dash', cost: 'bonus', name: 'Step of the Wind: dash', text: 'Move your whole speed again.' },
     { id: 'slip', cost: 'bonus', name: 'Step of the Wind: disengage', text: 'Walk away without anyone swinging at you.' }].concat(
-    lv >= 18 ? [{ id: 'empty', deed: true, cost: 'action', n: 4, name: 'Empty Body', text: 'Invisible for a minute, and half damage from everything but force. Takes 4.' }] : [], lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Something else', text: 'Spend ki on another power.' }]));
+    lv >= 18 ? [{ id: 'empty', deed: true, cost: 'action', n: 4, name: 'Empty Body', text: 'Invisible for a minute, and half damage from everything but force. Takes 4.' }] : [], lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Spend ki yourself', text: 'For a power that isn\'t in the list.' }]));
   if (as('Cleric') || as('Paladin')) {
     var pal = !classLv(pc, 'Cleric'), oath = low(subOf(pc, 'Cleric')), ways = [{ id: 'turn', cost: 'action', name: pal ? 'Turn the Unholy' : 'Turn Undead', text: 'Undead' + (pal ? ' and fiends' : '') + ' within 30 ft save or flee from you.' }];
     if (/life/.test(oath)) ways.push({ id: 'life', cost: 'action', name: 'Preserve Life', text: 'Heal everyone hurt within 30 ft, ' + lv * 5 + ' HP shared out, up to half their HP.' });
@@ -152,11 +152,11 @@ function processUsePower(req) {
   else if (w.id === 'slot') { var s = (pc.spellSlots || [])[level - 1]; if (!s || !s.used) { undoLastSilently(); no('You have no spent level ' + level + ' slot'); return; } s.used--; say(pc.name + ' turned sorcery points into a level ' + level + ' slot'); }
   else if (w.id === 'recover') { var left = Math.ceil((classLv(pc, 'Wizard') || heroLv(pc, 'Druid')) / 2), any = 0; for (var l = Math.min(5, left); l > 0; l--) { var sl = (pc.spellSlots || [])[l - 1]; while (sl && sl.used > 0 && left >= l) { sl.used--; left -= l; any++; } } if (!any) { undoLastSilently(); no('You haven\'t spent any slots yet'); return; } say(pc.name + ' got ' + any + ' spell slot' + (any > 1 ? 's' : '') + ' back'); }
   else if (w.id === 'flurry') { if (c) ensureTurnUsed(c).flurry = 2; say(pc.name + ' used Flurry of Blows'); }
-  else if (w.id === 'weapon') { if (c) giveEffect(c, 'Sacred Weapon', 10, { attack: Math.max(1, Math.floor((effectiveAbility(pc, 'cha') - 10) / 2)) }); say(pc.name + '\'s weapon shines with holy light'); }
+  else if (w.id === 'weapon') { if (c) giveEffect(c, 'Sacred Weapon', 10, { attack: Math.max(1, Math.floor((effectiveAbility(pc, 'cha') - 10) / 2)), enchants: true }); say(pc.name + '\'s weapon shines with holy light'); }
   else if (w.id === 'life') shareHealing(pc, c, heroLv(pc, 'Cleric') * 5, say);
   else if (w.id === 'beast') { takeShape(pc, req.beast, 'wild'); say(pc.name + ' turned into ' + anA(req.beast)); }
   else if (w.id === 'turn') turnUnholy(pc, c);
-  else if (w.id === 'stun') promptSave(foe, 'con', 8 + getProfBonus(parseInt(pc.level, 10) || 1) + Math.floor((effectiveAbility(pc, 'wis') - 10) / 2), { condition: 'Stunned', duration: 1, source: 'Stunning Strike' });
+  else if (w.id === 'stun') { if (c) delete ensureTurnUsed(c).struck; promptSave(foe, 'con', 8 + getProfBonus(parseInt(pc.level, 10) || 1) + Math.floor((effectiveAbility(pc, 'wis') - 10) / 2), { condition: 'Stunned', duration: 1, source: 'Stunning Strike' }); }
   else say(pc.name + ' used ' + p.name + (w.ask === 'amount' ? ', ' + n + ' point' + (n > 1 ? 's' : '') : ''));
   spendUse(pc, p.key, n); done();
 }

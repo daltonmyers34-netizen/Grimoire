@@ -170,8 +170,8 @@ function giftSwings(pc, acts) {
     if (giftsOf(pc).some(function(g) { return g.bold === 'heavy' && heavy || g.bold === 'bow' && bow; })) out.push(Object.assign({}, a, { name: a.name + ', all out', bonus: (a.bonus || 0) - 5, dice: plusFlat(a.dice, 10) }));
     if (a.melee && c && combatActive && (c.turnUsed || {}).dashed && hasGift(pc, 'charge')) out.push(Object.assign({}, a, { name: a.name + ', charging', cost: 'bonus', dice: plusFlat(a.dice, 5) }));
     if (a.melee && c && combatActive && (c.turnUsed || {}).cleave === a.name) out.push(Object.assign({}, a, { name: a.name + ', one more', cost: 'bonus' }));
-    if (/hand crossbow/i.test(a.name) && hasGift(pc, 'handbow')) out.push(Object.assign({}, a, { name: 'One more bolt', cost: 'bonus' }));
-    if (hasGift(pc, 'pole') && /glaive|halberd|quarterstaff|\bstaff\b|spear/i.test(a.name) && a.melee) out.push(Object.assign({}, a, { name: 'The other end', cost: 'bonus', dice: a.dice.replace(/^\d*d\d+/, '1d4'), damageType: 'Bludgeoning', range: named(/glaive|halberd/i) ? 10 : 5 }));
+    if (/hand crossbow/i.test(a.name) && hasGift(pc, 'handbow')) out.push(Object.assign({}, a, { name: 'One more bolt', cost: 'bonus', after: true }));
+    if (hasGift(pc, 'pole') && /glaive|halberd|quarterstaff|\bstaff\b|spear/i.test(a.name) && a.melee) out.push(Object.assign({}, a, { name: 'The other end', cost: 'bonus', after: true, dice: a.dice.replace(/^\d*d\d+/, '1d4'), damageType: 'Bludgeoning', range: named(/glaive|halberd/i) ? 10 : 5 }));
   });
   return out;
 }

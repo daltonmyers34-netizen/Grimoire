@@ -28,6 +28,7 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.blade) out.push('Attack with it: ' + e.blade.dice + ' ' + e.blade.damageType);
   if (e.thorns) out.push('Whoever hits you up close takes ' + e.thorns.dice + ' ' + e.thorns.type);
   if (e.resist && e.resist.length) out.push('Half damage from ' + harm(e.resist));
+  if (e.hide) out.push('Half damage from weapons without magic'); if (e.enchants) out.push('The weapon counts as magic');
   if (e.immune && e.immune.length) out.push('No damage from ' + sayList(e.immune));
   if (e.conditionImmune && e.conditionImmune.length) out.push('Can\'t be ' + sayList(e.conditionImmune).toLowerCase().replace(/ and ([a-z]+)$/, ' or $1'));
   if (e.saveEdge) out.push('Advantage on ' + (e.saveEdge === 'all' ? 'every save' : sayList(which(e.saveEdge)) + ' saves')); if (e.dexSaveAdv) out.push('Advantage on Dexterity saves');

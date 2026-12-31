@@ -585,6 +585,7 @@ function showMonsterInfo(c) {
   if (known('vuln').length) add('Takes extra from', list(known('vuln')), 'good');
   if (known('resist').length) add('Shrugs off half of', list(known('resist')), 'gold');
   if (known('immune').length) add('Can\'t be hurt by', list(known('immune')), 'bad');
+  if (c.hide) add('Weapons without magic', c.hide === 'none' ? 'do nothing' : 'do half', c.hide === 'none' ? 'bad' : 'gold');
   const conds = (c.conditions || []).filter(x => x !== 'Stable');
   if (conds.length) add('Right now', esc(list(conds.map(low))));
   showOverlay(head('<span class="foe name">' + esc(c.name) + '</span>', all ? '' : 'What your party knows. You learn more by fighting it.') + '<div class="rows">' + rows.join('') + '</div>' + btns(btn('Close', CLOSE)));
@@ -627,7 +628,7 @@ function pvTurnOptions(d, kind) {
     if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = mostFt(a);
     if (a.flurry && tu.flurry > 0) { out.unshift({ group: 'Keep going', name: 'Unarmed strike', text: tu.flurry + ' left from Flurry of Blows. ' + attackText(a), run: () => useAction(i), why: can.ok ? '' : stop }); return; }
     const x = tu.extra; if (x && a.fromItem && !!a.melee !== !!x.bow && !bonus && (!x.once || spent && !tu.attacksMade)) out.unshift({ group: 'Keep going', name: a.name, text: x.name + (x.once ? '. One more attack, on someone next to the first' : ', ' + x.ids.length + ' left') + '. ' + attackText(a), run: () => useAction(i, x.ids), why: can.ok ? '' : stop });
-    add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
+    add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), a.after && !tu.attacked ? 'Attack with your action first' : !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
   });
   const rays = raysLeft(me);
   // A long spell list goes by level, with the slots that are left
@@ -640,8 +641,10 @@ function pvTurnOptions(d, kind) {
     add(shelf(s), s.name, (bonus ? tu.bigSpell : s.level > 0 && tu.quickSpell) ? 'Your DM has to allow it, you already cast ' + (bonus ? tu.bigSpell : tu.quickSpell) : (many ? '' : (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ') + spellText(s), () => castSpell(i), slotFor(pc, s) ? '' : 'No spell slots left');
   });
   limits(pc).forEach(p => p.ways.forEach(w => {
-    if (w.peace || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
-    const why = w.ask !== 'pick' && p.left < (w.n || 1) ? p.left ? 'You have ' + p.left + ' left' : 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' || w.ask === 'pick' ? w.name : p.name;
+    if (w.peace || w.id === 'note' || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
+    const hitOne = w.id === 'stun' && (d.combatants || []).find(c => c.id === tu.struck && c.hp > 0);
+    if (hitOne && p.left) { out.unshift({ group: 'Keep going', name: 'Stun ' + hitOne.name, text: 'You just hit. A Constitution save, or they\'re stunned for a round. ' + p.left + ' ki left.', run: () => ask('usePower', { pcId: pc.id, key: p.key, way: w.id, target: hitOne.id }), why: can.ok ? '' : stop }); return; }
+    const why = w.id === 'stun' && p.left ? 'Hit someone first' : w.id === 'flurry' && p.left && !tu.attacked ? 'Attack with your action first' : w.ask !== 'pick' && p.left < (w.n || 1) ? p.left ? 'You have ' + p.left + ' left' : 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' || w.ask === 'pick' ? w.name : p.name;
     out.push({ group: w.bend || w.id === 'learn' ? 'Bend a spell' : w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 && p.max < 99 && w.ask !== 'pick' ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop || mid) });
   }));
   const gone = key => { const p = limits(pc).find(x => x.key === key); return p && !p.left ? 'None left. ' + backWhen(p) : ''; };
@@ -689,10 +692,14 @@ window._pvTurnMenu = kind => {
   // Free things come before the everyday ones. When the action is gone, only what's left is listed
   const all = pvTurnOptions(d, kind), gone = all.find(o => /^(Action used|Bonus action used|You are )/.test(o.why || '')), opts = all.filter(o => !gone || o.why !== gone.why);
   const last = g => g === 'Something else' ? 2 : /otion|Drink/.test(g) ? 1 : 0, groups = [...new Set(opts.map(o => o.group))].sort((a, b) => last(a) - last(b));
-  const blocked = g => { const l = opts.filter(o => o.group === g); return l.length > 1 && l[0].why && l.every(o => o.why === l[0].why) ? l[0].why : ''; }; // the same reason for everything here is said once
+  const row = o => pick('data-do="' + opts.indexOf(o) + '"', esc(o.name), esc(o.why) || o.text, '', o.why);
+  const rowsOf = g => { // what can't be done now for the same reason is one line
+    const l = opts.filter(o => o.group === g), off = l.filter(o => o.why), why = [...new Set(off.map(o => o.why))];
+    return l.filter(o => !o.why).map(row).join('') + why.map(y => { const s = off.filter(o => o.why === y); return s.length < 2 ? s.map(row).join('') : '<p class="sub">' + (s.length === l.length ? '' : 'Not now: ' + esc(list(s.map(o => o.name))) + '. ') + esc(y) + '.</p>'; }).join('');
+  };
   showOverlay(head(kind === 'bonus' ? 'Your bonus action' : 'Your action', gone ? esc(gone.why) + '. ' + (opts.some(o => !o.why) ? 'You can still do this.' : 'That\'s all for this turn.') : kind === 'bonus' ? 'One small extra thing this turn.' : 'The main thing you do this turn.') +
     (opts.length > 12 ? '<div class="jump">' + groups.map((g, i) => '<button type="button" data-jump="' + i + '">' + g.replace(/<span.*/, '').replace(/^Level (\d) spells$/, '$1').replace('Something else', 'Other') + '</button>').join('') + '</div>' : '') +
-    (opts.length ? groups.map((g, i) => '<p class="group" id="do-' + i + '">' + g + '</p>' + (blocked(g) ? '<p class="sub">' + esc(blocked(g)) + '.</p>' : opts.filter(o => o.group === g).sort((a, b) => !!a.why - !!b.why).map(o => pick('data-do="' + opts.indexOf(o) + '"', esc(o.name), esc(o.why) || o.text, '', o.why)).join(''))).join('')
+    (opts.length ? groups.map((g, i) => '<p class="group" id="do-' + i + '">' + g + '</p>' + rowsOf(g)).join('')
       : gone ? '' : '<p class="sub">You have nothing that uses a bonus action. That\'s normal, most turns don\'t need one.</p>') + btn('Close', CLOSE, 'wide pv-do-close'));
   document.querySelectorAll('[data-jump]').forEach(b => { b.onclick = () => document.getElementById('do-' + b.dataset.jump).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   onPick('do', i => { closeOverlay(); opts[i].run(); }); forThisTurn();
@@ -906,7 +913,10 @@ function fitPvMap(d) {
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
   const add = (x, y, r, w = r) => { x0 = Math.min(x0, x - w); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + 1 + w); y1 = Math.max(y1, y + 1 + r); };
   (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, 1.5, Math.max(1.5, o.name.length * 0.19 - 0.4)); }); // room for the name too
-  if (moveSelecting) { const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id]; if (p) add(p.x, p.y, quiet(d) ? 7 : pvMoveLeft(d, me) / 5 + 0.5); }
+  if (moveSelecting) { // the squares they can really get to, not everything behind the walls too
+    const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id];
+    if (p) { if (quiet(d)) add(p.x, p.y, 7); else for (const k in reachable(d, me)) { const [x, y] = k.split(','); add(+x, +y, 0.5); } }
+  }
   if (x1 < 0 || pendingCast && /^(eye|fly)$/.test(pendingCast.spell.spot || '')) { x0 = 0; y0 = 0; x1 = m.cols; y1 = m.rows; } // the whole map when looking far away
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(m.cols, x1); y1 = Math.min(m.rows, y1);
   const W = box.clientWidth, H = (parseFloat(getComputedStyle(box).maxHeight) || window.innerHeight * 0.7) - 4;
@@ -1439,7 +1449,7 @@ function turnBar(d) {
     const tu = me.turnUsed || {}, left = pvMoveLeft(d, me), can = pvCanAct(me).ok, acts = can ? pvMaxActions(me) - pvActionsUsed(me) : 0, no = can ? 'used' : 'can\'t', done = acts <= 0 && (tu.bonus || !can) && left <= 0;
     const chip = (kind, name, small, spent) => '<button type="button" class="turn-chip' + (spent ? ' spent' : '') + '" onclick="_pvTurnMenu(\'' + kind + '\')"><b>' + name + '</b><small>' + small + '</small></button>';
     return '<div class="turn">' + (tableMode ? '' : '<div class="turn-word">Your turn<span>Round ' + (d.currentRound || 1) + '</span></div>') + '<div class="turn-chips">' +
-      chip('action', 'Action', raysLeft(me) && can ? raysLeft(me).left + ' more ray' + (raysLeft(me).left > 1 ? 's' : '') : acts > 0 ? (tu.attacksMade > 0 && pvActionsUsed(me) < 1 ? 'attack again' : acts > 1 ? acts + ' left' : 'ready') : tu.extra && can ? 'attack again' : no, acts <= 0 && !raysLeft(me) && !tu.extra) + chip('bonus', 'Bonus', can && !tu.bonus ? 'ready' : no, tu.bonus || !can) + chip('move', 'Move', left > 0 ? left + ' ft' : pvSpeedNow(d, me) > 0 ? 'used' : 'can\'t', left <= 0) +
+      chip('action', 'Action', raysLeft(me) && can ? raysLeft(me).left + ' more ray' + (raysLeft(me).left > 1 ? 's' : '') : acts > 0 ? (tu.attacksMade > 0 && pvActionsUsed(me) < 1 ? 'attack again' : acts > 1 ? acts + ' left' : 'ready') : tu.extra && can ? 'attack again' : no, acts <= 0 && !raysLeft(me) && !tu.extra) + chip('bonus', 'Bonus', can && tu.flurry > 0 ? tu.flurry + (tu.flurry > 1 ? ' strikes' : ' strike') : can && !tu.bonus ? 'ready' : no, tu.bonus && !(tu.flurry > 0) || !can) + chip('move', 'Move', left > 0 ? left + ' ft' : pvSpeedNow(d, me) > 0 ? 'used' : 'can\'t', left <= 0) +
       '<button type="button" class="turn-chip end' + (done ? ' go' : '') + '" onclick="_pvEndTurn()"><b>End turn</b></button></div></div>';
   }
   if (tableMode) return '';

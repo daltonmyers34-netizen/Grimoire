@@ -92,6 +92,7 @@ function publicCombatant(c) {
     isDead: c.isDead, allKnown: c.allKnown, typeKnown: c.typeKnown, acKnown: c.acKnown,
     defsKnown: c.defsKnown, knownDefs: (c.knownDefs || []).slice(), owner: c.owner, size: c.size, look: c.look
   };
+  if (typeof hideOf === 'function' && (c.hideKnown || c.defsKnown || full)) { var h = hideOf(c); if (h) out.hide = h.cut; }
   if (c.tempHp > 0) out.tempHp = full ? c.tempHp : 10;
   if (c.acKnown || full) out.ac = acNow(c);
   if (c.typeKnown || full) out.creatureType = c.creatureType;

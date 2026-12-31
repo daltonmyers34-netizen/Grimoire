@@ -71,7 +71,8 @@ function walkFrom(m, from, most, mover, folk) {
       (layers[at] = layers[at] || []).push({ x: x, y: y, odd: slant ? 1 - n.odd : n.odd, by: k });
     }
   });
-  out.back = back; return out;
+  Object.defineProperty(out, 'back', { value: back }); // the way here, kept out of loops over the squares
+  return out;
 }
 // The squares to step through, for whoever is drawing the walk
 function walkSteps(m, from, to, mover, folk) {

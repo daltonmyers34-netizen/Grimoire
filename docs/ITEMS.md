@@ -79,6 +79,7 @@ onHitSave: { ability: "con", dc: 13, condition: "Poisoned", duration: 2 }
 | `acBonus` | number | + AC (armor, shields, rings, cloaks). |
 | `speedBonus` | number (ft) | Added to walking speed. |
 | `fly` | number (ft) | They can fly, at least this fast. In the air: over water, bushes, webs, other creatures and the gorge. |
+| (the name) | "Silvered dagger", "Adamantine mace" | Gets through to werewolves, devils or golems that shrug off ordinary weapons. Anything magic does too, without a field of its own. |
 | `swim`, `sure` | true | Water, or any slow ground, doesn't slow them. |
 | `statBonuses` | `{str:2}` | **Adds** to ability scores (affects mods, attacks, saves, everything). |
 | `statSet` | `{str:19}` | **Sets** a score (highest wins) — Gauntlets of Ogre Power (STR 19), Headband of Intellect (INT 19), Belt of Giant Strength (STR 21–29), Amulet of Health (CON 19). |

@@ -696,7 +696,7 @@ function renderDefenseChips() {
   wrap.innerHTML = '<div class="chips">' + DAMAGE_TYPES.map(function(t) {
     var st = defenseOf(c, t);
     return '<button class="chip" aria-pressed="' + !!st + '" onclick="cycleDefense(\'' + t + '\')">' + t.charAt(0).toUpperCase() + t.slice(1) + (st ? ': ' + { resist: 'half', immune: 'none', vuln: 'double' }[st] : '') + '</button>';
-  }).join('') + '</div>' + (c.type === 'enemy' ? renderRevealRow(c) : '');
+  }).join('') + (heroOf(c) ? '' : (function(h) { return '<button class="chip" aria-pressed="' + !!h + '" onclick="cycleHide()">Weapons without magic' + (h ? ': ' + (h.cut === 'none' ? 'none' : 'half') + (h.but ? ', not ' + (h.but === 'silver' ? 'silvered' : h.but) + ' ones' : '') : '') + '</button>'; })(hideOf(c))) + '</div>' + (c.type === 'enemy' ? renderRevealRow(c) : '');
 }
 function defenseOf(c, t) { return ['immune', 'resist', 'vuln'].find(function(k) { return (c[k] || []).indexOf(t) >= 0; }) || ''; }
 function cycleDefense(t) {
@@ -935,8 +935,9 @@ function renderOdds() {
   var val = function(id) { return document.getElementById(id).value.trim(); }, foes = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0; }).map(function(c) { return { name: c.name, hp: c.maxHp, cr: c.cr }; }), now = fightRank(foes);
   var counted = countedName(val('new-name')), name = counted.name, kind = knownMonster(name) ? low(name) : name, n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), next = -1;
   if (name && val('new-type') === 'enemy' && (knownMonster(name) || val('new-hp'))) next = fightRank(foes.concat(Array.from({ length: n }, function() { return { name: name, hp: val('new-hp') }; })));
-  var say = function(k) { return '<b' + (k > 3 ? ' class="foe"' : '') + '>' + FIGHT_SAYS[k][0] + '</b>'; };
+  var say = function(k) { return '<b' + (k > 3 ? ' class="foe"' : '') + '>' + FIGHT_SAYS[k][0] + '</b>'; }, skin = name && val('new-type') === 'enemy' && knownMonster(name) ? noAnswer({ name: name, base: kind, type: 'enemy' }) : '';
   box.innerHTML = next >= 0 ? 'With ' + esc(n > 1 ? n + ' ' + (foes.some(function(f) { return low(baseCreatureName(f.name)) === low(name); }) ? 'more ' : '') + manyOf(kind) : knownMonster(name) ? anA(kind) : name) + ': ' + say(next) + '. ' + FIGHT_SAYS[next][1] : now >= 0 ? 'This fight is ' + say(now) + '. ' + FIGHT_SAYS[now][1] : '';
+  if (skin) box.innerHTML += '<br>' + esc(skin);
 }
 
 

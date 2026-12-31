@@ -112,7 +112,7 @@ function tookFree(c, t) { var x = (c.turnUsed || {}).extra; if (!x) return; x.id
 function afterSwing(c, t, a, hit, crit) {
   if (!combatActive) return; var tu = ensureTurnUsed(c), pc = heroOf(c);
   if (hit && t.type === 'ally') t.hitBy = { id: c.id, at: round + '/' + currentTurn };
-  if (!pc) return; giftSwung(c, pc, t, a, hit, crit);
+  if (!pc) return; if (hit && isMeleeAttack(c, t, a)) tu.struck = t.id; giftSwung(c, pc, t, a, hit, crit);
   if (hit && a.flurry && knows(pc, 'Open Hand Technique')) { tu.palms = tu.palms || {}; tu.palms[t.id] = (tu.palms[t.id] || 0) + 1; }
   if (pc.prey === 'horde' && a.fromItem && a.cost !== 'reaction' && !tu.horde && !tu.extra) {
     var at = mapState.tokens[t.id], ids = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== t && x.type === 'enemy' && x.hp > 0 && !x.hidden && p && at && gapFt(at, p) <= 5; }).map(function(x) { return x.id; });

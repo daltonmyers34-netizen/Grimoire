@@ -296,7 +296,8 @@ function rollD20WithAdvState(advState) {
 
 // ─── Defenses: resistance / immunity / vulnerability ─────────
 // Returns {taken, notes[]} applying 5e order: immune → resist → vulnerable.
-function applyDamageWithDefenses(target, amount, dmgType, caster) { // caster: the hero whose spell it is
+function applyDamageWithDefenses(target, amount, dmgType, caster, swing) { // caster: the hero whose spell it is. swing: { by, a } when a weapon did it (hide.js)
+  dmgType = low(dmgType || '');
   var drunk = drinksIn(target, amount, dmgType); if (drunk) return drunk;
   if (amount > 0) { hurtWith(target, dmgType); splitMark(target, dmgType); }
   var notes = [];
@@ -310,13 +311,15 @@ function applyDamageWithDefenses(target, amount, dmgType, caster) { // caster: t
       notes.push('immune to ' + dmgType);
       return { taken: 0, notes: notes };
     }
+    var skin = swing && amount > 0 ? hideCuts(target, dmgType, swing.by, swing.a) : '';
+    if (skin === 'none') return { taken: 0, notes: ['ordinary weapons do nothing to it'], hide: true };
     var physRes = ['slashing','piercing','bludgeoning'].indexOf(dmgType) >= 0 &&
       conds.some(function(c) { return (CONDITION_EFFECTS[c] || {}).resistPhysical; });
     if (piercesFor(caster, dmgType) && !resistAll && !physRes) { if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0) notes.push('it burns through the resistance'); }
     else if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0 || resistAll || physRes) {
       taken = Math.floor(taken / 2);
       notes.push('halved to ' + taken + ' (' + (resistAll ? 'petrified' : physRes ? 'raging' : 'resists ' + dmgType) + ')');
-    }
+    } else if (skin) { taken = Math.floor(taken / 2); notes.push('halved to ' + taken + ', ordinary weapons barely hurt ' + (heroOf(target) ? target.name : 'it')); var skinned = true; }
     if ((target.vuln || []).indexOf(dmgType) >= 0) {
       taken = taken * 2;
       notes.push('doubled to ' + taken + ' (vulnerable to ' + dmgType + ')');
@@ -325,7 +328,7 @@ function applyDamageWithDefenses(target, amount, dmgType, caster) { // caster: t
     taken = Math.floor(taken / 2);
     notes.push('halved to ' + taken + ' (petrified)');
   }
-  return { taken: taken, notes: notes };
+  return { taken: taken, notes: notes, hide: skinned };
 }
 
 // Central HP-loss application: temp HP soaks first, then real HP, with 5e's
@@ -401,13 +404,13 @@ function rolledRiders(riders, typed) {
 // Apply a list of extra dice ({dice, type, label?, rolled?}) to a target
 // that was just hit. Each entry is typed and passes through the target's defenses
 // independently, then applied as riderDamage (won't itself trigger downed auto-fails).
-function applyRiderDamage(target, riders, result) {
+function applyRiderDamage(target, riders, result, swing) {
   if (!riders || !riders.length || typeof rollDiceExpr !== 'function') return;
   riders.forEach(function(rd) {
     if (!rd || !rd.dice) return;
     var rt = rd.rolled !== undefined ? rd.rolled : rollDiceExpr(rd.dice).total;
     var rtype = rd.type || '';
-    var rdef = applyDamageWithDefenses(target, rt, rtype);
+    var rdef = applyDamageWithDefenses(target, rt, rtype, null, swing);
     var rdd = applyHpDamage(target, rdef.taken, { riderDamage: true, crit: result.crit });
     if (typeof checkConcentration === 'function' && rdef.taken > 0) checkConcentration(target, rdef.taken);
     result.riderTotal = (result.riderTotal || 0) + rdef.taken; result.byType = result.byType || {}; result.byType[low(rtype)] = (result.byType[low(rtype)] || 0) + rdef.taken;
@@ -1103,11 +1106,11 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
         if (opts.sneak) result.notes.push('Sneak Attack');
         else { var sn = rollDiceExpr(doubled(sneak, result.crit)).total; amount += sn; result.notes.push(sn + ' of it from Sneak Attack'); }
       }
-      var dmgType = a.damageType || inferDamageType(a.name);
-      var def = a.onlyHurts && a.onlyHurts.indexOf(low(target.creatureType || '')) < 0 ? { taken: 0, notes: ['it does nothing to ' + target.name] } : applyDamageWithDefenses(target, amount, dmgType);
+      var dmgType = low(a.damageType || inferDamageType(a.name));
+      var def = a.onlyHurts && a.onlyHurts.indexOf(low(target.creatureType || '')) < 0 ? { taken: 0, notes: ['it does nothing to ' + target.name] } : applyDamageWithDefenses(target, amount, dmgType, null, { by: attacker, a: a });
       result.rawAmount = amount;
       result.amount = def.taken; result.hitFor = def.taken;
-      learnDefense(target, dmgType, def.notes);
+      if (def.hide) target.hideKnown = true; else learnDefense(target, dmgType, def.notes);
       result.damageType = dmgType || '';
       result.notes = result.notes.concat(def.notes);
       var prevHp = target.hp, prevTemp = target.tempHp || 0, prevFails = target.deathFail || 0;
@@ -1121,7 +1124,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       // the target's own resistances/immunities apply per type. Weapon dice double on
       // a crit (5e RAW); the flat part does not. A rider flagged onCrit only lands on crits.
       result.sum = [def.taken + (a.damageType ? ' ' + low(a.damageType) : '')];
-      applyRiderDamage(target, opts.riders || ridersFor(attacker, target, a, result.crit), result);
+      applyRiderDamage(target, opts.riders || ridersFor(attacker, target, a, result.crit), result, { by: attacker, a: a });
       if (result.sum.length > 1) { result.notes.unshift(result.sum.join(', ')); result.amount += result.riderTotal || 0; result.mixed = true; } // the total first, then what it was made of
       delete result.sum; var falls = function(x) { return / goes down$/.test(x); }; result.notes = result.notes.filter(function(x) { return !falls(x); }).concat(result.notes.filter(falls));
       onKill(attacker, target);
@@ -1221,6 +1224,7 @@ function payFor(attacker, a, source) {
       rejectPlayer(attacker, 'Already used your ' + cost + ' this turn');
       dropSnapshot(); return false;
     }
+    if (a.kind === 'attack' && cost === 'action' && !a.spell) tuE.attacked = true; // a bonus swing (`after`) goes with this
     if (per > 1) {
       tuE.attacksMade = (tuE.attacksMade || 0) + 1;
       note = 'attack ' + tuE.attacksMade + ' of ' + per; tuE.swung = tuE.swung || {}; tuE.swung[plainName(a.name)] = (tuE.swung[plainName(a.name)] || 0) + 1;
@@ -2263,7 +2267,7 @@ function weaponToAction(pc, item, offHand) {
   var thrown = isThrown(item), isRanged = (item.range || 5) > 20 && !thrown, styles = pc.features || [];
   var abilityMod = isRanged ? dexMod : quickHands(pc, item) ? Math.max(strMod, dexMod) : strMod;
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
-  var magic = weaponMagicBonus(item); // +X adds to attack AND damage
+  var shot = isRanged ? ammoFor(pc) : null, magic = weaponMagicBonus(item) + (shot ? weaponMagicBonus(shot) : 0); // +X adds to attack AND damage, and good arrows add theirs
   var equip = typeof equipmentMods === 'function' ? equipmentMods(pc) : { attack: 0, damage: 0, critRange: 20 };
   // Two-weapon fighting: the off-hand attack is a bonus action and adds NO
   // ability modifier to its damage unless you have the Two-Weapon Fighting style.
@@ -2287,7 +2291,9 @@ function weaponToAction(pc, item, offHand) {
     melee: !isRanged,
     fromItem: true
   };
+  if (isMagicItem(item) || shot && isMagicItem(shot)) act.magical = true; var metal = metalOf(shot && metalOf(shot.name) ? shot.name : isRanged ? '' : item.name); if (metal) act.metal = metal;
   if (!isRanged && !offHand && styles.indexOf('Great Weapon Fighting') >= 0 && bothHands(item)) act.again = true; // roll 1s and 2s once more
+  if (offHand) act.after = true;
   applyWeaponRiders(act, item, critRange);
   return act;
 }
@@ -2317,7 +2323,7 @@ function effectiveActions(pc) {
   if (classLv(pc, 'Monk') && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
     var mlv = heroLv(pc, 'Monk'), hand = Math.max(effectiveAbility(pc, 'dex'), effectiveAbility(pc, 'str')), fm = Math.floor((hand - 10) / 2), gear = equipmentMods(pc);
     var fist = { name: 'Unarmed strike', kind: 'attack', range: 5, bonus: fm + getProfBonus(heroLv(pc)) + (gear.attack || 0), dice: '1d' + (mlv >= 17 ? 10 : mlv >= 11 ? 8 : mlv >= 5 ? 6 : 4) + signedOrNot(fm), damageType: 'Bludgeoning' };
-    acts.push(fist, Object.assign({}, fist, { name: 'Extra unarmed strike', cost: 'bonus', flurry: true }));
+    acts.push(fist, Object.assign({}, fist, { name: 'Extra unarmed strike', cost: 'bonus', flurry: true, after: true }));
   }
   if (!classLv(pc, 'Monk') && hasGift(pc, 'brawl') && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
     var sm = Math.floor((effectiveAbility(pc, 'str') - 10) / 2); acts.push({ name: 'Unarmed strike', kind: 'attack', range: 5, bonus: sm + getProfBonus(heroLv(pc)) + (equipmentMods(pc).attack || 0), dice: '1d4' + signedOrNot(sm), damageType: 'Bludgeoning' });
@@ -3276,12 +3282,12 @@ function processUseItem(req) {
 }
 
 // Ranged weapon shots consume equipped ammo
+function ammoFor(pc) { var all = (pc.inventory || []).filter(function(i) { return i.slot === 'ammo' && (i.qty || 0) > 0; }); return all.find(function(i) { return i.equipped; }) || all[0] || null; } // what they'd shoot next
 function consumeAmmoFor(attacker, action) {
   if (!action.fromItem || (parseInt(action.range) || 5) <= 20) return;
   var pc = party.find(function(p) { return p.name === attacker.name; });
   if (!pc) return;
-  var ammo = (pc.inventory || []).find(function(i) { return i.slot === 'ammo' && (i.qty || 0) > 0 && i.equipped; }) ||
-             (pc.inventory || []).find(function(i) { return i.slot === 'ammo' && (i.qty || 0) > 0; });
+  var ammo = ammoFor(pc);
   if (!ammo) { showToast(pc.name + ' has no arrows or bolts in their bag', 'warn'); return; }
   ammo.qty--;
   if (ammo.qty <= 0) {

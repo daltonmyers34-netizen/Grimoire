@@ -35,6 +35,8 @@ function itemValue(item) {
   var name = String(item.name || '').toLowerCase().trim();
   // exact mundane price (wins even over rarity cues, e.g. "potion of healing")
   if (ITEM_PRICE_DB[name] !== undefined) return ITEM_PRICE_DB[name];
+  if (/^silvered /.test(name)) return itemValue({ name: name.slice(9), slot: item.slot }) + (item.slot === 'ammo' ? 200 : 100); // silvering costs 100 gold for a weapon or ten arrows
+  if (/^adamantine /.test(name) && item.slot === 'weapon') return itemValue({ name: name.slice(11), slot: 'weapon' }) + 500;
   // One from the library is worth more the rarer it is
   var known = item.slot !== 'potion' && item.slot !== 'ammo' && ITEM_LIBRARY.find(function(t) { return t.name.toLowerCase() === name && t.slot !== 'potion' && t.slot !== 'ammo'; });
   if (known) return RARITY_VALUE[['', 'uncommon', 'rare', 'very rare', 'legendary'][cvItemTier(known)]];
@@ -65,8 +67,8 @@ function pileValue(it) { var n = Math.max(1, parseInt(it.qty) || 1); return item
 // What a new shop has on its shelves. The magic shop picks a few at random each time
 var SHOP_KINDS = {
   'General store': ['Rope*5', 'Torch*20', 'Rations*20', 'Lantern*3', 'Oil*10', 'Bedroll*4', 'Tent*2', 'Waterskin*6', 'Grappling hook*2', 'Crowbar*2', 'Shovel*2', 'Healer\'s kit*2', 'Alchemist\'s fire*2', 'Acid*2'],
-  'Blacksmith': ['Dagger*5', 'Handaxe*4', 'Mace*2', 'Shortsword*3', 'Longsword*3', 'Rapier', 'Warhammer*2', 'Battleaxe*2', 'Greatsword', 'Shield*3', 'Chain shirt*2', 'Scale mail', 'Chain mail'],
-  'Bows and leather': ['Shortbow*2', 'Longbow*2', 'Light crossbow*2', 'Arrows*10', 'Crossbow bolts*10', 'Quarterstaff*3', 'Spear*4', 'Leather armor*3', 'Studded leather*2'],
+  'Blacksmith': ['Dagger*5', 'Silvered dagger', 'Handaxe*4', 'Mace*2', 'Shortsword*3', 'Longsword*3', 'Rapier', 'Warhammer*2', 'Battleaxe*2', 'Greatsword', 'Shield*3', 'Chain shirt*2', 'Scale mail', 'Chain mail'],
+  'Bows and leather': ['Shortbow*2', 'Longbow*2', 'Light crossbow*2', 'Arrows*10', 'Silvered arrows', 'Crossbow bolts*10', 'Quarterstaff*3', 'Spear*4', 'Leather armor*3', 'Studded leather*2'],
   'Healer': ['Potion of Healing*6', 'Potion of Greater Healing*2', 'Healer\'s kit*4', 'Antitoxin*3', 'Holy water*3'],
   'Tavern': ['Ale*50', 'Hot meal*30', 'Bottle of wine*8', 'Bed for the night*10', 'Room for the night*4', 'Rations*10'],
   'Magic shop': ['Potion of Healing*4', 'Potion of Greater Healing*2']
