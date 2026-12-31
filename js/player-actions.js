@@ -110,7 +110,7 @@ function actionAvailable(c, cost) {
   var tu = ensureTurnUsed(c);
   if (cost === 'bonus') return !tu.bonus;
   if (cost === 'reaction') return !c.reactionUsed;
-  return tu.actions < maxActionsFor(c);
+  return tu.actions + (tu.attacksMade > 0 ? 1 : 0) < maxActionsFor(c); // halfway through the attacks, the action is taken
 }
 
 function spendActionFor(c, cost) {
@@ -218,7 +218,7 @@ function tickBuffs(c) {
 // last "until the start of your next turn" fall off.
 function startTurnFor(c) {
   if (!c) return;
-  var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: 0 }; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
+  var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: earlyFeet(c) }; delete c.early; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
   c.reactionUsed = false;
   blinkBack(c); askBurn(c); knit(c); turnHurts(c); tickZones(c);
@@ -1006,7 +1006,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
   if (!attacker || !target || !a.name) return null;
 
   var can = combatantCanAct(attacker);
-  if (!can.ok) {
+  if (!can.ok && opts.source !== 'dm') { // the DM has been asked already (fair.js)
     showToast(attacker.name + ' can\'t act: ' + low(can.reason), 'warn');
     if (opts.source === 'player') rejectPlayer(attacker, 'You can\'t act: ' + low(can.reason));
     return null;
@@ -1191,7 +1191,7 @@ function payFor(attacker, a, source) {
   if (a.flurry && combatActive && ensureTurnUsed(attacker).flurry > 0) { attacker.turnUsed.flurry--; return 'Flurry of Blows'; }
   if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !a.withAttacks) {
     // Extra Attack and multiattack: several weapon swings to one action
-    var per = a.kind === 'attack' && cost === 'action' && !a.forcesSave && !a.spell ? attacksPerActionFor(attacker) : 1;
+    var per = a.kind === 'attack' && cost === 'action' && !a.forcesSave && !a.spell ? swingsWith(attacker, a) : 1;
     var tuE = ensureTurnUsed(attacker), midSwing = per > 1 && (tuE.attacksMade || 0) > 0;
     if (!midSwing && !actionAvailable(attacker, cost) && player) {
       showToast(attacker.name + ' already used their ' + cost + ' this turn', 'warn');
@@ -1200,16 +1200,12 @@ function payFor(attacker, a, source) {
     }
     if (per > 1) {
       tuE.attacksMade = (tuE.attacksMade || 0) + 1;
-      note = 'attack ' + tuE.attacksMade + ' of ' + per;
-      if (tuE.attacksMade >= per) { spendActionFor(attacker, cost); tuE.attacksMade = 0; }
+      note = 'attack ' + tuE.attacksMade + ' of ' + per; tuE.swung = tuE.swung || {}; tuE.swung[plainName(a.name)] = (tuE.swung[plainName(a.name)] || 0) + 1;
+      if (tuE.attacksMade >= per) { spendActionFor(attacker, cost); tuE.attacksMade = 0; delete tuE.swung; }
     } else spendActionFor(attacker, cost); // spent whether it hits or not
   }
   if (a.cost === 'reaction' && combatActive) attacker.reactionUsed = true;
   if (a.cost === 'legendary' && attacker.legendary) {
-    if ((attacker.legendary.used || 0) + (a.legCost || 1) > attacker.legendary.max) {
-      showToast(attacker.name + ' doesn\'t have enough legendary actions left this round', 'warn');
-      dropSnapshot(); return false;
-    }
     attacker.legendary.used = (attacker.legendary.used || 0) + (a.legCost || 1);
   }
   if (a.oneUse && !takeOne(heroOf(attacker), a.sourceItemId)) { undoLastSilently(); if (player) rejectPlayer(attacker, 'You have no ' + a.name + ' left'); return false; }
@@ -1566,7 +1562,7 @@ function strikeWith(attacker, target, a, req) {
     // Economy pre-check so a blocked attack doesn't leave a dangling prompt —
     // if they can't attack, let resolveCombatAction reject + notify the player.
     var cost = a.cost === 'bonus' ? 'bonus' : 'action';
-    var per = attacksPerActionFor(attacker);
+    var per = swingsWith(attacker, a);
     var tuE = ensureTurnUsed(attacker);
     var midSwing = per > 1 && (tuE.attacksMade || 0) > 0;
     if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !midSwing && !(a.flurry && tuE.flurry > 0) && !actionAvailable(attacker, cost)) {
@@ -1634,48 +1630,14 @@ function processPlayerEndTurn(req) {
 // ─── DM act-as: run any combatant's actions through the engine ─
 
 
-// A soft rules warning the DM can wave through. onAllow proceeds; onCancel aborts.
-function dmOverrule(message, onAllow, onCancel) {
-  var done = function(fn) { shut('dm-overrule-modal'); if (typeof fn === 'function') fn(); };
-  popup('dm-overrule-modal', 400, 3200, '<p style="font-size:18px;">' + message + '</p><div class="modal-btns"><button class="btn btn-gold" id="dm-overrule-yes">Allow it</button><button class="btn btn-ghost" id="dm-overrule-no">Don\'t</button></div>', function() { done(onCancel); });
-  document.getElementById('dm-overrule-yes').onclick = function() { done(onAllow); };
-  document.getElementById('dm-overrule-no').onclick = function() { done(onCancel); };
-  document.getElementById('dm-overrule-yes').focus();
-}
-
 function dmExecuteAction(attackerId, targetId, actionIdx) {
-  var a = (window.__dmActActions || [])[actionIdx];
-  var modal = document.getElementById('dm-act-modal');
-  if (modal) modal.remove();
-  if (!a) return;
-  var proceed = function() { dmDoAction(attackerId, targetId, a, actionIdx); };
-  // Rules Assist: advise (don't block) when a creature acts off its turn or out of
-  // range — the DM can Overrule with one click.
-  if (typeof strictCombat !== 'undefined' && strictCombat && combatActive) {
-    var sAtk = combatants.find(function(x) { return x.id === attackerId; });
-    var sTgt = combatants.find(function(x) { return x.id === targetId; });
-    var sCur = combatants[currentTurn];
-    var sTurn = sCur && sAtk && (sCur.id === sAtk.id || (sAtk.owner && sCur.name === sAtk.owner));
-    if (a.cost !== 'legendary' && a.cost !== 'reaction' && !sTurn) {
-      dmOverrule('It\'s <strong>' + (sCur ? esc(sCur.name) : 'nobody') + '</strong>\'s turn. Let ' + (sAtk ? esc(sAtk.name) : 'them') + ' act anyway?', proceed);
-      return;
-    }
-    if (sAtk && sTgt && typeof mapState !== 'undefined' && mapState.tokens) {
-      var sap = mapState.tokens[sAtk.id], stp = mapState.tokens[sTgt.id];
-      if (sap && stp && typeof dmDistFt === 'function') {
-        var sd = gapFt(sap, stp);
-        var reach = parseInt(a.range) || 5;
-        if (sd > reach) {
-          dmOverrule('<strong>' + esc(sTgt.name) + '</strong> is ' + sd + ' ft away and ' + esc(a.name) + ' reaches ' + reach + ' ft. Allow it?', proceed);
-          return;
-        }
-      }
-    }
-  }
-  proceed();
+  var a = (window.__dmActActions || [])[actionIdx], c = byId(attackerId), t = byId(targetId); if (!a || !c) return;
+  var p = (mapState.tokens || {})[attackerId], q = t && (mapState.tokens || {})[targetId], reach = a.thrown || parseInt(a.range) || 5, far = p && q && t !== c ? gapFt(p, q) : 0, broken = [];
+  if (combatActive && far > reach) broken.push(t.name + ' is ' + far + ' ft away and ' + a.name + ' reaches ' + reach + ' ft.');
+  else if (combatActive && far && wallIn(p, q)) broken.push('There\'s a wall between ' + c.name + ' and ' + t.name + '.');
+  askFair(c, broken, function() { shut('dm-act-modal'); dmDoAction(attackerId, targetId, a, actionIdx); });
 }
 
-// The actual attack/heal kickoff (after any Rules Assist overrule).
 function dmDoAction(attackerId, targetId, a, actionIdx) {
   if (a.forcesSave) return dmAimArea(attackerId, actionIdx, targetId);
   if (foeCastWaits(byId(attackerId), a, function() { dmDoAction(attackerId, targetId, a, actionIdx); })) return;

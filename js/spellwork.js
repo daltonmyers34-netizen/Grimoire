@@ -184,9 +184,10 @@ function castForTick(id, on, most) {
   var F = _castFor; if (most === 1) F.on = {}; if (on) { if (most > 1 && Object.keys(F.on).length >= most) { showToast('It reaches ' + most + ' at most', 'info'); drawCastFor(); return; } F.on[id] = 1; } else delete F.on[id];
   drawCastFor();
 }
-function castForGo() {
+function castForGo(sure) {
   var F = _castFor, ids = combatants.filter(function(t) { return F.on[t.id]; }).map(function(t) { return t.id; }), val = function(k) { var el = document.getElementById(k); return el && el.value !== '' ? parseInt(el.value, 10) : null; }, pc = heroOf(combatants.find(function(x) { return x.id === F.id; }));
   if (!ids.length && !F.s.free && !F.s.friends && !F.s.go && !F.s.aoeFt) { showToast('Pick someone first', 'info'); return; }
+  if (sure !== true) { var cc = byId(F.id); return askFair(cc, brokenRules(cc, { name: F.s.name, kind: 'spell', spell: true, cost: F.kept ? F.s.again : spellCost(F.s) }), function() { castForGo(true); }); }
   var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name, itemId: F.s.itemId }, choice: F.s.choice, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice') };
   shut('dm-act-modal'); processCastSpell(req);
 }

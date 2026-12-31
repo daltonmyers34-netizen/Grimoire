@@ -174,6 +174,7 @@ function renderMap() {
   var s = m.place && liveScene();
   drawBoard(ctx, m, { cuts: stageCuts(), step: s ? s.step || 0 : 0, pic: mapBgImage(m) });
   drawAreas(ctx, m);
+  if (mapDrag && mapDrag.ways) Object.keys(mapDrag.ways).forEach(function(k) { var q = k.split(','); if (k === 'back') return; ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fillRect(q[0] * m.cell, q[1] * m.cell, m.cell, m.cell); });
   drawMapTokens(ctx, m, false);
   drawMapFog(ctx, m, false);
   drawMapGrid(ctx, m);
@@ -533,7 +534,7 @@ function mapMouseDown(e) {
 
   if (mapTool === 'move') {
     var t = mapHitToken(pt);
-    if (t) { mapDrag = { kind: 'token', id: t.id, fromX: t.x, fromY: t.y }; return; }
+    if (t) { mapDrag = { kind: 'token', id: t.id, fromX: t.x, fromY: t.y, ways: dragReach(t.id, { x: t.x, y: t.y }) }; return; }
     var rope = typeof mapHitRope === 'function' && mapHitRope(e);
     if (rope) { stageCutRope(rope); return; }
     var p = mapHitProp(pt);
@@ -675,41 +676,14 @@ function mapMouseUp() {
         mapState.tokens[mapDrag.id] = np;
         if (dragged) dragAlong(dragged, { x: mapDrag.fromX, y: mapDrag.fromY });
       }
-      // Rules Assist: advise (don't block) when a DM map-move breaks turn order or
-      // speed — pop an Overrule and let the DM wave it through.
-      if (typeof strictCombat !== 'undefined' && strictCombat && combatActive && typeof dmOverrule === 'function') {
-        var mv = combatants.find(function(c) { return c.id === mapDrag.id; });
-        var cur = combatants[currentTurn];
-        var np2 = mapState.tokens[mapDrag.id];
-        if (mv && np2) {
-          var drag = { id: mapDrag.id, fromX: mapDrag.fromX, fromY: mapDrag.fromY };
-          var isTheirTurn = cur && (cur.id === mv.id || (mv.owner && cur.name === mv.owner));
-          var dist = walkFrom(mapState, { x: drag.fromX, y: drag.fromY }, 1e9)[np2.x + ',' + np2.y]; if (dist === undefined) dist = dmDistFt({ x: drag.fromX, y: drag.fromY }, np2);
-          var base = combatantSpeedFt(mv, heroBaseSpeed(mv));
-          var tu = mv.turnUsed || (mv.turnUsed = { actions: 0, bonus: false, movedFt: 0 });
-          base *= dashFactor(mv); // Dash action doubles movement this turn
-          var revert = function() {
-            dropSnapshot();
-            mapState.tokens[drag.id] = { x: drag.fromX, y: drag.fromY }; dragAlong(mv, np2);
-            renderMap();
-            if (mapNeedsSync) { mapNeedsSync = false; syncMapState(); }
-          };
-          var over = null;
-          if (!isTheirTurn) over = 'It\'s <strong>' + (cur ? cur.name : '?') + '</strong>\'s turn, not ' + mv.name + '\'s. Move anyway?';
-          else if (base === 0) over = '<strong>' + mv.name + '</strong> can\'t move right now. Move anyway?';
-          else if ((tu.movedFt || 0) + dist > base) over = '<strong>' + mv.name + '</strong> has ' + Math.max(0, base - (tu.movedFt || 0)) + ' ft left, but that move is ' + dist + ' ft. Move anyway?';
-          if (over) {
-            mapDrag = null; mapFogPainting = false;
-            dmOverrule(over, function() {
-              if (isTheirTurn && base > 0) tu.movedFt = (tu.movedFt || 0) + dist; // only spend movement on their own turn
-              if (typeof renderCombatants === 'function') renderCombatants();
-              mapFinalizeTokenDrop(drag);
-            }, revert);
-            return;
-          }
-          tu.movedFt = (tu.movedFt || 0) + dist; // within budget — spend it silently
-          if (typeof renderCombatants === 'function') renderCombatants();
-        }
+      // Movement is counted like a player's, and more than the rules allow asks first
+      var mv = combatants.find(function(c) { return c.id === mapDrag.id; }), to = mapState.tokens[mapDrag.id];
+      if (mv && to && (to.x !== mapDrag.fromX || to.y !== mapDrag.fromY)) {
+        var drag = { id: mapDrag.id, fromX: mapDrag.fromX, fromY: mapDrag.fromY }; mapDrag = null; mapFogPainting = false; renderMap();
+        fairDrag(mv, { x: drag.fromX, y: drag.fromY }, to, function() { mapFinalizeTokenDrop(drag); }, function() {
+          dropSnapshot(); mapState.tokens[drag.id] = { x: drag.fromX, y: drag.fromY }; dragAlong(mv, to); renderMap(); mapNeedsSync = false;
+        });
+        return;
       }
     }
     var dropSnap = wasTokenDrag && mapDrag ? { id: mapDrag.id, fromX: mapDrag.fromX, fromY: mapDrag.fromY } : null;

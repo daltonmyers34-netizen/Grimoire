@@ -118,9 +118,9 @@ function actionLine(a) {
   return bits.filter(Boolean).join(', ');
 }
 function actRow(c, a, i) {
-  var why = spentWhy(c, a);
+  var why = spentWhy(c, a), off = !why && combatActive && theirTurn(c) && combatantCanAct(c).ok && brokenRules(c, a).length > 0; // no action left for it
   var near = why || a.kind !== 'attack' || a.area || a.forcesSave ? [] : inReach(c, a);
-  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
+  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
     (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + '</button>'; }).join('') + '</div>' : '') + '</div>';
 }
 // The nearest few on the other side this can hit from here
@@ -139,8 +139,8 @@ function dmOpenActMenu(combatantId) {
   window.__dmActActions = all;
   var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
   if (combatActive) {
-    info.push(turnLeft(c));
-    if (per > 1 && left && (tu.attacksMade || !(s && s.multiText && mine))) info.push(tu.attacksMade ? per - tu.attacksMade + ' more ' + (per - tu.attacksMade === 1 ? 'attack' : 'attacks') + ' in it' : per + ' attacks with it');
+    if (!theirTurn(c)) info.push('It\'s ' + (combatants[currentTurn] || {}).name + '\'s turn. ' + (c.reactionUsed ? 'Reaction used' : 'Reaction ready'));
+    else if (per > 1 && left && !tu.attacksMade && !(s && s.multiText)) info.push(per + ' attacks with its action');
   }
   var rows = function(test) { return all.map(function(a, i) { return test(a) ? actRow(c, a, i) : ''; }).join(''); };
   var leg = c.legendary && all.some(function(a) { return a.cost === 'legendary'; }) ? '<div class="act-head">Legendary actions, ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' of ' + c.legendary.max + ' left</div>' + rows(function(a) { return a.cost === 'legendary'; }) : '';
@@ -152,7 +152,7 @@ function dmOpenActMenu(combatantId) {
   }).join('') + '</details>';
   popup('dm-act-modal', 540, 2600, '<div class="fold-row" style="align-items:center;margin-bottom:10px;"><h3 class="grow" style="margin:0;">' + esc(c.name) + '</h3>' +
     (pc ? '' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'dm-act-modal\');dmEditActions(' + combatantId + ')">Edit</button>') + '</div>' +
-    (info.length ? '<div class="note" style="margin-bottom:10px;">' + info.join(', ') + (s && s.multiText && mine ? '. ' + esc(s.multiText) : '') + '</div>' : '') +
+    (combatActive && theirTurn(c) ? turnChips(c) : '') + (info.length || s && s.multiText && mine ? '<div class="note" style="margin-bottom:10px;">' + esc(info.concat(s && s.multiText && mine ? s.multiText : []).join('. ')) + '</div>' : '') +
     '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') + natureNotes(c) +
     (combatActive ? '<div class="chips mt-3">' + ((c.conditions || []).indexOf('Grappled') >= 0 ? '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'escape\')">Break free</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'grapple\')">Grab</button><button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'shove\')">Shove</button>' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
       : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].concat(natural(c, 'Reckless') ? [['Reckless', 'Advantage on its attacks this turn, and on attacks against it']] : []).map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
@@ -162,16 +162,18 @@ function dmOpenActMenu(combatantId) {
 }
 function dmRunAction(id, i, targetId) {
   var a = (window.__dmActActions || [])[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
-  if (a.kind === 'other') return dmUseOther(c, a);
-  if (a.forcesSave) return dmAimArea(id, i, targetId);
-  if (targetId) return dmExecuteAction(id, targetId, i);
-  dmPickTarget(id, i);
+  askFair(c, brokenRules(c, a), function() {
+    if (a.kind === 'other') return dmUseOther(c, a);
+    if (a.forcesSave) return dmAimArea(id, i, targetId);
+    if (targetId) return dmExecuteAction(id, targetId, i);
+    dmPickTarget(id, i);
+  });
 }
 // Universal combat actions for any creature the DM runs (Dodge/Dash/Disengage/Ready).
-function dmMonsterAction(combatantId, key) {
+function dmMonsterAction(combatantId, key, sure) {
   var c = combatants.find(function(x) { return x.id === combatantId; }); if (!c) return;
   if (key === 'Reckless') { snapshotBeforeAction(c.name + ' going all in'); sufferCondition(c, 'Reckless'); logCombat(c.name + ' goes all in', 'info'); renderCombatants(); syncCombatState(); return dmOpenActMenu(combatantId); }
-  if (combatActive && !actionAvailable(c, 'action')) { showToast(c.name + ' has no action left', 'warn'); return; }
+  if (!sure) return askFair(c, brokenRules(c, { name: key, kind: 'other' }), function() { dmMonsterAction(combatantId, key, true); });
   if (key === 'Ready') {
     popup('dm-act-modal', 440, 2600, '<h3>' + esc(c.name) + ' waits</h3><div class="field-group"><label for="rd-what">What will it do?</label><input id="rd-what" placeholder="Bite the first one through the door"></div>' +
       '<div class="field-group mt-2"><label for="rd-when">When?</label><input id="rd-when" placeholder="Someone opens it"></div>' +
@@ -265,7 +267,6 @@ function dmFireArea() {
   var stays = A.at && a.area && (a.area.calm || a.concentration && a.spell); if (a.area && a.area.calm) who = [];
   if (!who.length && !stays) { showToast('Tick who gets caught in it', 'info'); return; }
   var amount = !a.dice ? 0 : box && box.value !== '' ? Math.max(0, parseInt(box.value, 10) || 0) : rollDiceExpr(a.dice).total;
-  if (!combatantCanAct(c).ok) { showToast(c.name + ' can\'t act: ' + low(combatantCanAct(c).reason), 'warn'); return; }
   if (foeCastWaits(c, a, dmFireArea)) return;
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;

@@ -37,7 +37,7 @@ function cantWrestle(c, t, what) {
 function payWrestle(c, what, source) {
   if (what !== 'escape') return payFor(c, { kind: 'attack', name: 'Grapple' }, source) !== false;
   if (combatActive && !actionAvailable(c, 'action')) { if (source === 'player') { rejectPlayer(c, 'Already used your action this turn'); dropSnapshot(); return false; } }
-  else if (combatActive) spendActionFor(c, 'action');
+  if (combatActive) spendActionFor(c, 'action');
   return true;
 }
 
@@ -122,8 +122,9 @@ function pushBack(c, t, say) {
 }
 
 // ── The DM does it ───────────────────────────────────────────
-function dmWrestle(id, what) {
+function dmWrestle(id, what, sure) {
   var c = byId(id); if (!c) return;
+  if (!sure) return askFair(c, brokenRules(c, what === 'escape' ? { name: 'Breaking free', kind: 'other' } : { name: 'Grapple', kind: 'attack' }), function() { dmWrestle(id, what, true); });
   if (what === 'escape') return dmWrestleRoll(id, id, what);
   var near = combatants.filter(function(t) { return t.id !== c.id && t.hp > 0 && t.type !== c.type && apartFt(c, t) <= 5; });
   popup('dm-act-modal', 440, 2600, '<h3>' + (what === 'grapple' ? 'Grab' : 'Shove') + ' who?</h3>' + (near.map(function(t) {

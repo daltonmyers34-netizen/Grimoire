@@ -13,20 +13,6 @@ Object.defineProperty(window, 'currentRound', {
 });
 
 // Sync state to cloud/localStorage after any combat change
-// Toggle Strict Rules mode (run enemies by the book: turn-gated, speed-limited moves,
-// range-enforced attacks). Persists across sessions.
-function toggleStrictCombat() {
-  strictCombat = !strictCombat;
-  try { localStorage.setItem('dm_strict_combat', strictCombat ? '1' : '0'); } catch (e) {}
-  refreshStrictBtn();
-  renderCombatants();
-  showToast(strictCombat ? 'You\'ll be told when a move or attack breaks the rules. You can always overrule it.' : 'No more rule warnings.', 'info');
-}
-function refreshStrictBtn() {
-  var btn = document.getElementById('strict-combat-btn');
-  if (btn) btn.innerHTML = 'Rule warnings: ' + (strictCombat ? 'on' : 'off') + '<small>Turn order, speed and range, with an overrule button</small>';
-}
-
 // DM edits the shared group notes — same field the players see/edit.
 var _partyNotesTimer = null;
 function saveGroupNotesDM(text) {
@@ -455,7 +441,7 @@ function rowHTML(c, i) {
   if (!open) return html + '</li>';
   var stats = hero ? '' : statBlock(c);
   return html + '<div class="c-more">' +
-    (turn && !down ? '<div class="c-left">' + turnLeft(c) + '</div>' : '') +
+    (turn && !down ? turnChips(c) : '') +
     (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
     '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' + (turn && packOf(c).length > 1 ? '<button class="btn btn-ghost btn-sm" onclick="openPack(' + id + ')">All ' + packOf(c).length + ' at once</button>' : '') +
       '<button class="btn btn-ghost btn-sm" onclick="openHPModal(' + id + ')">Damage or heal</button>' +

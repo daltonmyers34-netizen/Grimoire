@@ -1,0 +1,101 @@
+// ============================================================
+// FAIR PLAY — the DM's creatures are held to the same rules as the players.
+// Actions, bonus actions, movement, reactions, recharge and turn order are counted, and
+// anything the rules don't allow asks first. A yes always goes through: the DM decides.
+// ============================================================
+var _fairFree = ''; // "Don't ask again this turn", for one creature
+function fairNow(c) { return round + ':' + ((combatants[currentTurn] || {}).id || 0) + ':' + c.id; }
+function toggleStrictCombat() {
+  strictCombat = !strictCombat; try { localStorage.setItem('dm_fair', strictCombat ? '1' : '0'); } catch (e) {}
+  refreshStrictBtn(); renderCombatants();
+  showToast(strictCombat ? 'The app asks before you do something the rules don\'t allow.' : 'The app won\'t ask any more. It still keeps count.', 'info');
+}
+function refreshStrictBtn() {
+  var b = document.getElementById('strict-combat-btn');
+  if (b) b.innerHTML = 'Ask before breaking a rule: ' + (strictCombat ? 'on' : 'off') + '<small>Turns, actions, speed and range. You can always say yes</small>';
+}
+
+// Their turn, or the turn of whoever they obey
+function theirTurn(c) { var up = combatants[currentTurn]; return !!up && (up === c || !!c.owner && up.name === c.owner); }
+
+// ── What its multiattack is made of ──────────────────────────
+// "one with its bite and two with its claws" → {bite: 1, claw: 2}. null when the text leaves
+// a choice, or when the DM changed the number: then only the number of attacks counts.
+function plainName(s) { return low(String(s).trim()).replace(/s$/, ''); }
+function multiOf(c) {
+  var s = c.type === 'ally' && heroOf(c) || shapeOf(c) ? null : statsFor(c), t = s && low(s.multiText || ''), N = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }, out = {}, m, re;
+  if (!t || (c.multiattack || 1) !== s.multi) return null;
+  if ((m = /only one of which can be (?:an? |with its )(\w+)/.exec(t))) { out[plainName(m[1])] = 1; return { most: out }; }
+  if (/ or |place|instead|alternativ|form|while|replace|can also|if /.test(t.replace(/^.*?frightful presence\. /, ''))) return null;
+  if ((m = /makes (\w+) ([a-z ]+) attacks?\.?$/.exec(t)) && N[m[1]] && !/melee|ranged/.test(m[2])) out[plainName(m[2])] = N[m[1]];
+  else { re = /(one|two|three|four|five|six) with its ([a-z ]+?)(?=,| and |\.|$)/g; while ((m = re.exec(t))) out[plainName(m[2])] = N[m[1]]; }
+  var names = Object.keys(out), have = (c.actions || []).map(function(a) { return plainName(a.name); });
+  return names.length && names.every(function(n) { return have.indexOf(n) >= 0; }) ? { most: out, only: true } : null;
+}
+// How many swings this attack shares its action with
+function swingsWith(c, a) { var per = attacksPerActionFor(c), M = per > 1 ? multiOf(c) : null; return M && M.only && !M.most[plainName(a.name)] && a.name !== 'Grapple' ? 1 : per; }
+
+// ── What the rules say about it ──────────────────────────────
+function brokenRules(c, a) {
+  var out = [], why = spentWhy(c, a), can = combatantCanAct(c), up = combatants[currentTurn], cost = a.cost || 'action', tu = c.turnUsed || {};
+  if (why) out.push(cap(a.name) + (/^used/.test(why) ? ' is ' : ': ') + why + '.');
+  if (!combatActive || !up) return out;
+  if (!can.ok) out.push(c.name + ' is ' + low(can.reason) + ' and can\'t act.');
+  if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); return out; }
+  if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
+  if (!theirTurn(c)) { out.push('It\'s ' + up.name + '\'s turn, not ' + c.name + '\'s.'); return out; }
+  if (cost === 'free' || a.withAttacks || a.flurry && tu.flurry > 0) return out;
+  if (cost === 'bonus') { if (tu.bonus) out.push(c.name + ' has used its bonus action.'); return out; }
+  var swing = a.kind === 'attack' && !a.forcesSave && !a.spell, per = swing ? swingsWith(c, a) : 1, M = per > 1 && multiOf(c), most = M && M.most[plainName(a.name)], did = (tu.swung || {})[plainName(a.name)] || 0;
+  if (per > 1 && tu.attacksMade) { if (most && did >= most) out.push('Its multiattack has only ' + (['', 'one', 'two', 'three', 'four', 'five', 'six'][most]) + ' ' + low(a.name) + (most > 1 && !/s$/.test(a.name) ? 's' : '') + '.'); }
+  else if (!actionAvailable(c, 'action')) out.push(tu.attacksMade ? c.name + ' has started its multiattack. ' + a.name + ' isn\'t part of it.' : c.name + ' has used its action.');
+  return out;
+}
+// Runs `go` right away when it's all by the book, or after a yes
+function askFair(c, broken, go, no) {
+  if (!strictCombat || !broken.length || _fairFree === fairNow(c)) return go();
+  var done = function(f) { shut('fair-modal'); if (f) f(); };
+  popup('fair-modal', 420, 3200, '<h3>Are you sure?</h3>' + broken.map(function(t) { return '<p class="mt-2">' + esc(t) + '</p>'; }).join('') +
+    '<div class="modal-btns"><button class="btn btn-gold" id="fair-yes">Do it anyway</button><button class="btn btn-ghost" id="fair-no">Cancel</button>' +
+    (combatActive ? '<button class="btn btn-ghost" style="flex:1 0 100%;" id="fair-all">Yes to everything ' + esc(c.name) + ' does this turn</button>' : '') + '</div>', function() { done(no); });
+  document.getElementById('fair-yes').onclick = function() { done(go); };
+  document.getElementById('fair-no').onclick = function() { done(no); };
+  var all = document.getElementById('fair-all'); if (all) all.onclick = function() { _fairFree = fairNow(c); done(go); };
+  document.getElementById('fair-yes').focus();
+}
+
+// ── What's left this turn, to see and to change ──────────────
+function turnChips(c) {
+  if (!combatantCanAct(c).ok) return '<div class="c-left">' + esc(turnLeft(c)) + '</div>';
+  var tu = c.turnUsed || {}, left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), per = attacksPerActionFor(c), ft = feetLeft(c);
+  var chip = function(k, name, small, on) { return '<button class="t-chip' + (on ? '' : ' spent') + '" onclick="flipUse(' + c.id + ',\'' + k + '\')" title="' + (on ? 'Mark it as used' : 'Give it back') + '"><b>' + name + '</b><small>' + small + '</small></button>'; };
+  return '<div class="t-chips">' + chip('action', 'Action', tu.attacksMade && left ? per - tu.attacksMade + (per - tu.attacksMade === 1 ? ' attack' : ' attacks') : left > 1 ? left + ' left' : left ? 'ready' : 'used', left) +
+    chip('bonus', 'Bonus', tu.bonus ? 'used' : 'ready', !tu.bonus) + chip('move', 'Move', ft >= 5 ? ft + ' ft' : 'used', ft >= 5) + chip('reaction', 'Reaction', c.reactionUsed ? 'used' : 'ready', !c.reactionUsed) + '</div>';
+}
+function feetLeft(c) { return Math.max(0, Math.floor((combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c) - ((c.turnUsed || {}).movedFt || 0)) / 5) * 5); }
+// A tap on a chip: something happened at the table that the app didn't see
+function flipUse(id, k) {
+  var c = byId(id); if (!c) return; var tu = ensureTurnUsed(c); snapshotBeforeAction('changing what ' + c.name + ' has left');
+  if (k === 'action') { if (tu.actions < maxActionsFor(c)) tu.actions++; else tu.actions = Math.max(0, maxActionsFor(c) - 1); tu.attacksMade = 0; delete tu.swung; }
+  else if (k === 'bonus') tu.bonus = !tu.bonus;
+  else if (k === 'reaction') c.reactionUsed = !c.reactionUsed;
+  else tu.movedFt = feetLeft(c) >= 5 ? combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c) : 0;
+  renderCombatants(); syncCombatState(); if (document.getElementById('dm-act-modal')) dmOpenActMenu(id);
+}
+
+// ── Dragging somebody across the map ─────────────────────────
+// Creatures that go together may all walk before the first one's turn is over
+function walksNow(c) { return theirTurn(c) || packOf(combatants[currentTurn]).indexOf(c) > 0; }
+function earlyFeet(c) { return c.early && c.early.r === round ? c.early.ft : 0; }
+function dragFeet(c) { return combatants[currentTurn] === c || c.owner ? feetLeft(c) : Math.max(0, combatantSpeedFt(c, heroBaseSpeed(c)) - earlyFeet(c)); }
+// Squares it can still get to, shown while it's being dragged
+function dragReach(id, from) { var c = byId(id); return combatActive && c && c.hp > 0 && !c.willBlink && walksNow(c) ? walkFrom(mapState, from, dragFeet(c), whoWalks(c), combatants) : null; }
+function fairDrag(c, from, to, go, back) {
+  if (!combatActive || !combatants[currentTurn] || c.hp <= 0 || c.willBlink) return go();
+  var mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
+  var broken = !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft and ' + c.name + ' has ' + left + ' ft left.'] : [];
+  askFair(c, broken, function() {
+    if (mine && !(combatants[currentTurn] === c || c.owner)) c.early = { r: round, ft: earlyFeet(c) + ft }; else if (mine) { var tu = ensureTurnUsed(c); tu.movedFt = (tu.movedFt || 0) + ft; }
+    renderCombatants(); go();
+  }, back);
+}

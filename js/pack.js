@@ -51,7 +51,7 @@ function drawPack() {
 function packKeep() { document.querySelectorAll('#pack-modal input[data-row]').forEach(function(i) { _pack.rows[+i.dataset.row].roll = i.value; }); }
 
 // ── Walking up ───────────────────────────────────────────────
-function packFeet(c) { var s = statsFor(c), fly = /\b(?:fly)\s+(\d+)/.exec(String((s && s.speed) || '')); return Math.max(0, combatantSpeedFt(c, Math.max(parseInt(c.speed) || parseInt(s && s.speed) || 30, fly ? +fly[1] : 0)) - (combatants[currentTurn] === c && c.turnUsed && c.turnUsed.movedFt || 0)); }
+function packFeet(c) { var s = statsFor(c), fly = /\b(?:fly)\s+(\d+)/.exec(String((s && s.speed) || '')); return Math.max(0, combatantSpeedFt(c, Math.max(parseInt(c.speed) || parseInt(s && s.speed) || 30, fly ? +fly[1] : 0)) - (combatants[currentTurn] === c ? c.turnUsed && c.turnUsed.movedFt || 0 : earlyFeet(c))); }
 function packCanWalk(c) { return mapState.tokens[c.id] && !(_pack.walked || {})[c.id] && packFeet(c) >= 5 && !!packSpot(c); }
 function packSpot(c) {
   var at = mapState.tokens[c.id], heroes = combatants.filter(function(o) { return o.type === 'ally' && o.hp > 0 && mapState.tokens[o.id]; }), reach = Math.max.apply(null, [5].concat(packAttacks(c).map(function(a) { return a.thrown || parseInt(a.range) || 5; })));
@@ -64,7 +64,7 @@ function packSpot(c) {
 function packCloser() {
   packKeep(); snapshotBeforeAction('moving the ' + packKind()); _pack.walked = _pack.walked || {};
   _pack.ids.map(packWho).filter(function(c) { return c && mapState.tokens[c.id] && !_pack.walked[c.id] && _pack.rows.some(function(r) { return r.id === c.id; }) && !packChoices(c, 0).length; }).forEach(function(c) {
-    var p = packSpot(c), was = mapState.tokens[c.id]; if (!p) return; mapState.tokens[c.id] = { x: p.x, y: p.y }; zoneWalk(c, was, walkSteps(mapState, was, p) || [p]); _pack.walked[c.id] = 1; if (combatants[currentTurn] === c) ensureTurnUsed(c).movedFt = (c.turnUsed.movedFt || 0) + p.ft;
+    var p = packSpot(c), was = mapState.tokens[c.id]; if (!p) return; mapState.tokens[c.id] = { x: p.x, y: p.y }; zoneWalk(c, was, walkSteps(mapState, was, p) || [p]); _pack.walked[c.id] = 1; if (combatants[currentTurn] === c) ensureTurnUsed(c).movedFt = (c.turnUsed.movedFt || 0) + p.ft; else c.early = { r: round, ft: earlyFeet(c) + p.ft };
   });
   renderCombatants(); renderMap(); syncMapState(); drawPack();
 }
