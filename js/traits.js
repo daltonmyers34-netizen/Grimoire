@@ -9,7 +9,7 @@ function raceTraits(pc) {
 }
 // Does this hero have it at their level? Class, subclass or race
 function knows(pc, name) {
-  return !!pc && (raceTraits(pc).indexOf(name) >= 0 || heroPowers(pc).some(function(p) { return p.name.replace(/ \(.*\)$/, '') === name; }));
+  return !!pc && (raceTraits(pc).indexOf(name) >= 0 || heroPowers(pc).some(function(p) { return p.name.replace(/ \(.*\)$/, '') === name; }) || pc.last && pc.cls === 'Ranger' && LAST_GUARDS[pc.last] && LAST_GUARDS[pc.last].name === name && heroLv(pc) >= 15);
 }
 function heroLv(pc) { return parseInt(pc.level, 10) || 1; }
 function addFlat(dice, n) { var m = String(dice).match(/^(.*?)([+-]\d+)?$/), t = (parseInt(m[2], 10) || 0) + n; return m[1] + (t ? signed(t) : ''); }
@@ -29,7 +29,7 @@ function edgeOn(c, key, o) {
     if (o.magic && hasMagicResistance(c)) good.push('magic resistance');
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
     if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (o.condition === 'Charmed' && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
-    if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave');
+    if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave'); if (o.condition === 'Frightened' && pc && pc.guard === 'steel' && knows(pc, 'Defensive Tactics')) good.push('Steel Will');
     if (o.condition === 'Charmed' && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && pc && (knows(pc, 'Dwarven Resilience') || /stout/i.test(pc.race))) good.push('poison barely touches you');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && (c && c.buffs || []).some(function(b) { return b.effects && b.effects.againstPoison; })) good.push('Antitoxin');
@@ -37,6 +37,7 @@ function edgeOn(c, key, o) {
   } else {
     if (tired >= 1) bad.push('you\'re exhausted');
     if (is('Poisoned')) bad.push('you\'re poisoned'); if (is('Frightened')) bad.push('you\'re frightened');
+    if (key === 'stealth' && knows(pc, 'Supreme Sneak') && !(combatActive && c && (c.turnUsed || {}).movedFt > combatantSpeedFt(c) / 2)) good.push('Supreme Sneak');
     if (key === 'initiative' && knows(pc, 'Feral Instinct')) good.push('Feral Instinct');
   }
   magicEdgeOn(c, save, ab).forEach(function(w) { if (w[0] === '-') bad.push(w.slice(1)); else good.push(w); });
@@ -139,8 +140,8 @@ var PACTS = {
 };
 var PREY = {
   colossus: { name: 'Colossus Slayer', line: 'Once a turn, 1d8 more on someone who\'s already hurt.' },
-  giant: { name: 'Giant Killer', line: 'When something big swings at you up close, you can swing back. Tell your DM.' },
-  horde: { name: 'Horde Breaker', line: 'Once a turn, one more attack on someone next to your target. Tell your DM.' }
+  giant: { name: 'Giant Killer', line: 'When something big swings at you up close, you can swing back.' },
+  horde: { name: 'Horde Breaker', line: 'Once a turn, one more attack on someone next to your target.' }
 };
 function hasPact(pc, k) { return pc.cls === 'Warlock' && (pc.pacts || []).indexOf(k) >= 0; }
 function pickWay(id, list, count, picked, name, text) {
@@ -154,6 +155,7 @@ function pactWays(pc) {
 function givenSpells(pc) {
   var out = {}, lv = heroLv(pc), t = raceTraits(pc), dark = /dark elf|drow/i.test(pc.race || '');
   if (pc.cls === 'Warlock') (pc.pacts || []).forEach(function(k) { if (PACTS[k] && PACTS[k].spell) out[PACTS[k].spell] = 'free'; });
+  chosenSpells(pc).forEach(function(x) { var n = (pc.chosen || {})[x.key]; if (n) out[n] = x.per === 'free' ? 'free' : x.key; });
   if (t.indexOf('Infernal Legacy') >= 0) { out.Thaumaturgy = 'free'; if (lv >= 3) out['Hellish Rebuke'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   if (dark) { out['Dancing Lights'] = 'free'; if (lv >= 3) out['Faerie Fire'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   return out;

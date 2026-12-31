@@ -221,7 +221,7 @@ function startTurnFor(c) {
   var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: earlyFeet(c) }; delete c.early; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
   c.reactionUsed = false;
-  blinkBack(c); askBurn(c); knit(c); turnHurts(c); tickZones(c);
+  freshTurn(c); blinkBack(c); askBurn(c); knit(c); turnHurts(c); tickZones(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -376,6 +376,7 @@ function applyHpDamage(target, taken, opts) {
   }
   target.hp = Math.max(0, prevHp - taken);
   if (prevHp > 0 && target.hp === 0 && usesLeft(heroOf(target), 'endure')) { target.hp = 1; spendUse(heroOf(target), 'endure'); notes.push(target.name + ' refuses to go down'); }
+  if (prevHp > 0 && target.hp === 0 && !opts.sure) gritsTeeth(target, notes);
   if (prevHp > 0 && target.hp === 0) cheatsDeath(target, notes);
   if (prevHp > 0 && target.hp === 0) notes.push(target.name + ' goes down');
   shareWound(target, taken);
@@ -504,6 +505,8 @@ function computeAttackContext(attacker, target, action) {
     if (eff.rangedAttackersDis && !close) { dis = true; notes.push('target is ' + cn.toLowerCase() + ', from a distance (disadvantage)'); }
     if (eff.autoCritMelee && close) { autoCrit = true; notes.push('target is ' + low(cn) + ', so a hit up close is a crit'); }
   });
+  if (action.opportunity && target.type === 'ally' && (heroOf(target) || {}).guard === 'escape' && knows(heroOf(target), 'Defensive Tactics')) { dis = true; notes.push('Escape the Horde (disadvantage)'); }
+  if (adv && slippery(target)) { adv = false; notes.push(target.name + ' is too slippery for advantage'); }
   var net = (adv && dis) ? 0 : adv ? 1 : dis ? -1 : 0;
   if (adv && dis) notes.push('advantage and disadvantage cancel out');
   return { net: net, autoCrit: autoCrit, isMelee: isMelee, notes: notes };
@@ -556,6 +559,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
   if (!passed && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(c, ability)) passed = true;
   var kind = meta.kind || 'apply';
   if (kind === 'blink') blinkAway(c, passed);
+  else if (kind === 'grit') gritSettled(c, passed, total, dc);
   else if (kind === 'focus') { holdSpell(c, meta.tag, passed, total, dc); }
   else if (kind === 'shake') {
     // Re-save to throw off an ongoing condition (success removes it)
@@ -872,7 +876,7 @@ var TABLE_DICE = {
   'Warded':     { on: ['save'], name: 'Resistance', die: 4, once: true }
 };
 function tableDice(c) { // what this hero can add right now, for their phone
-  return (c.conditions || []).filter(function(k) { return TABLE_DICE[k]; }).map(function(k) { return Object.assign({ key: k }, TABLE_DICE[k], k === 'Bardic Die' && c.bardicDie ? { die: c.bardicDie } : {}); });
+  return (c.conditions || []).filter(function(k) { return TABLE_DICE[k]; }).map(function(k) { return Object.assign({ key: k }, TABLE_DICE[k], k === 'Bardic Die' && c.bardicDie ? { die: c.bardicDie } : {}); }).concat(ownDice(c));
 }
 // How far the rolled dice are from what is already counted, using up the ones that only work once
 function addTableDice(c, kind, extra) {
@@ -880,6 +884,7 @@ function addTableDice(c, kind, extra) {
   if (c && extra && typeof extra === 'object') tableDice(c).forEach(function(d) {
     var n = parseInt(extra[d.key], 10); if (!n || n < 1 || n > d.die || d.on.indexOf(kind) < 0) return;
     sum += (d.minus ? -n : n) - (d.flat || 0);
+    if (d.spend) { spendUse(heroOf(c), d.spend); logCombat(c.name + ' added ' + low(d.name).replace(/^your/, 'their'), 'info', '+' + n); return; }
     if (!d.once) return;
     var link = c.condMeta && c.condMeta[d.key]; c.conditions = c.conditions.filter(function(x) { return x !== d.key; }); if (link) delete c.condMeta[d.key];
     logCombat(c.name + ' added ' + d.name.replace(/^Your b/, 'the b'), 'info', '+' + n);
@@ -1149,6 +1154,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     showToast(target.name + (result.amount ? ' healed ' + result.amount : ' was already at full health'), 'success');
   }
 
+  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target); afterSwing(attacker, target, a, result.hit); }
   window.lastActionResult = result;
   if (result.kind === 'attack' && target.type === 'ally') { result.left = whatItLeft(target, untouched); offerReaction(target, result, attacker, a); }
   // Divine Smite: a paladin just connected in melee — offer to burn a slot
@@ -1188,6 +1194,7 @@ function publicFeed(r) {
 // otherwise a note such as "attack 1 of 2". The DM is never stopped by an action already used.
 function payFor(attacker, a, source) {
   var cost = a.cost === 'bonus' ? 'bonus' : 'action', note = '', player = source === 'player';
+  if (a.free) return a.free;
   if (a.flurry && combatActive && ensureTurnUsed(attacker).flurry > 0) { attacker.turnUsed.flurry--; return 'Flurry of Blows'; }
   if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !a.withAttacks) {
     // Extra Attack and multiattack: several weapon swings to one action
@@ -1290,8 +1297,8 @@ function offerReaction(target, result, attacker, a, asked) {
     }
   });
   // Uncanny Dodge (rogue feature): halve the damage — no slot needed
-  if (able) offers = offers.concat(moreOffers(target, pc, result, a || {}));
-  if (able && (pc.features || []).indexOf('Uncanny Dodge') >= 0 && result.hit && result.amount > 1) {
+  if (able) offers = offers.concat(moreOffers(target, pc, result, a || {}, attacker));
+  if (able && ((pc.features || []).indexOf('Uncanny Dodge') >= 0 || knows(pc, 'Uncanny Dodge')) && result.hit && result.amount > 1) {
     offers.push({ spell: 'Uncanny Dodge', desc: 'Take ' + Math.floor(result.amount / 2) + ' instead of ' + result.amount });
   }
   if (!offers.length) { word = helpOffer(target, result, attacker, asked || []); if (!word) return; offers = word.offers; }
@@ -1319,6 +1326,7 @@ function whatItLeft(t, was) {
     conds: (t.conditions || []).concat(saves.map(function(q) { return q.condition; })).filter(function(x) { return x && x !== 'Unconscious' && was.conds.indexOf(x) < 0; }) };
 }
 function takeBackHit(t, P, missed, left) {
+  if (t.gritting) { delete t.gritting; window.saveQueue = saveQueue.filter(function(q) { return !(q.combatantId === t.id && q.kind === 'grit'); }); var gp = heroOf(t); if (gp && gp.spent && gp.spent.grit) gp.spent.grit--; }
   var L = (P.was || {}).left; if (!L) return;
   window.saveQueue = (window.saveQueue || []).filter(function(q) {
     if (L.saves.indexOf(q.id) < 0) return true; if (missed) return false;
@@ -1582,8 +1590,8 @@ function strikeWith(attacker, target, a, req, answered) {
     var cost = a.cost === 'bonus' ? 'bonus' : 'action';
     var per = swingsWith(attacker, a);
     var tuE = ensureTurnUsed(attacker);
-    var midSwing = per > 1 && (tuE.attacksMade || 0) > 0;
-    if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !midSwing && !(a.flurry && tuE.flurry > 0) && !actionAvailable(attacker, cost)) {
+    var midSwing = per > 1 && (tuE.attacksMade || 0) > 0, gift = !answered && freeSwing(attacker, target, a); if (gift) a = Object.assign({}, a, { free: gift });
+    if (combatActive && !a.free && a.cost !== 'legendary' && a.cost !== 'reaction' && !midSwing && !(a.flurry && tuE.flurry > 0) && !actionAvailable(attacker, cost)) {
       resolveCombatAction(attacker.id, target ? target.id : req.targetId, a, { roll: req.roll, source: 'player' });
       return;
     }
@@ -1684,7 +1692,7 @@ function attackHitResult(attacker, target, a, roll) {
   var condMod = conditionAttackMod(attacker) + (a.rolled || 0); // rolled: Bless and the like, on real dice
   var bonus = (parseInt(a.bonus) || 0) + condMod;
   var total = roll + bonus;
-  var effAC = (target.ac || 10) + conditionACMod(target);
+  var effAC = (target.ac || 10) + conditionACMod(target) + guardAC(attacker, target);
   var hit = a.auto || roll === 20 ? true : roll === 1 ? false : total >= effAC;
   var wouldCrit = hit && !a.auto && (roll >= (parseInt(a.critRange) || 20) || ctx.autoCrit);
   return { ctx: ctx, roll: roll, bonus: bonus, condMod: condMod, total: total, effAC: effAC, hit: hit,
@@ -2996,6 +3004,7 @@ function equipmentMods(pc) {
     // combat-wide bonuses (apply to ALL attacks/saves, e.g. a Ring of Protection)
     attack: 0, damage: 0, save: 0, skills: {}, critRange: 20, extraAttack: false, critImmune: false
   };
+  if (pc.tough && knows(pc, 'Fiendish Resilience')) out.resist.push(pc.tough);
   (pc.inventory || []).forEach(function(it) {
     if (!it.equipped) return;
     if (it.critImmune) out.critImmune = true;
@@ -3147,7 +3156,7 @@ function leaveSettled(id) { // this one has decided
 function takeOpportunityAttack(attackerId, targetId) {
   var attacker = byId(attackerId), target = byId(targetId); if (!attacker || !target) return;
   leaveSettled(attackerId);
-  var melee = swingsAt(attacker, 5)[0] || improvisedAttackFor(attacker.name, '1/2'), oaAction = Object.assign({}, melee, { cost: 'reaction' });
+  var melee = swingsAt(attacker, 5)[0] || improvisedAttackFor(attacker.name, '1/2'), oaAction = Object.assign({}, melee, { cost: 'reaction', opportunity: true });
   attacker.reactionUsed = true;
   var ctx = computeAttackContext(attacker, target, oaAction);
   requestRolls(attacker.name + ', opportunity attack on ' + target.name,

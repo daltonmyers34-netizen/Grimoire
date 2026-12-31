@@ -236,7 +236,7 @@ function startCombat() {
     delete mapState.tokens[c.id]; return false;
   });
   openRow = null; telling = null;
-  combatActive = true;
+  combatActive = true; freshFight();
   round = 1;
   currentTurn = 0;
   // Skip past anyone surprised (or otherwise unable to take a turn) at the top

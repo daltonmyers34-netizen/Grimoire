@@ -54,11 +54,13 @@ function spellLevel(n) { return +(SPELL_LISTS[n] || '0')[0]; }
 
 // ── What a hero can do, from their class, race and level ─────
 // [{ name, key, from }]: key finds the full text with readPower
+// "Path of the Berserker", "Life domain" and "Berserker", "Life" are the same thing
+function subName(t) { return low2(t).replace(/^(the )?((primal )?path|circle|college|oath|way|school) of (the )?|^the | (domain|patron|archetype|bloodline)$/g, '').trim(); }
 function heroPowers(pc) {
   var c = CLASSES[pc.cls], lv = hLevel(pc), out = [], add = function(list, from, group) {
     list.forEach(function(g) { if (g[0] > lv) return; var b = g[1].replace(/ \([^)]*\)$/, ''), old = out.filter(function(o) { return o.key === group + '/' + b; })[0]; if (old) old.name = g[1]; else out.push({ name: g[1], key: group + '/' + b, from: from }); });
   };
-  if (c) { add(c.gets, pc.cls, pc.cls); if (pc.sub && low2(pc.sub) === low2(c.srd)) add(c.subGets, c.srd, pc.cls); }
+  if (c) { add(c.gets, pc.cls, pc.cls); if (pc.sub && subName(pc.sub) === subName(c.srd)) add(c.subGets, c.srd, pc.cls); }
   var r = Object.keys(HERO_RACES).filter(function(k) { return low2(k) === low2(pc.race); })[0]; if (r) add(HERO_RACES[r].traits.map(function(t) { return [1, t]; }), r, 'Race');
   return out;
 }

@@ -74,10 +74,12 @@ function limitedPowers(pc) {
   if (cls === 'Sorcerer' && knows(pc, 'Dragon Ancestor') && !/dragonborn/.test(race)) add('ancestor', 'Dragon Ancestor', 99, 'long', breathWays(pc), dragonOf(pc) ? cap(dragonOf(pc)) + ' dragon' : 'Not picked yet');
   if (cls === 'Warlock' && lv >= 2) add('pacts', 'Invocations', 99, 'long', pactWays(pc), picked(PACTS, pc.pacts || []) || 'Not picked yet');
   if (knows(pc, 'Hunter\'s Prey')) add('prey', 'Hunter\'s Prey', 99, 'long', [pickWay('prey', PREY, 1, pc.prey ? [pc.prey] : [], pc.prey ? 'Change how you hunt' : 'Pick how you hunt', 'What you learned about fighting.')], picked(PREY, [pc.prey]) || 'Not picked yet');
-  Object.keys(given).forEach(function(n) { if (given[n] !== 'free') add(given[n], n, 1, 'long', [], 'Once a day without a slot'); });
+  deedPowers(pc, add);
+  Object.keys(given).forEach(function(n) { if (/^born/.test(given[n])) add(given[n], n, 1, 'long', [], 'Once a day without a slot'); });
   if (/half-?orc/.test(race)) add('endure', 'Relentless Endurance', 1, 'long', []);
   var die = HIT_DIE[cls] || 8, con = mod('con');
-  add('hd', 'Hit Dice', lv, 'half', [{ id: 'hd', cost: 'free', ask: 'dice', peace: true, die: die, con: con, name: 'Rest and heal', text: 'Each is a d' + die + signedOrNot(con) + '. Roll them on a short rest.' }]);
+  var song = songFor(pc);
+  add('hd', 'Hit Dice', lv, 'half', [{ id: 'hd', song: song || undefined, cost: 'free', ask: 'dice', peace: true, die: die, con: con, name: 'Rest and heal', text: 'Each is a d' + die + signedOrNot(con) + '. Roll them on a short rest.' }]);
   return out;
 }
 function signedOrNot(n) { return n ? (n > 0 ? '+' : '-') + Math.abs(n) : ''; }
@@ -97,6 +99,7 @@ function restPowers(rest) {
       if (p.key === 'hd') s = rest === 'long' ? Math.max(0, s - Math.max(1, Math.floor(p.max / 2))) : s; else if (rest === 'long' || p.per === 'short') s = 0;
       if (s) now[p.key] = s;
     });
+    if (rest === 'short' && now.sorcery && knows(pc, 'Sorcerous Restoration')) now.sorcery = Math.max(0, now.sorcery - 4);
     pc.spent = now;
   });
 }
@@ -114,7 +117,7 @@ function processUsePower(req) {
   if (w.bend || w.spell) return; // those arrive as castSpell
   if (w.ask === 'pick') {
     var chose = (Array.isArray(req.picks) ? req.picks : []).filter(function(k, i, all) { return w.picks.some(function(x) { return x.id === k; }) && all.indexOf(k) === i; }).slice(0, w.count); if (!chose.length) return;
-    if (w.id === 'learn') pc.bends = chose; else if (w.id === 'pacts') pc.pacts = chose; else if (w.id === 'prey') pc.prey = chose[0]; else if (!breathSpell(Object.assign({}, pc, { dragon: chose[0] }))) pc.dragon = chose[0];
+    if (w.id === 'learn') pc.bends = chose; else if (w.id === 'pacts') pc.pacts = chose; else if (w.id === 'prey') pc.prey = chose[0]; else if (w.deed) deedPick(pc, w.id, chose[0]); else if (!breathSpell(Object.assign({}, pc, { dragon: chose[0] }))) pc.dragon = chose[0];
     else { var before = DRAGONS[dragonOf(pc)]; pc.resist = (pc.resist || []).filter(function(r) { return !before || r !== before[0]; }).concat([DRAGONS[chose[0]][0]]); pc.dragon = chose[0]; recomputePcCombat(pc); }
     showToast(pc.name + ' picked ' + sayNames(chose.map(function(k) { return low(w.picks.find(function(x) { return x.id === k; }).name); })), 'success'); done(); return;
   }
@@ -132,17 +135,18 @@ function processUsePower(req) {
   if (plain) { if (c && processToggleFeature({ combatantId: c.id, feature: plain }, 'bonus')) { spendUse(pc, p.key, n); done(); } else if (!c) no('Only in a fight'); return; }
   var friend = w.ask === 'friend' ? party.find(function(x) { return x.id === req.target; }) : null, fc = friend && combatants.find(function(x) { return x.type === 'ally' && x.name === friend.name; }), foe = w.ask === 'foe' ? combatants.find(function(x) { return x.id === req.target && x.type !== 'ally' && x.hp > 0; }) : null;
   if (w.ask === 'friend' && !friend || w.ask === 'foe' && !foe) return;
-  var tooFar = function(t) { return combatActive && c && t && t !== c && mapState.tokens && mapState.tokens[c.id] && mapState.tokens[t.id] && gapFt(mapState.tokens[c.id], mapState.tokens[t.id]) > 5; };
-  if (tooFar(fc) || tooFar(foe)) { no('You need to be next to them'); return; }
+  var tooFar = function(t) { return combatActive && c && t && t !== c && mapState.tokens && mapState.tokens[c.id] && mapState.tokens[t.id] && gapFt(mapState.tokens[c.id], mapState.tokens[t.id]) > (w.ft || 5); };
+  if (tooFar(fc) || tooFar(foe)) { no(w.ft ? 'That\'s too far away' : 'You need to be next to them'); return; }
   if (fc && fc.isDead) { no(friend.name + ' is dead'); return; }
   if (w.id === 'beast' && !canBecome(pc, req.beast)) { no('You can\'t become that yet'); return; }
   if (w.id === 'turn' && !turnable(pc, c).length) { no('Nothing within 30 ft fears a holy symbol, so you still have it'); return; }
   snapshotBeforeAction(pc.name + '\'s ' + (w.id === 'note' || w.id === 'hd' || w.id === 'beast' ? p.name : w.name));
   if (combatActive && c && w.cost !== 'free') spendActionFor(c, w.cost);
   var say = function(t, detail) { logCombat(t, 'heal', detail || ''); showToast(t, 'success'); };
-  if (w.id === 'heal') { var got = healHero(friend, n); if (!got) { undoLastSilently(); no(friend.name + ' isn\'t hurt'); return; } n = got; say(pc.name + ' laid hands on ' + (friend === pc ? 'their own wounds' : friend.name) + ' and healed ' + got); }
+  if (w.deed) { if (doDeed(pc, c, w, foe, req, say, no) === false) return; }
+  else if (w.id === 'heal') { var got = healHero(friend, n); if (!got) { undoLastSilently(); no(friend.name + ' isn\'t hurt'); return; } n = got; say(pc.name + ' laid hands on ' + (friend === pc ? 'their own wounds' : friend.name) + ' and healed ' + got); }
   else if (w.id === 'cure') { if (fc) { fc.conditions = (fc.conditions || []).filter(function(x) { return x !== 'Poisoned' && x !== 'Diseased'; }); if (fc.condMeta) delete fc.condMeta.Poisoned; } say(pc.name + ' cured ' + (friend === pc ? 'themselves' : friend.name)); }
-  else if (w.id === 'hd') { var each = Math.max(0, Math.min(n * w.die, parseInt(req.roll, 10) || 0)) + n * w.con, up = healHero(pc, Math.max(0, each)); say(pc.name + ' rested and healed ' + up, n + ' Hit ' + (n > 1 ? 'Dice' : 'Die')); }
+  else if (w.id === 'hd') { var each = Math.max(0, Math.min(n * w.die, parseInt(req.roll, 10) || 0) + (w.song ? Math.max(0, Math.min(w.song.die, parseInt(req.song, 10) || 0)) : 0)) + n * w.con, up = healHero(pc, Math.max(0, each)); if (w.song && req.song) pc.sang = restAsk.id; say(pc.name + ' rested and healed ' + up + (w.song && req.song ? ', to ' + (w.song.by === pc.name ? 'their own' : w.song.by + '\'s') + ' music' : ''), n + ' Hit ' + (n > 1 ? 'Dice' : 'Die')); }
   else if (w.id === 'slot') { var s = (pc.spellSlots || [])[level - 1]; if (!s || !s.used) { undoLastSilently(); no('You have no spent level ' + level + ' slot'); return; } s.used--; say(pc.name + ' turned sorcery points into a level ' + level + ' slot'); }
   else if (w.id === 'recover') { var left = Math.ceil((parseInt(pc.level, 10) || 1) / 2), any = 0; for (var l = Math.min(5, left); l > 0; l--) { var sl = (pc.spellSlots || [])[l - 1]; while (sl && sl.used > 0 && left >= l) { sl.used--; left -= l; any++; } } if (!any) { undoLastSilently(); no('You haven\'t spent any slots yet'); return; } say(pc.name + ' got ' + any + ' spell slot' + (any > 1 ? 's' : '') + ' back'); }
   else if (w.id === 'flurry') { if (c) ensureTurnUsed(c).flurry = 2; say(pc.name + ' used Flurry of Blows'); }

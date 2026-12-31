@@ -193,7 +193,7 @@ function keenOf(c) {
 }
 function canSee(a, b) { return !murkBetween(mapState, mapState.tokens[a.id], mapState.tokens[b.id], keenOf(a)); }
 function magicEdges(a, t) { // [{ n, why }] for an attack
-  var out = [], w = fx(t, 'wards'), m = fx(a, 'missVs');
+  var out = [], w = fx(t, 'wards') || t.type === 'ally' && knows(heroOf(t), 'Purity of Spirit') && { name: 'Purity of Spirit', effects: { wards: EVIL } }, m = fx(a, 'missVs');
   if (fx(t, 'foesDis')) out.push({ n: -1, why: fx(t, 'foesDis').name });
   if (w && kindOf(a) && w.effects.wards.indexOf(kindOf(a)) >= 0) out.push({ n: -1, why: w.name });
   if (m && m.effects.missVs === t.id) out.push({ n: -1, why: 'the curse' });

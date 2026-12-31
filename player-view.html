@@ -304,6 +304,8 @@ function closeOverlay() {
   openPrompt = null;
 }
 window.closeOv = closeOverlay;
+// This sheet only makes sense while it's your turn: renderRoot puts it away after that
+function forThisTurn() { const o = document.querySelector('.pv-overlay'); if (o && isMyTurn(latestData)) o.dataset.turn = '1'; }
 
 // A line above the tabs. It never blocks anything.
 let noteTimer = null;
@@ -331,6 +333,7 @@ function rollSheet(o) {
     dice.map(x => '<p class="sub plus">' + esc(x.name) + (x.once ? ', if you want it' : '') + ': roll a d' + x.die + (x.minus ? ' and take it off' : '') + '</p><div class="pad plus" style="grid-template-columns:repeat(' + ({ 4: 4, 8: 4, 10: 5 }[x.die] || 6) + ',1fr)" data-k="' + esc(x.key) + '">' + Array.from({ length: x.die }, (_, i) => '<button type="button" data-d="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>').join('') +
     '<p class="total" id="pv-total"></p><button type="button" class="b go wide" id="pv-roll-go" disabled>' + o.go + '</button>' +
     btns(...['<button type="button" class="b" id="pv-roll-auto">Roll it for me</button>', o.other ? '<button type="button" class="b" id="pv-roll-other">' + o.other.name + '</button>' : '', o.sticky ? '' : btn('Cancel', CLOSE)].filter(Boolean)) + (o.other ? '<p class="sub" style="margin-top:10px">' + o.other.says + '</p>' : ''), o.sticky);
+  if (o.kind === 'attack' && !o.sticky) forThisTurn();
   if (o.other) el('pv-roll-other').addEventListener('click', o.other.run);
   const pad = [...document.querySelectorAll('.pad:not(.plus) button')], go = el('pv-roll-go'), b = o.bonus || 0;
   const mark = v => pad.forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === v));
@@ -397,7 +400,7 @@ function chooseTarget(o) { // title, sub, who[], from, range, then(target)
     return { far, ft: ft || 0, foe: c.type === 'neutral' ? 0.5 : c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
-  onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
+  forThisTurn(); onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
 }
 function chooseMany(o) { // the same list, but tap up to o.max of them
   const d = latestData, from = o.from && whereIs(d, o.from), on = new Set(o.picked ? [String(o.picked.id)] : []);
@@ -420,11 +423,11 @@ function stopped(me) {
   return !can.ok;
 }
 
-function useAction(i) {
+function useAction(i, only) {
   const d = latestData; if (!d || !isMyTurn(d)) return;
   const me = myCombatant(d), a = pvActions(myPC(d))[i]; if (!a || stopped(me)) return;
   const heal = a.kind === 'heal';
-  chooseTarget({ title: esc(a.name), sub: heal ? 'Who do you heal?' : 'Who do you attack?', who: heal ? friendsOf(d) : foesOf(d, me), from: me, range: a.range || 5, then: t => {
+  chooseTarget({ title: esc(a.name), sub: heal ? 'Who do you heal?' : 'Who do you attack?', who: heal ? friendsOf(d) : foesOf(d, me).filter(c => !only || only.includes(c.id)), from: me, range: a.range || 5, then: t => {
     if (heal) { ask('action', { combatantId: me.id, targetId: t.id, action: a }); note(a.name + ' on ' + t.name); }
     else attackRoll(a, me, t);
   } });
@@ -580,6 +583,7 @@ function pvTurnOptions(d, kind) {
   pvActions(pc).forEach((a, i) => {
     if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = a.range || 5;
     if (a.flurry && tu.flurry > 0) { out.unshift({ group: 'Keep going', name: 'Unarmed strike', text: tu.flurry + ' left from Flurry of Blows. ' + attackText(a), run: () => useAction(i), why: can.ok ? '' : stop }); return; }
+    const x = tu.extra; if (x && a.fromItem && !!a.melee !== !!x.bow && !bonus && (!x.once || spent && !tu.attacksMade)) out.unshift({ group: 'Keep going', name: a.name, text: x.name + (x.once ? '. One more attack, on someone next to the first' : ', ' + x.ids.length + ' left') + '. ' + attackText(a), run: () => useAction(i, x.ids), why: can.ok ? '' : stop });
     add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
   });
   const rays = raysLeft(me);
@@ -640,7 +644,7 @@ window._pvTurnMenu = kind => {
   showOverlay(head(kind === 'bonus' ? 'Your bonus action' : 'Your action', gone ? esc(gone.why) + '. ' + (opts.some(o => !o.why) ? 'You can still do this.' : 'That\'s all for this turn.') : kind === 'bonus' ? 'One small extra thing this turn.' : 'The main thing you do this turn.') +
     (opts.length ? groups.map(g => '<p class="group">' + g + '</p>' + opts.filter(o => o.group === g).sort((a, b) => !!a.why - !!b.why).map(o => pick('data-do="' + opts.indexOf(o) + '"', esc(o.name), esc(o.why) || o.text, '', o.why)).join('')).join('')
       : gone ? '' : '<p class="sub">You have nothing that uses a bonus action. That\'s normal, most turns don\'t need one.</p>') + btn('Close', CLOSE, 'wide pv-do-close'));
-  onPick('do', i => { closeOverlay(); opts[i].run(); });
+  onPick('do', i => { closeOverlay(); opts[i].run(); }); forThisTurn();
 };
 function toggleFeature(f, asBonus) {
   const me = myCombatant(latestData);
@@ -664,7 +668,8 @@ function startPower(key, wayId) {
   else if (w.ask === 'pick') pickSome(w, picks => send({ picks }));
   else if (w.ask === 'amount') { showOverlay(head(esc(w.name), 'How many? You have ' + p.left + '.') + pad(Math.min(20, p.left)) + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
   else if (w.ask === 'slot') { const cost = [0, 2, 3, 5, 6, 7]; showOverlay(head(esc(w.name), 'Which level? You have ' + p.left + ' points.') + [1, 2, 3, 4, 5].map(l => ({ l, s: (pc.spellSlots || [])[l - 1] })).filter(x => x.s && x.s.max).map(x => pick('data-n="' + x.l + '"', 'Level ' + x.l, x.s.used ? cost[x.l] + ' points' : 'You still have them all', '', !x.s.used || p.left < cost[x.l])).join('') + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
-  else if (w.ask === 'foe') chooseTarget({ title: esc(w.name), sub: 'Who did you just hit?', who: (d.combatants || []).filter(c => c.type !== 'ally' && c.hp > 0 && !c.hidden), from: me, range: 5, then: t => send({ target: t.id }) });
+  else if (w.ask === 'foe') chooseTarget({ title: esc(w.name), sub: esc(w.who || (w.ft > 15 ? 'Who?' : 'Who did you just hit?')), who: (d.combatants || []).filter(c => c.type !== 'ally' && c.hp > 0 && !c.hidden), from: me, range: w.ft || 5, then: t => send({ target: t.id }) });
+  else if (w.ask === 'roll') amountSheet({ title: esc(w.name), sub: 'Roll <b>' + w.die.replace('1d100', 'percentile dice') + '</b> and type what they show.', go: w.go, auto: inp => { inp.value = rollDice(w.die); }, send: roll => send({ roll }) });
   else if (w.ask === 'friend') {
     const state = f => (d.combatants || []).find(c => c.type === 'ally' && c.name === f.name) || { hp: typeof f.currentHp === 'number' ? f.currentHp : f.maxhp, maxHp: f.maxhp };
     const at = me && d.combatActive && whereIs(d, me), far = f => { const c = state(f), y = at && c.id && whereIs(d, c); return !!y && f.id !== pc.id && gapFt(at, y) > 5; };
@@ -694,7 +699,7 @@ function hitDice(pc, p, w, send) {
   const c = myCombatant(latestData), hp = c ? c.hp : typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, most = c ? c.maxHp : pc.maxhp;
   if (hp >= most || !p.left) { showOverlay(head('Hit Dice', p.left ? 'You\'re not hurt, so there\'s nothing to heal.' : 'None left. Half come back after a long rest.') + btn('Close', CLOSE, 'wide')); return; }
   showOverlay(head('Short rest', 'You\'re at ' + hp + ' of ' + most + ' HP. Each d' + w.die + ' you roll heals that much' + (w.con ? ' ' + (w.con > 0 ? 'plus ' : 'minus ') + Math.abs(w.con) : '') + '. How many will you roll? You have ' + p.left + '.') + '<div class="pad">' + Array.from({ length: Math.min(10, p.left) }, (_, i) => '<button type="button" data-n="' + (i + 1) + '">' + (i + 1) + '</button>').join('') + '</div>' + btn('Keep them for later', CLOSE, 'wide'));
-  onPick('n', n => amountSheet({ title: 'Roll ' + n + 'd' + w.die, sub: 'Type what you rolled.' + (w.con ? ' Constitution (' + fmtMod(n * w.con) + ') is added for you.' : ''), go: 'Heal', auto: inp => { inp.value = rollDice(n + 'd' + w.die); }, send: roll => send({ n: +n, roll }) }));
+  onPick('n', n => amountSheet({ title: 'Roll ' + n + 'd' + w.die + (w.song ? ' and 1d' + w.song.die : ''), parts: w.song ? [{ dice: n + 'd' + w.die, label: 'Your Hit Dice' }, { dice: '1d' + w.song.die, label: (w.song.by === pc.name ? 'Your' : w.song.by + '\'s') + ' Song of Rest' }] : [], sub: 'Type what you rolled.' + (w.con ? ' Constitution (' + fmtMod(n * w.con) + ') is added for you.' : ''), go: 'Heal', auto: inp => { inp.value = rollDice(n + 'd' + w.die); }, send: (roll, more) => send({ n: +n, roll, song: more && more[0] }) }));
 }
 window._pvChoose = startPower;
 window._pvPowerUse = key => {
@@ -1051,7 +1056,7 @@ function owedPrompts(d) {
   add('check', d.pendingCheck, 'combatantId', showCheckPrompt);
   // "Roll initiative!" The hero may not be in the turn order yet, so this one goes by character
   const pk = d.pendingCounter; if (pk) (pk.heroes || []).forEach(h => add('counter', { id: pk.id, caster: pk.caster, spell: pk.spell, who: h.id }, 'who', showCounterPrompt));
-  const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, ready: lv.ready, when: lv.when, who: h.id }, 'who', showLeavePrompt));
+  const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, ready: lv.ready, when: lv.when, back: lv.back, who: h.id }, 'who', showLeavePrompt));
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
   if (mine && isMyTurn(d) && mine.hp <= 0 && !mine.isDead && !(mine.conditions || []).includes('Stable')) add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, who: mine.id }, 'who', showDeathPrompt);
@@ -1084,7 +1089,7 @@ function showLeavePrompt(lv, who) {
   const pc = (latestData.party || []).find(p => p.name === who.name), t = (latestData.combatants || []).find(c => c.id === lv.moverId) || { name: lv.mover, conditions: [] };
   const mine = (pc && !who.owner ? pvActions(pc) : who.actions || []).filter(a => a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.dice && swingReach(a) >= 5);
   const go = () => answer('swing', it => ({ askId: it.id }));
-  showOverlay(head(forWho(who) + esc(lv.mover) + ' is getting away', 'You can hit it once before it\'s gone. That costs your reaction.') +
+  showOverlay(head(forWho(who) + esc(lv.mover) + (lv.back ? ' hit you' : ' is getting away'), (lv.back ? 'You can swing right back.' : 'You can hit it once before it\'s gone.') + ' That costs your reaction.') +
     mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(a.damageType || ''))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
   onPick('swing', i => {
     const a = mine[+i], ctx = pvAttackContext(who, t, Object.assign({}, a, { range: 5 })), asked = openPrompt;
@@ -1294,6 +1299,7 @@ let lastXP = {}; // to say "You got 112 XP"
 function renderRoot(d) {
   latestData = d;
   const party = d.party || [], root = el('pv-root');
+  if (!openPrompt && !isMyTurn(d) && document.querySelector('.pv-overlay[data-turn]')) { closeOverlay(); if (d.combatActive) note('Your turn is over'); }
   if (tableMode && party.length) {
     const cur = d.combatActive && (d.combatants || [])[d.currentTurn], hero = (cur && party.find(p => p.name === cur.name || p.name === cur.owner)) || myPC(d) || party[0];
     selectedPcId = String(hero.id);
@@ -1355,7 +1361,7 @@ function turnBar(d) {
     const tu = me.turnUsed || {}, left = pvMoveLeft(d, me), can = pvCanAct(me).ok, acts = can ? pvMaxActions(me) - pvActionsUsed(me) : 0, no = can ? 'used' : 'can\'t', done = acts <= 0 && (tu.bonus || !can) && left <= 0;
     const chip = (kind, name, small, spent) => '<button type="button" class="turn-chip' + (spent ? ' spent' : '') + '" onclick="_pvTurnMenu(\'' + kind + '\')"><b>' + name + '</b><small>' + small + '</small></button>';
     return '<div class="turn">' + (tableMode ? '' : '<div class="turn-word">Your turn<span>Round ' + (d.currentRound || 1) + '</span></div>') + '<div class="turn-chips">' +
-      chip('action', 'Action', raysLeft(me) && can ? raysLeft(me).left + ' more ray' + (raysLeft(me).left > 1 ? 's' : '') : acts > 0 ? (tu.attacksMade > 0 && pvActionsUsed(me) < 1 ? 'attack again' : acts > 1 ? acts + ' left' : 'ready') : no, acts <= 0 && !raysLeft(me)) + chip('bonus', 'Bonus', can && !tu.bonus ? 'ready' : no, tu.bonus || !can) + chip('move', 'Move', left > 0 ? left + ' ft' : pvSpeedNow(d, me) > 0 ? 'used' : 'can\'t', left <= 0) +
+      chip('action', 'Action', raysLeft(me) && can ? raysLeft(me).left + ' more ray' + (raysLeft(me).left > 1 ? 's' : '') : acts > 0 ? (tu.attacksMade > 0 && pvActionsUsed(me) < 1 ? 'attack again' : acts > 1 ? acts + ' left' : 'ready') : tu.extra && can ? 'attack again' : no, acts <= 0 && !raysLeft(me) && !tu.extra) + chip('bonus', 'Bonus', can && !tu.bonus ? 'ready' : no, tu.bonus || !can) + chip('move', 'Move', left > 0 ? left + ' ft' : pvSpeedNow(d, me) > 0 ? 'used' : 'can\'t', left <= 0) +
       '<button type="button" class="turn-chip end' + (done ? ' go' : '') + '" onclick="_pvEndTurn()"><b>End turn</b></button></div></div>';
   }
   if (tableMode) return '';
