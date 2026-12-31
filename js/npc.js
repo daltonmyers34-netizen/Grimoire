@@ -61,6 +61,7 @@ function addToInitiativeFromNPC(id, side) {
 
 function deleteNPC(id) {
   const n = npcs.find(x => x.id === id); if (!n || !isSure('Delete ' + (n.name || 'this person') + '?', 'Delete', function() { deleteNPC(id); })) return;
+  if (n.big === 'own' && window.dropPicture) window.dropPicture('folk-' + id);
   npcs = npcs.filter(x => x.id !== id); if (telling && telling.who === id) telling = null;
   closeNPCDetailBtn();
   renderNPCs();

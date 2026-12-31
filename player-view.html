@@ -1696,17 +1696,32 @@ function renderParty(d, pc) {
 }
 // Who was that innkeeper again? Everybody the party has met, and what the players wrote about them
 let folkQuery = '', folkAll = false;
-const person = p => ({ name: p.name, portrait: p.pic });
+const drawn = {}, person = p => ({ name: p.name, portrait: p.pic || drawn[p.id + JSON.stringify(p.avatar)] || '' });
+// The newest come with their picture; whoever they met long ago is drawn here, when looked at
+let drawing = false;
+async function drawFolk() {
+  if (drawing || !latestData) return; drawing = true; let m = null;
+  try {
+    for (;;) {
+      const at = [...document.querySelectorAll('[data-folk]')].find(e => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }); if (!at) break; const p = (latestData.people || []).find(x => x.id === +at.dataset.folk); if (!p || !p.avatar) { at.removeAttribute('data-folk'); continue; }
+      const key = p.id + JSON.stringify(p.avatar); m = m || await import('./js/world3d/creator.js'); if (!drawn[key]) drawn[key] = await m.headShot(cleanAvatar(p.avatar), 112);
+      document.querySelectorAll('[data-folk="' + p.id + '"]').forEach(e => { const px = parseInt(e.firstChild.style.width); e.innerHTML = face(person(p), px); e.removeAttribute('data-folk'); }); await new Promise(r => setTimeout(r, 30));
+    }
+  } catch (e) { console.warn('faces', e); document.querySelectorAll('[data-folk]').forEach(x => x.removeAttribute('data-folk')); }
+  if (m) m.headShotDone(); drawing = false;
+}
+const folkFace = (p, px) => { const u = person(p), wait = !u.portrait && p.avatar; if (wait) setTimeout(drawFolk, 60); return '<span class="folk-pic"' + (wait ? ' data-folk="' + p.id + '"' : '') + '>' + face(u, px) + '</span>'; };
+addEventListener('scroll', () => { if (document.querySelector('[data-folk]')) drawFolk(); }, { passive: true, capture: true });
 // A name they know, wherever it turns up: a shop, a quest
 const metBy = (d, name) => (d.people || []).find(p => p.name === name);
-const metLine = (d, name, says) => { const p = metBy(d, name); return p ? '<button type="button" class="met" onclick="_pvPerson(' + p.id + ')">' + face(person(p), 34) + '<span>' + says + esc(p.name) + '</span></button>' : ''; };
+const metLine = (d, name, says) => { const p = metBy(d, name); return p ? '<button type="button" class="met" onclick="_pvPerson(' + p.id + ')">' + folkFace(p, 34) + '<span>' + says + esc(p.name) + '</span></button>' : ''; };
 const folkRows = d => { const l = (d.people || []).filter(p => low([p.name, p.as, p.look, p.note].join(' ')).includes(low(folkQuery))), few = folkQuery || folkAll ? l : l.slice(0, 7);
-  return few.map(p => '<button type="button" class="row" onclick="_pvPerson(' + p.id + ')">' + face(person(p), 46) + '<span class="grow"><b class="name">' + esc(p.name) + '</b>' + (p.as ? '<small>' + esc(p.as) + '</small>' : '') + (p.note ? '<small class="folk-note">' + esc(p.note) + '</small>' : '') + '</span></button>').join('') + (l.length > few.length ? btn('Show all ' + l.length, '_pvFolkAll()', 'wide') : '') || '<p class="empty">Nobody by that name.</p>'; };
+  return few.map(p => '<button type="button" class="row" onclick="_pvPerson(' + p.id + ')">' + folkFace(p, 46) + '<span class="grow"><b class="name">' + esc(p.name) + '</b>' + (p.as ? '<small>' + esc(p.as) + '</small>' : '') + (p.note ? '<small class="folk-note">' + esc(p.note) + '</small>' : '') + '</span></button>').join('') + (l.length > few.length ? btn('Show all ' + l.length, '_pvFolkAll()', 'wide') : '') || '<p class="empty">Nobody by that name.</p>'; };
 window._pvFolkSearch = v => { folkQuery = v || ''; el('pv-folk-list').innerHTML = folkRows(latestData); };
 window._pvFolkAll = () => { folkAll = true; el('pv-folk-list').innerHTML = folkRows(latestData); };
 window._pvPerson = (id, fresh) => {
   const p = (latestData.people || []).find(x => x.id === id); if (!p) return;
-  showOverlay((fresh ? '<p class="dim" style="text-align:center;">You meet</p>' : '') + '<div class="folk">' + face(person(p), 128) + '<h2 class="name">' + esc(p.name) + '</h2>' + (p.as ? '<p class="dim">' + esc(p.as) + '</p>' : '') + '</div>' + (p.look ? '<p class="msg" style="margin-bottom:16px;">' + esc(p.look) + '</p>' : '') +
+  showOverlay((fresh ? '<p class="dim" style="text-align:center;">You meet</p>' : '') + '<div class="folk">' + folkFace(p, 128) + '<h2 class="name">' + esc(p.name) + '</h2>' + (p.as ? '<p class="dim">' + esc(p.as) + '</p>' : '') + '</div>' + (p.look ? '<p class="msg" style="margin-bottom:16px;">' + esc(p.look) + '</p>' : '') +
     '<label class="folk-say" for="pv-folk-note">What you know about them<small>Everyone can write here</small></label><textarea id="pv-folk-note" rows="3" maxlength="2000">' + esc(p.note) + '</textarea>' + btn('Done', '_pvPersonDone(' + id + ')', 'wide use'));
 };
 window._pvPersonDone = async id => {

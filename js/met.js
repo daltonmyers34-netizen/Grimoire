@@ -5,8 +5,9 @@
 // the DM has checked, so a spy sent out as a cook stays a cook. n.known is what the players wrote.
 // The face is the 3D figure's own (n.look, or worked out by folkLook), or a picture (n.own).
 // ============================================================
-var MET_ROOM = 110000; // letters of picture the phones' snapshot can spare for faces
-var MET_FACES = 60;    // how many faces the campaign keeps; older ones are drawn again when needed
+var MET_ROOM = 60000; // letters of picture the phones' snapshot can spare: it goes out again with every move
+var MET_FACES = 12;   // drawn faces kept and sent, newest first. Phones draw the older ones themselves
+var folkBig = {};     // id -> an uploaded picture at full size (own cloud document, pic-folk-<id>)
 var folkFaces = {};    // id -> { key, url }, drawn on this computer
 var _faceQueue = [], _faceBusy = false, _whoTimer = null;
 
@@ -42,8 +43,16 @@ function folkLook(n) {
 }
 function faceKey(n) { return JSON.stringify(folkLook(n)); }
 function faceNow(n) { if (n.face) return n.face; var f = folkFaces[n.id]; return f && f.key === faceKey(n) ? f.url : ''; }
-function faceHTML(n, px) { var u = faceNow(n); if (!u) drawFace(n); return '<span class="folk-face" data-face="' + n.id + '" style="width:' + px + 'px;height:' + px + 'px;' + (u ? 'background-image:url(' + u + ')' : '') + '">' + (u ? '' : esc(String(n.name || '?').charAt(0).toUpperCase())) + '</span>'; }
-// Drawn one after the other, whenever somebody's face is about to be seen
+function faceHTML(n, px) { var u = faceNow(n); if (!u) lookForFaces(); return '<span class="folk-face" data-face="' + n.id + '" style="width:' + px + 'px;height:' + px + 'px;' + (u ? 'background-image:url(' + u + ')' : '') + '">' + (u ? '' : esc(String(n.name || '?').charAt(0).toUpperCase())) + '</span>'; }
+// Only the faces on the screen are drawn, one after the other, so a page of a hundred people opens at once
+var _faceEye = null, _faceLook = null;
+function lookForFaces() {
+  if (_faceLook) return; _faceLook = setTimeout(function() {
+    _faceLook = null; if (!window.IntersectionObserver) return;
+    if (!_faceEye) _faceEye = new IntersectionObserver(function(l) { l.forEach(function(e) { if (!e.isIntersecting) return; _faceEye.unobserve(e.target); var n = personById(+e.target.dataset.face); if (n) drawFace(n); }); });
+    document.querySelectorAll('.folk-face[data-face]').forEach(function(e) { if (!e.style.backgroundImage) _faceEye.observe(e); });
+  }, 0);
+}
 function drawFace(n) {
   return new Promise(function(done) {
     var had = faceNow(n); if (had) { done(had); return; }
@@ -56,7 +65,7 @@ async function nextFace() {
   while (_faceQueue.length) {
     var j = _faceQueue.shift(), n = personById(j.id), url = n ? faceNow(n) : '';
     if (n && !url && m) try { url = await m.headShot(folkLook(n), 112); folkFaces[n.id] = { key: faceKey(n), url: url }; showFace(n.id, url); } catch (e) { console.warn('face', e); m = null; }
-    j.done(url || '');
+    j.done(url || ''); await new Promise(function(r) { setTimeout(r, 12); }); // let the page breathe
   }
   if (m) m.headShotDone(); _faceBusy = false; if (_faceQueue.length) nextFace();
 }
@@ -69,11 +78,17 @@ function npcSearch() { var e = document.getElementById('npc-search'); return e ?
 function designFolk(id) {
   var n = personById(id); if (!n) return;
   import('./world3d/creator.js').then(function(m) {
-    return m.openCreator({ pc: { name: n.name, race: n.race, avatar: folkLook(n) }, onSave: function(av) { n.look = cleanAvatar(av); delete n.own; delete n.face; lookChanged(n); } });
+    return m.openCreator({ pc: { name: n.name, race: n.race, avatar: folkLook(n) }, onSave: function(av) { n.look = cleanAvatar(av); if (n.big === 'own' && window.dropPicture) window.dropPicture('folk-' + n.id); delete n.own; delete n.big; delete n.face; lookChanged(n); } });
   }).catch(function(e) { console.error(e); showToast('Couldn\'t open the 3D look editor. Check your connection.', 'warn'); });
 }
 function folkPicture(id, file) {
-  shrinkPicture(file, 320, 19000, function(url) { var n = personById(id); if (!n || !cleanFace(url)) { showToast('That picture didn\'t work. Try another one.', 'warn'); return; } n.face = url; n.own = true; showFace(id, url); renderNPCs(npcSearch()); if (window.cloudSave) window.cloudSave(); });
+  shrinkPicture(file, 128, 6000, function(url) {
+    var n = personById(id); if (!n || !cleanFace(url)) { showToast('That picture didn\'t work. Try another one.', 'warn'); return; }
+    n.face = url; n.own = true; delete n.big; showFace(id, url); renderNPCs(npcSearch()); if (window.cloudSave) window.cloudSave();
+    shrinkPicture(file, 640, 120000, async function(big) { // for the TV
+      folkBig[id] = big; try { var link = window.uploadToStorage ? await window.uploadToStorage(big, 'people/' + id + '.jpg') : null; if (!link && window.storePicture) { await window.storePicture('folk-' + id, big); link = 'own'; } if (link) { n.big = link; if (window.cloudSave) window.cloudSave(); } } catch (e) { console.warn('picture', e); }
+    });
+  });
 }
 
 // ── Meeting them ─────────────────────────────────────────────
@@ -93,7 +108,7 @@ async function meetNow(id) {
   var had = n.met, b = document.getElementById('meet-go'); n.met = { name: name, as: v('as'), look: v('look'), at: had ? had.at : Date.now() };
   if (name !== (had ? had.name : n.name)) combatants.forEach(function(c) { if (c.name === (had ? had.name : n.name) && !(c.type === 'ally' && isHero(c.name))) c.name = name; });
   b.disabled = true; var u = await drawFace(n); if (!n.met) return; if (u) n.face = u;
-  npcs.filter(function(x) { return x.met && x.face; }).sort(function(x, y) { return y.met.at - x.met.at; }).slice(MET_FACES).forEach(function(x) { delete x.face; });
+  npcs.filter(function(x) { return x.met && x.face && !x.own; }).sort(function(x, y) { return y.met.at - x.met.at; }).slice(MET_FACES).forEach(function(x) { delete x.face; });
   if (!had) n.met.beat = remember('met', { who: name, as: n.met.as }).id;
   else story.beats.forEach(function(x) { if (x.id === n.met.beat) { x.who = name; x.as = n.met.as; } });
   if (had) n.met.beat = had.beat;
@@ -108,16 +123,17 @@ function metChanged() { renderNPCs(npcSearch()); renderCombatants(); renderMap()
 // They step up in front of everybody for a moment, then the table is back
 function personOnTV(id) {
   clearTimeout(_whoTimer); var n = personById(id); if (!n || !n.met || !tvConnected()) return;
+  if (n.own && !folkBig[id] && n.big) { if (n.big !== 'own') folkBig[id] = n.big; else if (window.loadPicture) { window.loadPicture('folk-' + id).then(function(p) { folkBig[id] = p || n.face; personOnTV(id); }, function() { folkBig[id] = n.face; personOnTV(id); }); return; } }
   var mine = telling = { id: uniqueId(), who: id }; if (window.cloudSaveNow) window.cloudSaveNow();
   _whoTimer = setTimeout(function() { if (telling === mine) { telling = null; if (window.cloudSaveNow) window.cloudSaveNow(); } }, 11000);
 }
 
 // ── What goes out ────────────────────────────────────────────
-function publicPeople() {
+function publicPeople(forTV) {
   var room = MET_ROOM, up = telling && telling.who;
   return npcs.filter(function(n) { return n.met; }).sort(function(a, b) { return b.met.at - a.met.at; }).map(function(n) {
     var pic = n.face || ''; if (pic.length > room) pic = ''; else room -= pic.length;
-    var out = { id: n.id, name: n.met.name, as: n.met.as, look: n.met.look, at: n.met.at, note: n.known || '', pic: pic }; if (n.id === up && !n.own) out.avatar = folkLook(n); return out;
+    var out = { id: n.id, name: n.met.name, as: n.met.as, look: n.met.look, at: n.met.at, note: n.known || '', pic: pic }; if (!n.own && (!pic || n.id === up)) out.avatar = folkLook(n); if (forTV && n.own && folkBig[n.id]) out.pic = folkBig[n.id]; return out;
   });
 }
 // Somebody of yours standing on the table: same face there as on the phones
