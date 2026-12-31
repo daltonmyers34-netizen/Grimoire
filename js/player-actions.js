@@ -959,7 +959,7 @@ function undoLastAction() {
   var s = JSON.parse(step.data);
   combatants = s.combatants.filter(function(c) { return !c.passing; }); round = s.round; currentTurn = s.currentTurn; combatActive = s.combatActive;
   if (s.map) mapState = s.map; else { mapState.tokens = s.tokens; mapState.props = s.props; }
-  if (s.scenes) sceneUnmark(s.scenes);
+  if (s.scenes) sceneUnmark(s.scenes); if (step.flag) sceneFlagBack(step.flag);
   // Journals may have been written since: keep the newer text
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
   party = s.party; battlefieldLoot = s.loot; pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;

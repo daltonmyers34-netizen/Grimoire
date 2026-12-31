@@ -220,12 +220,24 @@ async function sceneGo(id) {
   snapshotBeforeAction((stay ? 'bringing in ' : 'going to ') + sceneTitle(s), true);
   if (stay) sceneArrive(s);
   else if (!back) { sceneStow(s); if (combatActive) closeFight(); sceneSet(s, sm, pic); }
-  tonight.at = id; s.been = true; sceneOpen = true; scenesFit();
+  tonight.at = id; s.been = true; sceneOpen = true; scenesFit(); if (!stay && !back) sceneFlag(s);
   finishRosterChange(); renderDirector(); stageRefresh(true); mapSyncControls();
   if (!stay && !back && s.name) logCombat(s.name, 'round');
   renderTonight(); switchTab('initiative'); playSide('order'); renderSceneBar();
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
+// A scene named after a place on the world map is that place: going there moves the party's flag
+function sceneNamed(name) { return tonight.list.find(function(s) { return s.map !== 'stay' && s.name && low(s.name) === low(name); }); }
+function sceneFlag(s) {
+  var p = s.name && (worldMap.pins || []).find(function(q) { return low(q.name) === low(s.name); }), step = undoStack[undoStack.length - 1]; if (!p || worldMap.at === p.id) return;
+  if (step) step.flag = { at: worldMap.at || null, party: worldMap.party || null, pin: p.id, hidden: !!p.hidden };
+  moveParty(p);
+}
+function sceneFlagBack(f) { // only if it still stands where the scene put it
+  var p = pinById(f.pin); if (!p || worldMap.at !== p.id) return;
+  worldMap.at = f.at; worldMap.party = f.party; p.hidden = f.hidden; renderWorldMapTab();
+}
+function planAt(name) { switchTab('tonight'); var i = document.getElementById('tonight-new'); i.value = name + ': '; i.focus(); scenePeek(); }
 function sceneArrive(s) {
   s.foes.forEach(function(f) {
     var db = knownMonster(f.name) || {}, mine = f.c || (db.hp ? {} : (combatants.concat.apply([], battlePresets.map(function(p) { return p.combatants; })).find(function(c) { return low(baseCreatureName(c.name)) === low(f.name); }) || {}));

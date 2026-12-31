@@ -58,6 +58,7 @@ function moveParty(p) {
 // ── One place ────────────────────────────────────────────────
 function openPin(id, at) {
   var p = id ? pinById(id) : { name: '', kind: 'town', note: '', x: at.x, y: at.y }; if (!p) return; var here = id && String(worldMap.at) === String(id);
+  var scene = id && sceneNamed(p.name); // planned under Tonight
   popup('pin-modal', 440, 1200, '<h3>' + (id ? esc(p.name) : 'A new place') + '</h3>' +
     '<form onsubmit="savePin(event,\'' + (id ? esc(id) : '') + '\',' + p.x + ',' + p.y + ')">' +
     '<div class="field-group"><label for="pin-name">Name</label><input id="pin-name" autocomplete="off" value="' + esc(p.name) + '"></div>' +
@@ -66,7 +67,7 @@ function openPin(id, at) {
     '<label class="st-check mt-3"><input type="checkbox" id="pin-seen"' + (p.hidden ? '' : ' checked') + '> Players can see it</label>' +
     '<div class="modal-btns"><button class="btn btn-gold grow">' + (id ? 'Save' : 'Add it') + '</button><button type="button" class="btn btn-ghost" onclick="shut(\'pin-modal\')">Cancel</button></div></form>' +
     (id ? '<div class="modal-sec"><div class="chips">' + (here ? '<span class="note">The party is here.</span>' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'pin-modal\');moveParty(pinById(\'' + esc(id) + '\'))">The party is here</button>') +
-      '<button class="btn btn-ghost btn-sm" onclick="pinNotes(\'' + esc(id) + '\')">Your notes on it</button><button class="btn btn-ghost btn-sm" onclick="pinBattle(\'' + esc(id) + '\')">Draw a battle map of it</button><button class="btn btn-ghost btn-sm" onclick="removePin(\'' + esc(id) + '\')">Remove</button></div></div>' : ''));
+      '<button class="btn btn-ghost btn-sm" onclick="pinNotes(\'' + esc(id) + '\')">Your notes on it</button>' + (scene ? '<button class="btn btn-ghost btn-sm" onclick="shut(\'pin-modal\');sceneGo(' + scene.id + ')">Go there now</button>' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'pin-modal\');planAt(pinById(\'' + esc(id) + '\').name)">Plan a scene here</button><button class="btn btn-ghost btn-sm" onclick="pinBattle(\'' + esc(id) + '\')">Draw a battle map of it</button>') + '<button class="btn btn-ghost btn-sm" onclick="removePin(\'' + esc(id) + '\')">Remove</button></div></div>' : ''));
   if (!id) document.getElementById('pin-name').focus();
 }
 function savePin(e, id, x, y) {
