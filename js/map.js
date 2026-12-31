@@ -169,6 +169,7 @@ function renderMap() {
   canvas.width = m.cols * m.cell;
   canvas.height = m.rows * m.cell;
   fitMapCanvas();
+  document.getElementById('picture-off').hidden = !m.bgImage;
   var ctx = canvas.getContext('2d');
 
   var s = m.place && liveScene();

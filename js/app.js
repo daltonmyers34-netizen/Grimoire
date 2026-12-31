@@ -163,7 +163,7 @@ function closePops() {
   document.querySelectorAll('[aria-expanded][onclick*="-pop"]').forEach(function(b) { b.setAttribute('aria-expanded', 'false'); });
 }
 document.addEventListener('click', function(e) {
-  if (e.target.closest('[onclick*="togglePop"], #dice-pop')) return;
+  if (e.target.closest('[onclick*="togglePop"], #clock-btn, #dice-pop')) return;
   closePops();
 });
 document.addEventListener('keydown', function(e) {

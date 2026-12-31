@@ -171,7 +171,7 @@ function dmOpenOffer() {
 }
 function offerAddItem() {
   var name = (document.getElementById('offer-item-name') || {}).value.trim();
-  if (!name) return;
+  if (!name) { document.getElementById('offer-item-name').focus(); return; }
   var slot = (typeof inferItemSlot === 'function') ? inferItemSlot(name) : 'gear';
   var price = parseInt((document.getElementById('offer-item-price') || {}).value) || itemValue({ name: name, slot: slot });
   var item = { id: uniqueId(), name: name, slot: slot, price: price, qty: 1 };

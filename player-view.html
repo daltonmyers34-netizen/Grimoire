@@ -310,7 +310,13 @@ async function sendPlayerRequest(payload) {
     return false;
   }
 }
-const ask = (type, extra) => sendPlayerRequest(Object.assign({ type, ts: Date.now() }, extra));
+// The button that sent it goes quiet until the answer redraws the page, so nobody presses twice
+let lastTap = null; document.addEventListener('click', e => { lastTap = { b: e.target.closest && e.target.closest('button'), at: Date.now() }; }, true);
+const ask = (type, extra) => {
+  const b = lastTap && Date.now() - lastTap.at < 400 && lastTap.b;
+  if (b && b.isConnected && !stuck()) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 4000); }
+  return sendPlayerRequest(Object.assign({ type, ts: Date.now() }, extra));
+};
 
 // ── Pop-ups ──────────────────────────────────────────────────
 // Sticky ones are questions the player still owes an answer to: a stray tap outside can't throw them away.
@@ -605,7 +611,7 @@ function openMapAttack(target) {
 }
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
 const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
-const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
+const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ', then ' + s.mix.dice + ' ' + s.mix.type + ' around them' : '') : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
   !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
 // ── Your turn: Action, Bonus and Move ────────────────────────
@@ -912,7 +918,7 @@ function fitPvMap(d) {
   if (!pvMapAuto || !box.clientWidth) return;
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
   const add = (x, y, r, w = r) => { x0 = Math.min(x0, x - w); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + 1 + w); y1 = Math.max(y1, y + 1 + r); };
-  (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, 1.5, Math.max(1.5, o.name.length * 0.19 - 0.4)); }); // room for the name too
+  (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, quiet(d) && o.type === 'ally' ? 3.5 : 1.5, Math.max(quiet(d) && o.type === 'ally' ? 3.5 : 1.5, o.name.length * 0.19 - 0.4)); }); // room for the name too, and between fights for a look around
   if (moveSelecting) { // the squares they can really get to, not everything behind the walls too
     const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id];
     if (p) { if (quiet(d)) add(p.x, p.y, 7); else for (const k in reachable(d, me)) { const [x, y] = k.split(','); add(+x, +y, 0.5); } }
@@ -1034,7 +1040,7 @@ function finishCast(s, slotLevel, targeting, target, many) {
   let extra, extraDice, mixRoll; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me ? me.id : undefined, pcId: pc.id, spell: s, choice: s.choice, slotLevel, roll, damageRoll, mixRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined }, targeting)); bending = null; note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
     if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
-    amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: s.mix ? 'Roll both and type the totals.' + (many > 1 ? ' One roll for all of them.' : '') : riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : s.name === 'Time Stop' ? 'how many more turns you get' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: s.mix ? [{ dice: s.dice + (up && s.upcastDice ? ' + ' + addDice(s.upcastDice, up) : ''), type: s.damageType }, { dice: s.mix.dice, type: s.mix.type }] : riders.length ? [{ dice: dbl(s.dice) + (up && s.upcastDice ? ' + ' + addDice(dbl(s.upcastDice), up) : ''), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { if (s.mix) mixRoll = more[0]; else extraDice = more; send(roll, v); }, auto: () => send(roll, null) });
+    amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: s.mix ? 'Roll both and type the totals.' + (many > 1 ? ' One roll for all of them.' : '') : riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : s.name === 'Time Stop' ? 'how many more turns you get' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: s.mix ? [{ dice: dbl(s.dice) + (up && s.upcastDice ? ' + ' + addDice(s.upcastDice, up) : ''), type: s.damageType }, { dice: s.mix.up && up ? s.mix.dice.replace(/^\d+/, n => +n + up * s.mix.up) : s.mix.dice, type: s.mix.type, label: s.mix.near ? 'Within ' + s.mix.near + ' ft of them, hit or miss' : '' }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : riders.length ? [{ dice: dbl(s.dice) + (up && s.upcastDice ? ' + ' + addDice(dbl(s.upcastDice), up) : ''), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { if (s.mix) mixRoll = more[0]; extraDice = s.mix ? more.slice(1) : more; send(roll, v); }, auto: () => send(roll, null) });
   };
   if (s.kind !== 'attack' || s.sure) { amount(null); return; }
   const ctx = target ? pvAttackContext(me, target, { name: s.name, range: s.range || 60 }) : { net: 0, notes: [] };
@@ -1454,7 +1460,7 @@ function turnBar(d) {
   }
   if (tableMode) return '';
   const cur = all[d.currentTurn], order = [];
-  for (let i = 1; i <= all.length; i++) { const c = all[(Math.max(0, d.currentTurn) + i) % all.length]; if (c.hp > 0 || downed(c)) order.push(c); }
+  for (let i = 1; i <= all.length; i++) { const c = all[(Math.max(0, d.currentTurn) + i) % all.length]; if (c.hp > 0 || c.type === 'ally' && downed(c)) order.push(c); }
   const at = order.findIndex(c => c.id === me.id);
   return '<button type="button" class="wait" onclick="_pvTab(\'map\')"><span>' + (cur ? '<span class="' + sideOf(cur) + '">' + esc(cur.name) + '</span>\'s turn' : 'Something stirs') + '</span>' + (at === 0 ? '<b>You\'re next</b>' : at > 0 ? '<span>You\'re up after ' + esc(order[at - 1].name) + '</span>' : '') + '</button>';
 }
@@ -1511,7 +1517,7 @@ function renderYou(d, pc) {
   const sh = pc.shape, own = (me && me.own) || { hp: pc.currentHp === undefined ? pc.maxhp : pc.currentHp, maxHp: pc.maxhp };
   if (sh) h += '<div class="strip"><span class="grow"><b>You\'re ' + (/^[aeiou]/i.test(sh.name) ? 'an ' : 'a ') + esc(low(sh.name)) + '</b><small>' + own.hp + ' of ' + own.maxHp + ' HP of your own underneath. ' + (sh.kind === 'wild' ? 'No spells until you change back.' : 'It ends when the caster stops concentrating.') + '</small></span>' + (sh.kind === 'wild' && (!d.combatActive || turn) ? '<button type="button" class="b" onclick="_pvChangeBack()">Change back</button>' : '') + '</div>';
   const acts = pvActions(pc);
-  if (acts.length) h += '<div class="sec"><h3>Attacks and actions</h3>' + acts.map((a, i) => row(esc(a.name) + (a.cost === 'bonus' ? ' <span class="dim">bonus</span>' : ''), attackText(a), turn && a.cost !== 'reaction' && free(a.cost), 'useAct(' + i + ')', a.kind === 'heal' ? 'Heal' : 'Attack')).join('') + '</div>';
+  if (acts.length) h += '<div class="sec"><h3>Attacks and actions</h3>' + acts.map((a, i) => row(esc(a.name) + (a.cost === 'bonus' ? ' <span class="dim">bonus</span>' : ''), attackText(a), turn && a.cost !== 'reaction' && (a.flurry && tu.flurry > 0 || free(a.cost) && !(a.after && !tu.attacked)), 'useAct(' + i + ')', a.kind === 'heal' ? 'Heal' : 'Attack')).join('') + '</div>';
   const spells = (pc.spells || []).map((s, i) => ({ s, i })), slots = (pc.spellSlots || []).map((s, i) => ({ s, lv: i + 1 })).filter(x => x.s.max > 0);
   if (spells.length) h += '<div class="sec"><h3>Spells' + (n.spellDC ? '<span>Save ' + n.spellDC + ', attack ' + fmtMod(n.spellHit) + '</span>' : '') + '</h3>' +
     (slots.length ? '<div class="slots">' + slots.map(x => '<span>Level ' + x.lv + ' ' + dots(x.s.max - x.s.used, x.s.max) + '</span>').join('') + '</div>' : '') +
@@ -1737,7 +1743,7 @@ window._pvEquip = (id, on, sure) => {
   const pc = myPC(latestData), it = itemById(id); if (!it) return;
   const same = on && it.spot ? (pc.inventory || []).filter(i => i.equipped && i.id !== id && i.spot && i.spot.key === it.spot.key) : [];
   if (!sure && same.length && same.length >= it.spot.max) { showOverlay(head('Swap?', 'You already have ' + esc(same[0].name) + ' on your ' + (SPOTS[it.spot.key] || 'body') + '.') + btns(btn('Keep it', CLOSE), btn('Swap to ' + esc(it.name), '_pvEquip(' + id + ',true,true)', 'go'))); return; }
-  closeOverlay(); ask('equipItem', { pcId: pc.id, itemId: id, equipped: on });
+  closeOverlay(); ask('equipItem', { pcId: pc.id, itemId: id, equipped: on }); if (sure) note('Swapping to ' + it.name);
 };
 function useItemReq(id) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), it = itemById(id); if (!it) return;

@@ -260,7 +260,7 @@
     </div></div>
     <div class="set-row"><span>Your own picture</span><div>
       <label class="btn btn-ghost btn-sm">Upload<input type="file" accept="image/*" hidden onchange="if(this.files[0])uploadBattleMapImage(this.files[0]);this.value='';"></label>
-      <button class="btn btn-ghost btn-sm" onclick="clearBattleMapImage()">Take it off</button>
+      <button class="btn btn-ghost btn-sm" id="picture-off" onclick="clearBattleMapImage()">Take it off</button>
     </div></div>
     <div class="set-row"><span>Ground and size</span><div>
       <select id="map-ground" aria-label="Ground" onchange="setMapGround(this.value)"></select>

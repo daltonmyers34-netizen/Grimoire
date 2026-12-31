@@ -2569,11 +2569,11 @@ function castReady(pc, s) {
   if (w.calm) { o.kind = 'buff'; o.dice = ''; } // casting it hurts nobody yet
   if (STAYS[n] && STAYS[n].mine && combatActive && combatants.some(function(x) { return x.name === pc.name && mapState.tokens[x.id]; })) delete o.again; // on the map it follows them and asks by itself
   if (w.does && !o.applyCondition) o.applyCondition = w.does;
-  if (w.mix) { o.mix = { dice: w.mix.dice, type: w.mix.type }; if (o.dice === w.mix.was && known) o.dice = known.dice; }
+  if (w.mix) { o.mix = { dice: w.mix.dice, type: w.mix.type }; if (w.mix.near) { o.mix.near = w.mix.near; o.aoeFt = 0; } if (w.mix.up) { o.mix.up = w.mix.up; o.upcastDice = ''; } if (o.dice === w.mix.was && known) o.dice = known.dice; }
   if (w.pool) { o.applyCondition = ''; o.damageType = ''; if (w.dice) { o.kind = 'save'; o.dice = w.dice; o.upcastDice = w.up; } }
   if (o.kind === 'buff' && !o.applyCondition && !SPELL_GIVES[n] && !SPELL_AIMS[known ? known.name : s.name]) o.free = true; // Light, Detect Magic: nobody to point it at
   if (SPELL_AIMS[known ? known.name : s.name] === 2) o.foe = true;
-  if (o.level > 0 && (!known || o.upcastDice || o.more || o.rays || SLOT_MATTERS.test(n))) o.grows = true; // the phone asks which slot
+  if (o.level > 0 && (!known || o.upcastDice || (o.mix && o.mix.up) || o.more || o.rays || SLOT_MATTERS.test(n))) o.grows = true; // the phone asks which slot
   return spellTraits(pc, o);
 }
 
@@ -2718,7 +2718,7 @@ function processCastSpell(req) {
   // One roll of the dice for everyone it catches
   var typed = parseInt(req.damageRoll) > 0, oneRoll = typed ? parseInt(req.damageRoll) : rollDiceExpr(dice).total;
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
-  var mix = spell.mix ? { amount: parseInt(req.mixRoll, 10) > 0 ? parseInt(req.mixRoll, 10) : rollDiceExpr(spell.mix.dice).total, type: spell.mix.type } : null;
+  var mix = spell.mix ? { amount: parseInt(req.mixRoll, 10) > 0 ? parseInt(req.mixRoll, 10) : rollDiceExpr(mixDice(spell.mix, extraLevels)).total, type: spell.mix.type } : null;
   var link = spell.concentration ? { caster: caster.name, spell: spell.name } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
   if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds, caster); targets = []; feed.at = null; }
   var diceMod = null, shared = {}; // Bless and the like, once for the whole spell
@@ -2854,6 +2854,11 @@ said.push({ t: t, hurt: def2.taken, saved: saved, tail: (def2.taken ? ' for ' + 
     finalizeSpell();
   }
   askHeroes();
+  // Ice Knife: the shard bursts, hit or miss
+  if (spell.mix && spell.mix.near && targets[0] && mapState.tokens[targets[0].id]) {
+    var burst = mapState.tokens[targets[0].id], close = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return p && (x.hp > 0 || downed(x)) && !outOfPlay(x) && gapFt(burst, p) <= spell.mix.near; });
+    if (close.length) askSaves(close, { name: spell.name, spell: true, dice: spell.mix.dice, damageType: mix.type, saveAbility: 'dex', saveDC: spellSaveDC(pc, spell) }, mix.amount, caster, burst);
+  }
 }
 
 // ============================================================

@@ -166,7 +166,7 @@ function renderStory() {
 function storySaved() { if (window.cloudSave) window.cloudSave(); }
 function forgetBeat(id) { story.beats = story.beats.filter(function(b) { return b.id !== id; }); storySaved(); renderStory(); }
 function addBeat(e) {
-  e.preventDefault(); var i = document.getElementById('beat-text'), t = i.value.trim(); if (!t) return;
+  e.preventDefault(); var i = document.getElementById('beat-text'), t = i.value.trim(); if (!t) { i.focus(); return; }
   i.blur(); remember('note', { text: t }); storySaved(); renderStory(); document.getElementById('beat-text').focus();
 }
 function showRecap() {

@@ -11,6 +11,8 @@
 // ============================================================
 var SPELL_WORK = {
   // `mix`: a second kind of damage in the same blast. `was`: how the dice were written down before there was a mix
+  // `near`: everyone that close to the target saves against the second kind, hit or miss. `up`: more of it per bigger slot
+  'ice knife': { mix: { dice: '2d6', type: 'cold', near: 5, up: 1 } },
   'ice storm': { mix: { dice: '4d6', type: 'cold' } }, 'flame strike': { mix: { dice: '4d6', type: 'radiant', was: '8d6' } }, 'meteor swarm': { mix: { dice: '20d6', type: 'bludgeoning', was: '40d6' } }, 'destructive wave': { mix: { dice: '5d6', type: 'radiant', was: '10d6' }, spare: 'friends', me: true },
   'bless': { many: 3, more: 1 }, 'bane': { many: 3, more: 1 }, 'aid': { many: 3 }, 'heroism': { more: 1 }, 'longstrider': { more: 1 }, 'fly': { more: 1 },
   'invisibility': { more: 1 }, 'greater invisibility': { does: 'Invisible' }, 'hold person': { more: 1 }, 'hold monster': { more: 1 }, 'charm person': { more: 1 }, 'command': { more: 1 }, 'banishment': { more: 1 },
@@ -200,9 +202,10 @@ function drawCastFor() {
     (list.length ? '<div class="act-head">' + (most > 1 ? 'Up to ' + most : most ? 'On whom' : 'Who it catches') + '</div><div class="aim-list">' + list.map(function(t) {
       return '<label class="aim-row' + (F.on[t.id] ? ' on' : '') + '"><input type="' + (most === 1 ? 'radio' : 'checkbox') + '" name="cf-who"' + (F.on[t.id] ? ' checked' : '') + ' onchange="castForTick(' + t.id + ',this.checked,' + most + ')"><b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><span>' + [t.hp + ' of ' + t.maxHp + ' HP', from && tok[t.id] ? gapFt(from, tok[t.id]) + ' ft' : ''].filter(Boolean).join(', ') + '</span></label>';
     }).join('') + '</div>' : '') +
-    (s.kind === 'attack' && !s.sure && !(F.kept && s.sureAgain) ? num('cf-roll', 'Their d20') : '') + (/d/.test(dice) ? num('cf-dice', 'Dice, <b>' + esc(dice) + '</b>' + (s.mix ? ' ' + low(s.damageType) : '')) + (s.mix ? num('cf-mix', 'And <b>' + s.mix.dice + '</b> ' + s.mix.type) : '') : '') +
+    (s.kind === 'attack' && !s.sure && !(F.kept && s.sureAgain) ? num('cf-roll', 'Their d20') : '') + (/d/.test(dice) ? num('cf-dice', 'Dice, <b>' + esc(dice) + '</b>' + (s.mix ? ' ' + low(s.damageType) : '')) + (s.mix ? num('cf-mix', 'And <b>' + mixDice(s.mix, F.slot - (s.level || 0)) + '</b> ' + s.mix.type + (s.mix.near ? ', within ' + s.mix.near + ' ft of them, hit or miss' : '')) : '') : '') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="castForGo()">Cast it</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
 }
+function mixDice(mix, up) { return mix.up && up > 0 ? mix.dice.replace(/^\d+/, function(n) { return +n + up * mix.up; }) : mix.dice; }
 function castForAt(n) { var m = _castFor.aims[n], c = combatants.find(function(x) { return x.id === _castFor.id; }); _castFor.at = m.at; _castFor.on = {}; m.hit.forEach(function(t) { var x = combatants.find(function(y) { return y.id === t; }); if (!(_castFor.s.spare && (x === c || _castFor.s.spare === 'friends' && x.type === c.type))) _castFor.on[t] = 1; }); drawCastFor(); }
 function castForTick(id, on, most) {
   var F = _castFor; if (most === 1) F.on = {}; if (on) { if (most > 1 && Object.keys(F.on).length >= most) { showToast('It reaches ' + most + ' at most', 'info'); drawCastFor(); return; } F.on[id] = 1; } else delete F.on[id];

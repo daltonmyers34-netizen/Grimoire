@@ -189,7 +189,7 @@ function grantItemConfirm(edit) {
 
 function addManualLoot() {
   const input = document.getElementById('loot-manual-input'), name = input.value.trim();
-  if (!name) return;
+  if (!name) { input.focus(); return; }
   partyInventory.push({ id: uniqueId(), name, desc: '', value: '', date: new Date().toLocaleDateString() });
   savePartyInventory(); renderPartyInventory(); input.value = ''; input.focus();
 }

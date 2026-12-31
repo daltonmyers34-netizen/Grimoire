@@ -21,7 +21,7 @@ button.grow { min-height: 44px; }
 .b.go { background: var(--gold); border-color: var(--gold); color: #1b1408; font-weight: 700; }
 .b.no { border-color: #7a3527; color: var(--foe); }
 .b.on { border-color: var(--gold); color: var(--gold-light); }
-.b:disabled { opacity: .45; }
+.b:disabled { opacity: .45; } .sent { opacity: .45; pointer-events: none; }
 .b:active:not(:disabled) { filter: brightness(1.2); }
 .wide { width: 100%; } .wide + .wide { margin-top: 8px; }
 .btns { display: flex; gap: 8px; margin-top: 14px; } .btns .b { flex: 1; }
