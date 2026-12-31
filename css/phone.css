@@ -118,6 +118,7 @@ body:has(.pv-overlay:not(.typing)) #pv-note { bottom: auto; top: calc(10px + env
 .pv-do[aria-pressed=true] { border-color: var(--gold); } .pv-do[aria-pressed=true] b { color: var(--gold); }
 .long { max-height: 58vh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 10px; }
 .part { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; } .part span { flex: 1; font-size: 18px; } .part small { display: block; color: var(--dim); font-size: 15px; } .part input { width: 118px; margin: 0; }
+.gf { display: block; margin-top: 10px; font-size: 16px; color: var(--soft); } .gf select, .gf input { display: block; width: 100%; margin-top: 4px; font-size: 17px; color: var(--text); } .gf-line { margin-top: 10px; color: var(--soft); }
 .fld { display: block; margin-bottom: 10px; font-size: 16px; color: var(--soft); } .fld input, .fld select, .fld textarea { margin-top: 4px; font-size: 17px; color: var(--text); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 10px; }
 .picks { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 14px; } .picks .b { font-size: 16px; padding: 6px 12px; }

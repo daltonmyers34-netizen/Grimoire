@@ -21,7 +21,7 @@ function trapDice(t) { var lv = partyLevel(), k = lv < 5 ? 1 : lv < 11 ? 2 : 3; 
 // ── Noticing and stepping on them ────────────────────────────
 // Passive Perception against the trap, within 15 ft and with nothing in the way
 function spotTraps(c, at) {
-  var e = edgeOn(c, 'perception').n || 0, eyes = 10 + checkBonusFor(c, 'perception') + e * 5;
+  var e = edgeOn(c, 'perception').n || 0, eyes = 10 + checkBonusFor(c, 'perception') + e * 5 + giftSum(heroOf(c), 'notice');
   return (mapState.props || []).filter(function(p) {
     if (thingKind(p) !== 'trap' || !p.secret || p.done || eyes < p.dc || dmDistFt(at, p) > 15 || wallIn(at, p)) return false; delete p.secret; return true;
   });

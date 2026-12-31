@@ -30,6 +30,7 @@
 <script src="js/avatar.js"></script>
 <script src="js/data/classes.js"></script>
 <script src="js/newhero.js"></script>
+<script src="js/gifts.js"></script>
 <script src="js/gorge2d.js"></script>
 <script src="js/walls.js"></script>
 <script src="js/says.js"></script>
@@ -721,8 +722,8 @@ window._pvChoose = startPower;
 window._pvPowerUse = key => {
   const pc = myPC(latestData), d = latestData, p = limits(pc).find(x => x.key === key), turn = isMyTurn(d), fight = d.combatActive && myCombatant(d); if (!p) return;
   const own = { rage: ['Rage', PV_DO.Rage, () => toggleFeature('Rage')], wind: ['Second Wind', PV_DO['Second Wind'], secondWind], surge: ['Action Surge', PV_DO['Action Surge'], () => toggleFeature('Action Surge')], bardic: ['Inspire a friend', PV_DO['Bardic Inspiration'], inspireReq] }[key];
-  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight || key === 'bardic' ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
-  showOverlay(head(esc(p.name), (p.max === 99 ? p.line ? esc(p.line) : 'As often as you like' : p.left + ' of ' + p.max + ' left. ' + backWhen(p)) + '.') + (list.length ? list.map((x, i) => pick('data-do="' + i + '"', esc(x.name), esc(x.why || (fight && !turn ? 'On your turn' : x.text)), '', x.why || !p.left || fight && !turn)).join('') : key === 'endure' ? '<p class="sub">When a hit would drop you, you stay up with 1 HP instead. It happens by itself.</p>' : '') +
+  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight || key === 'bardic' ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, any: w.any, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
+  showOverlay(head(esc(p.name), (p.max === 99 ? p.line ? esc(p.line) : 'As often as you like' : p.left + ' of ' + p.max + ' left. ' + backWhen(p)) + '.') + (list.length ? list.map((x, i) => pick('data-do="' + i + '"', esc(x.name), esc(x.why || (fight && !turn && !x.any ? 'On your turn' : x.text)), '', x.why || !p.left || fight && !turn && !x.any)).join('') : key === 'endure' ? '<p class="sub">When a hit would drop you, you stay up with 1 HP instead. It happens by itself.</p>' : '') +
     (key === 'indomitable' ? '<p class="sub">When you fail a save, you get asked if you want to roll it again.</p>' : key === 'luck' ? '<p class="sub">A d10 you can add to a save or a check. It shows up under your d20.</p>' : '') +
     (p.left < p.max && p.max !== 99 ? btn('Give one back', '_pvBack(\'' + key + '\')', 'wide') : '') + btn('Close', CLOSE, 'wide'));
   onPick('do', i => { closeOverlay(); list[i].run(); });
@@ -731,7 +732,7 @@ window._pvChangeBack = () => ask('changeBack', { pcId: myPC(latestData).id });
 window._pvBack = key => { closeOverlay(); ask('usePower', { pcId: myPC(latestData).id, key, way: 'back' }); };
 function startMove() {
   const d = latestData, me = activeUnit(d) || myCombatant(d), left = pvMoveLeft(d, me), m = d.mapState, speed = pvSpeedNow(d, me);
-  const stand = (me.conditions || []).includes('Prone') ? pick('onclick="_pvStandUp()"', 'Stand up', 'Costs half your movement.') : '';
+  const stand = (me.conditions || []).includes('Prone') ? pick('onclick="_pvStandUp()"', 'Stand up', nums(myPC(d)).nimble ? 'Costs 5 ft.' : 'Costs half your movement.') : '';
   const tell = (t, extra) => showOverlay(head('Move', t) + (extra || '') + btn('Close', CLOSE, 'wide'));
   if (left <= 0) { tell(speed > 0 ? 'You have used all your movement this turn.' : 'You can\'t move right now' + ((me.conditions || []).length ? ', you\'re ' + esc(list(me.conditions.map(low))) : '') + '.', stand + (speed > 0 && pvActionsUsed(me) < pvMaxActions(me) ? pick('onclick="closeOv();_pvFeature(\'Dash\')"', 'Dash', 'Use your action to move your whole speed again.') : '')); return; }
   if (!m || !m.cols || !(m.tokens || {})[me.id]) { tell('You can move up to ' + left + ' ft. There\'s no map up right now, so tell your DM where you\'re going.', stand); return; }
@@ -1471,8 +1472,9 @@ function renderYou(d, pc) {
   h += '<div class="sec"><h3>Abilities<span>Tap to roll</span></h3><div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" onclick="_pvScore(\'' + k + '\')"><small>' + ABILITY[k] + '</small><b>' + fmtMod(mod(n.score[k])) + '</b><small class="dim">' + n.score[k] + (n.saveProf.includes(k) ? ', good save' : '') + '</small></button>').join('') + '</div></div>';
   h += '<div class="sec"><h3>Skills<span>Tap to roll</span></h3><div class="skills">' + Object.keys(SKILLS).map(k => '<button type="button" class="skill' + ((pc.skills || {})[k] ? ' p' : '') + '" onclick="_pvRoll(\'' + k + '\')">' + skillName(k) + '<b>' + fmtMod(n.check[k]) + '</b></button>').join('') + '</div></div>';
   const fact = (v, label) => '<div><b>' + v + '</b>' + label + '</div>';
-  h += '<div class="sec"><div class="facts">' + fact(fmtMod(parseInt(pc.initBonus) || 0), 'Initiative') + fact(n.speed + ' ft', 'Speed') + fact(10 + n.check.perception, 'Passive perception') + fact(lv, esc([pc.race, pc.cls].filter(Boolean).join(' '))) + fact(fmtMod(n.prof), 'Proficiency') + (n.xpNext ? fact((n.xpNext - n.xp > 0 ? n.xpNext - n.xp : 0).toLocaleString(), 'XP to level ' + (lv + 1)) : '') + '</div></div>';
+  h += '<div class="sec"><div class="facts">' + fact(fmtMod(n.init === undefined ? parseInt(pc.initBonus) || 0 : n.init), 'Initiative') + fact(n.speed + ' ft', 'Speed') + fact(10 + n.check.perception + (n.seen || 0), 'Passive perception') + fact(lv, esc([pc.race, pc.cls].filter(Boolean).join(' '))) + fact(fmtMod(n.prof), 'Proficiency') + (n.xpNext ? fact((n.xpNext - n.xp > 0 ? n.xpNext - n.xp : 0).toLocaleString(), 'XP to level ' + (lv + 1)) : '') + '</div></div>';
   const powers = heroPowers(pc), feats = (pc.features || []).filter(f => f && !powers.some(p => p.name.startsWith(f))), moves = String(pc.moves || '').split('\n').map(x => x.trim()).filter(Boolean);
+  if ((n.gifts || []).length) h += '<div class="sec"><h3>Feats and gifts</h3>' + n.gifts.map(g => '<p style="margin-top:8px;overflow-wrap:anywhere;"><b>' + esc(g.name) + '</b>' + (g.says ? '. ' + esc(cap(g.says)) : '') + '</p>').join('') + '</div>';
   if (powers.length || feats.length || moves.length) h += '<div class="sec"><h3>What you can do<span>Tap to read</span></h3><div class="rows">' + powers.map((p, i) => '<button type="button" class="row" onclick="_pvPower(' + i + ')"><span class="grow"><b>' + esc(p.name) + '</b><small>' + esc(p.from) + '</small></span></button>').join('') + '</div>' + (feats.length ? '<p style="margin-top:8px;">' + feats.map(f => '<b>' + esc(f) + '</b>' + (FIGHT_STYLES[f] ? '. ' + FIGHT_STYLES[f] : '')).join('<br>') + '</p>' : '') + moves.map(m => { const [a, ...b] = m.split(/ ?[—–] ?|: /); return '<p style="margin-top:8px;overflow-wrap:anywhere;"><b>' + esc(a) + '</b>' + (b.length ? '. ' + esc(cap(b.join(', '))) : '') + '</p>'; }).join('') + '</div>';
   return h;
 }
@@ -1485,23 +1487,26 @@ window._pvLevelUp = () => {
   const d = latestData, pc = myPC(d), n = nums(pc), a = levelAsks(pc, (parseInt(pc.level) || 1) + 1), up = {}, got = { roll: 0, sub: '', style: '', twice: [] }, con = Math.floor((n.score.con - 10) / 2);
   const chips = (key, list, name, small) => list.map(k => pick('data-' + key + '="' + esc(k) + '" aria-pressed="false"', esc(name(k)), small ? small(k) : '')).join(''), sec = (t, sub, html) => '<h3 class="lv-h">' + t + '</h3>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + html;
   showOverlay(head('Level ' + a.level) + sec('Roll a d' + a.die + ' for HP', 'Tap what it shows. Constitution (' + fmtMod(con) + ') is added for you.', '<div class="pad" style="grid-template-columns:repeat(' + ({ 8: 4, 10: 5 }[a.die] || 6) + ',1fr);">' + Array.from({ length: a.die }, (_, i) => '<button type="button" data-hp="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>' + '<button type="button" class="b wide" data-hp="' + (a.die / 2 + 1) + '">Don\'t roll, take ' + (a.die / 2 + 1) + '</button>') +
-    (a.raise ? sec('Raise your scores', '<span id="lv-left"></span>', '<div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" data-raise="' + k + '"><small>' + ABILITY[k] + '</small><b></b></button>').join('') + '</div>') : '') +
+    (a.raise ? sec('Raise your scores', '<span id="lv-left"></span>', '<div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" data-raise="' + k + '"><small>' + ABILITY[k] + '</small><b></b></button>').join('') + '</div><label class="fld" style="margin-top:12px;">Or take a feat instead<select id="lv-feat"><option value="">No, raise my scores</option>' + Object.keys(FEATS).filter(k => !(n.gifts || []).some(g => g.name === k)).map(k => '<option>' + k + '</option>').join('') + '</select></label><div id="lv-asks"></div>') : '') +
     (a.sub ? sec('Pick your ' + low(a.sub), 'Tap one or write your own.', chips('sub', [a.known], k => k) + '<input id="lv-sub" maxlength="40" placeholder="Another one your DM allows" aria-label="' + esc(a.sub) + '">') : '') +
     (a.styles.length ? sec('How do you fight?', '', chips('style', a.styles, k => k, k => FIGHT_STYLES[k])) : '') +
     (a.twice ? sec('Get twice as good', 'Pick ' + a.twice + ' of your skills.', chips('twice', Object.keys(pc.skills || {}).filter(k => pc.skills[k] === 1), skillName)) : '') +
     (a.news.length ? sec('What you get', '', '<div class="rows">' + a.news.map(p => '<div class="row"><span class="grow"><b>' + esc(p.name) + '</b></span></div>').join('') + '</div>') : '') +
     '<div style="height:14px;"></div>' + btns(btn('Not now', CLOSE), '<button type="button" class="b go" id="lv-go" disabled>Level up</button>'));
   const on = (key, val) => document.querySelectorAll('.pv-overlay [data-' + key + ']').forEach(b => { const yes = [].concat(val).map(String).includes(b.dataset[key]); b.classList.toggle('on', yes); b.setAttribute('aria-pressed', yes); });
+  const feat = () => el('lv-feat') ? el('lv-feat').value : '';
   const spent = () => Object.values(up).reduce((x, y) => x + y, 0), ready = () => { el('lv-go').disabled = !got.roll || a.styles.length && !got.style || got.twice.length < a.twice; };
-  const scores = () => { if (!a.raise) return; const left = 2 - spent(); el('lv-left').textContent = left ? 'Tap to add ' + left + ' more. Want a feat instead? Leave this and tell your DM.' : 'Done. Tap one again to start over.'; document.querySelectorAll('.pv-overlay [data-raise]').forEach(b => { const k = b.dataset.raise; b.querySelector('b').textContent = (parseInt(pc[k]) || 10) + (up[k] || 0); b.classList.toggle('p', !!up[k]); }); };
+  const scores = () => { if (!a.raise) return; const left = 2 - spent(); el('lv-left').textContent = feat() ? 'You\'re taking a feat, so these stay as they are.' : left ? 'Tap to add ' + left + ' more.' : 'Done. Tap one again to start over.'; document.querySelectorAll('.pv-overlay [data-raise]').forEach(b => { const k = b.dataset.raise; b.querySelector('b').textContent = (parseInt(pc[k]) || 10) + (up[k] || 0); b.classList.toggle('p', !!up[k]); }); };
   onPick('hp', v => { got.roll = +v; on('hp', v); ready(); });
-  onPick('raise', k => { if (spent() > 1) Object.keys(up).forEach(x => delete up[x]); else if ((parseInt(pc[k]) || 10) + (up[k] || 0) < 20) up[k] = (up[k] || 0) + 1; scores(); });
+  onPick('raise', k => { if (feat()) return; if (spent() > 1) Object.keys(up).forEach(x => delete up[x]); else if ((parseInt(pc[k]) || 10) + (up[k] || 0) < 20) up[k] = (up[k] || 0) + 1; scores(); });
   onPick('sub', k => { got.sub = k; el('lv-sub').value = ''; on('sub', k); });
   if (a.sub) el('lv-sub').addEventListener('input', e => { got.sub = e.target.value.trim(); on('sub', got.sub); });
   onPick('style', k => { got.style = k; on('style', k); ready(); });
   onPick('twice', k => { got.twice = got.twice.includes(k) ? got.twice.filter(x => x !== k) : got.twice.length < a.twice ? got.twice.concat(k) : got.twice; on('twice', got.twice); ready(); });
-  scores();
-  el('lv-go').addEventListener('click', async () => { closeOverlay(); store.set('levelling', a.level); await ask('levelUp', Object.assign({ pcId: pc.id, raise: up }, got)); });
+  scores(); if (a.raise) el('lv-feat').addEventListener('change', () => { Object.keys(up).forEach(x => delete up[x]); el('lv-asks').innerHTML = featAsks(feat(), pc); scores(); });
+  el('lv-go').addEventListener('click', async () => {
+    const fp = feat() ? featPicked(feat()) : null, open = fp && featOpen(fp); if (open) { note(open + ' first'); return; } if (fp) got.feat = fp;
+    closeOverlay(); store.set('levelling', a.level); await ask('levelUp', Object.assign({ pcId: pc.id, raise: up }, got)); });
 };
 window._pvPickSpells = () => { closeOverlay(); _pvSpells(); };
 // What the spell says, word for word

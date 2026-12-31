@@ -753,6 +753,7 @@ function toggleCombatantVisibility(id) {
 function toggleSurprise(id) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;
+  if (!c.surprised && hasGift(heroOf(c), 'awake')) { showToast('Nothing surprises ' + c.name, 'info'); return; }
   c.surprised = !c.surprised;
   renderCombatants();
   syncCombatState();
@@ -766,7 +767,7 @@ function rollInitiativeAll() {
   if (!unset.length) { showToast('Everyone already has initiative. Click a number to change it.', 'info'); return; }
   unset.forEach(function(c) {
     var pc = party.find(function(p) { return p.name === c.name; }), db = knownMonster(c.name);
-    var bonus = pc ? Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0) : (db && db.init) || 0;
+    var bonus = pc ? heroInitBonus(pc) : (db && db.init) || 0;
     c.init = Math.max(1, Math.floor(Math.random() * 20) + 1 + bonus);
   });
   sortInitiative();

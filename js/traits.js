@@ -20,6 +20,7 @@ function edgeOn(c, key, o) {
   o = o || {}; var pc = heroOf(c) || (c && c.id === undefined ? party.find(function(p) { return p.name === c.name; }) : null), on = (c && c.conditions) || [], is = function(x) { return on.indexOf(x) >= 0; };
   var save = key.indexOf('save:') === 0, ab = save ? key.slice(5) : SKILL_ABILITY[key] || key, good = [], bad = [], tired = exhaustionLevel(c);
   if (is('Raging') && ab === 'str') good.push('your rage');
+  giftsOf(pc).forEach(function(g) { if (g.edge && g.edge === (save ? o.kind === 'focus' ? 'focus' : o.magic && 'magic' : key)) good.push(g.name); });
   if (pc && !pc.shape) (pc.inventory || []).forEach(function(it) { if (it.equipped && it.edge && it.edge === (save ? o.magic && 'magic' : key)) good.push('your ' + low(it.name)); });
   if (save) {
     if (ab === 'dex') {
@@ -48,7 +49,8 @@ function edgeOn(c, key, o) {
 function lostSave(c, ability, dc) {
   return /^(str|dex)$/i.test(ability) && (c.conditions || []).some(function(x) { return /^(Paralyzed|Stunned|Unconscious|Petrified|Asleep)$/.test(x); }) ? Math.min(1, dc - 1 - saveBonusFor(c, low(ability))) || -1 : 0;
 }
-function saveProfs(pc) {
+function saveProfs(pc) { var got = bookSaves(pc); giftsOf(pc).forEach(function(g) { (g.saves || []).forEach(function(k) { if (got.indexOf(k) < 0) got = got.concat(k); }); }); return got; }
+function bookSaves(pc) {
   if (knows(pc, 'Diamond Soul')) return Object.keys(ABILITY);
   var own = SAVE_PROFICIENCIES[pc.cls] || []; return knows(pc, 'Slippery Mind') && own.indexOf('wis') < 0 ? own.concat('wis') : own;
 }
@@ -159,13 +161,13 @@ function givenSpells(pc) {
   chosenSpells(pc).forEach(function(x) { var n = (pc.chosen || {})[x.key]; if (n) out[n] = x.per === 'free' ? 'free' : x.key; });
   if (t.indexOf('Infernal Legacy') >= 0) { out.Thaumaturgy = 'free'; if (lv >= 3) out['Hellish Rebuke'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   if (dark) { out['Dancing Lights'] = 'free'; if (lv >= 3) out['Faerie Fire'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
-  return out;
+  giftSpells(pc, out); return out;
 }
 // Wands, staffs and rings that cast a real spell: `grantSpell.name` is the spell ("Fireball (wand)" counts too).
 // Each is its own line in the spell list, paid for with the item's charges, with the item's own DC and to-hit
 function itemSpell(it) { var g = it && it.grantSpell; return g && g.name ? findSpell(String(g.name).replace(/\s*\(.*\)\s*$/, '')) : null; }
 function itemSpells(pc) {
-  return (pc.inventory || []).filter(function(it) { return it.equipped && itemSpell(it) && (!it.charges || chargesLeft(it) > 0); }).map(function(it) {
+  return onThem(pc).filter(function(it) { return itemSpell(it) && (!it.charges || chargesLeft(it) > 0); }).map(function(it) {
     var g = it.grantSpell, s = Object.assign({}, itemSpell(it), { itemId: it.id, from: it.name, atWill: true, paidBy: 'free' });
     if (g.dice) s.dice = g.dice; if (g.saveDC) s.saveDC = g.saveDC; s.bonus = g.bonus || (g.saveDC ? g.saveDC - 8 : 5); if (it.charges) s.uses = chargesLeft(it); return s;
   });
@@ -182,7 +184,7 @@ function spellTraits(pc, o) {
   if (k && (given[k] === 'free' || !(pc.spent || {})[given[k]])) {
     o.atWill = true; o.paidBy = given[k]; if (given[k] !== 'free' && n === 'hellish rebuke') o.castAt = 2;
     var pact = (pc.pacts || []).map(function(x) { return PACTS[x]; }).find(function(x) { return x && x.spell === k; }); if (pact && pact.self) o.range = 0;
-    if (!CASTING_ABILITY[pc.cls]) { o.saveDC = 8 + getProfBonus(heroLv(pc)) + cha; o.bonus = getProfBonus(heroLv(pc)) + cha; }
+    if (!CASTING_ABILITY[pc.cls]) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
   }
   if (n === 'eldritch blast') { if (hasPact(pc, 'agonizing') && cha > 0) o.dice = addFlat(o.dice, cha); if (hasPact(pc, 'spear')) o.range = 300; }
   if (o.kind === 'heal' && o.level > 0 && o.dice && knows(pc, 'Disciple of Life')) { o.dice = addFlat(o.dice, 2 + o.level); if (o.upcastDice) o.upcastDice = addFlat(o.upcastDice, 1); }

@@ -304,6 +304,7 @@ function applyDamageWithDefenses(target, amount, dmgType) {
   var conds = target.conditions || [];
   var resistAll = conds.some(function(c) { return (CONDITION_EFFECTS[c] || {}).resistAll; });
   var buffResist = buffMods(target).resist; // timed buffs (Fire Warded, Rage...)
+  if (/^(slashing|piercing|bludgeoning)$/.test(dmgType || '') && taken > 0 && target.type === 'ally' && hasGift(heroOf(target), 'thick') && armorDex((wornArmor(heroOf(target)) || {}).name) === 0) { taken = Math.max(0, taken - 3); notes.push('3 less through heavy armor'); }
   if (dmgType && DAMAGE_TYPES.indexOf(dmgType) >= 0) {
     if ((target.immune || []).indexOf(dmgType) >= 0 || (target.buffs || []).some(function(b) { return ((b.effects || {}).immune || []).indexOf(dmgType) >= 0; })) {
       notes.push('immune to ' + dmgType);
@@ -486,7 +487,7 @@ function computeAttackContext(attacker, target, action) {
         var ep = mapState.tokens[en.id];
         return ep && gapFt(aPos, ep) <= 5;
       });
-      if (crowded) { dis = true; notes.push('someone is too close to shoot well (disadvantage)'); }
+      if (crowded && !hasGift(heroOf(attacker), 'closeShot')) { dis = true; notes.push('someone is too close to shoot well (disadvantage)'); }
     }
   }
   (attacker.conditions || []).forEach(function(cn) {
@@ -798,7 +799,7 @@ function promptSave(target, ability, dc, meta) {
   meta = meta || {};
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === target.name; });
   var sb = saveBonusFor(target, ability);
-  var edge = edgeOn(target, 'save:' + low(ability), { magic: meta.magic, condition: meta.condition, type: meta.half && meta.half.type }), adv = edge.n;
+  var edge = edgeOn(target, 'save:' + low(ability), { magic: meta.magic, condition: meta.condition, kind: meta.kind, type: meta.half && meta.half.type }), adv = edge.n;
   var lost = lostSave(target, ability, dc); if (lost && !resistLeft(target.id)) { logCombat(target.name + ' can\'t move, so the save fails', 'info'); resolveSaveOutcome(target, ability, dc, lost, meta); return; }
   if (pc && target.type === 'ally') {
     // A queue: two heroes can be saving at once and neither prompt is lost
@@ -1162,7 +1163,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     showToast(target.name + (result.amount ? ' healed ' + result.amount : ' was already at full health'), 'success');
   }
 
-  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target); afterSwing(attacker, target, a, result.hit); }
+  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target); afterSwing(attacker, target, a, result.hit, result.crit); }
   window.lastActionResult = result;
   if (result.kind === 'attack' && target.type === 'ally') { result.left = whatItLeft(target, untouched); offerReaction(target, result, attacker, a); }
   // Divine Smite: a paladin just connected in melee — offer to burn a slot
@@ -2190,14 +2191,14 @@ function inferItemSlot(name) {
 // Effective AC = base AC + everything equipped (armor, shield, magic items)
 function effectiveAC(pc) {
   if (pc.shape) return pc.shape.ac;
-  return baseAC(pc) + (typeof equipmentMods === 'function' ? equipmentMods(pc).ac : 0) + (wornArmor(pc) && (pc.features || []).indexOf('Defense') >= 0 ? 1 : 0);
+  return baseAC(pc) + (typeof equipmentMods === 'function' ? equipmentMods(pc).ac : 0) + (wornArmor(pc) && (pc.features || []).indexOf('Defense') >= 0 ? 1 : 0) + (hasGift(pc, 'twin') && (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'weapon' && (i.range || 5) <= 20; }).length > 1 ? 1 : 0);
 }
 function wornArmor(pc) { return (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'armor'; })[0]; }
 // The number before gear. With acAuto it follows Dexterity, and heavy armor stops counting it; otherwise it's what the DM typed
 function baseAC(pc) {
   if (!pc.acAuto) return pc.ac || 10;
   var s = {}, armor = wornArmor(pc); ['dex', 'con', 'wis'].forEach(function(k) { s[k] = effectiveAbility(pc, k); }); if (!armor) return Math.max(bareAC(pc.cls, s), knows(pc, 'Draconic Resilience') ? 13 + hMod(s.dex) : 0);
-  var most = armorDex(armor.name); return 10 + (most ? Math.min(hMod(s.dex), most) : 0);
+  var most = armorDex(armor.name); if (most === 2 && hasGift(pc, 'limber')) most = 3; return 10 + (most ? Math.min(hMod(s.dex), most) : 0);
 }
 
 // Turn an item NAME (loot drop, DM-typed loot, shop stock) into a full inventory
@@ -2325,7 +2326,8 @@ function effectiveActions(pc) {
       if (!acts.some(function(a) { return a.name.toLowerCase() === ga.name.toLowerCase(); })) acts.push(ga);
     });
   });
-  return acts.concat(frenzySwing(pc, acts), magicBlades(pc), throwables(pc));
+  giftsOf(pc).forEach(function(g) { itemGrantedActions(g).forEach(function(ga) { if (!has(ga.name)) acts.push(ga); }); });
+  return acts.concat(giftSwings(pc, acts), frenzySwing(pc, acts), magicBlades(pc), throwables(pc));
 }
 
 // Build the usable action(s) an item grants (grantAction + grantSpell), tagged with
@@ -2514,14 +2516,14 @@ var CASTING_ABILITY = { Wizard: 'int', Cleric: 'wis', Druid: 'wis', Ranger: 'wis
 function spellSaveDC(pc, spell) {
   if (spell.saveDC) return spell.saveDC;
   var gear = equipmentMods(pc).spell;
-  var ability = CASTING_ABILITY[pc.cls] || 'int';
+  var ability = mindOf(pc);
   var mod = Math.floor((effectiveAbility(pc, ability) - 10) / 2);
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
   return 8 + prof + mod + gear;
 }
 
 function spellAttackBonus(pc) {
-  var ability = CASTING_ABILITY[pc.cls] || 'int';
+  var ability = mindOf(pc);
   var mod = Math.floor((effectiveAbility(pc, ability) - 10) / 2);
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
   return prof + mod + equipmentMods(pc).spell;
@@ -2532,7 +2534,7 @@ function cantripStep(lv) { return lv >= 17 ? 4 : lv >= 11 ? 3 : lv >= 5 ? 2 : 1;
 // A bigger slot changes something the dice don't show
 var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph)$/;
 function castReady(pc, s) {
-  var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int'));
+  var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, mindOf(pc)));
   if (known) Object.keys(known).forEach(function(k) { if (o[k] === undefined || o[k] === null || o[k] === '') o[k] = known[k]; }); // a sheet may hold no more than the name
   if (n === 'magic missile') { o.sure = true; if (!o.dice || o.dice === '3d4') { o.dice = '3d4+3'; o.upcastDice = '1d4+1'; } }
   else if (n === 'scorching ray') { o.rays = 3; if (!o.dice || o.dice === '6d6') { o.dice = '2d6'; o.upcastDice = ''; } }
@@ -2704,7 +2706,7 @@ function processCastSpell(req) {
     var entry = { name: t.name, type: t.type }, baseDamage = oneRoll;
     t.conditions = t.conditions || [];
     var had = (t.buffs || []).map(function(b) { return b.id; });
-    var got = gives && gives(t, { caster: caster, pc: pc, spell: spell, choice: spell.choice, dc: spellSaveDC(pc, spell), all: shared, up: extraLevels, amount: oneRoll, link: link, mod: hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int')) });
+    var got = gives && gives(t, { caster: caster, pc: pc, spell: spell, choice: spell.choice, dc: spellSaveDC(pc, spell), all: shared, up: extraLevels, amount: oneRoll, link: link, mod: hMod(effectiveAbility(pc, mindOf(pc))) });
     if (bend === 'extended') (t.buffs || []).forEach(function(b) { if (had.indexOf(b.id) < 0 && b.rounds) b.rounds *= 2; });
     if (got) {
       if (got.no) { feed.notes.push(got.no); logCombat(caster.name + ' cast ' + spell.name + '. ' + got.no, 'info'); return; }
@@ -3018,8 +3020,7 @@ function equipmentMods(pc) {
   };
   if (pc.tough && knows(pc, 'Fiendish Resilience')) out.resist.push(pc.tough);
   if (knows(pc, 'Purity of Body') || knows(pc, 'Nature\'s Ward')) out.immune.push('poison');
-  (pc.inventory || []).forEach(function(it) {
-    if (!it.equipped) return;
+  onThem(pc).forEach(function(it) {
     if (it.critImmune) out.critImmune = true;
     if (it.acBonus) out.ac += it.acBonus;
     if (it.speedBonus) out.speed += it.speedBonus;
@@ -3141,9 +3142,8 @@ function swingsAt(c, ft) { // what they could hit with at that distance, hardest
 }
 function checkOpportunityAttacks(mover, fromPos, toPos) {
   if (!combatActive || !fromPos || !toPos || mover.type === 'neutral') return; // nobody swings at a bystander running for the door
-  if ((mover.conditions || []).indexOf('Disengaged') >= 0) return;
   var threats = combatants.filter(function(c) {
-    if (c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
+    if (!canStop(c, mover) || c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
     var pos = mapState.tokens[c.id]; if (!pos || c.reactionUsed || !combatantCanAct(c).ok) return false;
     if ((mover.conditions || []).indexOf('Invisible') >= 0 && !fx(c, 'sees') || murkBetween(mapState, pos, fromPos, keenOf(c)) || wallIn(pos, fromPos)) return false;
     var reach = Math.max.apply(null, swingsAt(c, 5).map(swingReach).concat(5));
@@ -3359,7 +3359,7 @@ function processPlayerStandUp(req) {
   if (!c || !requireTurn(c)) return;
   if ((c.conditions || []).indexOf('Prone') < 0) return;
   var base = parseInt(req.baseSpeed) || 30;
-  var cost = Math.floor(base / 2); base *= dashFactor(c);
+  var cost = hasGift(heroOf(c), 'nimble') ? 5 : Math.floor(base / 2); base *= dashFactor(c);
   if (combatActive) {
     var tu = ensureTurnUsed(c);
     if (tu.movedFt + cost > base) { rejectPlayer(c, 'Standing up takes ' + cost + ' ft and you don\'t have that left'); return; }

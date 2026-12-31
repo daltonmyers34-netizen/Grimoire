@@ -74,7 +74,7 @@ function limitedPowers(pc) {
   if (cls === 'Sorcerer' && knows(pc, 'Dragon Ancestor') && !/dragonborn/.test(race)) add('ancestor', 'Dragon Ancestor', 99, 'long', breathWays(pc), dragonOf(pc) ? cap(dragonOf(pc)) + ' dragon' : 'Not picked yet');
   if (cls === 'Warlock' && lv >= 2) add('pacts', 'Invocations', 99, 'long', pactWays(pc), picked(PACTS, pc.pacts || []) || 'Not picked yet');
   if (knows(pc, 'Hunter\'s Prey')) add('prey', 'Hunter\'s Prey', 99, 'long', [pickWay('prey', PREY, 1, pc.prey ? [pc.prey] : [], pc.prey ? 'Change how you hunt' : 'Pick how you hunt', 'What you learned about fighting.')], picked(PREY, [pc.prey]) || 'Not picked yet');
-  deedPowers(pc, add);
+  deedPowers(pc, add); giftPowers(pc, add);
   Object.keys(given).forEach(function(n) { if (/^born/.test(given[n])) add(given[n], n, 1, 'long', [], 'Once a day without a slot'); });
   if (/half-?orc/.test(race)) add('endure', 'Relentless Endurance', 1, 'long', []);
   var die = HIT_DIE[cls] || 8, con = mod('con');
@@ -126,8 +126,8 @@ function processUsePower(req) {
   if (p.left < n) { no(p.left ? 'You only have ' + p.left + ' left' : 'None left. It comes back when you rest'); return; }
   if (combatActive && c) {
     if (w.peace) { no('That needs a rest'); return; }
-    if (!requireTurn(c)) return;
-    var can = combatantCanAct(c); if (!can.ok) { no('You can\'t: ' + low(can.reason)); return; }
+    if (!w.any && !requireTurn(c)) return;
+    var can = combatantCanAct(c); if (!can.ok && !w.any) { no('You can\'t: ' + low(can.reason)); return; }
     if (w.cost !== 'free' && !actionAvailable(c, w.cost)) { no('Already used your ' + w.cost + ' this turn'); return; }
   }
   // Ki spent on something every hero can do: the ordinary rules, paid with the bonus action

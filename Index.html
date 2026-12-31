@@ -125,6 +125,7 @@
       <div class="panel-title">Class features</div>
       <p class="note">Tick what they have. It works by itself in a fight.</p>
       <div class="grid-2 mt-2" style="gap:6px;"><label class="feat-check"><input type="checkbox" id="pc-feat-rage"><span class="feat-name">Rage<br><span class="feat-desc">Resists weapon damage, hits harder</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-reckless"><span class="feat-name">Reckless Attack<br><span class="feat-desc">Advantage, but so do they</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-surge"><span class="feat-name">Action Surge<br><span class="feat-desc">One more action, once a rest</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-secondwind"><span class="feat-name">Second Wind<br><span class="feat-desc">Heals itself, once a rest</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-extraattack"><span class="feat-name">Extra Attack<br><span class="feat-desc">Two attacks an action</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-sneak"><span class="feat-name">Sneak Attack<br><span class="feat-desc">Extra damage is added for them</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-uncanny"><span class="feat-name">Uncanny Dodge<br><span class="feat-desc">Halves a hit as a reaction</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-smite"><span class="feat-name">Divine Smite<br><span class="feat-desc">Spends a slot on a hit</span></span></label><label class="feat-check"><input type="checkbox" id="pc-feat-bardic"><span class="feat-name">Bardic Inspiration<br><span class="feat-desc">Hands an ally a die</span></span></label></div>
+      <div id="pc-gifts-row" class="fold-row mt-4" style="align-items:center;"><div class="grow"><div class="panel-title" style="margin:0;">Feats and gifts</div><p class="note" id="pc-gifts-now"></p></div><button type="button" class="btn btn-ghost btn-sm" onclick="openGifts(parseInt(document.getElementById('edit-player-id').value))">Open</button></div>
       <div class="panel-title mt-4">Attacks</div>
       <p class="note">Weapons in their bag are already here. Add anything else, like a breath weapon.</p>
       <div id="pc-actions-list" class="mt-2"></div>
@@ -658,6 +659,7 @@
 <script src="js/avatar.js"></script>
 <script src="js/data/classes.js"></script>
 <script src="js/newhero.js"></script>
+<script src="js/gifts.js"></script>
 <script src="js/roster.js"></script>
 <script src="js/initiative.js"></script>
 <script src="js/npc.js"></script>

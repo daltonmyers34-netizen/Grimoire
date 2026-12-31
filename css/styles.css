@@ -303,6 +303,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; } input[
 .st-bridge .post:focus-visible circle { outline: 2px solid var(--gold-light); outline-offset: 2px; }
 #stage-text { font-size: 19px; } .st-new .btn-gold { margin-top: 10px; }
 .st-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0; } .st-row label, .st-mood label, .st-mood span, .st-cam > span { color: var(--soft); } .st-row input[type=number] { width: 84px; font-size: 18px; } .st-row.who strong { min-width: 110px; }
+.gf { display: flex; gap: 10px; align-items: center; margin-top: 8px; } .gf span { flex: 1 1 40%; } .gf select, .gf input { flex: 1 1 60%; min-width: 0; } .gf-line { margin-top: 10px; color: var(--soft); }
+.gift-row small { display: block; color: var(--soft); font-size: 14px; white-space: normal; }
 .st-check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .st-mood { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; margin: 14px 0 8px; } .st-mood > div { display: flex; gap: 10px; align-items: center; } #stage-fog { width: 170px; }
 .st-ruling { background: var(--well); border-radius: 8px; padding: 12px 14px; margin: 10px 0; }

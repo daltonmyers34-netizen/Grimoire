@@ -75,7 +75,9 @@ function doDeed(pc, c, w, foe, req, say, no) {
     if (w.id === 'trip') promptSave(foe, 'dex', dc('wis'), { condition: 'Prone', source: pc.name + '\'s open hand' });
     else if (w.id === 'shove') promptSave(foe, 'str', dc('wis'), { kind: 'thrown', push: { by: c.id, ft: 15 }, source: pc.name + '\'s open hand' });
     else { foe.reactionUsed = true; foe.dazedBy = { id: c.id, turns: 2 }; say(foe.name + ' is too rattled to react'); }
-  } else if (w.id === 'frenzy') { c.frenzy = true; logCombat(pc.name + ' went into a frenzy', 'info'); }
+  } else if (w.id === 'lucky') logCombat(pc.name + ' pushed their luck', 'info');
+  else if (w.id === 'speech') { var hp = heroLv(pc) + Math.max(0, hMod(effectiveAbility(pc, 'cha'))); withHeroes(function() { combatants.forEach(function(x) { if (x.type === 'ally' && heroOf(x) && !x.isDead) grantTempHp(x, hp); }); }); say(pc.name + ' found the right words. Everyone has ' + hp + ' temporary HP'); }
+  else if (w.id === 'frenzy') { c.frenzy = true; logCombat(pc.name + ' went into a frenzy', 'info'); }
   else if (w.id === 'sense') { if (!c) return quit('Your DM needs a map up for that'); feelFor(c, 'divine').forEach(function(x) { say(pc.name + ': ' + x); }); }
   else if (w.id === 'calm') {
     if (!c) return quit('Only when there\'s something to fear'); var here = mapState.tokens[c.id];
@@ -102,10 +104,10 @@ function freeSwing(c, t, a) {
 }
 function tookFree(c, t) { var x = (c.turnUsed || {}).extra; if (!x) return; x.ids = x.once ? [] : x.ids.filter(function(i) { return i !== t.id; }); if (!x.ids.length) delete c.turnUsed.extra; if (x.once) c.turnUsed.horde = true; }
 // After every attack somebody made, hit or not
-function afterSwing(c, t, a, hit) {
+function afterSwing(c, t, a, hit, crit) {
   if (!combatActive) return; var tu = ensureTurnUsed(c), pc = heroOf(c);
   if (hit && t.type === 'ally') t.hitBy = { id: c.id, at: round + '/' + currentTurn };
-  if (!pc) return;
+  if (!pc) return; giftSwung(c, pc, t, a, hit, crit);
   if (hit && a.flurry && knows(pc, 'Open Hand Technique')) { tu.palms = tu.palms || {}; tu.palms[t.id] = (tu.palms[t.id] || 0) + 1; }
   if (pc.prey === 'horde' && a.fromItem && a.cost !== 'reaction' && !tu.horde && !tu.extra) {
     var at = mapState.tokens[t.id], ids = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== t && x.type === 'enemy' && x.hp > 0 && !x.hidden && p && at && gapFt(at, p) <= 5; }).map(function(x) { return x.id; });

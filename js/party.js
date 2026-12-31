@@ -227,7 +227,7 @@ function renderParty() {
       '<div class="pc-btns">' + (canLevelUp(pc) ? '<button class="btn btn-gold btn-sm" onclick="levelUp(' + id + ')">Level up</button>' : '') +
         [['editPlayer', 'Sheet'], ['openInventoryModal', 'Bag'], ['sendPlayerMessage', 'Message'], ['togglePartyInspiration', 'Inspire']].map(cardBtn).join('') +
         '<button class="btn btn-ghost btn-sm" onclick="this.hidden=true;this.nextSibling.hidden=false">More</button><span class="pc-more" hidden>' +
-        [['designHero', '3D look'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
+        [['openGifts', 'Feats and gifts'], ['designHero', '3D look'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
       '</div></div>';
   }).join('');
 }
@@ -280,7 +280,7 @@ function addCharacter() {
   } });
 }
 function openAddPlayerModal() {
-  pmSwitchTab('basics');
+  document.getElementById('pc-gifts-row').hidden = true; pmSwitchTab('basics');
   document.getElementById('player-modal-title').textContent = 'New character';
   document.getElementById('edit-player-id').value = '';
   ['name','player','race','moves'].forEach(function(f) { document.getElementById('pc-' + f).value = ''; });
@@ -385,6 +385,7 @@ function levelUp(id) {
     '<div class="fold-row"><input id="lu-hproll" type="number" min="1" max="' + die + '" inputmode="numeric" style="font-size:22px;text-align:center;"><button class="btn btn-ghost" onclick="document.getElementById(\'lu-hproll\').value=' + (die / 2 + 1) + '">Take the average, ' + (die / 2 + 1) + '</button></div></div>' +
     '<details class="mt-3"' + ([4, 8, 12, 16, 19].indexOf(lv) >= 0 ? ' open' : '') + '><summary>Raise an ability score</summary><div class="grid-3 mt-2" style="gap:8px;">' +
     ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(function(k) { return '<div class="field-group"><label for="lu-' + k + '">' + ABILITY[k] + '</label><input id="lu-' + k + '" type="number" min="1" max="30" value="' + (pc[k] || 10) + '"></div>'; }).join('') + '</div></details>' +
+    '<label class="st-check mt-3"><input type="checkbox" id="lu-feat"> Give them a feat after this</label>' +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="commitLevelUp(' + id + ')">Level up</button><button class="btn btn-ghost" onclick="document.getElementById(\'levelup-modal\').remove()">Not yet</button></div></div>';
   document.body.appendChild(m); document.getElementById('lu-hproll').focus();
 }
@@ -394,7 +395,7 @@ function commitLevelUp(id) {
   var die = HIT_DIE[pc.cls] || 8, roll = parseInt(el.value), set = {};
   if (!(roll >= 1 && roll <= die)) { el.focus(); showToast('Type the d' + die + ' first, or take the average', 'info'); return; }
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(function(k) { var v = parseInt(document.getElementById('lu-' + k).value); if (v > 0) set[k] = v; });
-  shut('levelup-modal'); applyLevel(pc, { roll: roll, set: set });
+  var feat = document.getElementById('lu-feat').checked; shut('levelup-modal'); applyLevel(pc, { roll: roll, set: set }); if (feat) openGifts(id);
 }
 // One more level, by whoever filled it in. o: { roll, set: {str: 16}, sub, style, twice: [skill] }
 function applyLevel(pc, o) {
@@ -405,7 +406,7 @@ function applyLevel(pc, o) {
   pc.features = pc.features || []; if (o.style && pc.features.indexOf(o.style) < 0) pc.features.push(o.style);
   (o.twice || []).forEach(function(k) { pc.skills[k] = 2; });
   // A better Constitution counts for every level already gained
-  var gain = Math.max(1, o.roll + mod(pc.con)) + (knows(pc, 'Dwarven Toughness') ? 1 : 0) + (knows(pc, 'Draconic Resilience') ? 1 : 0) + (mod(pc.con) - was) * (lv - 1);
+  var gain = Math.max(1, o.roll + mod(pc.con)) + (knows(pc, 'Dwarven Toughness') ? 1 : 0) + (knows(pc, 'Draconic Resilience') ? 1 : 0) + giftSum(pc, 'hpEach') + (mod(pc.con) - was) * (lv - 1);
   var news = heroPowers(Object.assign({}, pc, { level: lv })).filter(function(p) { return !heroPowers(pc).some(function(q) { return q.name === p.name; }); }).map(function(p) { return p.name; });
   engineFeatures(pc.cls, lv).forEach(function(f) { if (engineFeatures(pc.cls, lv - 1).indexOf(f) < 0 && pc.features.indexOf(f) < 0) pc.features.push(f); });
   if (pc.cls === 'Barbarian' && lv === 5 || pc.cls === 'Monk' && lv === 2) pc.speed = (parseInt(pc.speed) || 30) + 10; if (pc.cls === 'Monk' && lv > 2 && lv % 4 === 2) pc.speed = (parseInt(pc.speed) || 30) + 5;
@@ -414,6 +415,7 @@ function applyLevel(pc, o) {
   if (typeof pc.currentHp === 'number' && pc.currentHp > 0) pc.currentHp += gain;
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
   if (c) { c.maxHp += gain; if (c.hp > 0) c.hp += gain; }
+  if (o.feat) giveGift(pc, makeFeat(pc, o.feat));
   // New spell slots by the book; anything the DM set higher stays
   var book = getDefaultSlots(pc.cls, lv) || [], slots = ''; if (!(pc.spellSlots || []).length) { if (!book.some(function(s) { return s.max > 0; }) || !pc.acAuto) book = null; pc.spellSlots = pc.spellSlots || []; }
   if (book && pc.cls !== 'Warlock') book.forEach(function(s, i) {
@@ -433,13 +435,16 @@ function processPlayerLevelUp(req) {
   if (combatActive && c) { rejectPlayer(c, 'Level up after the fight'); return; }
   var a = levelAsks(pc, (parseInt(pc.level) || 1) + 1), set = {}, left = 2;
   if (a.raise) Object.keys(ABILITY).forEach(function(k) { var n = Math.max(0, Math.min(left, parseInt((req.raise || {})[k]) || 0)), v = parseInt(pc[k]) || 10; n = Math.min(n, Math.max(0, 20 - v)); if (n) { set[k] = v + n; left -= n; } });
-  applyLevel(pc, { roll: Math.max(1, Math.min(a.die, parseInt(req.roll) || 1)), set: set, sub: a.sub ? cleanText(String(req.sub || '').trim(), 40) : '', style: a.styles.indexOf(req.style) >= 0 ? req.style : '',
+  var fr = req.feat && typeof req.feat === 'object' && a.raise ? req.feat : null, list = function(v) { return (Array.isArray(v) ? v : []).map(String).slice(0, 4); };
+  var feat = fr && featName(fr.name) && !giftsOf(pc).some(function(g) { return g.name === featName(fr.name); }) ? { name: featName(fr.name), ab: String(fr.ab || ''), type: String(fr.type || ''), twice: String(fr.twice || ''), skills: list(fr.skills), spells: list(fr.spells) } : null; if (feat) set = {};
+  applyLevel(pc, { feat: feat, roll: Math.max(1, Math.min(a.die, parseInt(req.roll) || 1)), set: set, sub: a.sub ? cleanText(String(req.sub || '').trim(), 40) : '', style: a.styles.indexOf(req.style) >= 0 ? req.style : '',
     twice: (Array.isArray(req.twice) ? req.twice : []).filter(function(k, i, z) { return (pc.skills || {})[k] === 1 && z.indexOf(k) === i; }).slice(0, a.twice) });
 }
 
 function editPlayer(id) {
   var pc = party.find(function(p) { return p.id === id; });
   if (!pc) return;
+  document.getElementById('pc-gifts-row').hidden = false; document.getElementById('pc-gifts-now').textContent = giftsOf(pc).map(function(g) { return g.name; }).join(', ') || 'None yet. Blessings and curses go here too.';
   pmSwitchTab('basics');
   document.getElementById('player-modal-title').textContent = pc.name;
   document.getElementById('edit-player-id').value = id;
@@ -629,7 +634,7 @@ function addPartyToInitiative(start) {
 }
 
 // The boxes hold the RAW d20. Bonuses are added once, when you confirm.
-function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0) + halfProf(pc, 'dex'); }
+function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (parseInt(pc.initBonus, 10) || 0) + halfProf(pc, 'dex') + giftSum(pc, 'init'); }
 function rollPartyInit(id) {
   var el = document.getElementById('ival-' + id);
   if (el) { el.value = Math.floor(Math.random() * 20) + 1; gotInit(id); }
@@ -1037,7 +1042,7 @@ function fxReadChips(group) {
 }
 
 function editItemEffects(pcId, itemId) {
-  var pc = party.find(function(p) { return p.id === pcId; }), it = pc && (pc.inventory || []).find(function(i) { return i.id === itemId; });
+  var pc = party.find(function(p) { return p.id === pcId; }), gift = giftsOf(pc).find(function(g) { return g.id === itemId; }), it = gift || pc && (pc.inventory || []).find(function(i) { return i.id === itemId; });
   if (!it) return;
   var st = it.statBonuses || {}, set = it.statSet || {}, ga = it.grantAction || {}, oh = it.onHitSave || {}, ch = it.charges || {}, sk = it.skillBonus || {}, sks = Object.keys(sk), riders = (it.riderDamage || []).slice(), i;
   while (riders.length < 3) riders.push({});
@@ -1045,14 +1050,14 @@ function editItemEffects(pcId, itemId) {
   var types = function(id, v) { return '<select id="' + id + '">' + rowOpts(ITEM_DMG_TYPES, v, 'Any') + '</select>'; }, row = function(x) { return '<div class="fold-row mt-2">' + x + '</div>'; };
   var sec = function(title, open, body) { return '<details class="fx-sec"' + (open ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>'; };
   popup('item-fx-modal', 580, 2700, '<h3>' + esc(it.name) + '</h3>' +
+    (gift ? row(rowField('Name', '<input id="fx-name" maxlength="60" value="' + esc(it.name) + '">')) + row(rowField('What it does, in your words', '<input id="fx-line" maxlength="200" placeholder="The moon watches over you." value="' + esc(it.line || '') + '">')) + '<div class="note mt-2" style="margin-bottom:6px;">Fill in what the app should count. The rest can stay empty.</div>' :
     row(rowField('Name', '<input id="fx-name" value="' + esc(it.name) + '">', 2) + rowField('Kind', '<select id="fx-slot">' + rowOpts(ITEM_KINDS, it.slot || 'gear') + '</select>') + rowField('How many', '<input id="fx-qty" type="number" min="1" value="' + (it.qty || 1) + '">')) +
-    '<div class="note mt-2" style="margin-bottom:6px;">All of this works by itself while they have it on. <button class="linkish" onclick="openItemLibrary(' + pcId + ',' + itemId + ')">Copy a known magic item</button></div>' +
-    sec('As a weapon', it.slot === 'weapon', row(t('Dice', 'fx-dice', it.dice, '1d8') + rowField('Damage', types('fx-dtype', it.damageType)) + n('Magic bonus', 'fx-magic', it.magicBonus) + rowField('Crits on', '<select id="fx-crit">' + rowOpts([[20, '20'], [19, '19 or 20'], [18, '18 to 20']], it.critRange || 20) + '</select>')) +
+    '<div class="note mt-2" style="margin-bottom:6px;">All of this works by itself while they have it on. <button class="linkish" onclick="openItemLibrary(' + pcId + ',' + itemId + ')">Copy a known magic item</button></div>' + sec('As a weapon', it.slot === 'weapon', row(t('Dice', 'fx-dice', it.dice, '1d8') + rowField('Damage', types('fx-dtype', it.damageType)) + n('Magic bonus', 'fx-magic', it.magicBonus) + rowField('Crits on', '<select id="fx-crit">' + rowOpts([[20, '20'], [19, '19 or 20'], [18, '18 to 20']], it.critRange || 20) + '</select>')) +
       row(n('Extra to hit', 'fx-tohit', it.toHitBonus) + n('Extra damage', 'fx-dmgbonus', it.damageBonus)) +
       riders.map(function(r, k) { return row(t(k ? 'And also' : 'More dice on every hit', 'fx-rd-dice-' + k, r.dice, '2d6') + rowField('Of', types('fx-rd-type-' + k, r.type)) + '<label class="st-check" style="flex:1 1 90px;"><input id="fx-rd-crit-' + k + '" type="checkbox"' + (r.onCrit ? ' checked' : '') + '> Crits only</label>'); }).join('') +
-      row(rowField('Each hit forces a save', '<select id="fx-oh-ability">' + rowOpts(abilOpts(), oh.ability, 'No') + '</select>', 2) + n('DC', 'fx-oh-dc', oh.dc) + rowField('Or they are', '<select id="fx-oh-cond">' + rowOpts(itemConditionList(), oh.condition, 'Nothing') + '</select>') + n('For rounds', 'fx-oh-dur', oh.duration))) +
-    sec('Makes them better', it.slot !== 'weapon', row(n('AC', 'fx-ac', it.acBonus) + n('All saves', 'fx-savebonus', it.saveBonus) + n('Speed, ft', 'fx-speed', it.speedBonus) + n('Light, ft', 'fx-light', it.lightFt)) +
-      row(n('Every attack', 'fx-allatk', it.allAttackBonus) + n('All damage', 'fx-alldmg', it.allDamageBonus) + t('Heals when used', 'fx-heal', it.healDice, '2d4+2')) +
+      row(rowField('Each hit forces a save', '<select id="fx-oh-ability">' + rowOpts(abilOpts(), oh.ability, 'No') + '</select>', 2) + n('DC', 'fx-oh-dc', oh.dc) + rowField('Or they are', '<select id="fx-oh-cond">' + rowOpts(itemConditionList(), oh.condition, 'Nothing') + '</select>') + n('For rounds', 'fx-oh-dur', oh.duration))) ) +
+    sec('Makes them better', it.slot !== 'weapon', row(n('AC', 'fx-ac', it.acBonus) + n('All saves', 'fx-savebonus', it.saveBonus) + n('Speed, ft', 'fx-speed', it.speedBonus) + (gift ? n('Initiative', 'fx-init', it.init) : n('Light, ft', 'fx-light', it.lightFt))) +
+      row(n('Every attack', 'fx-allatk', it.allAttackBonus) + n('All damage', 'fx-alldmg', it.allDamageBonus) + (gift ? n('HP a level', 'fx-hpeach', it.hpEach) + n('Rerolls a day', 'fx-luck', it.luck) : t('Heals when used', 'fx-heal', it.healDice, '2d4+2'))) +
       '<div class="note mt-3">Added to an ability</div><div class="six">' + Object.keys(ABILITY).map(function(k) { return rowField(k.toUpperCase(), '<input id="fx-' + k + '" type="number" value="' + (st[k] || '') + '">'); }).join('') + '</div>' +
       '<div class="note mt-3">Or raised to, if theirs is lower</div><div class="six">' + Object.keys(ABILITY).map(function(k) { return rowField(k.toUpperCase(), '<input id="fx-set-' + k + '" type="number" value="' + (set[k] || '') + '">'); }).join('') + '</div>' +
       [0, 1, 2].map(function(k) { return row(rowField(k ? 'And' : 'A skill', '<select id="fx-skill-key-' + k + '">' + rowOpts(SKILL_LIST.map(function(s) { return [s.key, s.label]; }).concat([['all', 'Every skill']]), sks[k], 'None') + '</select>', 2) + n('Bonus', 'fx-skill-val-' + k, sk[sks[k]])); }).join('') +
@@ -1066,8 +1071,8 @@ function editItemEffects(pcId, itemId) {
 
 function saveItemEffects(pcId, itemId) {
   var pc = party.find(function(p) { return p.id === pcId; });
-  var it = pc && (pc.inventory || []).find(function(i) { return i.id === itemId; });
-  if (!it) return;
+  var gift = giftsOf(pc).find(function(g) { return g.id === itemId; }), it = gift || pc && (pc.inventory || []).find(function(i) { return i.id === itemId; });
+  if (!it) return; if (gift) snapshotBeforeAction('changing ' + it.name);
   var num = function(id) { var el = document.getElementById(id); return el ? (parseInt(el.value) || 0) : 0; };
   var val = function(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
   var chk = function(id) { var el = document.getElementById(id); return !!(el && el.checked); };
@@ -1076,8 +1081,9 @@ function saveItemEffects(pcId, itemId) {
   // (a single undefined value makes Firestore reject the whole cloud save).
   var setDel = function(key, v) { if (v) it[key] = v; else delete it[key]; };
 
-  it.name = val('fx-name') || it.name; it.slot = val('fx-slot'); it.qty = Math.max(1, num('fx-qty'));
-  if (['weapon','armor','shield','wearable','light'].indexOf(it.slot) < 0) it.equipped = false;
+  it.name = val('fx-name') || it.name; if (gift) { setDel('line', val('fx-line')); setDel('init', num('fx-init')); setDel('luck', Math.max(0, num('fx-luck'))); var was = Number(it.hpEach) || 0; setDel('hpEach', num('fx-hpeach')); giftHP(pc, ((Number(it.hpEach) || 0) - was) * (parseInt(pc.level, 10) || 1)); }
+  else { it.slot = val('fx-slot'); it.qty = Math.max(1, num('fx-qty')); }
+  if (!gift && ['weapon','armor','shield','wearable','light'].indexOf(it.slot) < 0) it.equipped = false;
   setDel('dice', val('fx-dice')); setDel('damageType', val('fx-dtype')); setDel('healDice', val('fx-heal'));
   setDel('magicBonus', num('fx-magic'));
   setDel('toHitBonus', num('fx-tohit'));
@@ -1137,5 +1143,5 @@ function saveItemEffects(pcId, itemId) {
   renderCombatants();
   var m = document.getElementById('item-fx-modal');
   if (m) m.remove();
-  renderInventoryModal(pcId);
+  if (gift) { giftsChanged(pc); openGifts(pcId); } else renderInventoryModal(pcId);
 }
