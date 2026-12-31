@@ -353,7 +353,7 @@ function prevTurn() {
     currentTurn = combatants.length - 1;
     if (round > 1) round--;
   }
-  while (combatants[currentTurn] && (combatants[currentTurn].hp <= 0 || combatants[currentTurn].hidden)) {
+  while (combatants[currentTurn] && (combatants[currentTurn].hp <= 0 || combatants[currentTurn].hidden || lurks(combatants[currentTurn]))) {
     currentTurn--;
     if (currentTurn < 0) {
       currentTurn = combatants.length - 1;
@@ -399,10 +399,10 @@ function updateRoundDisplay() {
   var el = document.getElementById('fight-now'); if (!el) return;
   var cur = combatActive ? combatants[currentTurn] : null, go = document.getElementById('fight-go');
   var name = function(c) { return '<b class="' + (c.type === 'enemy' ? 'foe' : c.type === 'ally' ? 'ally' : '') + '">' + esc(c.name) + '</b>'; };
-  var foes = combatants.filter(function(c) { return c.type === 'enemy'; }), beaten = foes.length > 0 && foes.every(function(c) { return c.hp <= 0; }), won = !!cur && beaten;
+  var foes = combatants.filter(function(c) { return c.type === 'enemy' && !lurks(c); }), beaten = foes.length > 0 && foes.every(function(c) { return c.hp <= 0; }), won = !!cur && beaten;
   if (cur) {
     var next = null;
-    for (var i = 1; i < combatants.length && !next; i++) { var n = combatants[(currentTurn + i) % combatants.length]; if (!n.hidden && (n.hp > 0 || (n.type === 'ally' && !n.isDead && n.conditions.indexOf('Stable') < 0))) next = n; }
+    for (var i = 1; i < combatants.length && !next; i++) { var n = combatants[(currentTurn + i) % combatants.length]; if (!n.hidden && !lurks(n) && (n.hp > 0 || (n.type === 'ally' && !n.isDead && n.conditions.indexOf('Stable') < 0))) next = n; }
     el.innerHTML = 'Round ' + round + name(cur) + (won ? 'Every enemy is down.' : next ? 'then ' + esc(next.name) : '');
   } else el.textContent = combatants.length ? (beaten ? 'The fight is over' : 'No fight running') : '';
   go.textContent = won ? 'End the fight' : combatActive ? 'Next turn' : 'Start the fight';
