@@ -375,6 +375,7 @@ function endCombat() {
   snapshotBeforeAction('ending the fight');
   combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null;
   combatants.forEach(function(c) { delete c.ongoing; (c.buffs || []).slice().forEach(function(b) { if (b.rounds <= 100) endEffect(c, b); }); }); // short effects end with the fight
+  combatants.forEach(function(c) { if (c.type === 'ally' && c.pcId) c.init = 0; }); // the next fight is a new roll
   stopTurnTimer();
   renderCombatants();
   syncCombatState();
@@ -411,8 +412,8 @@ function updateRoundDisplay() {
   document.getElementById('fight-end').hidden = !combatActive;
 }
 function fightGo() {
-  if (!combatActive) return startCombat();
-  var foes = combatants.filter(function(c) { return c.type === 'enemy'; });
+  if (!combatActive) return combatants.length && party.length && !combatants.some(function(c) { return c.type === 'ally' && c.init; }) || combatants.some(function(c) { return c.pcId && c.hp > 0 && !c.init; }) ? addPartyToInitiative(true) : startCombat();
+  var foes = combatants.filter(function(c) { return c.type === 'enemy' && !lurks(c); });
   if (foes.length && foes.every(function(c) { return c.hp <= 0; })) return endCombat();
   nextTurn();
 }
