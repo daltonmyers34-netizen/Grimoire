@@ -382,7 +382,7 @@ function drawMapTokens(ctx, m, forPlayers) {
     }
     ctx.globalAlpha = 1;
   });
-  drawTokenNames(ctx, tokens.filter(function(t) { return !t.dead || t.type === 'ally'; }).map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: tokenRadius(m, t), name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
+  drawTokenNames(ctx, tokens.filter(function(t) { return !t.dead || t.type === 'ally'; }).map(function(t) { return { x: (t.x + 0.5) * m.cell, y: (t.y + 0.5) * m.cell, r: tokenRadius(m, t) + (combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id ? 9 : 0), name: t.name, first: combatActive && combatants[currentTurn] && combatants[currentTurn].id === t.id }; }));
 }
 
 function drawMapFog(ctx, m, forPlayers) {
@@ -704,7 +704,7 @@ function mapFinalizeTokenDrop(drag) {
     var newPos = mapState.tokens[drag.id];
     if (moved && newPos && (newPos.x !== drag.fromX || newPos.y !== drag.fromY)) {
       if (moved.willBlink) { delete moved.willBlink; moved.blinkedNow = true; moved.blinked = (moved.blinked || 0) + 1; renderCombatants(); } // it teleported: gone in a puff, and nobody gets a swing at it
-      else checkOpportunityAttacks(moved, { x: drag.fromX, y: drag.fromY }, newPos);
+      else if (moved.slip && moved.slip.used) delete moved.slip; else checkOpportunityAttacks(moved, { x: drag.fromX, y: drag.fromY }, newPos);
       zoneWalk(moved, { x: drag.fromX, y: drag.fromY }, moved.blinkedNow ? [newPos] : walkSteps(mapState, { x: drag.fromX, y: drag.fromY }, newPos, whoWalks(moved), combatants) || [newPos]); delete moved.blinkedNow;
       if (moved.type === 'ally' && moved.hp > 0) { var tr = trapAt(newPos); if (tr) fireTrap(tr, moved); else spotTraps(moved, newPos); }
     }

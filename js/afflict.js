@@ -55,7 +55,16 @@ function leaveAfter(c, o, passed, total, dc) {
   if (o.kind === 'spit') { var who = byId(o.id); if (!passed && who) letOut(who, c.name + ' spits ' + who.name + ' out'); return; }
   if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: o.ab || 'con', saveDC: dc, stone: true, wait: 1 }; } return; }
   if (o.kind === 'sleep') { if (!passed && hasCond(c, 'Poisoned') && c.hp > 0 && (o.under ? total <= o.under : total <= dc - o.by) && sufferCondition(c, 'Asleep', { duration: o.rounds })) { logCombat(c.name + ' is out cold', 'damage'); showToast(c.name + ' is out cold until something hurts or wakes them', 'warn'); } return; }
+  if (o.kind === 'mind') { if (!passed && c.hp > 0) mindEaten(c); return; }
   if (!passed) leave(c, o);
+}
+// 3d6 against their Intelligence: as much or more, and there's nobody home until magic brings them back
+function mindEaten(c) {
+  var pc = heroOf(c), wits = pc ? effectiveAbility(pc, 'int') : ((statsFor(c) || {}).ab || [])[3] || 10;
+  askText('Does ' + c.name + ' keep their mind?', { number: true, value: rollDiceExpr('3d6').total, ok: 'Use this', note: 'Roll 3d6, or keep the number the app rolled. At ' + wits + ' or more, ' + c.name + '\'s Intelligence is gone and they stay stunned until Greater Restoration.' }, function(v) {
+    var t = byId(c.id), n = parseInt(v); if (!t || !(n > 0)) return; if (n < wits) { logCombat(t.name + ' kept their mind', 'info', n + ' against ' + wits); showToast(t.name + ' kept their mind', 'info'); return; }
+    if (sufferCondition(t, 'Stunned')) { t.condMeta = t.condMeta || {}; t.condMeta.Stunned = { mind: true }; logCombat(t.name + '\'s mind is gone', 'damage', n + ' against ' + wits); showToast(t.name + '\'s mind is gone until Greater Restoration', 'danger'); renderCombatants(); }
+  });
 }
 function leave(t, o) {
   var say = function(text, detail) { logCombat(text, 'damage', detail); showToast(text, 'danger'); };
@@ -206,8 +215,9 @@ function eyesShut(c, t) { // 1: easier to hit, -1: harder
 
 // ── What a hero carries home ─────────────────────────────────
 var LASTING = ['Cursed', 'Rotting', 'Diseased', 'Petrified'];
+function noMind(c) { return hasCond(c, 'Stunned') && !!((c.condMeta || {}).Stunned || {}).mind; }
 function keepMarks(pc, c) {
-  var l = LASTING.filter(function(k) { return hasCond(c, k); });
+  var l = LASTING.filter(function(k) { return hasCond(c, k); }); if (noMind(c)) l.push('Stunned');
   var long = (c.buffs || []).filter(function(b) { return b.rounds > 100 && !b.link; }); // Mage Armor and the like
   if (!c.hpCut && !l.length && !long.length) { delete pc.marks; return; }
   pc.marks = { cut: c.hpCut || 0, conds: l, why: (c.condMeta && c.condMeta.Cursed && c.condMeta.Cursed.why) || '' }; if (long.length) pc.marks.buffs = JSON.parse(JSON.stringify(long));
@@ -215,7 +225,7 @@ function keepMarks(pc, c) {
 function wearMarks(pc, c) {
   var m = pc.marks; if (!m) return;
   if (m.cut) { c.hpCut = m.cut; c.maxHp = Math.max(1, c.maxHp - m.cut); c.hp = Math.min(c.hp, c.maxHp); }
-  c.conditions = c.conditions.concat(m.conds || []); if (m.why) c.condMeta = Object.assign({}, c.condMeta, { Cursed: { why: m.why } });
+  c.conditions = c.conditions.concat(m.conds || []); if (m.why) c.condMeta = Object.assign({}, c.condMeta, { Cursed: { why: m.why } }); if ((m.conds || []).indexOf('Stunned') >= 0) c.condMeta = Object.assign({}, c.condMeta, { Stunned: { mind: true } });
   if (m.buffs) { c.buffs = JSON.parse(JSON.stringify(m.buffs)); c.buffs.forEach(function(b) { if (b.effects && b.effects.maxHp) { c.maxHp += b.effects.maxHp; c.hp = Math.min(c.maxHp, Math.max(c.hp, pc.currentHp || 0)); } }); }
 }
 // A long night: drained life comes back, mummy rot eats on

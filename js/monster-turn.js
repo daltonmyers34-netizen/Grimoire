@@ -62,7 +62,7 @@ function spellAction(cast, name, ab) {
   if (cast.daily && cast.daily[name]) a.perDay = cast.daily[name]; else if (cast.slots && a.level) a.slot = a.level;
   if (s.applyCondition) a.applyCondition = s.applyCondition;
   if (workOf(s.name).pool) { a.pool = true; delete a.applyCondition; a.dice = workOf(s.name).dice || dice; a.damageType = ''; }
-  if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile') a.auto = true; }
+  if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile' || s.sure) a.auto = true; }
   else if (s.kind === 'heal') { a.kind = 'heal'; if (ab && !/[+-]/.test(dice)) a.dice = dice + '+' + Math.max(0, Math.floor((ab - 10) / 2)); }
   else if (s.kind === 'save') { var mx = workOf(s.name).mix; if (mx) a.riderDamage = [{ dice: mx.dice, type: mx.type }];
     a.kind = 'attack'; a.forcesSave = true; a.saveAbility = s.saveAbility || 'dex'; a.saveDC = cast.dc; a.saveHalf = !!dice && s.halfOnSave !== false && a.level > 0;
@@ -102,6 +102,11 @@ function freshMonsters() { combatants.forEach(function(c) { delete c.used; delet
 
 // ── The Act menu ─────────────────────────────────────────────
 function areaText(r) { return !r ? '' : r.shape === 'cone' ? r.ft + ' ft cone' : r.shape === 'line' ? r.ft + ' ft line' : r.shape === 'cube' ? r.ft + ' ft cube in front of it' : r.self ? 'everyone within ' + r.ft + ' ft' : r.ft + ' ft around a point'; }
+// The first sentence of what the stat block says about it, for actions without dice
+function firstWords(c, a) {
+  if (a.kind !== 'other' || a.spell) return ''; var f = a.text ? a : ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name && x.text; }), m = f && f.text.match(/^.{8,}?[.!](?= |$)/), s = m ? m[0].replace(/\.$/, '') : f ? f.text : '';
+  return s.length > 120 ? s.slice(0, 118).replace(/\W+\w*$/, '') + '…' : s;
+}
 function actionLine(a) {
   var bits = [];
   if (a.cost === 'legendary') { if (a.legCost > 1) bits.push('costs ' + a.legCost); } else if (a.cost === 'bonus') bits.push('bonus action'); else if (a.cost === 'reaction') bits.push('reaction');
@@ -113,7 +118,7 @@ function actionLine(a) {
     if (a.dice) bits.push(a.dice + (a.damageType ? ' ' + a.damageType : '') + (a.saveHalf ? ', half on a save' : ''));
     (a.riderDamage || []).forEach(function(r) { bits.push('plus ' + r.dice + ' ' + r.type); });
     if (a.onHitSave) bits.push('plus ' + a.onHitSave.dice + ' ' + a.onHitSave.type + ' (' + ABILITY[a.onHitSave.ability] + ' save)');
-    if (a.applyCondition) bits.push(low(a.applyCondition));
+    if (a.applyCondition) bits.push(low(a.applyCondition)); if (a.leave && a.leave.kind === 'mind') bits.push('can take their mind');
     if (a.swallow) bits.push('swallows someone in its grip');
     bits.push(a.area ? areaText(a.area) : (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : rangeSays(a, a.range || 5)));
   }
@@ -122,7 +127,7 @@ function actionLine(a) {
 function actRow(c, a, i) {
   var why = spentWhy(c, a), off = !why && combatActive && theirTurn(c) && combatantCanAct(c).ok && brokenRules(c, a).length > 0; // no action left for it
   var near = why || a.kind !== 'attack' || a.area || a.forcesSave ? [] : inReach(c, a);
-  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
+  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), firstWords(c, a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
     (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + (coverOf(c, t, a) ? ', in cover' : '') + '</button>'; }).join('') + '</div>' : '') + '</div>';
 }
 // The nearest few on the other side this can hit from here
@@ -307,7 +312,7 @@ function askSaves(who, a, amount, c, from) {
   };
   var heroes = who.filter(function(t) { return t.type === 'ally' && party.some(function(p) { return p.name === t.name; }); }), rest = who.filter(function(t) { return heroes.indexOf(t) < 0; });
   heroes.forEach(function(t) { promptSave(t, a.saveAbility, a.saveDC, meta()); });
-  if (heroes.length) showToast(sayNames(heroes.map(function(t) { return t.name; })) + (heroes.length === 1 ? ' has' : ' have') + ' to make a ' + ABILITY[low(a.saveAbility)] + ' save. Their phones are asking.', 'info', 5000);
+  if (heroes.length) showToast(sayNames(heroes.map(function(t) { return t.name; })) + (heroes.length === 1 ? ' has' : ' have') + ' to make ' + aRoll(a.saveAbility) + ' save. Their phones are asking.', 'info', 5000);
   if (rest.length) requestRolls(a.name + ': ' + ABILITY[low(a.saveAbility)] + ' saves, DC ' + a.saveDC, rest.map(function(t) { return { id: String(t.id), label: t.name, sub: saveSub(t, a.saveAbility, from), fails: lostSave(t, a.saveAbility, a.saveDC), save: { id: t.id, dc: a.saveDC, bonus: saveBonusFor(t, low(a.saveAbility), from) }, adv: saveAdvFor(t, a.spell, a.saveAbility, { condition: a.applyCondition, type: a.damageType }) }; }), function(r) {
     var all = []; rest.forEach(function(t) { var now = combatants.find(function(x) { return x.id === t.id; }); if (!now) return; window.lastActionResult = null; resolveSaveOutcome(now, low(a.saveAbility), a.saveDC, r[String(t.id)], meta()); if (window.lastActionResult) all = all.concat(window.lastActionResult.targets || []); });
     if (all.length) { window.lastActionResult = { id: uniqueId(), kind: 'spell', after: true, caster: c.name, spellName: a.name, damageType: a.damageType || '', targets: all, notes: [], ts: new Date().toISOString() }; renderCombatants(); }
@@ -352,6 +357,7 @@ function dmUseOther(c, a, who) {
   }
   if (gives && !who && SPELL_AIMS[a.name] && !W.own) return dmOnWhom(c, a, S, W.many || 1);
   if (foeCastWaits(c, a, function() { dmUseOther(c, a, who); })) return;
+  var own = ownWay(c, a); if (own === true) return; if (own === null) return ownGo(c, a, {});
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
   shut('dm-act-modal');
@@ -424,10 +430,11 @@ function dmSuggestTactics(combatantId, quiet) {
       if (a.only && a.only !== t.id || !a.dice && hasCond(t, a.applyCondition)) return;
       var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);
       var go = near || a.spell ? null : walkUp(c, t, a);
-      var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + (t.hp <= exp ? 40 : 0) + exp + (ctx.net || 0) * 8;
+      var bonus = a.forcesSave ? saveBonusFor(t, a.saveAbility || 'dex', c) : 0, odds = Math.max(0.05, Math.min(0.95, a.auto ? 0.95 : a.forcesSave ? ((a.saveDC || 13) - 1 - bonus) / 20 : (21 - (acNow(t) || 13) + (a.bonus || 0)) / 20)); // how likely it is to work on them
+      var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + ((t.hp <= exp ? 40 : 0) + (a.dice ? exp : 0) + (a.applyCondition && !hasCond(t, a.applyCondition) && !shrugsOff(t, a.applyCondition, c) ? 14 : 0)) * odds * 1.6 + (ctx.net || 0) * 4;
       if (best && s <= best.score) return;
       var low1 = foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).sort(function(x, y) { return x.hp - y.hp; })[0];
-      best = { score: s, i: i, a: a, t: t, go: go, far: !near && !go, why: [go ? (go.charge ? (go.charge.leap ? 'pounces from ' : 'charges ') + go.ft + ' ft' + (go.charge.leap ? ' away' : '') + (go.charge.dice ? ' for ' + go.charge.dice + ' more' : '') + (go.charge.save ? ', and they save or fall' : '') : 'walks ' + go.ft + ' ft to get there') + (go.free.length ? '. ' + sayNames(go.free.map(function(f) { return f.name; })) + (go.free.length > 1 ? ' get' : ' gets') + ' a free swing at it' : '') : near ? (low1 === t && foes.length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp ? 'likely to drop them' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
+      best = { score: s, i: i, a: a, t: t, go: go, far: !near && !go, why: [go ? (go.charge ? (go.charge.leap ? 'pounces from ' : 'charges ') + go.ft + ' ft' + (go.charge.leap ? ' away' : '') + (go.charge.dice ? ' for ' + go.charge.dice + ' more' : '') + (go.charge.save ? ', and they save or fall' : '') : 'walks ' + go.ft + ' ft to get there') + (go.free.length ? '. ' + sayNames(go.free.map(function(f) { return f.name; })) + (go.free.length > 1 ? ' get' : ' gets') + ' a free swing at it' : '') : near ? (low1 === t && foes.length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp && odds >= 0.4 ? 'could drop them' : '', a.forcesSave && odds >= 0.6 ? 'they\'ll probably fail the save' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
     });
   });
   if (!best) acts.forEach(function(a, i) {

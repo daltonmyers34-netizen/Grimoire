@@ -252,7 +252,7 @@ function startCombat() {
     if (c.type !== 'enemy' || c.hp > 0) return true;
     delete mapState.tokens[c.id]; return false;
   });
-  openRow = null; telling = null;
+  openRow = null; telling = null; if (sideShown === 'add' && document.body.dataset.area === 'play' && document.body.dataset.tab !== 'stage') playSide('order');
   combatActive = true; freshFight();
   round = 1;
   currentTurn = 0;

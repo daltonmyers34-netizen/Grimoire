@@ -115,6 +115,16 @@ var LONG_CASTS = [
   ['an hour', 'Antipathy/Sympathy|Astral Projection|Clone|Find Familiar|Glyph of Warding|Planar Binding|Raise Dead|Reincarnate|Resurrection|True Resurrection'],
   ['eight hours', 'Awaken'], ['twelve hours', 'Simulacrum'], ['a whole day', 'Hallow']];
 function castingTime(name) { var n = '|' + low2(name) + '|', hit = LONG_CASTS.find(function(x) { return ('|' + x[1].toLowerCase() + '|').indexOf(n) >= 0; }); return hit ? hit[0] : ''; }
+// Dice for a bigger slot. 1d4+1 three times is 3d4+3, and 5d8 with two levels of 1d8 is 7d8 (null when they don't add up to one roll)
+function timesDice(dice, n) { return String(dice || '').replace(/^(\d+)d/, function(m, k) { return k * n + 'd'; }).replace(/([+-])\s*(\d+)$/, function(m, s, k) { return s + k * n; }); }
+function joinDice(dice, up, n) {
+  var re = /^(\d+)d(\d+)\s*([+-]\s*\d+)?$/, num = function(t) { return t ? +t.replace(/\s/g, '') : 0; }, a = String(dice || '').match(re), b = String(up || '').match(re); if (!a || !b || !(n > 0) || a[2] !== b[2]) return null;
+  var flat = num(a[3]) + num(b[3]) * n; return (+a[1] + b[1] * n) + 'd' + a[2] + (flat ? (flat > 0 ? '+' : '') + flat : '');
+}
+function moreDice(dice, up, n) { return joinDice(dice, up, n) || dice || ''; }
+function sayDice(dice, up, n) { return n > 0 && up ? joinDice(dice, up, n) || dice + ' plus ' + timesDice(up, n) : dice || ''; }
+// The second half of a spell, in a few words, next to its dice
+var SPELL_ALSO = { 'ray of frost': '10 ft slower', 'chill touch': 'no healing for a round', 'shocking grasp': 'no reaction until their turn', 'thorn whip': 'pulls them 10 ft closer', 'vicious mockery': 'their next attack has disadvantage', 'guiding bolt': 'the next attack on them has advantage', 'heat metal': 'disadvantage while it burns', 'harm': 'lowers their full HP too', 'toll the dead': 'd12 if they\'re hurt', 'feeblemind': 'and they can\'t think', 'disintegrate': 'dust at 0 HP', 'acid splash': 'two side by side', 'chain lightning': 'jumps to three more' };
 function low2(t) { return String(t || '').trim().toLowerCase(); }
 var _powerText = null;
 function readPower(key) { _powerText = _powerText || fetch('js/data/class-text.json').then(function(r) { return r.json(); }).catch(function() { _powerText = null; return {}; }); return _powerText.then(function(all) { return all[key] || ''; }); }

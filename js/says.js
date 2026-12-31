@@ -8,7 +8,8 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   var e = b.effects || {}, out = [], plus = function(n) { return (n > 0 ? '+' : '') + n; };
   var which = function(v) { return String(v).split(',').map(function(k) { return ABILITY_WORD[k] || k; }); };
   var harm = function(list) { return list.length > 9 ? 'nearly everything' : list.length === 3 && list.indexOf('slashing') >= 0 && list.indexOf('piercing') >= 0 ? 'weapons' : sayList(list); };
-  if (e.ac) out.push(plus(e.ac) + ' AC');
+  if (e.ac) out.push(plus(e.ac) + ' AC'); if (e.noHeal) out.push('Nothing gives you HP back'); if (e.rattled) out.push('Disadvantage on ' + (e.always ? 'every attack' : 'your next attack')); if (e.lit) out.push('The next attack against you has advantage'); if (e.dumb) out.push('You can\'t cast spells or make sense of words');
+  if (e.order) out.push('On your next turn you have to ' + ({ grovel: 'drop to the ground', halt: 'stand still', flee: 'run away', approach: 'come closer', drop: 'drop what you hold' }[e.order] || 'obey'));
   if (e.attack && e.attack === e.damage) out.push(plus(e.attack) + ' to hit and damage'); else { if (e.attack) out.push(plus(e.attack) + ' to hit'); if (e.damage) out.push(plus(e.damage) + ' damage'); }
   if (e.save) out.push(plus(e.save) + ' on saves');
   if (e.maxHp) out.push(plus(e.maxHp) + ' HP, full and current');
@@ -51,4 +52,4 @@ function effectLasts(b, me, them) {
   return (by ? 'It ends when ' + (by === me ? them ? 'they stop' : 'you stop' : by + ' stops') + ' concentrating. ' : '') + left;
 }
 // A curse, not a gift
-function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.lessOnHit); }
+function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.lessOnHit || e.noHeal || e.rattled || e.lit || e.dumb || e.order); }

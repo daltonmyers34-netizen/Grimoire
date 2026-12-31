@@ -2,16 +2,18 @@
 // on screen however far the map is zoomed out, never sit on top of each other, and keep off the others' tokens.
 // list: [{ x, y, r, name, first }] in canvas pixels, `first` gets its place before the rest
 function drawTokenNames(ctx, list) {
-  var shown = ctx.canvas.clientWidth, k = shown ? ctx.canvas.width / shown : 1, px = 14 * k, taken = [];
+  var shown = ctx.canvas.clientWidth, k = shown ? ctx.canvas.width / shown : 1, px = 14 * k, taken = [], box = ctx.canvas.parentElement, cr = ctx.canvas.getBoundingClientRect(), br = box ? box.getBoundingClientRect() : cr, z = cr.width ? ctx.canvas.width / cr.width : 1;
+  var see = { l: (br.left - cr.left) * z, r: (br.right - cr.left) * z, t: (br.top - cr.top) * z, b: (br.bottom - cr.top) * z }; // the part of the map on screen now
   ctx.save();
   ctx.font = '700 ' + px + 'px "Alegreya Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.lineWidth = 4 * k; ctx.strokeStyle = 'rgba(10,8,6,0.9)'; ctx.fillStyle = '#fff';
   list.slice().sort(function(a, b) { return (b.first ? 1 : 0) - (a.first ? 1 : 0); }).forEach(function(t) {
     var w = ctx.measureText(t.name).width / 2 + 3 * k, W = ctx.canvas.width, H = ctx.canvas.height, up = t.r + px * 0.75, side = t.r + w + 2 * k, best = null, mid = Math.max(w, Math.min(W - w, t.x));
-    // Under, over, right or left of the token: wherever it hides the least of the others
-    [[mid, t.y + up], [mid, t.y - up], [t.x + side, t.y], [t.x - side, t.y]].forEach(function(p, n) {
+    // Under, over, right or left of the token, or over and under it to one side: wherever it hides the least of the others
+    [[mid, t.y + up], [mid, t.y - up], [t.x + side, t.y], [t.x - side, t.y], [t.x - w + t.r, t.y - up], [t.x + w - t.r, t.y - up], [t.x - w + t.r, t.y + up], [t.x + w - t.r, t.y + up]].forEach(function(p, n) {
       var x = p[0], y = p[1]; if (x < w || x > W - w || y < px / 2 || y > H - px / 2 || taken.some(function(b) { return Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < px; })) return;
       var bad = n * 0.01; list.forEach(function(o) { if (o === t) return; var dx = Math.min(x + w, o.x + o.r) - Math.max(x - w, o.x - o.r), dy = Math.min(y + px * 0.4, o.y + o.r) - Math.max(y - px * 0.4, o.y - o.r); if (dx > 0 && dy > 0) bad += dx * dy / (o.r * o.r); });
+      if (br.width && t.x > see.l && t.x < see.r) bad += (Math.max(0, x + w - see.r) + Math.max(0, see.l - x + w)) / w * 1.5 + (y + px / 2 > see.b && t.y < see.b || y - px / 2 < see.t && t.y > see.t ? 1.5 : 0);
       if (!best || bad < best.bad - 0.03) best = { x: x, y: y, w: w, bad: bad };
     });
     if (!best) return;

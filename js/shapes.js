@@ -8,6 +8,7 @@
 // ============================================================
 function shapeOf(c) { var h = heroOf(c); return (h ? h.shape : c && c.shape) || null; }
 function shapeStats(s) { return (s && MONSTER_STATS[s.name]) || {}; }
+function aRoll(ability) { var n = ABILITY[low(ability)] || ability; return (/^I/.test(n) ? 'an ' : 'a ') + n; }
 function anA(name) { return (/^(?!uni)[aeiou]/i.test(name) ? 'an ' : 'a ') + low(name); }
 
 // ── Which beasts ─────────────────────────────────────────────

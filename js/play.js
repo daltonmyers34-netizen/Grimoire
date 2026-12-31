@@ -27,6 +27,8 @@ function lootWaiting() {
 function cvUpdateHeader() { var b = document.getElementById('cv-loot-badge'); if (b) b.textContent = lootWaiting() || ''; }
 
 // ─── Drop loot: what an enemy's pockets hold ─────────────────
+// Among the monsters without weapons, the ones who own things all the same
+var CV_OWNS_THINGS = /hag\b|cubus|rakshasa|doppelganger|flayer|merrow|yuan-ti|slaad|nothic|beholder|tyrant|spectator|sphinx|naga|devil|demon|glabrezu|nalfeshnee|sibriex|ghost|revenant|banshee|flameskull|aboleth|ki-rin|couatl/i;
 var CV_LOOT_THEMES = [
   { match: /wizard|mage|sorcer|warlock|necromancer|lich|apprentice|enchanter|conjurer/i,
     items: ['Arcane focus', 'Component pouch', 'Ink and quill', 'Half-burned spellbook', 'Letter in a code nobody knows'],
@@ -37,10 +39,12 @@ var CV_LOOT_THEMES = [
   { match: /bandit|thug|guard|soldier|mercenary|captain|knight|veteran|gladiator|scout/i,
     items: ['Whetstone', 'Loaded dice', 'Rations', 'Rope', 'Stolen locket', 'Wanted poster'],
     rare: ['Potion of Greater Healing', '+1 Shield'] },
+  // Whatever the last people who met it had on them
+  { match: /purple worm|behir|remorhaz|roper|otyugh|mimic|tarrasque|kraken|gibbering|chuul|bulette|umber hulk/i, items: ['Half-digested boot', 'Swallowed ring', 'Bent helmet', 'A lantern, somehow whole'], rare: ['Garnet worth 100 gold'], noPockets: true },
   // These four carry nothing: what you get is what they're made of, or what they were buried with
   { match: /spider|ettercap/i, items: ['Spider silk', 'Venom gland'], rare: ['Venom gland'], noCoins: true },
   { match: /dragon(?!born)|drake|wyvern/i, items: ['Dragon scale', 'Dragon tooth'], rare: ['Garnet worth 100 gold'], noPockets: true },
-  { match: /skeleton|zombie|ghoul|ghast|wight|mummy|wraith|vampire/i, items: ['Burial coin', 'Tarnished ring', 'Scrap of a shroud', 'Rusted key'], rare: ['Garnet worth 100 gold'], noPockets: true },
+  { match: /skeleton|zombie|ghoul|ghast|wight|mummy|wraith|vampire|ghost|revenant|banshee/i, items: ['Burial coin', 'Tarnished ring', 'Scrap of a shroud', 'Rusted key'], rare: ['Garnet worth 100 gold'], noPockets: true },
   { match: /goblin|kobold|orc|gnoll|bugbear|ogre|troll|giant/i,
     items: ['Shiny button', 'Crude knife', 'Teeth on a string', 'Half-eaten rations', 'Someone else\'s boot', 'Map with no names on it'],
     rare: ['Stolen silver ring', '+1 Dagger'] },
@@ -90,14 +94,15 @@ var CV_MUNDANE_DROPS = ['Dagger','Shortsword','Longsword','Handaxe','Mace','Spea
   'Leather Armor','Studded Leather','Shield','Torch','Rope','Rations','Grappling hook',
   'Thieves\' tools', 'Healer\'s kit', 'Crowbar', 'Whetstone', 'Bedroll', 'Waterskin'];
 
+function weaponOf(c) { return ((statsFor(c) || {}).actions || []).concat(c.actions || []).find(function(a) { return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || '') && (itemPresetFor(a.name) || {}).slot === 'weapon'; }); }
 function generateDropLoot(c) {
   var cr = cvCrNum(c), theme = CV_LOOT_THEMES.find(function(t) { return t.match.test(c.name || ''); });
   var pick = function(arr) { return arr[Math.floor(Math.random() * arr.length)]; }, items = [], kind = c.creatureType || (statsFor(c) || {}).type || inferCreatureType(c.name) || '';
   if (theme && !theme.noCoins && /beast|swarm/i.test(kind)) theme = null; // a giant rat is no giant
   // Animals, slimes and walking statues have no pockets
-  var bare = theme ? !!theme.noCoins : /beast|ooze|plant|elemental|construct|swarm/i.test(kind) || /swarm/i.test(c.name);
+  var bare = theme ? !!theme.noCoins : /beast|ooze|plant|elemental|construct|swarm/i.test(kind) || /swarm/i.test(c.name) || !weaponOf(c) && !!statsFor(c) && /monstrosity|aberration|undead|fiend|celestial|fey/i.test(kind) && !CV_OWNS_THINGS.test(c.base || c.name);
   // Their weapon, but only one you could pick up: a bite isn't an item
-  var weapon = (c.actions || []).find(function(a) { return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || '') && (itemPresetFor(a.name) || {}).slot === 'weapon'; });
+  var weapon = weaponOf(c);
   if (weapon && !bare && Math.random() < 0.4) items.push(weapon.name);
   if (theme && Math.random() < 0.6) items.push(pick(theme.items));
   if (theme && cr >= 4 && Math.random() < 0.35 + cr * 0.04) items.push(pick(theme.rare));
@@ -135,7 +140,7 @@ function cvRollLootFor(id) {
 function cvRollLootAll() {
   var n = 0;
   combatants.forEach(function(c) {
-    if (c.type === 'enemy' && c.hp > 0 && !(c.loot && c.loot.length)) { var l = generateDropLoot(c); c.loot = l.items; c.lootGp = l.gp; n++; }
+    if (c.type === 'enemy' && c.hp > 0 && !c.half && !(c.loot && c.loot.length)) { var l = generateDropLoot(c); c.loot = l.items; c.lootGp = l.gp; n++; }
   });
   renderCvLoot();
   if (window.cloudSave) window.cloudSave();
@@ -174,7 +179,7 @@ function cvCheckEnemyXP() {
   combatants.forEach(function(c) {
     if (c.type !== 'enemy' || c.hp > 0 || c._xpBanked) return;
     c._xpBanked = true;
-    if (autoLoot && c.loot === undefined && !c.lootGp) { var l = generateDropLoot(c); c.loot = l.items; c.lootGp = l.gp; }
+    if (autoLoot && !c.half && c.loot === undefined && !c.lootGp) { var l = generateDropLoot(c); c.loot = l.items; c.lootGp = l.gp; }
     bankMonsterXP(c); setTimeout(function() { lastBreath(c); }, 0);
   });
 }

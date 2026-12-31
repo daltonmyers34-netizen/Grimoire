@@ -72,6 +72,7 @@ function brokenRules(c, a) {
   if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); return out; }
   if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
   if (!theirTurn(c)) { out.push('It\'s ' + up.name + '\'s turn, not ' + c.name + '\'s.'); return out; }
+  if (fx(c, 'order') && cost !== 'reaction') out.push(c.name + ' was told to ' + low(ORDERS[fx(c, 'order').effects.order].name) + ' and has to do just that.');
   if (a.spell && !a.again && castingTime(a.name)) out.push(a.name + ' takes ' + castingTime(a.name) + ' to cast.');
   if (a.spell && !a.again && twoSpells(c, a.level || 0, cost)) out.push(twoSpells(c, a.level || 0, cost));
   if (cost === 'free' || a.withAttacks || a.flurry && tu.flurry > 0) return out;
@@ -109,8 +110,8 @@ function turnChips(c, mark) {
   if (!combatantCanAct(c).ok) return '<div class="c-left">' + esc(turnLeft(c)) + '</div>';
   var tu = c.turnUsed || {}, left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), per = attacksPerActionFor(c), ft = feetLeft(c);
   var chip = function(k, name, small, on) { return '<button class="t-chip' + (on ? '' : ' spent') + '" onclick="' + (mark ? 'flipUse(' + c.id + ',\'' + k + '\')' : k === 'move' ? 'showReach(' + c.id + ')' : 'dmOpenActMenu(' + c.id + ')') + '"' + (mark ? ' title="' + (on ? 'Mark it as used' : 'Give it back') + '"' : '') + '><b>' + name + '</b><small>' + small + '</small></button>'; };
-  return '<div class="t-chips">' + chip('action', 'Action', tu.attacksMade && left ? per - tu.attacksMade + (per - tu.attacksMade === 1 ? ' attack' : ' attacks') : left > 1 ? left + ' left' : left ? 'ready' : 'used', left) +
-    chip('bonus', 'Bonus', tu.bonus ? 'used' : 'ready', !tu.bonus) + chip('move', 'Move', ft >= 5 ? ft + ' ft' : 'used', ft >= 5) + chip('reaction', 'Reaction', c.reactionUsed ? 'used' : 'ready', !c.reactionUsed) + '</div>';
+  return '<div class="t-chips">' + chip('action', 'Action', tu.rays && tu.rays.left > 0 ? tu.rays.left + ' more ray' + (tu.rays.left > 1 ? 's' : '') : tu.attacksMade && left ? per - tu.attacksMade + (per - tu.attacksMade === 1 ? ' attack' : ' attacks') : left > 1 ? left + ' left' : left ? 'ready' : 'used', left || tu.rays && tu.rays.left > 0) +
+    chip('bonus', 'Bonus', tu.flurry > 0 ? tu.flurry + (tu.flurry > 1 ? ' strikes' : ' strike') : tu.bonus ? 'used' : 'ready', !tu.bonus || tu.flurry > 0) + chip('move', 'Move', ft >= 5 ? ft + ' ft' : 'used', ft >= 5) + chip('reaction', 'Reaction', c.reactionUsed ? 'used' : 'ready', !c.reactionUsed) + '</div>';
 }
 // Light up where it can still get to, for a few seconds
 var reachShown = null;
@@ -136,9 +137,10 @@ function walksNow(c) { return theirTurn(c) || packOf(combatants[currentTurn]).in
 function earlyFeet(c) { return c.early && c.early.r === round ? c.early.ft : 0; }
 function dragFeet(c) { return combatants[currentTurn] === c || c.owner ? feetLeft(c) : Math.max(0, combatantSpeedFt(c, heroBaseSpeed(c)) - earlyFeet(c)); }
 // Squares it can still get to, shown while it's being dragged
-function dragReach(id, from) { var c = byId(id); return combatActive && c && c.hp > 0 && !c.willBlink && walksNow(c) ? walkFrom(mapState, from, dragFeet(c), whoWalks(c), combatants) : null; }
+function dragReach(id, from) { var c = byId(id); if (c && combatActive && slipNow(c)) return walkFrom(mapState, from, slipNow(c), whoWalks(c), combatants); return combatActive && c && c.hp > 0 && !c.willBlink && walksNow(c) ? walkFrom(mapState, from, dragFeet(c), whoWalks(c), combatants) : null; }
 function fairDrag(c, from, to, go, back) {
   if (!combatActive || !combatants[currentTurn] || c.hp <= 0 || c.willBlink) return go();
+  if (slipNow(c)) { if (walkFrom(mapState, from, slipNow(c), whoWalks(c), combatants)[to.x + ',' + to.y] !== undefined) { c.slip.used = true; return go(); } }
   var mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
   var broken = !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft' + (slowOnWay(mapState, from, to, whoWalks(c), combatants) ? ' with the slow ground' : '') + ' and ' + c.name + ' has ' + left + ' ft left.'] : [];
   askFair(c, broken, function() {

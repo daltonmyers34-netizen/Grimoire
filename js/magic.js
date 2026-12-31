@@ -101,6 +101,7 @@ function knockOpen(c) {
 
 // Standing in a Silence: no spells that are spoken, which is nearly all of them
 function silenced(c) {
+  if (fx(c, 'dumb')) return true;
   var p = mapState.tokens[c.id]; return !!p && (mapState.props || []).some(function(z) { return z.kind === 'aoe' && low(z.spell || '') === 'silence' && dmDistFt(z, p) <= z.r * 5; });
 }
 
@@ -196,6 +197,7 @@ function magicEdges(a, t) { // [{ n, why }] for an attack
   var out = [], w = fx(t, 'wards') || t.type === 'ally' && knows(heroOf(t), 'Purity of Spirit') && { name: 'Purity of Spirit', effects: { wards: EVIL } }, m = fx(a, 'missVs');
   if (fx(t, 'foesDis')) out.push({ n: -1, why: fx(t, 'foesDis').name });
   if (blurs(t)) out.push({ n: -1, why: blurs(t) });
+  if (fx(t, 'lit')) out.push({ n: 1, why: 'lit up by ' + fx(t, 'lit').name }); if (fx(a, 'rattled')) out.push({ n: -1, why: fx(a, 'rattled').name });
   if (w && kindOf(a) && w.effects.wards.indexOf(kindOf(a)) >= 0) out.push({ n: -1, why: w.name });
   if (m && m.effects.missVs === t.id) out.push({ n: -1, why: 'the curse' });
   return out.concat(murkEdges(mapState, mapState.tokens[a.id], mapState.tokens[t.id], keenOf(a), keenOf(t)));

@@ -202,7 +202,7 @@ function stageAskSaves(who, ability, dc, tag, title, shout) {
       function(r) { foes.forEach(function(f) { delete _stageFoes[tag + ':' + f.id]; }); var now = liveScene(); if (!now || !s || now.id !== s.id || now.step !== step) return;
         foes.forEach(function(f) { var c = combatants.find(function(x) { return x.id === f.id; }); if (c && r[String(c.id)] !== undefined) resolveSaveOutcome(c, ability, dc, r[String(c.id)], { tag: tag, source: title }); }); stageRefresh(); });
   }
-  if (heroes.length) showToast(heroes.map(function(c) { return c.name; }).join(', ') + (heroes.length === 1 ? ' has' : ' have') + ' to make a ' + ABILITY[ability] + ' save. Their phones are asking.', 'info');
+  if (heroes.length) showToast(heroes.map(function(c) { return c.name; }).join(', ') + (heroes.length === 1 ? ' has' : ' have') + ' to make ' + aRoll(ability) + ' save. Their phones are asking.', 'info');
   stageRefresh();
 }
 function stageMendBridge() {

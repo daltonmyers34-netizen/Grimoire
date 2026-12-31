@@ -27,9 +27,6 @@ Object.assign(SPELL_GIVES, {
 });
 SPELL_WORK['dancing lights'] = { own: true };
 
-function moreDice(dice, up, n) { // 5d8 with two levels of 1d8 is 7d8
-  var a = String(dice || '').match(/^(\d+)d(\d+)$/), b = String(up || '').match(/^(\d+)d(\d+)$/); return a && b && n > 0 && a[2] === b[2] ? (+a[1] + b[1] * n) + 'd' + a[2] : dice || '';
-}
 // Right after it lands: remember what it does, and who has already felt it. o: { name, dc, ab, dice, type, half, cond, push }
 function settleZone(p, c, o, hit) {
   var S = STAYS[low(o.name)], W = workOf(o.name), n = W.rounds || S && S.rounds; if (!p) return;
@@ -112,7 +109,7 @@ function zoneNow(h, amount, roll) {
 // ── Keeping them tidy ────────────────────────────────────────
 // Before every redraw of the map: what surrounds somebody goes where they go
 function carryZones() {
-  (mapState.props || []).forEach(function(p) { if (p.kind !== 'aoe' || !p.z || !STAYS[low(p.spell || '')] || !STAYS[low(p.spell)].mine) return; var at = mapState.tokens[p.z.by]; if (at && (at.x !== p.x || at.y !== p.y)) { p.x = at.x; p.y = at.y; } });
+  (mapState.props || []).forEach(function(p) { var on = p.rides && mapState.tokens[p.rides]; if (on) { p.x = on.x; p.y = on.y; } if (p.kind !== 'aoe' || !p.z || !STAYS[low(p.spell || '')] || !STAYS[low(p.spell)].mine) return; var at = mapState.tokens[p.z.by]; if (at && (at.x !== p.x || at.y !== p.y)) { p.x = at.x; p.y = at.y; } });
 }
 // The caster's turn begins: the ones without concentration run down
 function tickZones(c) {
