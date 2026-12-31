@@ -38,33 +38,49 @@ function wallSet(m, mover, folk, looking) {
   var S = {}; ((m && m.walls) || []).concat(shutDoors(m, looking)).forEach(function(k) { S[k] = 1; });
   // Someone who doesn't want you past them is in the way too, unless one of you is two sizes bigger (SRD 5.1)
   var size = function(c) { var i = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].indexOf(c.size); return i < 0 ? 2 : i; };
-  if (mover) (folk || []).forEach(function(c) {
+  if (mover && !(mover.ease && mover.ease.air)) (folk || []).forEach(function(c) {
     var p = (m.tokens || {})[c.id]; if (!p || c.hp <= 0 || c.hidden || outOfPlay(c) || c.type === 'neutral' || c.type === mover.type || Math.abs(size(c) - size(mover)) > 1 || mover.nimble && size(c) > size(mover)) return;
     S[p.x + ',' + p.y] = 1;
   });
   return S;
 }
+// Ground that costs double: { 'x,y': 'water', 'plants', 'webs' or 'magic' }. What doesn't slow somebody is in their `ease` (ground.js)
+var SLOW_SPELLS = /^(web|entangle|grease|spike growth|sleet storm|ice storm|(evard's )?black tentacles|insect plague|blade barrier|wall of thorns)$/i;
+function slowGround(m, folk, mover) {
+  var out = {}, place = typeof placeOf === 'function' && placeOf(m), x, y; if (!m) return out;
+  if (place) for (y = 0; y < m.rows; y++) for (x = 0; x < m.cols; x++) if (['water', 'sea', 'lava'].indexOf(place.tile(x, y)) >= 0) out[x + ',' + y] = 'water';
+  (m.props || []).forEach(function(p) {
+    if (p.kind !== 'aoe') { if (thingKind(p) === 'bush') out[p.x + ',' + p.y] = 'plants'; return; }
+    var guard = /^spirit guardians$/i.test(p.spell || '') && mover && (folk || []).find(function(c) { return c.name === String(p.hold).split('|')[0]; });
+    if (guard ? guard.type === mover.type : !SLOW_SPELLS.test(p.spell || '')) return; var kind = /^web$/i.test(p.spell) ? 'webs' : 'magic';
+    if (p.squares) { p.squares.forEach(function(k) { out[k] = kind; }); return; } var r = Math.ceil(p.r || 0);
+    for (y = Math.max(0, p.y - r); y <= Math.min(m.rows - 1, p.y + r); y++) for (x = Math.max(0, p.x - r); x <= Math.min(m.cols - 1, p.x + r); x++) { var dx = Math.abs(x - p.x), dy = Math.abs(y - p.y); if (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2) <= p.r && !wallBetween(m, p, { x: x, y: y })) out[x + ',' + y] = kind; }
+  });
+  return out;
+}
 // How far it is to walk to every square, in feet, going around walls: { 'x,y': ft }. Every second diagonal costs 10
 function walkFrom(m, from, most, mover, folk) {
-  var S = wallSet(m, mover, folk), start = from.x + ',' + from.y, stuck = ((m && m.walls) || []).indexOf(start) >= 0, seen = {}, out = {}, back = {}, layers = [[{ x: from.x, y: from.y, odd: 0, by: '' }]];
+  var ease = mover && mover.ease || {}, slow = ease.air || ease.all ? {} : slowGround(m, folk, mover), S = wallSet(m, mover, folk), start = from.x + ',' + from.y, stuck = ((m && m.walls) || []).indexOf(start) >= 0, seen = {}, out = {}, back = {}, layers = [[{ x: from.x, y: from.y, odd: 0, by: '' }]];
   out[start] = 0;
   for (var d = 0; d < layers.length; d++) (layers[d] || []).forEach(function(n) {
     var k = n.x + ',' + n.y, id = k + n.odd; if (seen[id]) return; seen[id] = 1; if (out[k] === undefined || out[k] > d * 5 || k === start) { if (out[k] === undefined) back[k] = n.by; out[k] = Math.min(out[k] === undefined ? 1e9 : out[k], d * 5); }
     for (var dy = -1; dy < 2; dy++) for (var dx = -1; dx < 2; dx++) {
       var x = n.x + dx, y = n.y + dy, slant = dx && dy; if (!dx && !dy || x < 0 || y < 0 || x >= m.cols || y >= m.rows) continue;
       if (S[x + ',' + y] && !stuck || slant && !stuck && ((m.walls || []).indexOf(n.x + ',' + y) >= 0 || (m.walls || []).indexOf(x + ',' + n.y) >= 0)) continue; // no squeezing past a corner
-      var cost = slant && n.odd ? 2 : 1, at = d + cost; if (at * 5 > most) continue;
+      var cost = (slant && n.odd ? 2 : 1) * (slow[x + ',' + y] && !ease[slow[x + ',' + y]] ? 2 : 1), at = d + cost; if (at * 5 > most) continue;
       (layers[at] = layers[at] || []).push({ x: x, y: y, odd: slant ? 1 - n.odd : n.odd, by: k });
     }
   });
   out.back = back; return out;
 }
 // The squares to step through, for whoever is drawing the walk
-function walkSteps(m, from, to) {
-  var W = walkFrom(m, from, 1e9), k = to.x + ',' + to.y, out = []; if (W[k] === undefined) return null;
+function walkSteps(m, from, to, mover, folk) {
+  var W = walkFrom(m, from, 1e9, mover, folk), k = to.x + ',' + to.y, out = []; if (W[k] === undefined) return null;
   for (var n = 0; k && k !== from.x + ',' + from.y && n < 500; n++) { var p = k.split(','); out.unshift({ x: +p[0], y: +p[1] }); k = W.back[k]; }
   return out;
 }
+// Would it have been shorter on good ground?
+function slowOnWay(m, from, to, mover, folk) { var k = to.x + ',' + to.y, free = Object.assign({}, mover, { ease: Object.assign({}, mover && mover.ease, { all: 1 }) }); return walkFrom(m, from, 1e9, mover, folk)[k] > walkFrom(m, from, 1e9, free, folk)[k]; }
 // Is there a wall in the way? One clear line between the two squares is enough to see and hit each other. `step`: what has happened to the place, houses that came down hide nobody
 function wallBetween(m, a, b, step) {
   if (!m || !a || !b || !(m.walls || []).length && !(m.buildings || []).length && !shutDoors(m).length) return false;

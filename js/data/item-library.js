@@ -99,11 +99,11 @@ var ITEM_LIBRARY = [
   { name: 'Ring of Cold Resistance', slot: 'wearable', grantResist: ['cold'], desc: 'Cold hurts you half as much.' },
   { name: 'Ring of Lightning Resistance', slot: 'wearable', grantResist: ['lightning'], desc: 'Lightning hurts you half as much.' },
   { name: 'Ring of Poison Resistance', slot: 'wearable', grantResist: ['poison'], desc: 'Poison hurts you half as much.' },
-  { name: 'Ring of Free Action', slot: 'wearable', conditionImmune: ['Grappled', 'Restrained', 'Paralyzed'], desc: 'Nothing can grab, hold or paralyze you.' },
+  { name: 'Ring of Free Action', slot: 'wearable', sure: true, conditionImmune: ['Grappled', 'Restrained', 'Paralyzed'], desc: 'Nothing can grab, hold or paralyze you, and slow ground doesn\'t slow you.' },
   { name: 'Ring of the Ram', slot: 'wearable', grantAction: { name: 'Ram (ring)', kind: 'attack', dice: '2d10', range: 60, damageType: 'force', bonus: 7 }, charges: { max: 3, per: 'dawn' }, desc: "A ghostly ram's head charges someone within 60 ft, three times a day." },
   { name: 'Ring of Feather Falling', slot: 'wearable', desc: 'You float down. Falling never hurts you.' },
   { name: 'Ring of Jumping', slot: 'wearable', grantSpell: { name: 'Jump' }, desc: 'You can cast Jump as often as you like.' },
-  { name: 'Ring of Swimming', slot: 'wearable', desc: 'You swim 40 ft a turn.' },
+  { name: 'Ring of Swimming', slot: 'wearable', swim: true, desc: 'You swim 40 ft a turn.' },
   { name: 'Ring of Warmth', slot: 'wearable', grantResist: ['cold'], desc: 'Cold hurts you half as much, and no weather bothers you.' },
   { name: 'Ring of Regeneration', slot: 'wearable', desc: 'You get 1d6 HP back every ten minutes while you are up. Lost fingers grow again.' },
 
@@ -112,7 +112,7 @@ var ITEM_LIBRARY = [
   { name: 'Cloak of Displacement', slot: 'wearable', acBonus: 2, desc: 'You are never quite where they think you are. +2 AC.' },
   { name: 'Cloak of Elvenkind', slot: 'wearable', edge: 'stealth', desc: 'Hood up, you are hard to see. Advantage on Stealth.' },
   { name: 'Cloak of the Bat', slot: 'wearable', edge: 'stealth', desc: 'Advantage on Stealth, and in the dark you can glide.' },
-  { name: 'Cloak of the Manta Ray', slot: 'wearable', desc: 'Breathe under water and swim 60 ft a turn.' },
+  { name: 'Cloak of the Manta Ray', slot: 'wearable', swim: true, desc: 'Breathe under water and swim 60 ft a turn.' },
   { name: 'Mantle of Spell Resistance', slot: 'wearable', edge: 'magic', desc: 'You have advantage on saves against magic.' },
 
   // ─────────── AMULETS & NECKLACES (neck slot) ───────────
@@ -140,7 +140,7 @@ var ITEM_LIBRARY = [
   { name: 'Bracers of Defense', slot: 'wearable', acBonus: 2, desc: '+2 AC, if you wear no armor and no shield.' },
   { name: 'Bracers of Archery', slot: 'wearable', allDamageBonus: 2, desc: 'Your bow does 2 more damage.' },
   { name: 'Gloves of Missile Snaring', slot: 'wearable', desc: 'As a reaction, catch an arrow and take less from it. Tell your DM.' },
-  { name: 'Gloves of Swimming and Climbing', slot: 'wearable', skillBonus: { athletics: 2 }, desc: 'Swim and climb at full speed. +2 Athletics.' },
+  { name: 'Gloves of Swimming and Climbing', slot: 'wearable', swim: true, skillBonus: { athletics: 2 }, desc: 'Swim and climb at full speed. +2 Athletics.' },
 
   // ─────────── HEADWEAR (head / eyes) ───────────
   { name: 'Headband of Intellect', slot: 'wearable', statSet: { int: 19 }, desc: 'Your Intelligence becomes 19.' },
@@ -154,7 +154,8 @@ var ITEM_LIBRARY = [
   { name: 'Boots of Speed', slot: 'wearable', speedBonus: 30, desc: 'Click your heels: 30 ft faster.' },
   { name: 'Boots of Striding and Springing', slot: 'wearable', speedBonus: 0, desc: 'You are never slower than 30 ft, and you jump three times as far.' },
   { name: 'Boots of Elvenkind', slot: 'wearable', edge: 'stealth', desc: 'Your steps make no sound. Advantage on Stealth.' },
-  { name: 'Winged Boots', slot: 'wearable', speedBonus: 0, desc: 'Fly as fast as you walk, for up to four hours a day.' },
+  { name: 'Broom of Flying', slot: 'wearable', fly: 50, desc: 'Sit on it and it goes where you say. It comes back when you call.' },
+  { name: 'Winged Boots', slot: 'wearable', fly: 30, desc: 'Fly as fast as you walk, for up to four hours a day.' },
   { name: 'Boots of the Winterlands', slot: 'wearable', grantResist: ['cold'], desc: "Cold hurts you half as much, and ice doesn't slow you." },
 
   // ─────────── WANDS / STAVES / RODS (weapon slot for granted actions) ───────────

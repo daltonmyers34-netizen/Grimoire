@@ -27,6 +27,16 @@ function drawFallen(ctx, x, y, r) {
 
 // Where a spell is right now: circles, cones, lines, cubes and walls. `p.squares` is a wall, square by square
 var WALL_LOOKS = { stone: ['#8d8577', '#5d564b'], ice: ['#bfe4f7', '#7fb4d3'], force: ['rgba(190,170,255,0.45)', '#c9b8ff'] };
+// Where somebody can still get to: a light wash, with a line around the edge of it. `ways` comes from walkFrom
+function drawReach(ctx, m, ways) {
+  var C = m.cell, line = function(x, y, a, b) { ctx.moveTo(x * C, y * C); ctx.lineTo((x + a) * C, (y + b) * C); };
+  ctx.save(); ctx.beginPath();
+  for (var y = 0; y < m.rows; y++) for (var x = 0; x < m.cols; x++) {
+    if (ways[x + ',' + y] === undefined) continue; ctx.fillStyle = 'rgba(228,176,74,0.15)'; ctx.fillRect(x * C, y * C, C, C);
+    if (ways[(x - 1) + ',' + y] === undefined) line(x, y, 0, 1); if (ways[(x + 1) + ',' + y] === undefined) line(x + 1, y, 0, 1); if (ways[x + ',' + (y - 1)] === undefined) line(x, y, 1, 0); if (ways[x + ',' + (y + 1)] === undefined) line(x, y + 1, 1, 0);
+  }
+  ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(20,14,8,0.55)'; ctx.lineWidth = C * 0.14; ctx.stroke(); ctx.strokeStyle = 'rgba(228,176,74,0.95)'; ctx.lineWidth = C * 0.07; ctx.stroke(); ctx.restore();
+}
 function drawAreas(ctx, m) {
   (m.props || []).forEach(function(p) { if (p.kind === 'aoe') drawArea(ctx, m, p); });
 }

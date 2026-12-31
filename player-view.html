@@ -158,6 +158,12 @@ function gapFt(a, b) { return Math.max(distFt(a, b), gorgeDrop(latestData.mapSta
 const wallIn = (a, b) => wallBetween(latestData.mapState, a, b, ((latestData.stage || {}).scene || {}).step);
 // Every square you can walk to, and how many feet it takes
 const reachable = (d, me) => walkFrom(d.mapState, whereIs(d, me), quiet(d) ? 1e9 : pvMoveLeft(d, me), me, d.combatants || []);
+// Why the water or the bushes in reach eat up more of it
+const slowSays = (d, me) => {
+  const at = whereIs(d, me), e = (me && me.ease) || {}; if (!at || e.air || e.all) return ''; const S = slowGround(d.mapState, d.combatants || [], me), ft = pvMoveLeft(d, me), seen = {};
+  Object.keys(S).forEach(k => { const q = k.split(','); if (!e[S[k]] && distFt(at, { x: +q[0], y: +q[1] }) <= ft) seen[S[k]] = 1; });
+  const n = Object.keys(seen).map(k => ({ water: 'water', plants: 'bushes', webs: 'webs', magic: 'the spell on the ground' })[k]); return n.length ? ' ' + cap(n.join(' and ')) + (n.length > 1 || seen.plants || seen.webs ? ' cost' : ' costs') + ' double.' : '';
+};
 const canWalk = d => isMyTurn(d) || quiet(d) && !!activeUnit(d) && activeUnit(d).hp > 0 && !!whereIs(d, activeUnit(d)) && pvCanAct(activeUnit(d)).ok;
 function distFt(a, b) {
   // 5-10-5 rule, same math as the DM's measure tool
@@ -1303,9 +1309,9 @@ function moveTo(d, x, y, here) {
   const me = activeUnit(d), from = me && whereIs(d, me); if (!from) return;
   if (x === from.x && y === from.y) { window._pvCancelMove(); return; }
   if (here.some(c => c.id !== me.id && c.hp > 0)) { note('Someone is standing there'); return; }
-  const drop = gorgeBlocks(d.mapState, pvCuts(d), from, x, y); if (drop) { note(drop); return; }
+  const drop = gorgeBlocks(d.mapState, pvCuts(d), from, x, y, me.ease && me.ease.air); if (drop) { note(drop); return; }
   if (quiet(d) && (d.mapState.fog || []).includes(x + ',' + y)) { note('You can\'t see what\'s there yet'); return; }
-  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note('There\'s no way through to there'); return; } if (ft > left) { note('That\'s ' + ft + ' ft. You have ' + left + ' left.'); return; }
+  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note('There\'s no way through to there'); return; } if (ft > left) { note('That\'s ' + ft + ' ft' + (slowOnWay(d.mapState, from, { x, y }, me, d.combatants || []) ? ' through slow ground' : '') + '. You have ' + left + ' left.'); return; }
   const pc = myPC(d);
   ask('move', { combatantId: me.id, x, y, together: bringAll && quiet(d) || undefined, baseSpeed: me.owner ? 30 : parseInt(pc && pc.speed, 10) || 30 });
   // Move the token right away so it feels instant. The DM's app confirms or corrects it.
@@ -1557,7 +1563,7 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
   const stroll = quiet(d) && canWalk(d);
-  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.spot ? { eye: 'Tap the place you want to see.', fly: 'Tap where the eye should fly.', wall: 'Tap the wall you want to open.', door: 'Tap the door or chest to lock.' }[s.spot] : s && s.go ? 'Tap where you want to be.' : !mine && !s ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.spot ? { eye: 'Tap the place you want to see.', fly: 'Tap where the eye should fly.', wall: 'Tap the wall you want to open.', door: 'Tap the door or chest to lock.' }[s.spot] : s && s.go ? 'Tap where you want to be.' : !mine && !s ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' + slowSays(d, me) : '';
   return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll && !s ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + btn('Search', '_pvSearch()', 'grow') + '</div>' : '') + '</div>';
@@ -1892,15 +1898,7 @@ function drawPlayerMap(d) {
     const me = activeUnit(d) || myCombatant(d);
     const myPos = me ? (m.tokens || {})[me.id] : null;
     if (myPos) {
-      const W = reachable(d, me);
-      for (let yy = 0; yy < m.rows; yy++) {
-        for (let xx = 0; xx < m.cols; xx++) {
-          if (W[xx + ',' + yy] !== undefined) {
-            ctx.fillStyle = 'rgba(212,175,55,0.12)';
-            ctx.fillRect(xx * m.cell, yy * m.cell, m.cell, m.cell);
-          }
-        }
-      }
+      drawReach(ctx, m, reachable(d, me));
       ctx.beginPath();
       ctx.arc((myPos.x + 0.5) * m.cell, (myPos.y + 0.5) * m.cell, m.cell * 0.5, 0, Math.PI * 2);
       ctx.strokeStyle = '#ffe066';

@@ -718,6 +718,7 @@ function itemLine(it) {
   if ((it.grantResist || []).length) out.push('resists ' + it.grantResist.join(', '));
   if ((it.grantImmune || []).length) out.push('immune to ' + it.grantImmune.join(', '));
   if (it.healDice) out.push('heals ' + it.healDice);
+  if (it.fly) out.push('you can fly' + (it.fly > 30 ? ', ' + it.fly + ' ft a turn' : '')); if (it.swim) out.push('water doesn\'t slow you'); if (it.sure) out.push('slow ground doesn\'t slow you');
   if (it.lightFt) out.push('lights ' + it.lightFt + ' ft');
   if (it.charges) out.push((typeof it.charges.left === 'number' ? it.charges.left : it.charges.max) + ' of ' + it.charges.max + ' charges');
   return out.join(', ');
@@ -949,7 +950,7 @@ function collectSpells() {
 // ══════════════════════════════════════════════════════════════
 // Fields the library stamps onto an item (everything except bookkeeping)
 var ITEM_EFFECT_FIELDS = ['slot','attune','desc','statSet','skillBonus','dice','damageType','magicBonus','toHitBonus','damageBonus','critRange','riderDamage','vsType','onHitSave',
-  'acBonus','speedBonus','lightFt','allAttackBonus','allDamageBonus','saveBonus','spellBonus','edge','grantsExtraAttack','statBonuses','skillBonus',
+  'acBonus','speedBonus','fly','swim','sure','lightFt','allAttackBonus','allDamageBonus','saveBonus','spellBonus','edge','grantsExtraAttack','statBonuses','skillBonus',
   'grantResist','grantImmune','grantVuln','conditionImmune','grantAction','grantSpell','charges','healDice','range'];
 
 // Deep-ish clone so a library template never shares array/object refs with an item
@@ -1072,7 +1073,7 @@ function editItemEffects(pcId, itemId) {
       row(n('Extra to hit', 'fx-tohit', it.toHitBonus) + n('Extra damage', 'fx-dmgbonus', it.damageBonus)) +
       riders.map(function(r, k) { return row(t(k ? 'And also' : 'More dice on every hit', 'fx-rd-dice-' + k, r.dice, '2d6') + rowField('Of', types('fx-rd-type-' + k, r.type)) + '<label class="st-check" style="flex:1 1 90px;"><input id="fx-rd-crit-' + k + '" type="checkbox"' + (r.onCrit ? ' checked' : '') + '> Crits only</label>'); }).join('') +
       row(rowField('Each hit forces a save', '<select id="fx-oh-ability">' + rowOpts(abilOpts(), oh.ability, 'No') + '</select>', 2) + n('DC', 'fx-oh-dc', oh.dc) + rowField('Or they are', '<select id="fx-oh-cond">' + rowOpts(itemConditionList(), oh.condition, 'Nothing') + '</select>') + n('For rounds', 'fx-oh-dur', oh.duration))) ) +
-    sec('Makes them better', it.slot !== 'weapon', row(n('AC', 'fx-ac', it.acBonus) + n('All saves', 'fx-savebonus', it.saveBonus) + n('Speed, ft', 'fx-speed', it.speedBonus) + (gift ? n('Initiative', 'fx-init', it.init) : n('Light, ft', 'fx-light', it.lightFt))) +
+    sec('Makes them better', it.slot !== 'weapon', row(n('AC', 'fx-ac', it.acBonus) + n('All saves', 'fx-savebonus', it.saveBonus) + n('Speed, ft', 'fx-speed', it.speedBonus) + n('Flies, ft', 'fx-fly', it.fly) + (gift ? n('Initiative', 'fx-init', it.init) : n('Light, ft', 'fx-light', it.lightFt))) +
       row(n('Every attack', 'fx-allatk', it.allAttackBonus) + n('All damage', 'fx-alldmg', it.allDamageBonus) + (gift ? n('HP a level', 'fx-hpeach', it.hpEach) + n('Rerolls a day', 'fx-luck', it.luck) : t('Heals when used', 'fx-heal', it.healDice, '2d4+2'))) +
       '<div class="note mt-3">Added to an ability</div><div class="six">' + Object.keys(ABILITY).map(function(k) { return rowField(k.toUpperCase(), '<input id="fx-' + k + '" type="number" value="' + (st[k] || '') + '">'); }).join('') + '</div>' +
       '<div class="note mt-3">Or raised to, if theirs is lower</div><div class="six">' + Object.keys(ABILITY).map(function(k) { return rowField(k.toUpperCase(), '<input id="fx-set-' + k + '" type="number" value="' + (set[k] || '') + '">'); }).join('') + '</div>' +
@@ -1116,7 +1117,7 @@ function saveItemEffects(pcId, itemId) {
 
   // Passive
   setDel('acBonus', num('fx-ac'));
-  setDel('speedBonus', num('fx-speed'));
+  setDel('speedBonus', num('fx-speed')); setDel('fly', num('fx-fly'));
   setDel('lightFt', num('fx-light'));
   setDel('allAttackBonus', num('fx-allatk'));
   setDel('allDamageBonus', num('fx-alldmg'));

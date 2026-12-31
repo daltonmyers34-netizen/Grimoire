@@ -453,6 +453,7 @@ function combatantSpeedFt(c, baseFt) {
   var spc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
   if (spc && typeof equipmentMods === 'function') speed += equipmentMods(spc).speed || 0;
   speed += buffMods(c).speed || 0; // Haste/Fly/Boots buffs
+  if (spc && !groundedNow(c)) speed = Math.max(speed, flyFeet(c));
   var conds = c.conditions || [];
   for (var i = 0; i < conds.length; i++) {
     var eff = CONDITION_EFFECTS[conds[i]];
@@ -1512,7 +1513,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   if (typeof mapState === 'undefined') return;
   var x = Math.max(0, Math.min(mapState.cols - 1, parseInt(req.x) || 0));
   var y = Math.max(0, Math.min(mapState.rows - 1, parseInt(req.y) || 0));
-  var drop = gorgeBlocks(mapState, typeof stageCuts === 'function' ? stageCuts() : [], mapState.tokens[c.id], x, y);
+  var drop = gorgeBlocks(mapState, typeof stageCuts === 'function' ? stageCuts() : [], mapState.tokens[c.id], x, y, fliesNow(c));
   if (drop) { showToast(c.name + ' tried to walk where there is no ground', 'warn'); rejectPlayer(c, drop); return; }
   // No two creatures in the same square
   var occupied = combatants.some(function(o) {
@@ -1547,10 +1548,10 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
     }
   }
   if (combatActive) snapshotBeforeAction(c.name + "'s move"); // strolling about between fights would only push real things off the undo list
-  var goal = { x: x, y: y }, walked = from ? walkSteps(mapState, from, goal) || [goal] : [goal], met = [], found = [], sprung = null;
+  var goal = { x: x, y: y }, walked = from ? walkSteps(mapState, from, goal, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })) || [goal] : [goal], met = [], found = [], sprung = null;
   // Look around on the way. A hidden trap goes off underfoot; between fights they stop where something comes into view
   for (var st = 0; st < walked.length; st++) {
-    var sq = walked[st], free = !combatants.some(function(o) { var p = o !== c && o.hp > 0 && mapState.tokens[o.id]; return p && p.x === sq.x && p.y === sq.y; }), trap = free && trapAt(sq);
+    var sq = walked[st], free = !combatants.some(function(o) { var p = o !== c && o.hp > 0 && mapState.tokens[o.id]; return p && p.x === sq.x && p.y === sq.y; }), trap = free && !fliesNow(c) && trapAt(sq);
     if (trap && (trap.secret || st === walked.length - 1)) { sprung = trap; goal = sq; break; }
     found = found.concat(spotTraps(c, sq)); if (combatActive) continue;
     var peek = carveFogAroundParty(c, [sq]); if (peek) met = met.concat(peek.met);
@@ -1883,7 +1884,7 @@ function dmDistFt(a, b) {
 // How far apart two creatures are, the drop into the gorge included
 function gapFt(a, b) { return Math.max(dmDistFt(a, b), gorgeDrop(mapState, liveScene(), a, b), Math.abs((a.up || 0) - (b.up || 0))); }
 function wallIn(a, b) { return wallBetween(mapState, a, b, (liveScene() || {}).step); }
-function whoWalks(c) { return Object.assign({}, c, { nimble: raceTraits(heroOf(c) || {}).indexOf('Halfling Nimbleness') >= 0 }); }
+function whoWalks(c) { return Object.assign({}, c, { nimble: raceTraits(heroOf(c) || {}).indexOf('Halfling Nimbleness') >= 0, ease: easeOf(c) }); }
 
 // ─── Player-entered death saves (private: that player + DM) ──
 function showDeathBar() {

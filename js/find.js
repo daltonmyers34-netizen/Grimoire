@@ -14,6 +14,7 @@ var RULES = [
   { name: 'Opportunity attack', text: "Leave an enemy's reach and it can use its reaction for one melee attack. Disengage, teleporting and being pushed don't set it off." },
   { name: 'On your turn', rows: [['Move', 'Up to your speed, split how you like'], ['Action', 'Attack, cast, dash, disengage, dodge, help, hide, ready, search, use something'], ['Bonus action', 'Only if something gives you one'], ['Free', 'Talk, draw a weapon, open a door']] },
   { name: 'Light', rows: [['Dim light', 'Disadvantage on sight-based Perception'], ['Darkness', 'Blinded when looking into it'], ['Torch', 'Bright 20 ft, dim 20 ft more, 1 hour'], ['Lantern', 'Bright 30 ft, dim 30 ft more, 6 hours']] },
+  { name: 'Slow ground', text: 'Difficult terrain: water, undergrowth, webs, rubble. Every 5 feet costs 10. Crawling costs the same, and both together cost 15. In the air it doesn\'t count.' },
   { name: 'Resting', rows: [['Short rest', '1 hour. Spend Hit Dice to heal.'], ['Long rest', '8 hours. All HP, half your Hit Dice, spell slots, one level of exhaustion.']] },
   { name: 'Travel in a day', rows: [['Fast', '30 miles, −5 to passive Perception'], ['Normal', '24 miles'], ['Slow', '18 miles, and you can sneak']] },
   { name: 'Jumping', text: 'Long jump: your Strength score in feet with a 10-foot run-up, half that standing. High jump: 3 feet plus your Strength modifier, half standing.' },

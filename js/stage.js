@@ -166,7 +166,7 @@ function stageCheckMap() {
 function onTheBridge() { return combatants.filter(function(c) { var p = mapState.tokens && mapState.tokens[c.id]; return p && gorgeOnBridge(mapState, p.x, p.y); }); }
 var ROPE_NAMES = { nw: 'the far left rope', sw: 'the near left rope', ne: 'the far right rope', se: 'the near right rope' };
 // Winged things start as "stayed up". It is only the default: the ruling is still the DM's.
-function canFly(c) { return c.hp > 0 && !(c.conditions || []).some(function(x) { return /prone|unconscious|paralyzed|stunned|restrained|petrified|incapacitated/i.test(x); }) && /\b(dragon|wyvern|drake|griffon|gryphon|hippogriff|pegasus|harpy|gargoyle|bat|raven|eagle|hawk|owl|vulture|roc|couatl|chimera|manticore|beholder|spectator|gazer|death tyrant|ghost|specter|spectre|wraith|will-o'-wisp|imp|quasit|sprite|pixie|stirge|vrock|balor|pit fiend|erinyes|succubus|incubus|deva|planetar|solar|air elemental|invisible stalker|nightmare|peryton|cockatrice|flameskull|flying sword|mephit|djinni|efreeti|demilich|cloaker|darkmantle)\b/i.test(c.look || c.name) && !/turtle|dragonborn/i.test(c.look || c.name); }
+function canFly(c) { return fliesNow(c) || c.hp > 0 && !(c.conditions || []).some(function(x) { return /prone|unconscious|paralyzed|stunned|restrained|petrified|incapacitated/i.test(x); }) && /\b(dragon|wyvern|drake|griffon|gryphon|hippogriff|pegasus|harpy|gargoyle|bat|raven|eagle|hawk|owl|vulture|roc|couatl|chimera|manticore|beholder|spectator|gazer|death tyrant|ghost|specter|spectre|wraith|will-o'-wisp|imp|quasit|sprite|pixie|stirge|vrock|balor|pit fiend|erinyes|succubus|incubus|deva|planetar|solar|air elemental|invisible stalker|nightmare|peryton|cockatrice|flameskull|flying sword|mephit|djinni|efreeti|demilich|cloaker|darkmantle)\b/i.test(c.look || c.name) && !/turtle|dragonborn/i.test(c.look || c.name); }
 function stageCutRope(k) {
   var s = liveScene(); if (!s || s.template !== 'rope-bridge' || s.bridge.cuts.indexOf(k) >= 0 || gorgeBroken(s.bridge.cuts)) return;
   snapshotBeforeAction('cutting ' + ROPE_NAMES[k]);
@@ -223,9 +223,9 @@ function keepFallen(s) { var out = {}; Object.keys(s.over || {}).forEach(functio
 function overTheEdge(by) {
   var s = liveScene(); if (!s || !mapState.gorge || !s.bridge || gorgeBroken(s.bridge.cuts)) return;
   s.over = s.over || {};
-  Object.keys(s.over).forEach(function(id) { var c = combatants.find(function(x) { return String(x.id) === id; }); if (!c || !inTheDrop(c)) { delete s.over[id]; delete s.fates[id]; } }); // climbed out
+  Object.keys(s.over).forEach(function(id) { var c = combatants.find(function(x) { return String(x.id) === id; }); if (!c || !inTheDrop(c) || s.over[id] === 2 && !canFly(c)) { delete s.over[id]; delete s.fates[id]; } }); // climbed out
   var gone = combatants.filter(function(c) { return inTheDrop(c) && !s.over[c.id]; }); if (!gone.length) return;
-  gone.forEach(function(c) { s.over[c.id] = 1; s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; });
+  gone.forEach(function(c) { s.over[c.id] = canFly(c) ? 2 : 1; s.fates[c.id] = canFly(c) ? 'hover' : 'floor'; }); // 2: held up by wings or magic, for as long as that lasts
   var fell = gone.filter(function(c) { return s.fates[c.id] === 'floor' && !c.hidden && c.hp > 0; }); if (!fell.length) return;
   var names = sayNames(fell.map(function(c) { return c.name; })), line = by ? by.name + ' shoved ' + names + ' into the gorge' : names + ' fell into the gorge';
   s.fallen = { ids: (s.fallen && s.fallen.edge && !s.fallen.done ? s.fallen.ids : []).concat(fell.map(function(c) { return c.id; })), done: false, dmg: {}, edge: true };

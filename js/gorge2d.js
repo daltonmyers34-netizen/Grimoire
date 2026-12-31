@@ -21,8 +21,8 @@ function gorgePosts(m) {
   return { nw: { x: g.x0 - 0.12, y: g.y0 }, sw: { x: g.x0 - 0.12, y: g.y1 + 1 }, ne: { x: g.x1 + 1.12, y: g.y0 }, se: { x: g.x1 + 1.12, y: g.y1 + 1 } };
 }
 // Why a walk to (x, y) isn't possible on foot, or '' if it is
-function gorgeBlocks(m, cuts, from, x, y) {
-  if (!m || !m.gorge) return '';
+function gorgeBlocks(m, cuts, from, x, y, flies) {
+  if (!m || !m.gorge || flies) return '';
   var g = m.gorge, down = gorgeBroken(cuts), toG = gorgeAt(m, x), side = function(cx) { return cx < g.x0 ? -1 : cx > g.x1 ? 1 : 0; };
   var pit = !down && from && gorgeAt(m, from.x) && !gorgeOnBridge(m, from.x, from.y); // went over the edge
   if (pit) return toG && !gorgeOnBridge(m, x, y) ? '' : 'You need to climb out. Ask your DM.';

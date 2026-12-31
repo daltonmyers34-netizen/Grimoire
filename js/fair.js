@@ -26,6 +26,7 @@ function coverOf(c, t, a) {
 }
 function refreshStrictBtn() {
   var u = document.getElementById('attune-btn'); if (u) u.innerHTML = 'Magic items need attuning: ' + (noAttune ? 'off' : 'on') + '<small>Three for each hero, and it takes a rest</small>';
+  var g = document.getElementById('slow-btn'); if (g) g.innerHTML = 'Slow ground: ' + (slowRule ? 'on' : 'off') + '<small>Walking through water, bushes, webs and spells like Entangle costs double</small>';
   var k = document.getElementById('cover-btn'); if (k) k.innerHTML = 'Cover counts by itself: ' + (coverRule ? 'on' : 'off') + '<small>+2 AC against shots from behind a tree, a table or somebody else, and on Dexterity saves</small>';
   var b = document.getElementById('strict-combat-btn');
   if (b) b.innerHTML = 'Ask before breaking a rule: ' + (strictCombat ? 'on' : 'off') + '<small>Turns, actions, speed and range. You can always say yes</small>';
@@ -138,7 +139,7 @@ function dragReach(id, from) { var c = byId(id); return combatActive && c && c.h
 function fairDrag(c, from, to, go, back) {
   if (!combatActive || !combatants[currentTurn] || c.hp <= 0 || c.willBlink) return go();
   var mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
-  var broken = !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft and ' + c.name + ' has ' + left + ' ft left.'] : [];
+  var broken = !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft' + (slowOnWay(mapState, from, to, whoWalks(c), combatants) ? ' with the slow ground' : '') + ' and ' + c.name + ' has ' + left + ' ft left.'] : [];
   askFair(c, broken, function() {
     if (mine && !(combatants[currentTurn] === c || c.owner)) c.early = { r: round, ft: earlyFeet(c) + ft }; else if (mine) { var tu = ensureTurnUsed(c); tu.movedFt = (tu.movedFt || 0) + ft; }
     renderCombatants(); go();

@@ -89,7 +89,7 @@ function zoneBite(p, c, how, times) {
   var S = STAYS[low(p.spell)], z = p.z, by = byId(z.by), owner = String(p.hold || '').split('|')[0], hero = heroOf(c), dice = times > 1 ? moreDice(z.dice, z.dice, times - 1) : z.dice, link = by && low(by.concentrating || '') === low(p.spell) ? { caster: owner, spell: p.spell } : null, the = 'the ' + p.spell;
   z.now[c.id] = turnMark(); if (z.cond && !z.dice && hasCond(c, z.cond)) return;
   if (z.cond && !z.dice && (c.conditionImmune || []).indexOf(z.cond) >= 0) return;
-  if (low(p.spell) === 'grease' && fxName(c, 'Flying')) return;
+  if (/^(grease|spike growth)$/i.test(p.spell) && fliesNow(c)) return;
   var meta = { source: p.spell, condition: z.cond, magic: true, link: link, push: z.push && by ? { by: by.id, ft: z.push } : null, prompt: (hero ? 'You\'re in ' : c.name + ' is in ') + the + '. Roll a d20.' };
   if (!dice) return promptSave(c, z.ab, z.dc, meta);
   var sure = S.sure || S.held && hasCond(c, z.cond), rest = dice + (z.type ? ' ' + z.type : '');
