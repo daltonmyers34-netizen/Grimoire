@@ -287,6 +287,7 @@ function buildPlayerView(state) {
     pvPartyMessage: state.pvPartyMessage || '',
     mapState: pub.mapState,
     worldMap: publicWorld(state.worldMap),
+    noCover: coverRule ? undefined : true,
     actionFeed: publicFeed(window.lastActionResult),
     pendingReaction: window.pendingReaction || null,
     pendingSmite: window.pendingSmite || null,

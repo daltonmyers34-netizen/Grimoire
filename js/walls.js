@@ -76,6 +76,32 @@ function wallBetween(m, a, b, step) {
     return true;
   }); });
 }
+// ── Cover ────────────────────────────────────────────────────
+// What a shot from a to b has to get past: { n: 2 or 5, why: 'behind a tree' }, or null. Whatever stands
+// closer to the target than to the shooter counts: a tree, a table, somebody else, the corner of a wall.
+var COVERS = ['tree', 'pine', 'rock', 'log', 'tent', 'table', 'barrel', 'keg', 'crate', 'chest', 'coffin', 'statue', 'fountain'];
+function coverFrom(m, a, b, who, t, folk) {
+  if (!m || !a || !b) return null;
+  var size = function(c) { var i = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].indexOf(c && c.size); return i < 0 ? 2 : i; }, big = size(t);
+  var dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy; if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) return null;
+  var between = function(p) { var k = ((p.x - a.x) * dx + (p.y - a.y) * dy) / len; return k >= 0.5 && k < 1 && (p.x !== b.x || p.y !== b.y) && Math.hypot(a.x + dx * k - p.x, a.y + dy * k - p.y) < 0.45; };
+  var S = wallSet(m), mine = {}, best = 4; mine[a.x + ',' + a.y] = mine[b.x + ',' + b.y] = 1;
+  if (Object.keys(S).length) {
+    // From the best spot in their square, how many corners of the target's square can they see?
+    var n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 8), off = [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]];
+    best = Math.max.apply(null, off.map(function(p) { return off.slice(1).filter(function(q) {
+      for (var i = 0; i <= n; i++) { var k = Math.floor(a.x + 0.5 + p[0] + (b.x + q[0] - a.x - p[0]) * i / n) + ',' + Math.floor(a.y + 0.5 + p[1] + (b.y + q[1] - a.y - p[1]) * i / n); if (S[k] && !mine[k]) return false; }
+      return true;
+    }).length; }));
+  }
+  if (best < 2) return { n: 5, why: 'mostly behind a corner' };
+  var thing = big < 3 && (m.props || []).find(function(p) { return !p.kind && COVERS.indexOf(thingKind(p)) >= 0 && between(p); });
+  if (thing) { var w = THING_NAMES[thingKind(thing)].toLowerCase().replace('pine', 'tree'); return { n: 2, why: 'behind a ' + w }; }
+  if (best < 4) return { n: 2, why: 'half behind a corner' };
+  var body = (folk || []).find(function(c) { var p = (m.tokens || {})[c.id]; return p && c !== who && c !== t && String(c.id) !== String((who || {}).id) && String(c.id) !== String((t || {}).id) && c.hp > 0 && !c.hidden && !outOfPlay(c) && size(c) >= big && between(p); });
+  return body ? { n: 2, why: 'behind ' + body.name } : null;
+}
+
 // How far an attack reaches as a swing, in feet: 5, 10 for a glaive, 15 to 20 for a dragon's tail. 0: it is only ever shot or thrown
 var THROWN_WEAPON = /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet/i;
 function swingReach(a) {

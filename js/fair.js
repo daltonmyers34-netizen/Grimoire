@@ -14,7 +14,18 @@ function toggleStrictCombat() {
   refreshStrictBtn(); renderCombatants();
   showToast(strictCombat ? 'The app asks before you do something the rules don\'t allow.' : 'The app won\'t ask any more. It still keeps count.', 'info');
 }
+function toggleCover() {
+  coverRule = !coverRule; try { localStorage.setItem('dm_cover', coverRule ? '1' : '0'); } catch (e) {}
+  refreshStrictBtn(); showToast(coverRule ? 'Trees, tables, corners and other creatures give cover again.' : 'Cover doesn\'t count now. You can still set it by hand under Conditions.', 'info'); if (window.cloudSave) window.cloudSave();
+}
+// The cover t has from c's shot: { n, why } or null. What the DM set by hand isn't added twice
+function coverOf(c, t, a) {
+  if (!coverRule || !c || !t || a && (a.sure || (parseInt(a.thrown || a.range, 10) || 5) <= 5)) return null; if (c.type === 'ally' && hasGift(heroOf(c), 'clear')) return null;
+  var tok = mapState.tokens || {}, cov = coverFrom(mapState, tok[c.id], tok[t.id], c, t, combatants), on = t.conditions || [], n = cov ? cov.n - (on.indexOf('3/4 Cover') >= 0 ? 5 : on.indexOf('Half Cover') >= 0 ? 2 : 0) : 0;
+  return n > 0 ? { n: n, why: cov.why } : null;
+}
 function refreshStrictBtn() {
+  var k = document.getElementById('cover-btn'); if (k) k.innerHTML = 'Cover counts by itself: ' + (coverRule ? 'on' : 'off') + '<small>+2 AC against shots behind a tree, a table or somebody else</small>';
   var b = document.getElementById('strict-combat-btn');
   if (b) b.innerHTML = 'Ask before breaking a rule: ' + (strictCombat ? 'on' : 'off') + '<small>Turns, actions, speed and range. You can always say yes</small>';
 }

@@ -121,7 +121,7 @@ function actRow(c, a, i) {
   var why = spentWhy(c, a), off = !why && combatActive && theirTurn(c) && combatantCanAct(c).ok && brokenRules(c, a).length > 0; // no action left for it
   var near = why || a.kind !== 'attack' || a.area || a.forcesSave ? [] : inReach(c, a);
   return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
-    (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + '</button>'; }).join('') + '</div>' : '') + '</div>';
+    (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + (coverOf(c, t, a) ? ', in cover' : '') + '</button>'; }).join('') + '</div>' : '') + '</div>';
 }
 // The nearest few on the other side this can hit from here
 function inReach(c, a) {
@@ -199,7 +199,7 @@ function dmReady(id) {
 function dmPickTarget(attackerId, actionIdx) {
   var a = (window.__dmActActions || [])[actionIdx], attacker = combatants.find(function(x) { return x.id === attackerId; });
   if (!a || !attacker) return;
-  var from = (mapState.tokens || {})[attackerId], reach = a.thrown || parseInt(a.range) || 5, heal = a.kind === 'heal';
+  var cov, from = (mapState.tokens || {})[attackerId], reach = a.thrown || parseInt(a.range) || 5, heal = a.kind === 'heal';
   // Whoever they'd most likely pick comes first: the other side, in reach, nearest
   var list = combatants.filter(function(t) { return heal ? t.type === attacker.type || t.type === 'ally' : t.id !== attackerId && t.hp > 0; }).map(function(t) {
     var to = (mapState.tokens || {})[t.id], ft = from && to ? gapFt(from, to) : null;
@@ -207,7 +207,7 @@ function dmPickTarget(attackerId, actionIdx) {
   }).sort(function(x, y) { return (heal ? y.same - x.same : x.same - y.same) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
   popup('dm-act-modal', 440, 2600, '<h3>' + esc(a.name) + ' on whom?</h3>' + list.map(function(x) {
     return '<button class="pick-row' + (x.far ? ' far' : '') + '" onclick="dmExecuteAction(' + attackerId + ',' + x.t.id + ',' + actionIdx + ')"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
-      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + acNow(x.t), x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', ' + x.wall : x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></button>';
+      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + acNow(x.t), x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', ' + x.wall : x.far ? ', too far' : heal || !(cov = coverOf(attacker, x.t, a)) ? '' : ', ' + cov.why + ' (+' + cov.n + ' AC)')].filter(Boolean).join(', ') + '</span></button>';
   }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + attackerId + ')">Back</button></div>');
 }
 

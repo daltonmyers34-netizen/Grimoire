@@ -471,11 +471,11 @@ function combatantSpeedFt(c, baseFt) {
 // A dagger is a melee weapon you CAN throw: next to the target, it's a melee attack.
 function isMeleeAttack(attacker, target, action) {
   var reach = swingReach(action), ap = (mapState.tokens || {})[attacker.id], tp = (mapState.tokens || {})[target.id];
-  return reach > 0 && ((parseInt(action.range) || 5) <= 5 || !ap || !tp || gapFt(ap, tp) <= reach);
+  return reach > 0 && ((parseInt(action.range) || 5) <= 5 && !action.thrown || !ap || !tp || gapFt(ap, tp) <= reach);
 }
 function computeAttackContext(attacker, target, action) {
   var isMelee = isMeleeAttack(attacker, target, action), pA = (mapState.tokens || {})[attacker.id], pT = (mapState.tokens || {})[target.id];
-  var close = (parseInt(action.range) || 5) <= 5 || (pA && pT ? gapFt(pA, pT) <= 5 : isMelee); // right next to them, which is what matters against someone on the ground
+  var close = (parseInt(action.range) || 5) <= 5 && !action.thrown || (pA && pT ? gapFt(pA, pT) <= 5 : isMelee); // right next to them, which is what matters against someone on the ground
   var adv = false, dis = false, autoCrit = false;
   var notes = [];
   // Firing a bow with a sword in your face: disadvantage
@@ -512,7 +512,8 @@ function computeAttackContext(attacker, target, action) {
   if (adv && slippery(target)) { adv = false; notes.push(target.name + ' is too slippery for advantage'); }
   var net = (adv && dis) ? 0 : adv ? 1 : dis ? -1 : 0;
   if (adv && dis) notes.push('advantage and disadvantage cancel out');
-  return { net: net, autoCrit: autoCrit, isMelee: isMelee, notes: notes };
+  var cover = isMelee ? null : coverOf(attacker, target, action); if (cover) notes.push(cover.why + ' (+' + cover.n + ' AC)');
+  return { cover: cover, net: net, autoCrit: autoCrit, isMelee: isMelee, notes: notes };
 }
 
 // Class saving-throw proficiencies (PHB) — every plus that should apply, applies
@@ -1146,7 +1147,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       leavesBehind(attacker, target, a, result); usedUp(attacker, a);
     } else {
       result.amount = 0;
-      logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name + also(result.notes.filter(function(x) { return /a copy of/.test(x); })), 'info', total + ' against AC ' + result.targetAC);
+      logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name + also(result.notes.filter(function(x) { return /a copy of/.test(x); })) + (hr.spoiled ? ', ' + hr.spoiled : ''), 'info', total + ' against AC ' + result.targetAC);
       showToast(attacker.name + ' missed ' + target.name, 'info');
     }
   } else {
@@ -1703,10 +1704,10 @@ function attackHitResult(attacker, target, a, roll) {
   var condMod = conditionAttackMod(attacker) + (a.rolled || 0); // rolled: Bless and the like, on real dice
   var bonus = (parseInt(a.bonus) || 0) + condMod;
   var total = roll + bonus;
-  var effAC = (target.ac || 10) + conditionACMod(target) + guardAC(attacker, target);
+  var effAC = (target.ac || 10) + conditionACMod(target) + guardAC(attacker, target) + (ctx.cover ? ctx.cover.n : 0);
   var hit = a.auto || roll === 20 ? true : roll === 1 ? false : total >= effAC;
   var wouldCrit = hit && !a.auto && (roll >= (parseInt(a.critRange) || 20) || ctx.autoCrit);
-  return { ctx: ctx, roll: roll, bonus: bonus, condMod: condMod, total: total, effAC: effAC, hit: hit,
+  return { spoiled: !hit && ctx.cover && roll > 1 && total >= effAC - ctx.cover.n ? ctx.cover.why : '', ctx: ctx, roll: roll, bonus: bonus, condMod: condMod, total: total, effAC: effAC, hit: hit,
     crit: wouldCrit && !target.critImmune, critBlocked: wouldCrit && !!target.critImmune };
 }
 function critDiceExpr(dice, crit) {
@@ -2734,7 +2735,7 @@ function processCastSpell(req) {
     } else if (spell.kind === 'attack') {
       var roll = spell.sure ? 10 : req.roll ? Math.max(1, Math.min(20, parseInt(req.roll))) : rollD20WithAdvState(0);
       if (diceMod === null) diceMod = conditionAttackMod(caster) + addTableDice(caster, 'attack', req.extra);
-      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + diceMod, tAC = (t.ac || 10) + conditionACMod(t);
+      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + diceMod, cov = coverOf(caster, t, { range: spell.range || 60, sure: spell.sure }), tAC = (t.ac || 10) + conditionACMod(t) + (cov ? cov.n : 0);
       var total = roll + bonus;
       var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= tAC;
       if (spell.sure) entry.sure = true;
@@ -2753,7 +2754,7 @@ function processCastSpell(req) {
         logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + saidFor(entry.taken, entry.mixed ? '' : spell.damageType) + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
         onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
       } else {
-        logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name, 'info', total + ' against AC ' + entry.ac);
+        logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name + (cov && roll > 1 && total >= tAC - cov.n ? ', ' + cov.why : ''), 'info', total + ' against AC ' + entry.ac);
       }
     } else {
       // Save-based (Fireball et al): rolls entered at the table via the DM modal
