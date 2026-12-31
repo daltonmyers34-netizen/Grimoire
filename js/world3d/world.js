@@ -200,7 +200,7 @@ export class World {
   leave(f) { const p = f.root.position.clone(), R = Math.max(1, f.radius * 2.2); this.fx.burst(f.center(v), 0xdfe9ff, 30, 2.6, 0.18, { g: -2.5 }); p.y += 0.12; this.fx.circle(p, R, 0xa9c8ff, 1.1); }
   // A druid drops to all fours, an ogre turns into a frog: a flash of light where they stood
   morph(f, c) {
-    const at = f.center(new T.Vector3()), wild = c.look && c.type === 'ally'; this.fx.flash(at, 0xc8ffb0, 60, 0.7); this.fx.burst(at, 0xb8f08a, 34, 5, 0.2, { g: -1.5 }); this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.15), 0xb8f08a, f.radius * 6);
+    const at = f.center(new T.Vector3()), wild = c.look && c.type === 'ally'; if (/mist/i.test(c.look || f.c.look || '')) { this.fx.puff(at, 40, 1.8, 2.2, 0xb8c0cc, 0.6); this.fx.puff(f.root.position, 26, 2.6, 1.8, 0x98a2b0, 0.5); if (c.look) { this.hud.title('Mist', c.name, 2.8, 'spell'); this.dir.bump(0.3); } return; } this.fx.flash(at, 0xc8ffb0, 60, 0.7); this.fx.burst(at, 0xb8f08a, 34, 5, 0.2, { g: -1.5 }); this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.15), 0xb8f08a, f.radius * 6);
     if (c.look) { this.hud.title(c.look, c.name, 2.8, 'spell'); this.dir.bump(wild ? 0.5 : 0.3); this.after(0.5, () => { const g = this.figures.get(c.id); if (g && g.rig && g.attack) g.attack('breath'); }); }
   }
   changes(f, a, b) {

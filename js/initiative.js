@@ -397,7 +397,7 @@ function updateRoundDisplay() {
   var el = document.getElementById('fight-now'); if (!el) return;
   var cur = combatActive ? combatants[currentTurn] : null, go = document.getElementById('fight-go');
   var name = function(c) { return '<b class="' + (c.type === 'enemy' ? 'foe' : c.type === 'ally' ? 'ally' : '') + '">' + esc(c.name) + '</b>'; };
-  var foes = combatants.filter(function(c) { return c.type === 'enemy' && !lurks(c); }), beaten = foes.length > 0 && foes.every(function(c) { return c.hp <= 0; }), won = !!cur && beaten;
+  var foes = combatants.filter(function(c) { return c.type === 'enemy' && !lurks(c); }), beaten = (foes.length > 0 || mistLeft && !!cur) && foes.every(function(c) { return c.hp <= 0; }), won = !!cur && beaten;
   if (cur) {
     var next = null;
     for (var i = 1; i < combatants.length && !next; i++) { var n = combatants[(currentTurn + i) % combatants.length]; if (!n.hidden && !lurks(n) && (n.hp > 0 || (n.type === 'ally' && !n.isDead && n.conditions.indexOf('Stable') < 0))) next = n; }

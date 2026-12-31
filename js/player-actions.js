@@ -299,7 +299,7 @@ function rollD20WithAdvState(advState) {
 // Returns {taken, notes[]} applying 5e order: immune → resist → vulnerable.
 function applyDamageWithDefenses(target, amount, dmgType, caster, swing) { // caster: the hero whose spell it is. swing: { by, a } when a weapon did it (hide.js)
   dmgType = low(dmgType || '');
-  var drunk = drinksIn(target, amount, dmgType); if (drunk) return drunk;
+  var drunk = drinksIn(target, amount, dmgType), thin = mistSoaks(target, dmgType, swing); if (drunk) return drunk; if (thin) return { taken: 0, notes: [thin] };
   if (amount > 0) { hurtWith(target, dmgType); splitMark(target, dmgType); }
   var notes = [];
   var taken = amount;
@@ -453,7 +453,7 @@ function effectiveMaxHp(c) {
 }
 
 function combatantSpeedFt(c, baseFt) {
-  var speed = baseFt || 30;
+  var speed = shapeFeet(c) || baseFt || 30;
   // Boots of Speed, winged boots, etc. add to base before conditions scale it.
   var spc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
   if (spc && typeof equipmentMods === 'function') speed += equipmentMods(spc).speed || 0;
@@ -1011,7 +1011,7 @@ function undoLastAction() {
 
 // Healing, done one way everywhere: getting up clears death saves and "Stable".
 function healCreature(c, amount) {
-  if (c.isDead || hasCond(c, 'Rotting') || fx(c, 'noHeal')) return 0;
+  if (c.isDead || hasCond(c, 'Rotting') || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
   if (amount > 0 && hasCond(c, 'Bleeding')) dropCond(c, 'Bleeding');
   var s = shapeOf(c); if (s) { var had = s.hp; s.hp = Math.min(s.maxHp, s.hp + Math.max(0, amount)); return s.hp - had; }
   var prev = c.hp;
@@ -3201,7 +3201,7 @@ function swingsAt(c, ft) { // what they could hit with at that distance, hardest
   return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.cost !== 'bonus' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return avgHit(b) - avgHit(a); });
 }
 function checkOpportunityAttacks(mover, fromPos, toPos) {
-  if (!combatActive || !fromPos || !toPos || mover.type === 'neutral') return; // nobody swings at a bystander running for the door
+  if (!combatActive || !fromPos || !toPos || mover.type === 'neutral' || (mistOf(mover) || {}).dying) return; // nobody swings at a bystander running for the door
   var threats = combatants.filter(function(c) {
     if (!canStop(c, mover) || charmedBy(c, mover) || c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
     var pos = mapState.tokens[c.id]; if (!pos || c.reactionUsed || !combatantCanAct(c).ok) return false;

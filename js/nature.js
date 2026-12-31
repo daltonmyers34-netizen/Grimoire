@@ -1,6 +1,6 @@
 // What monsters do by nature: the traits in their stat block that change a fight and are easy to forget.
 // The text in monster-stats.js is the truth; numbers are read out of it. The rest is listed in the Act menu.
-var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Confusing Gaze|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility)/;
+var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Confusing Gaze|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility|Misty Escape)/;
 function natural(c, name) {
   var s = c && c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null;
   return (s && (s.traits || []).find(function(t) { return t.name.indexOf(name) === 0; })) || null;
@@ -47,7 +47,7 @@ function natureRiders(c, t, a, once) {
 // ── Not dead yet ─────────────────────────────────────────────
 // Asked when damage would bring a creature to 0. True: it stays at 1 HP, for now or for good
 function staysUp(c, taken, o, notes) {
-  if (o.sure) return false;
+  if (o.sure) return false; if (driftsOff(c, notes)) return true;
   if (c.fort) { c.fort.dmg += taken; return true; } // the fire on the same sword
   var r = natural(c, 'Relentless'), most = parseInt(numIn(r, /takes (\d+) damage or less/), 10);
   if (most && taken <= most && !c.gritted) { c.gritted = true; notes.push(c.name + ' is too stubborn to fall'); return true; }
@@ -70,7 +70,7 @@ var lastHurt = {};
 function hurtWith(c, type) { lastHurt = { id: c.id, type: low(type || '') }; if (c.type !== 'ally' && /^(acid|fire|radiant)$/.test(lastHurt.type)) { c.hurtBy = c.hurtBy || []; if (c.hurtBy.indexOf(lastHurt.type) < 0) c.hurtBy.push(lastHurt.type); } }
 function knit(c) {
   var t = natural(c, 'Regeneration'), n = parseInt(numIn(t, /regains (\d+)/), 10), by = c.hurtBy || []; delete c.hurtBy;
-  if (!n || c.hp <= 0 || c.hp >= c.maxHp) return;
+  if (!n || c.hp <= 0 || c.hp >= c.maxHp || (mistOf(c) || {}).dying) return;
   var stop = by.find(function(x) { return new RegExp('takes [^.]*' + x).test(t.text); });
   if (stop) { logCombat(c.name + '\'s wounds don\'t close this time', 'info', 'took ' + stop + ' damage'); return; }
   var got = Math.min(n, c.maxHp - c.hp); c.hp += got; logCombat(c.name + '\'s wounds close', 'heal', got + ' HP back, ' + t.name.toLowerCase()); showToast(c.name + ' heals ' + got, 'info');

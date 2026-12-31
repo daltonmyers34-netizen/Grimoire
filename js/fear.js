@@ -13,6 +13,7 @@ function seesFear(c) {
 function mustRun(c) {
   var T = hasCond(c, 'Turned') && ((c.condMeta || {}).Turned || {}), o = fx(c, 'order'), m = hasCond(c, 'Frightened') && (c.condMeta || {}).Frightened;
   if (T) return { from: byId(T.by), why: 'Turned' }; if (o && o.effects.order === 'flee') return { from: byId(o.effects.by), why: 'Told to flee' };
+  if ((mistOf(c) || {}).dying) return { from: null, why: 'Nothing but mist' };
   return m && m.run ? { from: byId(m.by), why: 'Frightened' } : null;
 }
 // '' or why not: from where they stand to there is a step closer to what scares them
@@ -26,9 +27,10 @@ function runSpot(c, ft) {
   var worth = function(p) { return q ? gapFt(p, q) + (wallIn(p, q) ? 20 : 0) : Math.min.apply(null, foes.map(function(x) { return gapFt(p, mapState.tokens[x.id]); }).concat(999)); }, now = worth(at);
   return Object.keys(W).map(function(k) { var z = k.split(','), p = { x: +z[0], y: +z[1], ft: W[k] }; p.w = worth(p); return p; }).filter(function(p) { return p.w > now && openSquare(p.x, p.y, c) && !trapAt(p); }).sort(function(a, b) { return b.w - a.w || a.ft - b.ft; })[0] || null;
 }
-function runFeet(c) { var dash = actionAvailable(c, 'action') && !(c.turnUsed || {}).attacksMade ? 1 : 0; return Math.floor(Math.max(0, combatantSpeedFt(c, heroBaseSpeed(c)) * (dashFactor(c) + dash) - ((c.turnUsed || {}).movedFt || 0)) / 5) * 5; }
+function runFeet(c) { var dash = !mistOf(c) && actionAvailable(c, 'action') && !(c.turnUsed || {}).attacksMade ? 1 : 0; return Math.floor(Math.max(0, combatantSpeedFt(c, heroBaseSpeed(c)) * (dashFactor(c) + dash) - ((c.turnUsed || {}).movedFt || 0)) / 5) * 5; }
 // The line in the turn order, with the button
 function runStrip(c) {
+  if (combatActive && combatants[currentTurn] === c && mistStrip(c)) return mistStrip(c);
   var R = combatActive && combatants[currentTurn] === c && mustRun(c); if (!R) return ''; var p = runSpot(c, runFeet(c)), who = R.from ? ' from ' + R.from.name : '';
   if ((c.turnUsed || {}).movedFt > 0 && (!p || p.ft < 10 || !actionAvailable(c, 'action'))) return '<div class="c-left">' + esc(R.why + ', and running' + who + '. Press Next turn') + '</div>';
   return '<div class="fold-row" style="align-items:center;margin:4px 0 8px;"><span class="grow">' + esc(R.why + (p ? ': all it can do is run' + who : ', and it can\'t get any further away' + who)) + '</span>' + (p ? '<button class="btn btn-gold btn-sm" onclick="event.stopPropagation();runAway(' + c.id + ')">Run ' + p.ft + ' ft</button>' : '') + '</div>';
@@ -37,7 +39,7 @@ function runAway(id) {
   var c = byId(id), at = c && mapState.tokens[id], p = c && runSpot(c, runFeet(c)); if (!p) return; shut('dm-act-modal');
   snapshotBeforeAction(c.name + ' running'); var tu = ensureTurnUsed(c), one = combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c);
   if ((tu.movedFt || 0) + p.ft > one) { tu.actions = (tu.actions || 0) + 1; tu.dashed = (Number(tu.dashed) || 0) + 1; } tu.movedFt = (tu.movedFt || 0) + p.ft;
-  mapState.tokens[id] = { x: p.x, y: p.y }; dragAlong(c, at); logCombat(c.name + ' ran for it', 'info', p.ft + ' ft'); mapNeedsSync = true; renderCombatants(); renderMap();
+  mapState.tokens[id] = { x: p.x, y: p.y }; dragAlong(c, at); logCombat(c.name + (mistOf(c) ? ' drifted away' : ' ran for it'), 'info', p.ft + ' ft'); mapNeedsSync = true; renderCombatants(); renderMap();
   mapFinalizeTokenDrop({ id: id, fromX: at.x, fromY: at.y });
 }
 // Phantasmal Killer and Weird: no save to shake it off, but one at the start of every turn. Fail and it hurts, make it and it's over
