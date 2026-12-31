@@ -97,7 +97,7 @@ details summary { min-height: 40px; display: flex; align-items: center; cursor: 
 .nav-b i { font-style: normal; background: var(--gold); color: #1b1408; border-radius: 9px; padding: 0 6px; font-size: 14px; font-weight: 700; margin-left: 4px; }
 #pv-note { position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 9600; margin: 0 auto; max-width: 480px; padding: 11px 15px; border-radius: 9px; background: var(--raise); border: 1px solid #57483a; box-shadow: 0 8px 24px rgba(0,0,0,.5); text-align: center; pointer-events: none; }
 body:has(.pv-overlay:not(.typing)) #pv-note { bottom: auto; top: calc(10px + env(safe-area-inset-top)); } /* never over the buttons of an open sheet */
-.pv-offline { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; padding: 10px 16px; text-align: center; background: #5f2418; color: #ffe9e2; } body:has(.pv-offline) #pv-root { padding-top: 46px; }
+.pv-offline { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; padding: 10px 16px; text-align: center; background: #5f2418; color: #ffe9e2; } body:has(.pv-offline) { padding-top: 46px; } body:has(.pv-offline) #pv-top { top: 46px; }
 
 /* ===== Pop-ups ===== */
 .pv-overlay { position: fixed; inset: 0; z-index: 9000; background: rgba(6,4,3,.72); display: flex; align-items: flex-end; justify-content: center; }
