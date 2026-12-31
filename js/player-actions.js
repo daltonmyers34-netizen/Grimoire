@@ -478,7 +478,7 @@ function computeAttackContext(attacker, target, action) {
     var aPos = mapState.tokens[attacker.id];
     if (aPos) {
       var crowded = combatants.some(function(en) {
-        if (en.id === attacker.id || en.hp <= 0 || en.type === attacker.type) return false;
+        if (en.id === attacker.id || en.hp <= 0 || en.type === attacker.type || en.type === 'neutral') return false;
         var ep = mapState.tokens[en.id];
         return ep && gapFt(aPos, ep) <= 5;
       });
@@ -3112,7 +3112,7 @@ function swingsAt(c, ft) { // what they could hit with at that distance, hardest
   return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return (avgDiceExpr(b.dice) || 0) - (avgDiceExpr(a.dice) || 0); });
 }
 function checkOpportunityAttacks(mover, fromPos, toPos) {
-  if (!combatActive || !fromPos || !toPos) return;
+  if (!combatActive || !fromPos || !toPos || mover.type === 'neutral') return; // nobody swings at a bystander running for the door
   if ((mover.conditions || []).indexOf('Disengaged') >= 0) return;
   var threats = combatants.filter(function(c) {
     if (c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;

@@ -135,7 +135,7 @@ function sneakDice(attacker, target, a, ctx) {
   if (/great|maul|mace|hammer|\baxe|battleaxe|handaxe|longsword|glaive|halberd|pike|club|staff|flail|morningstar|spear|javelin|trident|unarmed|fist/i.test(a.name)) return ''; // needs a light, quick weapon or a ranged one
   if (ctx.net === 0) {
     var tok = mapState.tokens || {}, at = tok[target.id];
-    if (!combatants.some(function(c) { return c.id !== attacker.id && c.id !== target.id && c.type !== target.type && c.hp > 0 && combatantCanAct(c).ok && (!at || tok[c.id] && gapFt(at, tok[c.id]) <= 5); })) return '';
+    if (!combatants.some(function(c) { return c.id !== attacker.id && c.id !== target.id && c.type !== target.type && c.type !== 'neutral' && c.hp > 0 && combatantCanAct(c).ok && (!at || tok[c.id] && gapFt(at, tok[c.id]) <= 5); })) return '';
   }
   return Math.ceil((parseInt(pc.level, 10) || 1) / 2) + 'd6';
 }
