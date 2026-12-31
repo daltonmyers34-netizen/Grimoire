@@ -1,12 +1,12 @@
 // The rope bridge: planks held by joints, real weight on real ropes.
 // Corners are named from the DM's map: nw, sw (left bank) and ne, se (right bank).
 import { T, clamp, lerp, rng, hash } from './kit.js';
-import RAPIER from '../../vendor/rapier.bundle.js';
+let RAPIER = null; // 4 MB, so it's only fetched for the rope bridge
 
 export const STEP = 1 / 60;
 const G = 15, UP = new T.Vector3(0, 1, 0);
 const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), q1 = new T.Quaternion(), m1 = new T.Matrix4();
-export async function initPhysics() { await RAPIER.init(); }
+export async function initPhysics() { if (!RAPIER) { const R = (await import('../../vendor/rapier.bundle.js')).default; await R.init(); RAPIER = R; } }
 
 export class Physics {
   constructor() {

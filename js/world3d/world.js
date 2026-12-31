@@ -27,7 +27,7 @@ export class World {
     this.post(); this.resize(); addEventListener('resize', () => this.resize());
     this.bindInput();
   }
-  async init() { await Promise.all([initPhysics(), loadClips()]); if (!this.opt.manual) this.loop(); }
+  async init() { await loadClips(); if (!this.opt.manual) this.loop(); }
 
   // ── Look ───────────────────────────────────────────────────
   post() {
@@ -70,10 +70,10 @@ export class World {
     if (this.place) { this.scene.remove(this.place.group); disposeTree(this.place.group); } if (this.bridge) { this.scene.remove(this.bridge.group); disposeTree(this.bridge.group); this.bridge = null; } if (this.mist) { this.scene.remove(this.mist.group); this.mist.tex.dispose(); disposeTree(this.mist.group); } if (this.lurker) { this.scene.remove(this.lurker.g); disposeTree(this.lurker.g); } this.lurker = null; if (this.phys) this.phys.free(); this.phys = null; this.torches.forEach(t => { this.scene.remove(t.g, t.l); disposeTree(t.g); }); this.torches = [];
     const gorge = sc && sc.template === 'rope-bridge' && map && map.gorge;
     if (gorge) {
-      this.place = await buildGorge(this.scene, map, sc); this.place.gorge = true; this.newBridge(); this.lurker = new Lurker(this.scene, this.place);
+      const [place] = await Promise.all([buildGorge(this.scene, map, sc), initPhysics()]); this.place = place; this.place.gorge = true; this.newBridge(); this.lurker = new Lurker(this.scene, this.place);
       if (sc.torches !== false) for (const s of [-1, 1]) await this.torch(s * (this.place.half + 1.6), this.place.zc - this.place.width / 2 - 1.0);
-    } else if (map && map.place && window.PLACES && PLACES[map.place.k]) { this.sky.sea = map.place.k === 'ship'; this.moodKey = ''; this.place = await buildPlace(this.scene, map, sc, this); this.phys = new Physics(); }
-    else { this.place = await buildBoard(this.scene, map || { cols: 22, rows: 14, ground: 'grass', seed: 3 }); this.phys = new Physics(); }
+    } else if (map && map.place && window.PLACES && PLACES[map.place.k]) { this.sky.sea = map.place.k === 'ship'; this.moodKey = ''; this.place = await buildPlace(this.scene, map, sc, this); }
+    else { this.place = await buildBoard(this.scene, map || { cols: 22, rows: 14, ground: 'grass', seed: 3 }); }
     this.mist = new Mist(this.scene, this.place, DEPTH);
   }
   newBridge() {
