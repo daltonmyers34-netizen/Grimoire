@@ -7,7 +7,8 @@ export function snapFromView(d) {
     const pc = c.type === 'ally' ? party.find(p => p.name === c.name) : null, w = pc && (pc.weapon || ((pc.inventory || []).find(i => i.equipped && (i.type === 'weapon' || i.damage || i.dice)) || {}).name || ((pc.actions || [])[0] || {}).name);
     return { id: c.id, name: String(c.name), type: c.type, hero: !!pc, hp: +c.hp || 0, maxHp: +c.maxHp || 1, tempHp: c.tempHp || 0, conditions: (c.conditions || []).map(String), concentrating: !!c.concentrating, isDead: !!c.isDead, deathSuccess: c.deathSuccess || 0, deathFail: c.deathFail || 0, creatureType: c.creatureType || '', look: c.look || '', cls: pc ? pc.cls || pc.class || '' : '', race: pc ? pc.race || '' : '', weapon: w || '', portrait: pc ? pc.portrait || '' : '', avatar: (pc && pc.avatar) || null };
   });
-  return { scene: st.scene || null, camera: st.camera || 'auto', enter: st.enter || null, tell: tellOf(d, st.tell), map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
+  const ask = d.pendingInit, rolls = ask && !d.combatActive ? (ask.heroes || []).map(h => { const pc = party.find(p => p.id === h.pcId), c = pc && creatures.find(x => x.name === pc.name); return pc && { id: c ? c.id : '', name: pc.name, portrait: pc.portrait || '', total: (ask.got || {})[h.pcId] || 0 }; }).filter(Boolean) : null;
+  return { rolls, scene: st.scene || null, camera: st.camera || 'auto', enter: st.enter || null, tell: tellOf(d, st.tell), map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
 }
 export function listen({ uid, onView, onState }) {
   let local = 0, chan = null, cloud = false;

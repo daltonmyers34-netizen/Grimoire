@@ -16,6 +16,12 @@ export class Hud {
     const p = this.story || (this.story = el('w-tell', this.root)), still = was && was.id === t.id; let at = 1.2; p.innerHTML = ''; p.style.fontSize = t.text.length < 420 ? '2.5em' : t.text.length < 850 ? '2em' : '1.55em';
     t.text.split(/\n+/).forEach(par => { const d = el('', p); (par.match(/[^.!?]+[.!?]*[”"']*\s*/g) || [par]).forEach(s => { const x = document.createElement('span'); x.textContent = s; if (!still) x.style.animationDelay = at.toFixed(1) + 's'; else x.style.animation = 'none'; at += s.split(/\s+/).length / 3 + 0.35; d.appendChild(x); }); });
   }
+  // Everyone is rolling initiative: the numbers land up here as they come in
+  rolls(list) {
+    this.root.classList.toggle('rolling', !!list); if (!list) { this.rolled = null; return; } const key = JSON.stringify(list); if (key === this.rolled) return; const was = this.rolled ? JSON.parse(this.rolled) : []; this.rolled = key;
+    const p = this.rollBox || (this.rollBox = el('w-rolls', this.root)); p.innerHTML = ''; el('big', p, 'Roll for initiative'); const row = el('row', p);
+    list.forEach(h => { const d = el('one', row), pic = el('pic', d), src = h.portrait || this.faces.get(h.id), before = was.find(o => o.name === h.name); if (src) pic.style.backgroundImage = 'url("' + src + '")'; else pic.textContent = h.name[0]; el('num' + (h.total && !(before && before.total) ? ' in' : ''), d, h.total ? String(h.total) : ''); el('n', d, h.name); });
+  }
   // A handout, held up for everybody: the picture, the words, or both side by side
   paper(t) {
     const p = this.story || (this.story = el('w-tell', this.root)); p.classList.add('paper'); p.innerHTML = ''; p.style.fontSize = '';

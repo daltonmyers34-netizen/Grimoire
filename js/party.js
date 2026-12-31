@@ -623,7 +623,7 @@ function addPartyToInitiative(start) {
   window.initAsk = { id: uniqueId(), start: start, heroes: who.map(function(pc) { var e = edgeOn({ name: pc.name, conditions: [] }, 'initiative'); return { pcId: pc.id, bonus: heroInitBonus(pc), adv: e.n, why: e.why }; }), got: {} }; if (window.cloudSaveNow) cloudSaveNow(); // every phone says "Roll initiative"
   popup('init-roll-modal', 470, 2500, '<h3>Roll for initiative</h3><p class="note" style="margin-bottom:8px;">Every phone is asking for a roll now. You can also type what a d20 shows here. Bonuses are added for you.' + (start ? ' The fight starts when the last roll is in.' : '') + '</p>' + party.map(function(pc) {
     return '<div class="item-row"><input type="checkbox" id="ichk-' + pc.id + '"' + (who.indexOf(pc) >= 0 ? ' checked' : '') + ' aria-label="' + esc(pc.name) + ' is in this fight" style="width:22px;height:22px;"><div class="grow"><b>' + esc(pc.name) + '</b><small id="inote-' + pc.id + '">' + signed(heroInitBonus(pc)) + '</small></div>' +
-      '<input type="number" id="ival-' + pc.id + '" class="dm-roll-input" placeholder="d20" aria-label="d20 for ' + esc(pc.name) + '" min="1" max="20" inputmode="numeric" onkeydown="if(event.key===\'Enter\')commitInitRolls()"><button class="btn btn-ghost btn-sm" onclick="rollPartyInit(' + pc.id + ')">Roll</button></div>';
+      '<input type="number" id="ival-' + pc.id + '" class="dm-roll-input" placeholder="d20" aria-label="d20 for ' + esc(pc.name) + '" min="1" max="20" inputmode="numeric" onchange="gotInit(' + pc.id + ')" onkeydown="if(event.key===\'Enter\')commitInitRolls()"><button class="btn btn-ghost btn-sm" onclick="rollPartyInit(' + pc.id + ')">Roll</button></div>';
   }).join('') + '<div class="modal-btns"><button class="btn btn-gold" onclick="commitInitRolls()">' + (start ? 'Start the fight' : 'Add them') + '</button><button class="btn btn-ghost" onclick="rollAllPartyInit()">Roll the empty ones</button><span class="grow"></span><button class="btn btn-ghost" onclick="doneAskingInit()">Cancel</button></div>', function() {});
   document.querySelector('#init-roll-modal input[type=number]').focus();
 }
@@ -632,7 +632,12 @@ function addPartyToInitiative(start) {
 function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0) + halfProf(pc, 'dex'); }
 function rollPartyInit(id) {
   var el = document.getElementById('ival-' + id);
-  if (el) el.value = Math.floor(Math.random() * 20) + 1;
+  if (el) { el.value = Math.floor(Math.random() * 20) + 1; gotInit(id); }
+}
+// A number is in for this hero: their phone stops asking, and the TV shows what it came to
+function gotInit(id) {
+  var pc = window.initAsk && party.find(function(p) { return p.id === id; }), raw = pc && parseInt(document.getElementById('ival-' + id).value);
+  if (!raw) return; window.initAsk.got[id] = Math.max(1, raw + heroInitBonus(pc)); if (window.cloudSaveNow) cloudSaveNow();
 }
 function rollAllPartyInit() {
   party.forEach(function(pc) {
@@ -645,8 +650,7 @@ function doneAskingInit() { window.initAsk = null; shut('init-roll-modal'); if (
 // A player rolled on their phone: it lands in the box, and the last one in starts things off
 function processInitiativeRoll(req) {
   var pc = window.initAsk && party.find(function(p) { return p.id === req.pcId; }), el = pc && document.getElementById('ival-' + pc.id); if (!el || !req.roll) return;
-  el.value = req.roll; window.initAsk.got[pc.id] = 1; document.getElementById('inote-' + pc.id).textContent = signed(heroInitBonus(pc)) + ', rolled on their phone';
-  if (window.cloudSaveNow) cloudSaveNow();
+  el.value = req.roll; gotInit(pc.id); document.getElementById('inote-' + pc.id).textContent = signed(heroInitBonus(pc)) + ', rolled on their phone';
   var ask = window.initAsk.id, all = party.every(function(p) { var c = document.getElementById('ichk-' + p.id), v = document.getElementById('ival-' + p.id); return !c || !c.checked || v.value; });
   if (all) setTimeout(function() { if (window.initAsk && window.initAsk.id === ask && document.getElementById('init-roll-modal')) commitInitRolls(); }, 900);
 }

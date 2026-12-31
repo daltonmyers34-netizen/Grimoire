@@ -50,6 +50,10 @@ body { font-size: clamp(12px, 1.06vw, 28px); color: var(--bone); font-family: 'A
 .w-tell.paper { display: flex; align-items: center; justify-content: center; gap: 2.5em; padding: 6vh 6vw; } .w-tell.paper img { max-height: 88vh; min-width: 0; max-width: 100%; flex: 0 1 auto; object-fit: contain; } .w-tell.paper img:not(:last-child) { flex-shrink: .35; } .w-sheet { background: #e8dcc2; color: #2a2017; padding: 1.4em 1.6em; max-width: 32em; max-height: 88vh; overflow: hidden; white-space: pre-wrap; text-shadow: none; border-radius: 3px; flex: 0 1 auto; } .w-sheet.long { max-width: none; width: 88vw; columns: 2; column-gap: 2.5em; } @media (orientation: portrait) { .w-sheet.long { columns: 1; } .w-tell.paper { flex-direction: column; gap: 1em; } .w-tell.paper img { max-height: 50vh; } }
 .w-tell span { animation: said 1.1s backwards; } @keyframes said { from { opacity: 0; } }
 #hud.telling .w-labels, #hud.telling .w-ribbon, #hud.telling .w-turn, #hud.telling .w-party, #hud.telling .w-card { opacity: 0; }
+.w-rolls { position: absolute; inset: 0; padding-top: 24vh; text-align: center; background: rgba(8,6,10,.6); opacity: 0; transition: opacity .5s; } .rolling .w-rolls { opacity: 1; } #hud.rolling .w-labels, #hud.rolling .w-party, #hud.rolling .w-card { opacity: 0; }
+.w-rolls .big { font: 700 4em/1.1 Cinzel, serif; } .w-rolls .row { display: flex; flex-wrap: wrap; justify-content: center; gap: 1em 2.6em; margin-top: 1.6em; } .w-rolls .one { width: 7em; }
+.w-rolls .pic { width: 4.4em; height: 4.4em; margin: 0 auto; border-radius: 50%; background: #2a2733 center/cover; box-shadow: 0 0 0 .1em var(--ally), 0 .3em 1em rgba(0,0,0,.6); display: grid; place-items: center; font: 700 1.3em Cinzel, serif; }
+.w-rolls .n { font-size: 1.4em; font-weight: 600; } .w-rolls .num { font: 700 3.6em/1.15 Cinzel, serif; height: 1.15em; } .w-rolls .num.in { animation: settle .8s cubic-bezier(.1,.8,.2,1); }
 @keyframes settle { from { transform: scale(1.12); filter: blur(.12em); } }
 .w-pain { position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s; background: radial-gradient(ellipse at center, transparent 48%, rgba(120,12,8,.62)); }
 

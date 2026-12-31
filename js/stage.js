@@ -321,8 +321,8 @@ function tvConnected() { return Date.now() - _tv.seen < 7000; }
 function tvView() {
   var p = projectForPlayers({ mapState: mapState, combatants: combatants, currentTurn: currentTurn });
   var feed = publicFeed(window.lastActionResult); if (feed) { feed = Object.assign({}, feed); delete feed.targetAC; delete feed.reaction; }
-  return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(),
-    party: party.map(function(x) { return { name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
+  return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(), pendingInit: window.initAsk || null,
+    party: party.map(function(x) { return { id: x.id, name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
 }
 function heldWeapon(pc) {
   var w = (pc.inventory || []).filter(function(i) { return i.equipped && (i.type === 'weapon' || i.damage || i.dice); })[0];
