@@ -6,6 +6,8 @@
 var dmHolds = 0; // whose move waits for the DM's answer: their phone says so
 function holdOnFor(id) { dmHolds = id; if (window.cloudSaveNow) window.cloudSaveNow(); }
 var _fairFree = ''; // "Don't ask again this turn", for one creature
+// What it had ready comes now, on somebody else's turn: one action, already paid for
+function letsGo(c) { return !!c.now && c.now === fairNow(c); }
 function fairNow(c) { return round + ':' + ((combatants[currentTurn] || {}).id || 0) + ':' + c.id; }
 function toggleStrictCombat() {
   strictCombat = !strictCombat; try { localStorage.setItem('dm_fair', strictCombat ? '1' : '0'); } catch (e) {}
@@ -53,6 +55,7 @@ function brokenRules(c, a) {
   if (why) out.push(cap(a.name) + (/^used/.test(why) ? ' is ' : ': ') + why + '.');
   if (!combatActive || !up) return out;
   if (!can.ok) out.push(c.name + ' is ' + low(can.reason) + ' and can\'t act.');
+  if (letsGo(c) && cost === 'action') return out;
   if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); return out; }
   if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
   if (!theirTurn(c)) { out.push('It\'s ' + up.name + '\'s turn, not ' + c.name + '\'s.'); return out; }

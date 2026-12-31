@@ -1204,7 +1204,8 @@ function payFor(attacker, a, source) {
   var cost = a.cost === 'bonus' ? 'bonus' : 'action', note = '', player = source === 'player';
   if (a.free) return a.free;
   if (a.flurry && combatActive && ensureTurnUsed(attacker).flurry > 0) { attacker.turnUsed.flurry--; return 'Flurry of Blows'; }
-  if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !a.withAttacks) {
+  var waited = cost === 'action' && a.cost !== 'legendary' && a.cost !== 'reaction' && letsGo(attacker); if (waited) { delete attacker.now; note = 'what it had ready'; }
+  if (combatActive && !waited && a.cost !== 'legendary' && a.cost !== 'reaction' && !a.withAttacks) {
     // Extra Attack and multiattack: several weapon swings to one action
     var per = a.kind === 'attack' && cost === 'action' && !a.forcesSave && !a.spell ? swingsWith(attacker, a) : 1;
     var tuE = ensureTurnUsed(attacker), midSwing = per > 1 && (tuE.attacksMade || 0) > 0;
@@ -3428,8 +3429,9 @@ function clearReadied(combatantId) {
     readyWindow(c);
     if (window.cloudSaveNow) window.cloudSaveNow(); return;
   }
-  logCombat(c.name + ' is done waiting', 'info');
-  if (c.type !== 'ally') setTimeout(function() { dmOpenActMenu(combatantId); }, 0);
+  snapshotBeforeAction(c.name + ' done waiting');
+  logCombat(c.name + (c.type !== 'ally' && combatActive ? ' was waiting for this' : ' is done waiting'), 'info', c.readied.action);
+  if (c.type !== 'ally') { if (combatActive) c.now = fairNow(c); showToast('Now: ' + readyTo(c.readied), 'info'); setTimeout(function() { dmOpenActMenu(combatantId); }, 0); }
   letHeldGo(c);
   c.reactionUsed = true; // a readied action uses your reaction
   renderCombatants();
