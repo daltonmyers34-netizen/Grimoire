@@ -119,7 +119,7 @@ window.signInWithGoogle = async () => {
 };
 
 window.signOutUser = async () => {
-  if (!confirm('Sign out?')) return;
+  if (!isSure('Sign out?', 'Sign out', window.signOutUser)) return;
   await flushWrites();
   if (unsubSnapshot) { unsubSnapshot(); unsubSnapshot = null; }
   if (unsubActions) { unsubActions(); unsubActions = null; }

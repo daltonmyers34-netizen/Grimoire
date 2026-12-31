@@ -76,7 +76,7 @@ function makeDelve(who, hard) {
     spots = shuffleArray(spots).sort(function(a, b) { return Math.hypot(a.x - r.cx, a.y - r.cy) - Math.hypot(b.x - r.cx, b.y - r.cy) + (Math.random() - 0.5) * 2; });
     delveFoes(kind, last ? h[2] : h[1], last ? level + 2 : Math.max(0.5, level * 0.7), last).forEach(function(name, k) {
       if (!spots.length) return; var db = knownMonster(name), c = addCreature({ name: name, type: 'enemy', init: kinInit(name, db.init) }, { batch: true });
-      mapState.tokens[c.id] = spots.shift(); n++; if (last && !k) boss = name;
+      mapState.tokens[c.id] = spots.shift(); n++; if (last && !k) { boss = name; c.leads = true; }
     });
   });
   // Now and then a chest on the way that isn't one

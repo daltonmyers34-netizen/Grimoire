@@ -121,7 +121,7 @@ function updateWorldDisplay() {
 }
 
 function resetWorldTime() {
-  if (!confirm('Go back to the morning of day 1?')) return;
+  if (!isSure('Go back to the morning of day 1?', 'Go back', function() { resetWorldTime(); })) return;
   worldTotalHours = 6;
   document.getElementById('world-season').value = 0;
   worldSeason = 0;

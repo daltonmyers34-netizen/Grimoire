@@ -593,7 +593,7 @@ function savePlayer() {
 }
 
 function deletePlayer(id) {
-  var pc = party.find(function(p) { return p.id === id; }); if (!pc || !confirm('Remove ' + pc.name + ' for good, with everything in their bag?')) return;
+  var pc = party.find(function(p) { return p.id === id; }); if (!pc || !isSure('Remove ' + pc.name + ' for good, with everything in their bag?', 'Remove', function() { deletePlayer(id); })) return;
   party = party.filter(function(p) { return p.id !== id; });
   savePartyStorage();
   renderParty();
@@ -684,7 +684,7 @@ var ITEM_KINDS = [['weapon', 'Weapon'], ['armor', 'Armor'], ['shield', 'Shield']
 function itemLine(it) {
   var out = [], g = gearSays(it); if (g) return g;
   if (it.magicBonus) out.push('+' + it.magicBonus);
-  if (it.dice) out.push(it.dice + (it.damageType ? ' ' + it.damageType : ''));
+  if (it.dice && !isWand(it)) out.push(it.dice + (it.damageType ? ' ' + it.damageType : ''));
   (it.riderDamage || []).forEach(function(r) { out.push('+' + r.dice + (r.type ? ' ' + r.type : '')); });
   if (it.onHitSave && it.onHitSave.condition) out.push((ABILITY[it.onHitSave.ability] || '') + ' save ' + it.onHitSave.dc + ' or ' + it.onHitSave.condition.toLowerCase());
   if (it.critRange && it.critRange < 20) out.push('crits on ' + it.critRange);
@@ -692,6 +692,9 @@ function itemLine(it) {
   if (it.acBonus) out.push('+' + it.acBonus + ' AC');
   if (it.saveBonus) out.push('+' + it.saveBonus + ' to saves');
   if (it.allAttackBonus) out.push('+' + it.allAttackBonus + ' to every attack');
+  if (it.spellBonus) out.push('+' + it.spellBonus + ' to your spells');
+  if (it.edge) out.push('advantage on ' + (it.edge === 'magic' ? 'saves against magic' : cap(it.edge)));
+  if (it.grantSpell && itemSpell(it)) out.push('casts ' + itemSpell(it).name);
   Object.keys(it.statBonuses || {}).forEach(function(k) { if (it.statBonuses[k]) out.push('+' + it.statBonuses[k] + ' ' + ABILITY[k]); });
   Object.keys(it.statSet || {}).forEach(function(k) { if (it.statSet[k]) out.push(ABILITY[k] + ' ' + it.statSet[k]); });
   if ((it.grantResist || []).length) out.push('resists ' + it.grantResist.join(', '));
@@ -803,7 +806,7 @@ function destroyEquipped(pcId) {
   if (!pc) return;
   var equipped = (pc.inventory || []).filter(function(i) { return i.equipped; });
   if (!equipped.length) { showToast('They aren\'t wearing anything', 'info'); return; }
-  if (!confirm('Destroy ' + pc.name + '\'s equipped items (' + equipped.map(function(i){return i.name;}).join(', ') + ')?')) return;
+  if (!isSure('Destroy ' + pc.name + '\'s equipped items (' + equipped.map(function(i){return i.name;}).join(', ') + ')?', 'Destroy them', function() { destroyEquipped(pcId); })) return;
   snapshotBeforeAction('destroying ' + pc.name + '\'s gear');
   pc.inventory = pc.inventory.filter(function(i) { return !i.equipped; });
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
@@ -927,7 +930,7 @@ function collectSpells() {
 // ══════════════════════════════════════════════════════════════
 // Fields the library stamps onto an item (everything except bookkeeping)
 var ITEM_EFFECT_FIELDS = ['slot','desc','statSet','skillBonus','dice','damageType','magicBonus','toHitBonus','damageBonus','critRange','riderDamage','vsType','onHitSave',
-  'acBonus','speedBonus','lightFt','allAttackBonus','allDamageBonus','saveBonus','grantsExtraAttack','statBonuses','skillBonus',
+  'acBonus','speedBonus','lightFt','allAttackBonus','allDamageBonus','saveBonus','spellBonus','edge','grantsExtraAttack','statBonuses','skillBonus',
   'grantResist','grantImmune','grantVuln','conditionImmune','grantAction','grantSpell','charges','healDice','range'];
 
 // Deep-ish clone so a library template never shares array/object refs with an item
@@ -1055,7 +1058,8 @@ function editItemEffects(pcId, itemId) {
       [0, 1, 2].map(function(k) { return row(rowField(k ? 'And' : 'A skill', '<select id="fx-skill-key-' + k + '">' + rowOpts(SKILL_LIST.map(function(s) { return [s.key, s.label]; }).concat([['all', 'Every skill']]), sks[k], 'None') + '</select>', 2) + n('Bonus', 'fx-skill-val-' + k, sk[sks[k]])); }).join('') +
       '<label class="st-check mt-3"><input id="fx-extraatk" type="checkbox"' + (it.grantsExtraAttack ? ' checked' : '') + '> Two attacks an action</label>') +
     sec('Protects them', (it.grantResist || it.grantImmune || it.grantVuln || it.conditionImmune), '<div class="note mt-2">Half damage from</div>' + fxChips('resist', ITEM_DMG_TYPES, it.grantResist) + '<div class="note mt-2">No damage from</div>' + fxChips('immune', ITEM_DMG_TYPES, it.grantImmune) + '<div class="note mt-2">Double damage from, for cursed things</div>' + fxChips('vuln', ITEM_DMG_TYPES, it.grantVuln) + '<div class="note mt-2">Can\'t be</div>' + fxChips('condimmune', itemConditionList(), it.conditionImmune)) +
-    sec('Has a power they can use', it.grantAction || it.grantSpell || it.charges, row(t('Power', 'fx-aname', ga.name, 'Fire Bolt').replace('flex:1 1 92px', 'flex:2 1 150px') + t('Dice', 'fx-adice', ga.dice, '2d6') + rowField('Damage', types('fx-atype', ga.damageType)) + n('To hit', 'fx-abonus', ga.bonus) + n('Range, ft', 'fx-arange', ga.range)) +
+    sec('Has a power they can use', it.grantAction || it.grantSpell || it.charges, row(rowField('Casts a spell', '<input id="fx-spell" list="fx-spells" autocomplete="off" placeholder="Fireball" value="' + esc(itemSpell(it) ? itemSpell(it).name : '') + '"><datalist id="fx-spells">' + SPELL_DB.map(function(s) { return '<option>' + esc(s.name) + '</option>'; }).join('') + '</datalist>', 2) + n('Save DC', 'fx-spelldc', (it.grantSpell || {}).saveDC)) +
+      row(t('Power', 'fx-aname', ga.name, 'Fire Bolt').replace('flex:1 1 92px', 'flex:2 1 150px') + t('Dice', 'fx-adice', ga.dice, '2d6') + rowField('Damage', types('fx-atype', ga.damageType)) + n('To hit', 'fx-abonus', ga.bonus) + n('Range, ft', 'fx-arange', ga.range)) +
       row(n('Charges', 'fx-charges', ch.max) + rowField('They come back', '<select id="fx-recharge">' + rowOpts([['short', 'After a short rest'], ['long', 'After a long rest'], ['dawn', 'At dawn']], ch.per, 'Never') + '</select>', 2))) +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="saveItemEffects(' + pcId + ',' + itemId + ')">Save</button><button class="btn btn-ghost" onclick="shut(\'item-fx-modal\')">Cancel</button></div>', function() {});
 }
@@ -1122,6 +1126,8 @@ function saveItemEffects(pcId, itemId) {
     dice: val('fx-adice') || '1d6',
     damageType: val('fx-atype') || (typeof inferDamageType === 'function' ? inferDamageType(an) : '')
   } : null);
+  // A spell we know. One we don't is left as it was, so older items keep what they had
+  var sp = findSpell(val('fx-spell')), had = itemSpell(it); if (sp) setDel('grantSpell', Object.assign(had && had.name === sp.name ? Object.assign({}, it.grantSpell) : {}, { name: sp.name, saveDC: num('fx-spelldc') || 15 })); else if (had) delete it.grantSpell;
   var chMax = num('fx-charges'), chPer = val('fx-recharge');
   setDel('charges', chMax ? { max: chMax, left: (it.charges && typeof it.charges.left === 'number' && it.charges.max === chMax) ? it.charges.left : chMax, per: chPer || '' } : null);
 

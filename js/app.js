@@ -166,7 +166,7 @@ document.addEventListener('keydown', function(e) {
   closePops();
   ['hp-modal', 'cond-modal', 'modal-aoe', 'sessions-modal', 'encounter-modal'].forEach(function(id) { closeModal(id); });
   // Menus and pickers close too. Not the ones with work in them: a roll, a sheet, the creature editor.
-  ['dm-act-modal', 'dm-check-modal', 'lair-action-modal', 'boss-phase-modal', 'dm-offer-modal', 'npc-detail-overlay'].forEach(function(id) { var el = document.getElementById(id); if (!el) return; if (id === 'npc-detail-overlay') el.classList.remove('show'); else el.remove(); });
+  ['sure-modal', 'ask-modal', 'dm-act-modal', 'dm-check-modal', 'lair-action-modal', 'boss-phase-modal', 'dm-offer-modal', 'npc-detail-overlay'].forEach(function(id) { var el = document.getElementById(id); if (!el) return; if (id === 'npc-detail-overlay') el.classList.remove('show'); else el.remove(); });
 });
 
 // ============================================================
@@ -326,6 +326,19 @@ function popup(id, width, z, html, onOutside) {
   ov.addEventListener('mousedown', function(e) { if (e.target === ov) { if (onOutside) onOutside(); else ov.remove(); } });
   document.body.appendChild(ov);
   return ov;
+}
+// "Are you sure?" in our own window. `text`: the question, then anything worth knowing.
+var _sureGo = null, _sureYes = false;
+function askSure(text, yes, go) {
+  var m = String(text).match(/^([\s\S]*?\?)\s*([\s\S]*)$/) || [0, text, '']; _sureGo = go;
+  popup('sure-modal', 420, 2950, '<h3 style="text-transform:none;">' + esc(m[1]) + '</h3>' + m[2].split(/\n+/).filter(Boolean).map(function(t) { return '<p class="mt-2">' + esc(t) + '</p>'; }).join('') +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="var f=_sureGo;_sureGo=null;shut(\'sure-modal\');if(f)f()">' + esc(yes) + '</button><button class="btn btn-ghost" onclick="shut(\'sure-modal\')">Cancel</button></div>');
+  document.querySelector('#sure-modal .btn-gold').focus();
+}
+// For the top of a function: `if (!isSure('Delete it?', 'Delete', function() { me(id); })) return;` asks, and runs it again after a yes
+function isSure(text, yes, again) {
+  if (_sureYes) { _sureYes = false; return true; }
+  askSure(text, yes, function() { _sureYes = true; try { again(); } finally { _sureYes = false; } }); return false;
 }
 // Ask for one thing in words. o: { value, note, ok, long (a text box), picks (things to tap instead), number }
 var _askDone = null;

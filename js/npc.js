@@ -58,7 +58,7 @@ function addToInitiativeFromNPC(id, side) {
 }
 
 function deleteNPC(id) {
-  const n = npcs.find(x => x.id === id); if (!n || !confirm('Delete ' + (n.name || 'this person') + '?')) return;
+  const n = npcs.find(x => x.id === id); if (!n || !isSure('Delete ' + (n.name || 'this person') + '?', 'Delete', function() { deleteNPC(id); })) return;
   npcs = npcs.filter(x => x.id !== id);
   closeNPCDetailBtn();
   renderNPCs();
@@ -219,7 +219,7 @@ function saveLocation() {
 }
 
 function deleteLocation(id) {
-  const l = locations.find(x => x.id === id); if (!l || !confirm('Delete ' + (l.name || 'this place') + ' and your notes on it?')) return;
+  const l = locations.find(x => x.id === id); if (!l || !isSure('Delete ' + (l.name || 'this place') + ' and your notes on it?', 'Delete', function() { deleteLocation(id); })) return;
   locations = locations.filter(x => x.id !== id);
   renderLocations();
 

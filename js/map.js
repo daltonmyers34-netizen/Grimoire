@@ -491,7 +491,7 @@ function mapClearFog() {
 }
 
 function mapClearProps() {
-  if (!confirm('Remove all props from the map?')) return;
+  if (!isSure('Remove all props from the map?', 'Remove them', function() { mapClearProps(); })) return;
   mapState.props = [];
   renderMap();
   syncMapState();
@@ -798,11 +798,11 @@ function initMapTab() {
         return;
       }
       var bhit = mapHitBuilding(pt);
-      if (bhit && confirm('Remove "' + (bhit.name || 'building') + '"?')) {
+      if (bhit) askSure('Remove ' + (bhit.name || 'this building') + '?', 'Remove', function() {
         mapState.buildings = mapState.buildings.filter(function(b) { return b.id !== bhit.id; });
         renderMap();
         syncMapState();
-      }
+      });
     });
     // Scroll wheel over a prop resizes it (1×1 up to 4×4)
     canvas.addEventListener('wheel', function(e) {
@@ -1077,7 +1077,7 @@ function saveMapAs(name) {
   if (pic.indexOf('data:') === 0) { snapshot.bgImage = 'own'; mapPics[snapshot.id] = pic; } // a picture gets its own document, the campaign has no room for it
   var existing = savedMaps.findIndex(function(sm) { return sm.name === name; });
   if (existing >= 0) {
-    if (!confirm('Replace the ' + name + ' you saved before?')) return;
+    if (!isSure('Replace the ' + name + ' you saved before?', 'Replace it', function() { saveMapAs(name); })) return;
     forgetMapPicture(savedMaps[existing]); savedMaps[existing] = snapshot;
   } else {
     savedMaps.push(snapshot);
@@ -1112,7 +1112,7 @@ function useSavedMap(sm, pic) {
 function deleteSavedMap(idx) {
   var sm = savedMaps[idx];
   if (!sm) return;
-  if (!confirm('Delete saved map "' + sm.name + '"?')) return;
+  if (!isSure('Delete saved map "' + sm.name + '"?', 'Delete', function() { deleteSavedMap(idx); })) return;
   forgetMapPicture(sm); savedMaps.splice(idx, 1);
   renderSavedMaps();
   syncMapState();

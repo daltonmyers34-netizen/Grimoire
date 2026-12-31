@@ -22,16 +22,34 @@ function makeEntrance(id) {
 }
 
 // ─── Legendary Resistance ────────────────────────────────────
-// Call right after a save is resolved as FAILED for an enemy. Returns true
-// if the DM spends a resistance (caller should then treat the save as passed).
-function maybeLegendaryResist(c, ability) {
-  if (!c || c.type === 'ally') return false;
-  var lr = c.legendaryResist;
-  if (!lr || (lr.left || 0) <= 0) return false;
-  if (!confirm(c.name + ' failed the ' + (ABILITY[ability] || ability || '') + ' save. Spend a legendary resistance to pass it? ' + lr.left + ' left.')) return false;
-  lr.left--;
-  logCombat(c.name + ' shrugs it off with a legendary resistance, ' + lr.left + ' left', 'round');
+// The roll box asks: a row with `save: {id, dc, bonus}` that comes up short for a creature with
+// some left waits for "Spend one" or "Let it fail" (resistWaits). Whoever settles the save then
+// calls maybeLegendaryResist, which spends what was chosen and says if the save counts as passed.
+var _resist = {};
+function resistLeft(id) { var c = combatants.find(function(x) { return x.id === id; }); return c && c.type !== 'ally' && c.legendaryResist ? c.legendaryResist.left || 0 : 0; }
+function resistWaits(row, save, v) {
+  if (!save || row.dataset.resist || v + save.bonus >= save.dc || !resistLeft(save.id)) return false;
+  var box = row.nextElementSibling; if (box && box.className === 'resist-ask') return true;
+  box = document.createElement('div'); box.className = 'resist-ask'; box.innerHTML = '<span class="grow">' + (v + save.bonus) + ' fails. ' + resistLeft(save.id) + ' legendary ' + (resistLeft(save.id) === 1 ? 'resistance' : 'resistances') + ' left.</span><button class="btn btn-gold btn-sm">Spend one</button><button class="btn btn-ghost btn-sm">Let it fail</button>';
+  box.querySelectorAll('button').forEach(function(b, n) { b.onclick = function() { row.dataset.resist = n ? 'no' : 'yes'; _resist[save.id] = !n; box.remove(); dmRollApply(); }; });
+  row.querySelectorAll('input, button').forEach(function(x) { x.disabled = true; }); row.after(box); return true;
+}
+function maybeLegendaryResist(c) {
+  var yes = c && _resist[c.id]; if (c) delete _resist[c.id];
+  if (!yes || !resistLeft(c.id)) return false;
+  c.legendaryResist.left--;
+  logCombat(c.name + ' shrugged it off', 'round', 'legendary resistance, ' + c.legendaryResist.left + ' left');
   return true;
+}
+
+// ─── Legendary actions: the moment for one is right after somebody else's turn ──
+// `legMoment` says whose turn just ended; the strip above the next one in line goes away once they do something
+var legMoment = null;
+function legendaryStrip() {
+  var up = combatants[currentTurn], m = legMoment; if (!combatActive || !up || !m || m.turn !== round + ':' + up.id) return '';
+  var tu = up.turnUsed || {}; if (tu.actions || tu.bonus || tu.movedFt || tu.attacksMade) return '';
+  var who = combatants.filter(function(c) { return c.type === 'enemy' && c.id !== m.id && c !== up && c.hp > 0 && !c.hidden && !lurks(c) && c.legendary && c.legendary.max > (c.legendary.used || 0) && (c.actions || []).some(function(a) { return a.cost === 'legendary'; }) && combatantCanAct(c).ok; });
+  return who.map(function(c) { var n = c.legendary.max - (c.legendary.used || 0); return '<li class="leg-ask"><span class="grow">Before that, <b class="foe">' + esc(c.name) + '</b> may act: ' + n + ' legendary ' + (n === 1 ? 'action' : 'actions') + ' left</span><button class="btn btn-ghost btn-sm" onclick="dmOpenActMenu(' + c.id + ')">Use one</button><button class="btn btn-ghost btn-sm" onclick="legMoment=null;renderCombatants()">No</button></li>'; }).join('');
 }
 
 // ─── Reset on a fresh encounter ──────────────────────────────

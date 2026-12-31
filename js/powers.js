@@ -170,10 +170,10 @@ function turnable(pc, c) {
 function turnUnholy(pc, c) {
   var lv = parseInt(pc.level, 10) || 1, dc = spellSaveDC(pc, {}), crMax = pc.cls === 'Cleric' ? [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]].filter(function(x) { return lv >= x[0]; })[0] : null;
   var who = turnable(pc, c); logCombat(pc.name + ' held up a holy symbol', 'info');
-  requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: saveAdvFor(x, true, 'wis') }; }), function(res) {
+  requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: saveAdvFor(x, true, 'wis'), save: { id: x.id, dc: dc, bonus: saveBonusFor(x, 'wis') } }; }), function(res) {
     who.forEach(function(x) {
       var r = res['t' + x.id]; if (r === undefined || r === null) return; var total = r + saveBonusFor(x, 'wis'), d = total + ' against DC ' + dc;
-      if (total >= dc) { logCombat(x.name + ' stood its ground', 'info', d); return; }
+      if (total >= dc || maybeLegendaryResist(x)) { logCombat(x.name + ' stood its ground', 'info', d); return; }
       if (crMax && cvCrNum(x) <= crMax[1]) { applyHpDamage(x, x.hp, {}); logCombat(x.name + ' was destroyed by holy light', 'death', d); return; }
       sufferCondition(x, 'Turned', { duration: 10 }); logCombat(x.name + ' turned and fled from ' + pc.name, 'info', d);
     });

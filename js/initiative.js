@@ -152,14 +152,14 @@ function restoreItemCharges(restType) {
   party.forEach(function(pc) {
     (pc.inventory || []).forEach(function(it) {
       if (!it.charges || typeof it.charges.max !== 'number') return;
-      var per = it.charges.per || 'long';
-      if (restType === 'long' || per === 'short') it.charges.left = it.charges.max;
+      var per = it.charges.per === undefined ? 'long' : it.charges.per; // '' is never
+      if (per && (restType === 'long' || per === 'short')) it.charges.left = it.charges.max;
     });
   });
 }
 
 function longRest() {
-  if (!confirm('Take a long rest? Everyone gets their HP, spell slots and powers back.')) return;
+  if (!isSure('Take a long rest? Everyone gets their HP, spell slots and powers back.', 'Take the rest', function() { longRest(); })) return;
   snapshotBeforeAction('the long rest');
   party.forEach(function(pc) {
     pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
@@ -242,7 +242,7 @@ function commitInit(id, val) {
 
 function startCombat() {
   if (combatants.length === 0) { playSide('add'); showToast('Add the party and some enemies first', 'info'); return; }
-  if (combatActive && !confirm('The fight is on round ' + round + '. Start again from round 1?')) return;
+  if (combatActive && !isSure('Start again from round 1? The fight is on round ' + round + ' now.', 'Start again', function() { startCombat(); })) return;
   snapshotBeforeAction('starting the fight');
   if (!combatActive) combatants = combatants.filter(function(c) { // the last fight's bodies
     if (c.type !== 'enemy' || c.hp > 0) return true;
@@ -298,7 +298,7 @@ function nextTurn() {
   var safety = 0;
   var maxIter = combatants.length;
 
-  var prevRound = round;
+  var prevRound = round, ended = combatants[currentTurn];
   currentTurn++;
   if (currentTurn >= combatants.length) { currentTurn = 0; round++; }
   while (skipInTurnOrder(combatants[currentTurn])) {
@@ -309,6 +309,7 @@ function nextTurn() {
   }
   var roundAdvanced = round > prevRound;
   if (typeof startTurnFor === 'function') startTurnFor(combatants[currentTurn]);
+  legMoment = ended ? { id: ended.id, turn: round + ':' + combatants[currentTurn].id } : null;
   updateRoundDisplay();
   renderCombatants();
   syncCombatState();
@@ -385,7 +386,7 @@ function endCombat() {
 }
 
 function resetCombat() {
-  if (!combatants.length || !confirm('Clear everyone out of the turn order?\n\nHeroes keep the HP they have now, and Undo brings the fight back.')) return;
+  if (!combatants.length || !isSure('Clear everyone out of the turn order?\n\nHeroes keep the HP they have now, and Undo brings the fight back.', 'Clear them out', function() { resetCombat(); })) return;
   snapshotBeforeAction('clearing everyone out');
   rememberHeroHp();
   var gone = combatants; combatants = []; currentTurn = -1; round = 0; combatActive = false; openRow = null; forgetAsking(gone);
@@ -497,7 +498,7 @@ function renderCombatants() {
   var away = combatants.filter(lurks); if (away.length < 3) away = [];
   // So do the monsters that are down, once there are a few
   var gone = combatants.filter(function(c, i) { return c.type !== 'ally' && c.hp <= 0 && !(combatActive && i === currentTurn); }); if (gone.length < 3) gone = [];
-  list.innerHTML = combatants.map(function(c, i) { return away.indexOf(c) < 0 && gone.indexOf(c) < 0 ? rowHTML(c, i) : ''; }).join('') + (gone.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showFallen + '" onclick="showFallen=!showFallen;renderCombatants()">' + (showFallen ? 'Hide the ' + gone.length + ' who are down' : gone.length + ' are down') + '</button></li>' + (showFallen || gone.some(function(c) { return c.id === openRow; }) ? gone.map(function(c) { return rowHTML(c, combatants.indexOf(c)); }).join('') : '') : '') + (away.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showLurkers + '" onclick="showLurkers=!showLurkers;renderCombatants()">' + (showLurkers ? 'Hide the ' + away.length + ' still out of sight' : away.length + ' more still out of sight') + '</button></li>' + (showLurkers || away.some(function(c) { return c.id === openRow; }) ? away.map(function(c) { return rowHTML(c, combatants.indexOf(c)); }).join('') : '') : '');
+  list.innerHTML = combatants.map(function(c, i) { return (i === currentTurn ? legendaryStrip() : '') + (away.indexOf(c) < 0 && gone.indexOf(c) < 0 ? rowHTML(c, i) : ''); }).join('') + (gone.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showFallen + '" onclick="showFallen=!showFallen;renderCombatants()">' + (showFallen ? 'Hide the ' + gone.length + ' who are down' : gone.length + ' are down') + '</button></li>' + (showFallen || gone.some(function(c) { return c.id === openRow; }) ? gone.map(function(c) { return rowHTML(c, combatants.indexOf(c)); }).join('') : '') : '') + (away.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showLurkers + '" onclick="showLurkers=!showLurkers;renderCombatants()">' + (showLurkers ? 'Hide the ' + away.length + ' still out of sight' : away.length + ' more still out of sight') + '</button></li>' + (showLurkers || away.some(function(c) { return c.id === openRow; }) ? away.map(function(c) { return rowHTML(c, combatants.indexOf(c)); }).join('') : '') : '');
   var on = combatActive && combatants[currentTurn], key = on ? round + ':' + on.id : '';
   if (key !== list.dataset.turn) { list.dataset.turn = key; var li = list.querySelector('.active-turn'), box = list.parentNode; if (li && (li.offsetTop - box.offsetTop < box.scrollTop || li.offsetTop - box.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.offsetTop - 60; }
 }
@@ -903,7 +904,7 @@ function loadPreset(idx) {
 }
 
 function deletePreset(idx) {
-  if (!confirm('Delete "' + battlePresets[idx].name + '"?')) return;
+  if (!isSure('Delete "' + battlePresets[idx].name + '"?', 'Delete', function() { deletePreset(idx); })) return;
   battlePresets.splice(idx, 1); savePresets();
 }
 

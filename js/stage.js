@@ -145,7 +145,7 @@ function stageLeave(quiet) {
   showToast('Your own battle map is back', 'info');
 }
 function stageForget(id) {
-  var s = stage.scenes[id]; if (!s || !confirm('Forget "' + s.name + '" and everything that happened there?')) return;
+  var s = stage.scenes[id]; if (!s || !isSure('Forget "' + s.name + '" and everything that happened there?', 'Forget it', function() { stageForget(id); })) return;
   snapshotBeforeAction('forgetting ' + s.name, true); if (stage.liveId === id) stageLeave(true);
   delete stage.scenes[id]; stageRefresh();
 }
@@ -193,7 +193,7 @@ function stageAskSaves(who, ability, dc, tag, title, shout) {
   heroes.forEach(function(c) { promptSave(c, ability, dc, { tag: tag, source: title, prompt: shout + ' Roll a d20.' }); });
   if (foes.length) {
     var s = liveScene(), step = s && s.step; foes.forEach(function(c) { _stageFoes[tag + ':' + c.id] = 1; });
-    requestRolls(title, foes.map(function(c) { var b = saveBonusFor(c, ability); return { id: String(c.id), label: c.name + ', ' + ABILITY[ability] + ' save', sub: 'DC ' + dc + ', ' + signed(b), fails: lostSave(c, ability, dc), adv: saveAdvFor(c, false, ability) }; }),
+    requestRolls(title, foes.map(function(c) { var b = saveBonusFor(c, ability); return { id: String(c.id), label: c.name + ', ' + ABILITY[ability] + ' save', sub: 'DC ' + dc + ', ' + signed(b), fails: lostSave(c, ability, dc), save: { id: c.id, dc: dc, bonus: b }, adv: saveAdvFor(c, false, ability) }; }),
       function(r) { foes.forEach(function(f) { delete _stageFoes[tag + ':' + f.id]; }); var now = liveScene(); if (!now || !s || now.id !== s.id || now.step !== step) return;
         foes.forEach(function(f) { var c = combatants.find(function(x) { return x.id === f.id; }); if (c && r[String(c.id)] !== undefined) resolveSaveOutcome(c, ability, dc, r[String(c.id)], { tag: tag, source: title }); }); stageRefresh(); });
   }
@@ -201,7 +201,7 @@ function stageAskSaves(who, ability, dc, tag, title, shout) {
   stageRefresh();
 }
 function stageMendBridge() {
-  var s = liveScene(); if (!s || !s.bridge.cuts.length || !confirm('Put the bridge back as if it was never cut?')) return;
+  var s = liveScene(); if (!s || !s.bridge.cuts.length || !isSure('Put the bridge back as if it was never cut?', 'Mend it', function() { stageMendBridge(); })) return;
   snapshotBeforeAction('mending the bridge'); s.bridge.cuts = []; s.fates = keepFallen(s); s.fallen = null; stageRefresh();
 }
 // The held breath: everyone on the bridge gets one chance to grab a rope
@@ -269,7 +269,7 @@ function stageCatch(id) {
   stageRefresh(); if (c.hp > 0) stageAskSaves([c], st.save, s.hit.dc || st.dc, 'place', st.title, st.title + '!');
 }
 function stageStepBack() {
-  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.step || !confirm('Put ' + s.name + ' back as if it never happened?')) return;
+  var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.step || !isSure('Put ' + s.name + ' back as if it never happened?', 'Put it back', function() { stageStepBack(); })) return;
   snapshotBeforeAction('putting it back'); s.step = 0; s.hit = null; s.fates = {}; stageRefresh();
 }
 function stageHitSaves() {
@@ -281,7 +281,7 @@ function stageApplyHit(none) {
   var s = liveScene(), P = s && PLACES[s.template]; if (!P || !s.hit || s.hit.done) return; var st = P.steps[s.step - 1], n = parseInt((document.getElementById('stage-hit-dmg') || {}).value, 10);
   if (!none && !(n >= 0)) { showToast('Roll ' + st.dice + ' and type it in, or press Roll for me', 'warn'); return; }
   var owe = s.hit.ids.filter(function(id) { return savePending('place', id); }).map(function(id) { return (combatants.find(function(c) { return c.id === id; }) || {}).name; });
-  if (!none && owe.length && !confirm('Still waiting on a save from ' + owe.join(', ') + '. Apply now and count them as hit?')) return;
+  if (!none && owe.length && !isSure('Apply it now? ' + sayNames(owe) + (owe.length === 1 ? ' hasn\'t' : ' haven\'t') + ' rolled a save yet and will count as hit.', 'Apply it', function() { stageApplyHit(none); })) return;
   dropStageSaves('place');
   if (!none) { snapshotBeforeAction(st.title.toLowerCase()); s.hit.ids.forEach(function(id) {
     var c = combatants.find(function(x) { return x.id === id; }), f = s.fates[id] || 'hit'; if (!c || f === 'safe' || (f === 'saved' && !st.half)) return;

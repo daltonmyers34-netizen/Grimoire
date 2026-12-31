@@ -62,25 +62,24 @@ function cvCrNum(c) {
 // Natural weapons / innate attacks — never drop as lootable items
 var CV_NATURAL_WEAPON = /^(bite|claw|claws|fang|fangs|talon|talons|tail|tail\s|slam|gore|sting|stinger|tentacle|tentacles|hoof|hooves|horn|horns|beak|pincer|pincers|stomp|wing|wings|constrict|ram|tusk|tusks|pseudopod|fist|fists|unarmed|kick|punch|maul|rend|swallow|breath|acid|fire breath|frost breath|spit|gaze|multiattack)/i;
 
-// Rough rarity tier of a library item (1 uncommon … 4 legendary) so drops scale
-// with the monster's danger — you won't find a Vorpal Sword on a goblin.
-function cvItemTier(t) {
-  var blob = JSON.stringify(t).toLowerCase();
-  var setMax = t.statSet ? Math.max.apply(null, Object.keys(t.statSet).map(function(k) { return t.statSet[k]; })) : 0;
-  if ((t.magicBonus || 0) >= 3 || /vorpal|holy avenger|nine lives|storm giant|cloud giant/.test(blob) || setMax >= 27) return 4;
-  if ((t.magicBonus || 0) >= 2 || setMax >= 23 || /8d6|8d8|10d|sharpness|life stealing/.test(blob)) return 3;
-  if ((t.magicBonus || 0) >= 1 || t.riderDamage || t.grantSpell || t.grantAction || t.statSet || t.onHitSave || t.grantsExtraAttack) return 2;
-  return 1;
+// How rare a library item is: 1 uncommon, 2 rare, 3 very rare, 4 legendary. Drops go by it,
+// so there is no Vorpal Sword on a goblin.
+var RARE_ITEMS = [
+  [4, /vorpal|luck blade|holy avenger|thunderbolts|invulnerability|scarab|(cloud|storm) giant|\+3 .*(armor|mail|plate|leather)/i],
+  [3, /dragon scale|dwarven (plate|thrower)|demon armor|spellguard|regeneration|frost brand|nine lives|of speed$|sharpness|brilliance|hatchet of death|staff of|(stone|frost|fire) giant str|\+2 .*(armor|mail|plate|leather)|\+3 /i],
+  [2, /resistance|elven chain|glamoured|ring of (protection|free|feather|the ram)|displacement|the bat|mantle|proof against poison|dwarvenkind|bracers of defense|flame tongue|sun blade|life stealing|wounding|mace of|slayer|berserker|venom|amulet of health|hill giant|fireballs|lightning bolts|paralysis|wand of fear|\+1 .*(armor|mail|plate|leather)|\+2/i]
+];
+function cvItemTier(t) { var n = t.name || '', hit = /^boots of speed/i.test(n) ? [2] : RARE_ITEMS.find(function(r) { return r[1].test(n); }); return hit ? hit[0] : 1; }
+// One nobody in the party has yet, if there is one
+function cvMagicItem(low, high) {
+  var pool = ITEM_LIBRARY.filter(function(t) { var r = cvItemTier(t); return t.slot !== 'potion' && r >= low && r <= high; });
+  var fresh = pool.filter(function(t) { return !party.some(function(p) { return (p.inventory || []).some(function(i) { return i.name === t.name; }); }); });
+  if (fresh.length) pool = fresh; return pool.length ? pool[Math.floor(Math.random() * pool.length)].name : null;
 }
-// Extremely rare magic-item drop, gated by CR. Legendary gear only from deadly foes.
+// An ordinary foe very rarely has one, by how dangerous it was
 function cvMaybeMagicDrop(cr) {
-  if (typeof ITEM_LIBRARY === 'undefined') return null;
-  var chance = 0.015 + cr * 0.006; // ~1.5% at CR0, ~7.5% at CR10, ~13.5% at CR20
-  if (Math.random() > chance) return null;
-  var maxTier = cr < 1 ? 1 : cr < 5 ? 2 : cr < 11 ? 3 : 4;
-  var pool = ITEM_LIBRARY.filter(function(t) { return t.slot !== 'potion' && cvItemTier(t) <= maxTier; });
-  if (!pool.length) return null;
-  return pool[Math.floor(Math.random() * pool.length)].name;
+  if (Math.random() > 0.015 + cr * 0.006) return null; // about 1.5% at CR 0, 7.5% at CR 10
+  return cvMagicItem(1, cr < 2 ? 1 : cr < 8 ? 2 : cr < 16 ? 3 : 4);
 }
 // Ordinary gear a defeated foe might have been carrying (non-magical).
 var CV_MUNDANE_DROPS = ['Dagger','Shortsword','Longsword','Handaxe','Mace','Spear','Shortbow','Light Crossbow',
@@ -102,7 +101,14 @@ function generateDropLoot(c) {
   if (!bare && Math.random() < 0.12) items.push(pick(CV_MUNDANE_DROPS));
   // Very rarely a real magic item, scaled to how dangerous this foe was
   var magic = bare ? null : cvMaybeMagicDrop(cr); if (magic) items.unshift(magic);
-  return { items: items.slice(0, 5), gp: bare ? 0 : Math.round((Math.random() * 6 + 2) * (cr * 2.5 + 1)) };
+  var gp = bare ? 0 : Math.round((Math.random() * 6 + 2) * (cr * 2.5 + 1));
+  // A boss is worth beating: one real treasure, a good potion and a pile of gold
+  if (isBoss(c) || c.leads) {
+    var tier = cr < 4 ? 1 : cr < 11 ? 2 : cr < 17 ? 3 : 4, prize = cvMagicItem(tier, tier);
+    items = items.filter(function(n) { return n !== magic && n !== 'Potion of Healing'; }); items.unshift(cr < 4 ? 'Potion of Healing' : cr < 11 ? 'Potion of Greater Healing' : 'Potion of Superior Healing'); if (prize) items.unshift(prize);
+    gp = Math.round((Math.random() * 20 + 30) * (cr + 1));
+  }
+  return { items: items.slice(0, 5), gp: gp };
 }
 // Whatever dies drops something by itself, unless the DM switched that off or packed its pockets already
 var autoLoot = true; try { autoLoot = localStorage.getItem('dm_auto_loot') !== '0'; } catch (e) {}

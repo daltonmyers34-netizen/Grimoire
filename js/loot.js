@@ -203,7 +203,7 @@ function savePartyInventory() {
 // Hand something from the shared bag to one hero, or cross it off
 function moveSharedItem(id, to) {
   const it = partyInventory.find(i => i.id === id), pc = party.find(p => p.id === parseInt(to));
-  if (!it || (!pc && !confirm('Take "' + it.name + '" out of the bag for good?'))) return renderPartyInventory();
+  if (!it || (!pc && !isSure('Take "' + it.name + '" out of the bag for good?', 'Take it out', function() { moveSharedItem(id, to); }))) return renderPartyInventory();
   const gold = String(it.name).match(/^([\d,]+)\s*(gp|gold)$/i);
   if (pc && gold) pc.gold = (pc.gold || 0) + parseInt(gold[1].replace(/,/g, ''));
   else if (pc) (pc.inventory = pc.inventory || []).push(readyItem(String(it.name).replace(/ \((common|uncommon|rare|very rare|legendary)\)$/, ''), it.desc));

@@ -59,7 +59,7 @@ riderDamage: [
 - Each rider is typed **separately**, so the target's own resistance/immunity to that type
   applies independently (a fire-immune creature shrugs off the fire rider but still takes the rest).
 - Weapon dice **double on a crit** (a trailing flat `+N` does not).
-- `onCrit: true` makes that rider land only on critical hits.
+- `onCrit: true` makes that rider land only on critical hits. Those dice are not doubled again.
 
 ### `onHitSave` — save or suffer a condition
 ```js
@@ -105,22 +105,25 @@ onHitSave: { ability: "con", dc: 13, condition: "Poisoned", duration: 2 }
 
 ---
 
-## Granted action, spell & charges
-
-Give an item its own usable attack/blast/spell, optionally limited by charges.
+## Spells, powers and charges
 
 ```js
-grantAction: { name: "Fireball (staff)", dice: "8d6", range: 150, damageType: "fire", bonus: 0 },
-// or a spell that forces a save:
-grantSpell:  { name: "Fireball (wand)", dice: "8d6", range: 150, damageType: "fire",
-               saveAbility: "dex", saveDC: 15, condition: "", duration: 0 },
-charges: { max: 10, per: "dawn" }   // per: "short" | "long" | "dawn"
+grantSpell: { name: "Fireball", saveDC: 15 }        // a spell we know: casts the real spell
+grantSpell: { name: "Lightning Bolt", dice: "4d6", saveDC: 13 }   // same, with its own dice
+grantSpell: { name: "Scorching Ray", bonus: 5 }     // for spells that roll to hit
+grantAction: { name: "Ram (ring)", kind: "attack", dice: "2d10", range: 60, bonus: 7, damageType: "force" }
+charges: { max: 10, per: "dawn" }   // "short", "long", "dawn", or "" for never
 ```
-- The granted action/spell appears in the character's action list (DM and phone) while the
-  item is equipped, tagged to its source item.
-- **Charges are automated**: `charges.left` shows as 🔋 `left/max`; each use spends one and the
-  action is **blocked at 0** (the player is told it's out of charges). Refills on rest — a
-  **short rest** refills `per:"short"` items; a **long rest** refills everything (short/long/dawn).
+
+- A `grantSpell` whose name is in the spell list (or the homebrew spells) is cast like any spell:
+  the player aims it on the map, everyone caught saves, and it uses a charge instead of a slot.
+  It shows under Spells, "from your Staff of Fire, 9 left". Anyone can use it, magic class or not.
+- A name we don't know ("Paralyze") becomes an attack-list entry with the `dice`, `range`,
+  `saveAbility`, `saveDC` and `condition` given here.
+- The item has to be held or worn. At 0 charges it can't be used. A short rest refills
+  `per: "short"`, a long rest refills everything except `per: ""`.
+- `edge: "magic"` gives advantage on saves against magic, `edge: "stealth"` (or any skill) on that check.
+- `spellBonus: 2` adds to the wearer's own spell attacks and save DC.
 
 ## Asking for ability & skill checks
 

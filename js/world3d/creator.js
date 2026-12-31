@@ -26,7 +26,7 @@ export async function openCreator({ pc, onSave }) {
   const top = el('cr-top', root), shut = el('cr-b', top, 'Close', 'button'); el('', top, pc.name, 'h2'); const save = el('cr-b go', top, 'Save', 'button');
   const view = el('cr-view', root), cv = el('', view, '', 'canvas'), dice = el('cr-b cr-dice', view, 'Surprise me', 'button'), wait = el('cr-load', view, 'Getting dressed'), panel = el('cr-panel', root), tabs = el('cr-tabs', panel), opts = el('cr-opts', panel); tabs.setAttribute('role', 'tablist'); save.disabled = true;
   const close = () => { if (dead) return; dead = true; removeEventListener('keydown', key); if (fig) fig.dispose(); if (R) { R.dispose(); R.forceContextLoss(); } root.remove(); if (before && before.focus) before.focus(); };
-  const key = e => { if (e.key === 'Escape') leave(); }; const leave = () => { if (!dirty || confirm('Leave without saving this look?')) close(); }; shut.onclick = leave; addEventListener('keydown', key);
+  const key = e => { if (e.key === 'Escape') leave(); }; const leave = () => { if (!dirty || shut.dataset.sure) return close(); shut.dataset.sure = 1; shut.textContent = 'Leave without saving'; setTimeout(() => { delete shut.dataset.sure; shut.textContent = 'Close'; }, 4000); }; shut.onclick = leave; addEventListener('keydown', key);
 
   // ── The turntable ──
   let R = null; try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true }); } catch (e) { wait.textContent = "This phone can't draw 3D. Try another browser."; return { close }; }

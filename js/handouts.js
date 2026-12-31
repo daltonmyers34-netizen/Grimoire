@@ -91,7 +91,7 @@ async function saveHandout(id) {
   shut('hand-modal'); handSaved();
 }
 function deleteHandout(id) {
-  var h = handById(id); if (!h || !confirm('Delete ' + h.title + '?' + (handGiven(h) ? ' The players will lose it too.' : ''))) return;
+  var h = handById(id); if (!h || !isSure('Delete ' + h.title + '?' + (handGiven(h) ? ' The players will lose it too.' : ''), 'Delete', function() { deleteHandout(id); })) return;
   if (h.pic === 'own' && window.dropPicture) window.dropPicture('hand-' + id);
   if (telling && telling.hand === id) telling = null;
   handouts = handouts.filter(function(x) { return x !== h; }); shut('hand-modal'); handSaved();

@@ -185,15 +185,15 @@ function renderSessionsList() {
       '<button class="btn btn-ghost btn-sm" onclick="loadCopy(' + i + ')">Open</button><button class="btn btn-ghost btn-sm" onclick="deleteCopy(' + i + ')">Delete</button></div>';
   }).join('');
 }
-function loadCopy(i) { var s = getSessions()[i]; if (s && confirm('Open "' + s.name + '"? It replaces what\'s on screen now.')) loadNamedSession(s.name); }
-function deleteCopy(i) { var s = getSessions()[i]; if (s && confirm('Delete the copy "' + s.name + '"?')) deleteNamedSession(s.name); }
+function loadCopy(i) { var s = getSessions()[i]; if (s && isSure('Open "' + s.name + '"? It replaces what\'s on screen now.', 'Open it', function() { loadCopy(i); })) loadNamedSession(s.name); }
+function deleteCopy(i) { var s = getSessions()[i]; if (s && isSure('Delete the copy "' + s.name + '"?', 'Delete', function() { deleteCopy(i); })) deleteNamedSession(s.name); }
 
 
 // ============================================================
 // NEW CAMPAIGN — wipe the slate, keep library assets
 // ============================================================
 function newCampaign() {
-  if (!confirm('Start a new campaign?\n\nIt clears the party, the fight, people, places, quests, loot, XP, notes and the map.\n\nSaved copies, saved fights and saved maps stay. To come back to this campaign later, cancel and keep a copy first (Menu, Saves).')) return;
+  if (!isSure('Start a new campaign?\n\nIt clears the party, the fight, people, places, quests, loot, XP, notes and the map.\n\nSaved copies, saved fights and saved maps stay. To come back to this campaign later, cancel and keep a copy first (Menu, Saves).', 'Start a new one', function() { newCampaign(); })) return;
 
   window.__campaignReset = true; // tells the save guard this emptiness is deliberate
 
@@ -274,7 +274,7 @@ async function renderCloudBackups() {
 function restoreCloudBackup(i) {
   var b = (window.__cloudBackups || [])[i];
   if (!b || !b.state) return;
-  if (!confirm('Replace the current campaign with this backup?\n\nThe current one is saved first as "Before restore" in your sessions.')) return;
+  if (!isSure('Replace the current campaign with this backup?\n\nThe current one is saved first as "Before restore" in your sessions.', 'Replace it', function() { restoreCloudBackup(i); })) return;
   saveNamedSession('Before restore ' + new Date().toLocaleString());
   applyState(b.state);
   if (window.cloudSaveNow) window.cloudSaveNow();

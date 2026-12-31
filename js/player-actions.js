@@ -250,7 +250,7 @@ function endTurnProcessing(c) {
     } else if (m.saveAbility && m.saveDC && c.hp > 0) {
       // Heroes roll this on their own phone, like any other save
       if (hero) promptSave(c, low(m.saveAbility), m.saveDC, { kind: 'shake', condition: cond, source: 'Still ' + low(cond), prompt: 'Try to shake it off. Roll a d20.' });
-      else rolls.push({ id: cond, label: 'No longer ' + low(cond), sub: ABILITY[low(m.saveAbility)] + ' save, DC ' + m.saveDC + ', ' + signed(saveBonusFor(c, low(m.saveAbility))), adv: saveAdvFor(c, false, m.saveAbility, { condition: cond }), m: m });
+      else rolls.push({ id: cond, label: 'No longer ' + low(cond), sub: ABILITY[low(m.saveAbility)] + ' save, DC ' + m.saveDC + ', ' + signed(saveBonusFor(c, low(m.saveAbility))), adv: saveAdvFor(c, false, m.saveAbility, { condition: cond }), save: { id: c.id, dc: m.saveDC, bonus: saveBonusFor(c, low(m.saveAbility)) }, m: m });
     }
   });
   if (rolls.length) requestRolls('End of ' + c.name + '\'s turn', rolls, function(r) {
@@ -377,7 +377,7 @@ function applyHpDamage(target, taken, opts) {
 function ridersFor(attacker, target, a, crit) {
   var all = (a.riderDamage || []).concat(buffOnHitDice(attacker, target, a), alwaysRiders(attacker, target, a)), kind = low(target.creatureType || ''), vs = a.vsType && kind && (a.vsType[kind] || a.vsType[kind + 's'] || a.vsType.all);
   if (vs) all.push({ dice: vs, type: a.damageType || 'slashing', label: 'against ' + kind + 's' });
-  return all.filter(function(r) { return r && r.dice && (crit || !r.onCrit); }).map(function(r) { return { dice: doubled(r.dice, crit), type: r.type || '', label: r.label || '' }; });
+  return all.filter(function(r) { return r && r.dice && (crit || !r.onCrit); }).map(function(r) { return { dice: r.onCrit ? r.dice : doubled(r.dice, crit), type: r.type || '', label: r.label || '' }; });
 }
 // What the player typed for each of them, never more than the dice allow
 function rolledRiders(riders, typed) {
@@ -766,7 +766,7 @@ function promptSave(target, ability, dc, meta) {
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === target.name; });
   var sb = saveBonusFor(target, ability);
   var edge = edgeOn(target, 'save:' + low(ability), { magic: meta.magic, condition: meta.condition, type: meta.half && meta.half.type }), adv = edge.n;
-  var lost = lostSave(target, ability, dc); if (lost) { logCombat(target.name + ' can\'t move, so the save fails', 'info'); resolveSaveOutcome(target, ability, dc, lost, meta); return; }
+  var lost = lostSave(target, ability, dc); if (lost && !resistLeft(target.id)) { logCombat(target.name + ' can\'t move, so the save fails', 'info'); resolveSaveOutcome(target, ability, dc, lost, meta); return; }
   if (pc && target.type === 'ally') {
     // A queue: two heroes can be saving at once and neither prompt is lost
     window.saveQueue = (window.saveQueue || []).filter(function(q) { return !(q.combatantId === target.id && q.source === (meta.source || '')); });
@@ -780,7 +780,7 @@ function promptSave(target, ability, dc, meta) {
     saveQueueChanged();
   } else {
     requestRolls((meta.source ? meta.source + ': ' : '') + (ABILITY[ability] || ability) + ' save' + (meta.condition ? ' or ' + meta.condition : ''),
-      [{ id: 'r', label: target.name, sub: 'DC ' + dc + ', ' + signed(sb), adv: adv }],
+      [{ id: 'r', label: target.name, sub: 'DC ' + dc + ', ' + signed(sb), adv: adv, fails: lost, save: { id: target.id, dc: dc, bonus: sb } }],
       function(results) { resolveSaveOutcome(target, ability, dc, results.r, meta); });
   }
 }
@@ -1241,6 +1241,7 @@ function offerReaction(target, result, attacker) {
   if (!pc) return;
   var offers = [];
   heroSpells(pc).forEach(function(s) {
+    if (s.itemId) return;
     var trig = REACTION_SPELLS[s.name];
     if (!trig) return;
     var lvl = Math.max(1, s.level || 1);
@@ -1325,9 +1326,9 @@ function processPlayerReaction(req) {
     var dc = spellSaveDC(pc, reb);
     var sb = saveBonusFor(attacker, 'dex');
     logCombat(target.name + ' cast Hellish Rebuke at ' + attacker.name, 'damage');
-    requestRolls('Hellish Rebuke', [{ id: 'r', label: attacker.name + ', Dexterity save', sub: 'DC ' + dc + ', ' + signed(sb), adv: saveAdvFor(attacker, true, 'dex') }], function(results) {
+    requestRolls('Hellish Rebuke', [{ id: 'r', label: attacker.name + ', Dexterity save', sub: 'DC ' + dc + ', ' + signed(sb), adv: saveAdvFor(attacker, true, 'dex'), save: { id: attacker.id, dc: dc, bonus: sb } }], function(results) {
       var total = (results.r || 10) + sb;
-      var saved = total >= dc;
+      var saved = total >= dc || maybeLegendaryResist(attacker);
       var dmg = parseInt(req.damage, 10) > 0 ? Math.min(diceMax(rdice), parseInt(req.damage, 10)) : rollDiceExpr(rdice).total;
       var amt = saved ? Math.floor(dmg / 2) : dmg;
       var def = applyDamageWithDefenses(attacker, amt, 'fire');
@@ -2068,8 +2069,10 @@ function baseWeaponPreset(name) {
 // blanket "1d6" default when the name clearly names a bigger base weapon —
 // e.g. a "+1 Longsword" saved as 1d6 becomes 1d8. It never overrides dice that
 // already differ from that default (a DM's hand-set custom die is preserved).
+// A wand with a power is for casting with, not for hitting people
+function isWand(it) { return /\bwand\b/i.test(it.name || '') && !!(it.grantSpell || it.grantAction); }
 function hydrateWeaponStats(item, aggressive) {
-  if (!item || item.slot !== 'weapon') return item;
+  if (!item || item.slot !== 'weapon' || isWand(item)) return item;
   var preset = baseWeaponPreset(item.name);
   if (preset) {
     if (!item.dice || (aggressive && item.dice === '1d6' && preset.dice !== '1d6')) item.dice = preset.dice;
@@ -2179,6 +2182,7 @@ function migratePartyWeapons() {
 // to-hit = ability mod + proficiency + magic + weapon/equip bonuses
 // damage = dice + ability mod + magic + weapon/equip flat bonuses
 // plus rider damage, on-hit saves, crit range, and vs-type bonuses passed through.
+function bothHands(it) { return /great(axe|sword|club)|maul|halberd|glaive|\bpike\b|\bstaff\b|quarterstaff/i.test((it && it.name) || ''); }
 function isLight(it) { return /dagger|shortsword|short sword|scimitar|handaxe|light hammer|sickle|\bclub|kukri|knife/i.test((it && it.name) || '') && !/greatclub/i.test(it.name); }
 // Light blades can use Dexterity. Characters typed in by hand keep the better of the two, as they always have
 function quickHands(pc, it) { return !pc.acAuto || it.finesse || pc.cls === 'Monk' && !/great|maul|halberd|glaive|pike|lance/i.test(it.name || '') || /dagger|short ?sword|rapier|scimitar|whip|dart|kukri|knife|stiletto/i.test(it.name || ''); }
@@ -2247,13 +2251,13 @@ function effectiveActions(pc) {
   }
   // Two-weapon fighting: a second equipped melee weapon becomes an off-hand
   // bonus-action attack. Find equipped melee weapons to know which is off-hand.
-  var held = (pc.inventory || []).filter(function(it) { return it.equipped && it.slot === 'weapon' && it.dice && ((it.range || 5) <= 5 || isThrown(it)); });
+  var held = (pc.inventory || []).filter(function(it) { return it.equipped && it.slot === 'weapon' && it.dice && !isWand(it) && ((it.range || 5) <= 5 || isThrown(it)); });
   // A thrown weapon only counts when both are light; a sword and a dagger is one sword and one dagger
-  var pair = held.length >= 2 && ((held[0].range || 5) <= 5 && (held[1].range || 5) <= 5 || isLight(held[0]) && isLight(held[1])), off = pair ? held[1] : null;
+  var pair = held.length >= 2 && !held.slice(0, 2).some(bothHands) && ((held[0].range || 5) <= 5 && (held[1].range || 5) <= 5 || isLight(held[0]) && isLight(held[1])), off = pair ? held[1] : null;
   var has = function(name) { return acts.some(function(a) { return a.name.toLowerCase() === name.toLowerCase(); }); };
   (pc.inventory || []).forEach(function(it) {
     if (!it.equipped) return;
-    if (it.slot === 'weapon' && it.dice) {
+    if (it.slot === 'weapon' && it.dice && !isWand(it)) {
       if (!has(it.name)) acts.push(weaponToAction(pc, it, false));
       if (it === off && !has(it.name + ' (off-hand)')) acts.push(weaponToAction(pc, it, true));
     }
@@ -2270,7 +2274,7 @@ function itemGrantedActions(it) {
   var out = [];
   var chargeInfo = it.charges ? { sourceItemId: it.id, chargesLeft: (typeof it.charges.left === 'number' ? it.charges.left : it.charges.max), chargesMax: it.charges.max } : { sourceItemId: it.id };
   if (it.grantAction && it.grantAction.name) out.push(Object.assign({ fromItem: true }, it.grantAction, chargeInfo));
-  if (it.grantSpell && it.grantSpell.name) {
+  if (it.grantSpell && it.grantSpell.name && !itemSpell(it)) { // a real spell is cast from the spell list
     out.push(Object.assign({
       fromItem: true, forcesSave: !!(it.grantSpell.saveAbility && it.grantSpell.saveDC && !it.grantSpell.bonus), saveHalf: it.grantSpell.onSaveHalf !== false && !!it.grantSpell.dice,
       kind: it.grantSpell.kind || 'attack', name: it.grantSpell.name,
@@ -2452,17 +2456,18 @@ var CASTING_ABILITY = { Wizard: 'int', Cleric: 'wis', Druid: 'wis', Ranger: 'wis
 
 function spellSaveDC(pc, spell) {
   if (spell.saveDC) return spell.saveDC;
+  var gear = equipmentMods(pc).spell;
   var ability = CASTING_ABILITY[pc.cls] || 'int';
   var mod = Math.floor((effectiveAbility(pc, ability) - 10) / 2);
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
-  return 8 + prof + mod;
+  return 8 + prof + mod + gear;
 }
 
 function spellAttackBonus(pc) {
   var ability = CASTING_ABILITY[pc.cls] || 'int';
   var mod = Math.floor((effectiveAbility(pc, ability) - 10) / 2);
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
-  return prof + mod;
+  return prof + mod + equipmentMods(pc).spell;
 }
 
 // A spell the way THIS hero casts it: cantrips grow with level, healing adds their modifier, some spells send several rays
@@ -2496,9 +2501,9 @@ function processCastSpell(req) {
   // Only the NAME is taken from the phone. Dice, DC and level come from the
   // character sheet, with blanks filled from the spell database.
   var wantSpell = String(spell.name).toLowerCase();
-  var onSheet = heroSpells(pc).find(function(x) { return x.name && (x.name.toLowerCase() === wantSpell || cleanText(x.name, 400).toLowerCase() === wantSpell); });
+  var onSheet = heroSpells(pc).find(function(x) { return x.name && (x.itemId || 0) === (parseInt(req.spell.itemId, 10) || 0) && (x.name.toLowerCase() === wantSpell || cleanText(x.name, 400).toLowerCase() === wantSpell); });
   var breath = breathSpell(pc); if (breath && low(breath.name) === wantSpell) { onSheet = breath; if (!usesLeft(pc, 'breath')) { rejectPlayer(caster, 'Your breath comes back after a rest'); return; } } else breath = null;
-  if (!onSheet) { rejectPlayer(caster, "That spell isn't on your character sheet"); return; }
+  if (!onSheet) { rejectPlayer(caster, req.spell.itemId ? 'It has no charges left, or you\'re not holding it' : "That spell isn't on your character sheet"); return; }
   var known = typeof findSpell === 'function' ? findSpell(onSheet.name) : null;
   spell = Object.assign({}, known || {});
   Object.keys(onSheet).forEach(function(k) {
@@ -2531,7 +2536,7 @@ function processCastSpell(req) {
   }
   var castCost = kept ? spell.again : spellCost(spell);
   // Metamagic: the points are checked here and spent with the slot
-  var bend = !more && !kept && bendsKnown(pc).indexOf(req.bend) >= 0 && BENDS[req.bend].fits(spell) ? req.bend : '', points = bend === 'twinned' ? Math.max(1, slotLevel) : bend ? BENDS[bend].n : 0;
+  var bend = !more && !kept && !spell.itemId && bendsKnown(pc).indexOf(req.bend) >= 0 && BENDS[req.bend].fits(spell) ? req.bend : '', points = bend === 'twinned' ? Math.max(1, slotLevel) : bend ? BENDS[bend].n : 0;
   if (points > usesLeft(pc, 'sorcery')) { rejectPlayer(caster, 'That takes ' + points + ' sorcery points and you have ' + usesLeft(pc, 'sorcery')); return; }
   if (bend === 'quickened') castCost = 'bonus';
   var twin = bend === 'twinned', twoShots = twin && spell.kind === 'attack' && combatActive; // each target gets its own attack roll
@@ -2548,6 +2553,7 @@ function processCastSpell(req) {
   else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = { name: spell.name, left: shots - 1, slot: slotLevel }; }
   if (breath) spendUse(pc, 'breath');
   if (spell.atWill && spell.paidBy !== 'free' && !more && !kept) spendUse(pc, spell.paidBy);
+  if (spell.itemId && !more && !kept) spendItemCharge(caster, { sourceItemId: spell.itemId });
   if (bend) { spendUse(pc, 'sorcery', points); logCombat(caster.name + ' ' + BENDS[bend].did + ' ' + spell.name, 'info', points + (points > 1 ? ' sorcery points' : ' sorcery point')); }
   if (slot) {
     slot.used++;
@@ -2689,7 +2695,7 @@ function processCastSpell(req) {
     var ability = (spell.saveAbility || 'dex').toUpperCase();
     var rollEntries = savePending.map(function(sp) {
       var sb = saveBonusFor(sp.t, spell.saveAbility || 'dex');
-      return { id: String(sp.t.id), label: sp.t.name, sub: signed(sb), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0)) };
+      return { id: String(sp.t.id), label: sp.t.name, sub: signed(sb), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), save: { id: sp.t.id, dc: dc, bonus: sb }, adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0)) };
     });
     requestRolls(caster.name + '\'s ' + spell.name + ': ' + (ABILITY[low(ability)] || ability) + ' saves, DC ' + dc, rollEntries, function(results) {
       savePending.forEach(function(sp) {
@@ -2832,7 +2838,7 @@ var _rollGroupSeq = 0;
 function requestRolls(title, entries, onDone) {
   // entries: [{ id, label, sub, bonus, adv (-1|0|1 for auto rolls) }]
   if (!entries || !entries.length) { onDone({}); return; }
-  var gid = 'g' + (++_rollGroupSeq), sure = {}; entries.forEach(function(en) { if (en.fails) sure[en.id] = en.fails; }); // helpless: nothing to roll
+  var gid = 'g' + (++_rollGroupSeq), sure = {}; entries.forEach(function(en) { if (en.fails && !(en.save && resistLeft(en.save.id))) sure[en.id] = en.fails; }); // helpless: nothing to roll
   if (Object.keys(sure).length === entries.length) { onDone(sure); return; }
   _rollGroups[gid] = { entries: entries, onDone: onDone, results: sure };
   var modal = document.getElementById('dm-roll-modal');
@@ -2847,7 +2853,7 @@ function requestRolls(title, entries, onDone) {
   if (cut > 0) { var under = document.createElement('p'); under.className = 'note'; under.style.margin = '-6px 0 6px'; under.textContent = cap(title.slice(cut + 2)); rows.appendChild(under); }
   entries.forEach(function(en) {
     var row = document.createElement('div');
-    if (en.fails) { row.className = 'item-row'; row.innerHTML = '<div class="grow"><b>' + esc(en.label) + '</b><small>Can\'t move, so it fails</small></div>'; rows.appendChild(row); return; }
+    if (sure[en.id]) { row.className = 'item-row'; row.innerHTML = '<div class="grow"><b>' + esc(en.label) + '</b><small>Can\'t move, so it fails</small></div>'; rows.appendChild(row); return; }
     row.className = 'dm-roll-row item-row';
     row.dataset.gid = gid; row.dataset.eid = en.id; row.dataset.adv = en.adv || 0;
     row.innerHTML = '<div class="grow"><b>' + esc(en.label) + '</b>' + (en.sub ? '<small>' + esc(en.sub) + '</small>' : '') +
@@ -2855,10 +2861,11 @@ function requestRolls(title, entries, onDone) {
       '<input type="number" min="1" max="20" inputmode="numeric" placeholder="d20" aria-label="d20 for ' + esc(en.label) + '" class="dm-roll-input">' +
       '<button class="btn btn-ghost btn-sm dm-roll-one" onclick="dmRollAutoRow(this)">Roll</button>' +
       (en.skippable ? '<button class="btn btn-ghost btn-sm" onclick="var r=this.closest(\'.dm-roll-row\');r.dataset.skipped=\'1\';r.style.opacity=\'.4\';this.disabled=true;this.textContent=\'Skipped\'">Skip</button>' : '');
+    if (en.fails) { var fx = row.querySelector('input'); fx.value = en.fails; fx.hidden = true; row.querySelector('.grow').insertAdjacentHTML('beforeend', '<small>Can\'t move, so it fails</small>'); row.querySelector('.dm-roll-one').remove(); }
     rows.appendChild(row);
   });
   var all = rows.querySelectorAll('.dm-roll-row'), one = all.length === 1; // one die needs one roll button
-  all.forEach(function(r) { r.querySelector('.dm-roll-one').hidden = one; });
+  all.forEach(function(r) { var b = r.querySelector('.dm-roll-one'); if (b) b.hidden = one; });
   document.getElementById('dm-roll-auto').textContent = one ? 'Roll it for me' : 'Roll the rest for me';
   var first = Array.from(rows.querySelectorAll('.dm-roll-row input')).find(function(i) { return !i.value; });
   if (first) first.focus();
@@ -2881,15 +2888,18 @@ function dmRollAutoAll() {
 }
 
 function dmRollApply() {
-  var rows = document.querySelectorAll('#dm-roll-rows .dm-roll-row');
+  var rows = document.querySelectorAll('#dm-roll-rows .dm-roll-row'), waits = false;
   rows.forEach(function(row) {
     var gid = row.dataset.gid, eid = row.dataset.eid;
     if (row.dataset.skipped === '1') return; // deliberately skipped — caller sees no result
     var inp = row.querySelector('input');
     var v = parseInt(inp.value);
-    if (!v || v < 1 || v > 20) v = row.dataset.auto = rollD20WithAdvState(parseInt(row.dataset.adv) || 0); // empty/invalid → auto
+    var en = _rollGroups[gid] && _rollGroups[gid].entries.find(function(x) { return String(x.id) === eid; });
+    if (!(en && en.fails) && (!v || v < 1 || v > 20)) v = inp.value = row.dataset.auto = rollD20WithAdvState(parseInt(row.dataset.adv) || 0); // empty/invalid → auto
+    if (en && resistWaits(row, en.save, v)) waits = true;
     if (_rollGroups[gid]) { _rollGroups[gid].results[eid] = v; if (String(v) === row.dataset.auto) _rollGroups[gid].auto = true; }
   });
+  if (waits) return; // a boss failed: the DM decides about its legendary resistance first
   var modal = document.getElementById('dm-roll-modal');
   if (modal) modal.remove();
   Object.keys(_rollGroups).forEach(function(gid) {
@@ -2897,6 +2907,7 @@ function dmRollApply() {
     delete _rollGroups[gid];
     try { g.onDone(g.results, g.auto); } catch(e) { console.error('roll group', e); }
   });
+  _resist = {};
 }
 
 // ============================================================
@@ -2907,7 +2918,7 @@ function equipmentMods(pc) {
   var out = {
     ac: 0, speed: 0, stats: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
     statSet: {}, // Gauntlets of Ogre Power etc. SET a score (highest wins), not add
-    resist: [], immune: [], vuln: [], conditionImmune: [], actions: [],
+    spell: 0, resist: [], immune: [], vuln: [], conditionImmune: [], actions: [],
     // combat-wide bonuses (apply to ALL attacks/saves, e.g. a Ring of Protection)
     attack: 0, damage: 0, save: 0, skills: {}, critRange: 20, extraAttack: false, critImmune: false
   };
@@ -2930,6 +2941,7 @@ function equipmentMods(pc) {
       if (it.allDamageBonus) out.damage += it.allDamageBonus;
     }
     if (it.saveBonus) out.save += it.saveBonus;
+    if (it.spellBonus) out.spell += it.spellBonus;
     if (it.skillBonus) Object.keys(it.skillBonus).forEach(function(k) { out.skills[k] = (out.skills[k] || 0) + it.skillBonus[k]; });
     if (it.critRange && it.critRange < out.critRange) out.critRange = it.critRange;
     if (it.grantsExtraAttack) out.extraAttack = true;

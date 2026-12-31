@@ -75,7 +75,7 @@ function savePin(e, id, x, y) {
   p.name = name; p.kind = v('kind').value; p.note = v('note').value.trim(); p.hidden = !v('seen').checked; worldMap.edited = true;
   shut('pin-modal'); syncMapState(); renderWorldMapTab();
 }
-function removePin(id) { var p = pinById(id); if (!p || !confirm('Take ' + p.name + ' off the map?')) return; worldMap.pins = worldMap.pins.filter(function(q) { return q !== p; }); if (worldMap.at === p.id) worldMap.at = null; shut('pin-modal'); syncMapState(); renderWorldMapTab(); }
+function removePin(id) { var p = pinById(id); if (!p || !isSure('Take ' + p.name + ' off the map?', 'Take it off', function() { removePin(id); })) return; worldMap.pins = worldMap.pins.filter(function(q) { return q !== p; }); if (worldMap.at === p.id) worldMap.at = null; shut('pin-modal'); syncMapState(); renderWorldMapTab(); }
 // Its page under Places, made the first time you ask for it
 function pinNotes(id) {
   var p = pinById(id), l = locations.filter(function(x) { return x.id === p.place || low(x.name) === low(p.name); })[0];
@@ -83,7 +83,7 @@ function pinNotes(id) {
   p.place = l.id; shut('pin-modal'); syncMapState(); switchTab('locations'); renderLocations(); editLocation(l.id);
 }
 function pinBattle(id) {
-  var p = pinById(id), draw = { den: mapGenDungeon, wild: mapGenForest }[p.kind] || mapGenTown; if (combatActive && !confirm('There is a fight going on. Swap its map for a new one?')) return;
+  var p = pinById(id), draw = { den: mapGenDungeon, wild: mapGenForest }[p.kind] || mapGenTown; if (combatActive && !isSure('Swap the map for a new one? There is a fight going on.', 'Swap it', function() { pinBattle(id); })) return;
   shut('pin-modal'); switchTab('map'); drawNewMap(draw);
 }
 
@@ -94,13 +94,13 @@ function uploadWorldMapImage(file) {
   });
 }
 function generateWorldMap() {
-  if ((worldMap.image || worldMap.edited) && !confirm('Draw a new world? The map you have now, and the places on it, will be gone.')) return;
+  if ((worldMap.image || worldMap.edited) && !isSure('Draw a new world? The map you have now, and the places on it, will be gone.', 'Draw a new one', function() { generateWorldMap(); })) return;
   var P = planWorld(1 + Math.floor(Math.random() * 2000000000)); worldZoom = 1;
   var pins = P.towns.map(function(t, i) { return { id: 'w' + uniqueId(), name: t.name, kind: t.city ? 'city' : 'town', x: Math.round(t.x / WORLD_W * 1000) / 10, y: Math.round(t.y / WORLD_H * 1000) / 10 }; });
   worldMap = { image: null, seed: P.seed, name: P.name, pins: pins, party: pins[0] ? { x: pins[0].x, y: pins[0].y } : null, at: pins[0] ? pins[0].id : null };
   syncMapState(); renderWorldMapTab(); showToast('This is ' + P.name + '. Draw again for somewhere else.', 'success');
 }
 function deleteWorldMap() {
-  if (!confirm('Remove the world map and the places on it? Players will lose it too.')) return;
+  if (!isSure('Remove the world map and the places on it? Players will lose it too.', 'Remove it', function() { deleteWorldMap(); })) return;
   worldMap = { image: null, name: '' }; syncMapState(); renderWorldMapTab();
 }

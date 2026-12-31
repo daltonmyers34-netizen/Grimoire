@@ -20,6 +20,7 @@ function edgeOn(c, key, o) {
   o = o || {}; var pc = heroOf(c) || (c && c.id === undefined ? party.find(function(p) { return p.name === c.name; }) : null), on = (c && c.conditions) || [], is = function(x) { return on.indexOf(x) >= 0; };
   var save = key.indexOf('save:') === 0, ab = save ? key.slice(5) : SKILL_ABILITY[key] || key, good = [], bad = [], tired = exhaustionLevel(c);
   if (is('Raging') && ab === 'str') good.push('your rage');
+  if (pc && !pc.shape) (pc.inventory || []).forEach(function(it) { if (it.equipped && it.edge && it.edge === (save ? o.magic && 'magic' : key)) good.push('your ' + low(it.name)); });
   if (save) {
     if (ab === 'dex') {
       if (knows(pc, 'Danger Sense') && !is('Blinded') && !is('Deafened') && combatantCanAct(c).ok) good.push('Danger Sense');
@@ -154,12 +155,23 @@ function givenSpells(pc) {
   if (dark) { out['Dancing Lights'] = 'free'; if (lv >= 3) out['Faerie Fire'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   return out;
 }
+// Wands, staffs and rings that cast a real spell: `grantSpell.name` is the spell ("Fireball (wand)" counts too).
+// Each is its own line in the spell list, paid for with the item's charges, with the item's own DC and to-hit
+function itemSpell(it) { var g = it && it.grantSpell; return g && g.name ? findSpell(String(g.name).replace(/\s*\(.*\)\s*$/, '')) : null; }
+function itemSpells(pc) {
+  return (pc.inventory || []).filter(function(it) { return it.equipped && itemSpell(it) && (!it.charges || chargesLeft(it) > 0); }).map(function(it) {
+    var g = it.grantSpell, s = Object.assign({}, itemSpell(it), { itemId: it.id, from: it.name, atWill: true, paidBy: 'free' });
+    if (g.dice) s.dice = g.dice; if (g.saveDC) s.saveDC = g.saveDC; s.bonus = g.bonus || (g.saveDC ? g.saveDC - 8 : 5); if (it.charges) s.uses = chargesLeft(it); return s;
+  });
+}
+function chargesLeft(it) { return typeof it.charges.left === 'number' ? it.charges.left : it.charges.max; }
 function heroSpells(pc) {
   var own = pc.spells || [], given = givenSpells(pc);
-  return own.concat(Object.keys(given).filter(function(n) { return findSpell(n) && !own.some(function(s) { return low(s.name) === low(n); }); }).map(function(n) { return Object.assign({}, findSpell(n)); }));
+  return own.concat(Object.keys(given).filter(function(n) { return findSpell(n) && !own.some(function(s) { return low(s.name) === low(n); }); }).map(function(n) { return Object.assign({}, findSpell(n)); }), itemSpells(pc));
 }
 // The last touch on a spell from castReady
 function spellTraits(pc, o) {
+  if (o.itemId) { delete o.grows; return o; } // the wand does it, not you
   var n = low(o.name || ''), given = givenSpells(pc), k = Object.keys(given).find(function(x) { return low(x) === n; }), cha = hMod(effectiveAbility(pc, 'cha')), hurts = o.dice && o.damageType && /save|attack/.test(o.kind);
   if (k && (given[k] === 'free' || !(pc.spent || {})[given[k]])) {
     o.atWill = true; o.paidBy = given[k]; if (given[k] !== 'free' && n === 'hellish rebuke') o.castAt = 2;

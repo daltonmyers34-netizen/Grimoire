@@ -82,7 +82,7 @@ function createShop() {
   if (window.cloudSave) window.cloudSave();
 }
 function deleteShop(id) {
-  var s = shops.filter(function(x) { return x.id === id; })[0]; if (!s || !confirm('Delete ' + (s.name || 'this shop') + ' and everything it sells?')) return;
+  var s = shops.filter(function(x) { return x.id === id; })[0]; if (!s || !isSure('Delete ' + (s.name || 'this shop') + ' and everything it sells?', 'Delete', function() { deleteShop(id); })) return;
   shops = shops.filter(function(s) { return s.id !== id; });
   renderShopsPanel();
   if (window.cloudSaveNow) window.cloudSaveNow();
