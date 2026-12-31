@@ -134,6 +134,7 @@ function tidyBellies() {
 var hurtLine = [];
 function turnHurts(c) {
   var b = hasCond(c, 'Bleeding') && c.condMeta && c.condMeta.Bleeding; if (b && c.hp > 0) hurtLine.push({ title: c.name + ' is bleeding', note: b.dice + ' at the start of their turn. Any healing closes the wound.', dice: b.dice, type: '', ids: [c.id], say: 'lost blood', stop: 'Bleeding', stopSays: 'It has stopped' });
+  if (c.hp > 0 && sunHurts(c) && natural(c, 'Vampire Weaknesses')) hurtLine.push({ title: c.name + ' stands in the sun', note: '20 radiant at the start of every turn in the light.', dice: '20', type: 'radiant', ids: [c.id], say: 'burned in the sunlight' });
   var held = c.hp > 0 ? combatants.filter(function(t) { var w = hasCond(t, 'Swallowed') && t.condMeta && t.condMeta.Swallowed; return w && String(w.by) === String(c.id) && !t.isDead; }) : [];
   if (held.length) { var w = held[0].condMeta.Swallowed; hurtLine.push({ title: 'Inside ' + c.name, note: held.map(function(t) { return t.name; }).join(' and ') + ': ' + w.dice + ' ' + w.type + '.', dice: w.dice, type: w.type, ids: held.map(function(t) { return t.id; }), say: 'was burned by the acid inside ' + c.name }); }
   var hot = c.hp > 0 && natural(c, 'Fire Aura'), at = (mapState.tokens || {})[c.id];

@@ -171,7 +171,7 @@ function frenzySwing(pc, acts) {
 // Indomitable: a failed save comes back as a new question, roll again or leave it. True: it's waiting
 function askAgain(c, ps, roll) {
   var pc = heroOf(c); if (ps.again || ps.kind === 'blink' || !usesLeft(pc, 'indomitable')) return false;
-  var had = (parseInt(roll, 10) || 1) + saveBonusFor(c, ps.ability) + (ps.rolled || 0); if (had >= ps.dc) return false;
+  var had = (parseInt(roll, 10) || 1) + saveBonusFor(c, ps.ability, ps.from) + (ps.rolled || 0); if (had >= ps.dc) return false;
   saveQueue.push(Object.assign({}, ps, { id: uniqueId(), rolled: 0, again: { roll: roll, rolled: ps.rolled || 0, had: had } })); saveQueueChanged(); return true;
 }
 // Song of Rest: one extra die for everybody who rolls Hit Dice, once a rest. { die, by } or null

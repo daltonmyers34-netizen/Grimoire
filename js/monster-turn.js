@@ -283,12 +283,12 @@ function dmFireArea() {
   renderCombatants(); renderMap();
   if (a.pool) { if (window.cloudSave) window.cloudSave(); return; }
   if (!who.length) { window.lastActionResult.buff = true; window.lastActionResult.at = null; if (window.cloudSave) window.cloudSave(); return; }
-  askSaves(who, a, amount, c);
+  askSaves(who, a, amount, c, a.area && !a.area.self && /^(sphere|)$/.test(shape) && A.at || from);
 }
 // Heroes roll on their phones, everyone else in the DM's roll box
-function askSaves(who, a, amount, c) {
+function askSaves(who, a, amount, c, from) {
   var meta = function() {
-    var m = { source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, by: c.id, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
+    var m = { from: from || null, source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, by: c.id, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
     if (a.spell && workOf(a.name).push) m.push = { by: c.id, ft: workOf(a.name).push };
     if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
     if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: (a.riderDamage || []).map(function(r) { return { amount: rollDiceExpr(r.dice).total, type: r.type }; }) };
@@ -297,7 +297,7 @@ function askSaves(who, a, amount, c) {
   var heroes = who.filter(function(t) { return t.type === 'ally' && party.some(function(p) { return p.name === t.name; }); }), rest = who.filter(function(t) { return heroes.indexOf(t) < 0; });
   heroes.forEach(function(t) { promptSave(t, a.saveAbility, a.saveDC, meta()); });
   if (heroes.length) showToast(sayNames(heroes.map(function(t) { return t.name; })) + (heroes.length === 1 ? ' has' : ' have') + ' to make a ' + ABILITY[low(a.saveAbility)] + ' save. Their phones are asking.', 'info', 5000);
-  if (rest.length) requestRolls(a.name + ': ' + ABILITY[low(a.saveAbility)] + ' saves, DC ' + a.saveDC, rest.map(function(t) { return { id: String(t.id), label: t.name, sub: signed(saveBonusFor(t, low(a.saveAbility))), fails: lostSave(t, a.saveAbility, a.saveDC), save: { id: t.id, dc: a.saveDC, bonus: saveBonusFor(t, low(a.saveAbility)) }, adv: saveAdvFor(t, a.spell, a.saveAbility, { condition: a.applyCondition, type: a.damageType }) }; }), function(r) {
+  if (rest.length) requestRolls(a.name + ': ' + ABILITY[low(a.saveAbility)] + ' saves, DC ' + a.saveDC, rest.map(function(t) { return { id: String(t.id), label: t.name, sub: saveSub(t, a.saveAbility, from), fails: lostSave(t, a.saveAbility, a.saveDC), save: { id: t.id, dc: a.saveDC, bonus: saveBonusFor(t, low(a.saveAbility), from) }, adv: saveAdvFor(t, a.spell, a.saveAbility, { condition: a.applyCondition, type: a.damageType }) }; }), function(r) {
     var all = []; rest.forEach(function(t) { var now = combatants.find(function(x) { return x.id === t.id; }); if (!now) return; window.lastActionResult = null; resolveSaveOutcome(now, low(a.saveAbility), a.saveDC, r[String(t.id)], meta()); if (window.lastActionResult) all = all.concat(window.lastActionResult.targets || []); });
     if (all.length) { window.lastActionResult = { id: uniqueId(), kind: 'spell', after: true, caster: c.name, spellName: a.name, damageType: a.damageType || '', targets: all, notes: [], ts: new Date().toISOString() }; renderCombatants(); }
   });

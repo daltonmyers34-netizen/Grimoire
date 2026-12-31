@@ -35,8 +35,9 @@ function edgeOn(c, key, o) {
     if (o.condition === 'Charmed' && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && pc && (knows(pc, 'Dwarven Resilience') || /stout/i.test(pc.race))) good.push('poison barely touches you');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && (c && c.buffs || []).some(function(b) { return b.effects && b.effects.againstPoison; })) good.push('Antitoxin');
-    if (tired >= 3) bad.push('you\'re exhausted');
+    if (tired >= 3) bad.push('you\'re exhausted'); if (c && sunHurts(c) === 'all') bad.push('the sun hurts it');
   } else {
+    if (c && sunHurts(c) && (key === 'perception' || sunHurts(c) !== 'eyes')) bad.push('the sun is in its eyes');
     if (tired >= 1) bad.push('you\'re exhausted');
     if (is('Poisoned')) bad.push('you\'re poisoned'); if (is('Frightened')) bad.push('you\'re frightened');
     if (key === 'stealth' && knows(pc, 'Supreme Sneak') && !(combatActive && c && (c.turnUsed || {}).movedFt > combatantSpeedFt(c) / 2)) good.push('Supreme Sneak');

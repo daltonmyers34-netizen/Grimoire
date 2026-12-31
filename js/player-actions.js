@@ -500,6 +500,7 @@ function computeAttackContext(attacker, target, action) {
   });
   var eyes = eyesShut(attacker, target); if (eyes > 0) { adv = true; notes.push('target is looking away (advantage)'); } else if (eyes < 0) { dis = true; notes.push('you are looking away (disadvantage)'); }
   var hunt = hunts(attacker, target, isMelee); if (hunt) { adv = true; notes.push(hunt + ' (advantage)'); }
+  if (sunHurts(attacker)) { dis = true; notes.push('the sun is in its eyes (disadvantage)'); }
   if (buffMods(attacker).advAttack) { adv = true; notes.push('buffed (advantage)'); }
   magicEdges(attacker, target).forEach(function(m) { if (m.n > 0) adv = true; else dis = true; notes.push(m.why + (m.n > 0 ? ' (advantage)' : ' (disadvantage)')); });
   if (exhaustionLevel(attacker) >= 3) { dis = true; notes.push('exhaustion ' + exhaustionLevel(attacker) + ' (disadvantage)'); }
@@ -520,7 +521,13 @@ function computeAttackContext(attacker, target, action) {
 }
 
 // Ability mod for saves: PCs use their sheet + save proficiency; monsters estimate +1
-function saveBonusFor(combatant, ability) {
+// Something solid between a blast and them helps a Dexterity save: +2 or +5. `from` is where it comes from. Other creatures don't count here
+function blastCover(t, ability, from) {
+  var at = (mapState.tokens || {})[t.id]; if (!coverRule || low(ability) !== 'dex' || !from || !at) return null;
+  var on = t.conditions || [], cov = coverFrom(mapState, from, at, null, t, []), n = cov ? cov.n - (on.indexOf('3/4 Cover') >= 0 ? 5 : on.indexOf('Half Cover') >= 0 ? 2 : 0) : 0; return n > 0 ? { n: n, why: cov.why } : null;
+}
+function saveSub(t, ability, from) { var c = blastCover(t, ability, from); return signed(saveBonusFor(t, low(ability), from)) + (c ? ', ' + c.why : ''); }
+function saveBonusFor(combatant, ability, from) {
   if (ability === 'luck') return 0; // a bare d20 (Blink)
   var pc = combatant.type === 'enemy' ? null : party.find(function(p) { return p.name === combatant.name; });
   var bonus = pc ? 1 : monsterSave(combatant, low(ability));
@@ -533,7 +540,7 @@ function saveBonusFor(combatant, ability) {
     }
   }
   if (pc && typeof equipmentMods === 'function') bonus += equipmentMods(pc).save || 0; // Cloak/Ring of Protection etc.
-  bonus += auraSave(combatant);
+  bonus += auraSave(combatant) + (blastCover(combatant, ability, from) || { n: 0 }).n;
   bonus += buffMods(combatant).save || 0; // Bless/Bane and other timed buffs
   (combatant.conditions || []).forEach(function(cn) {
     var eff = CONDITION_EFFECTS[cn];
@@ -553,7 +560,7 @@ function saveAdvFor(combatant, magic, ability, o) { return edgeOn(combatant, 'sa
 // own d20); monsters roll at the DM's table via the roll modal.
 function resolveSaveOutcome(c, ability, dc, roll, meta) {
   meta = meta || {};
-  var sb = saveBonusFor(c, ability);
+  var sb = saveBonusFor(c, ability, meta.from);
   var total = (parseInt(roll) || 10) + sb + (meta.rolled || 0);
   var passed = total >= dc;
   if (!passed && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(c, ability)) passed = true;
@@ -795,7 +802,7 @@ window.addEventListener('pagehide', keepAsking);
 function promptSave(target, ability, dc, meta) {
   meta = meta || {};
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === target.name; });
-  var sb = saveBonusFor(target, ability);
+  var sb = saveBonusFor(target, ability, meta.from), behind = blastCover(target, ability, meta.from);
   var edge = edgeOn(target, 'save:' + low(ability), { magic: meta.magic, by: meta.by, condition: meta.condition, kind: meta.kind, type: meta.half && meta.half.type }), adv = edge.n;
   var lost = lostSave(target, ability, dc); if (lost && !resistLeft(target.id)) { logCombat(target.name + ' can\'t move, so the save fails', 'info'); resolveSaveOutcome(target, ability, dc, lost, meta); return; }
   if (pc && target.type === 'ally') {
@@ -805,13 +812,13 @@ function promptSave(target, ability, dc, meta) {
       id: uniqueId(), combatantId: target.id, pcName: target.name, ability: ability, dc: dc,
       bonus: sb, adv: adv, why: edge.why, kind: meta.kind || 'apply', condition: meta.condition || '',
       duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, push: meta.push || null, tag: meta.tag || '', leave: meta.leave || null, away: !!meta.away,
-      source: meta.source || '', prompt: meta.prompt || ''
+      source: meta.source || '', prompt: meta.prompt || '', from: meta.from || null, behind: behind ? behind.why : ''
     });
     if (meta.kind !== 'blink') logCombat(target.name + ' has to make a ' + (ABILITY[ability] || ability) + ' save', 'info', 'DC ' + dc);
     saveQueueChanged();
   } else {
     requestRolls((meta.source ? meta.source + ': ' : '') + (ABILITY[ability] || ability) + ' save' + (meta.condition ? ' or ' + meta.condition : ''),
-      [{ id: 'r', label: target.name, sub: 'DC ' + dc + ', ' + signed(sb), adv: adv, fails: lost, save: { id: target.id, dc: dc, bonus: sb } }],
+      [{ id: 'r', label: target.name, sub: 'DC ' + dc + ', ' + saveSub(target, ability, meta.from), adv: adv, fails: lost, save: { id: target.id, dc: dc, bonus: sb } }],
       function(results) { resolveSaveOutcome(target, ability, dc, results.r, meta); });
   }
 }
@@ -2778,13 +2785,15 @@ function processCastSpell(req) {
   var heroSaves = savePending.filter(function(sp) { return sp.t.type === 'ally' && party.some(function(p) { return p.name === sp.t.name; }); }), spared = bend === 'careful' ? Math.max(1, hMod(effectiveAbility(pc, 'cha'))) : 0;
   savePending = savePending.filter(function(sp) { return heroSaves.indexOf(sp) < 0; });
   if (heroSaves.length) feed.at = heroSaves.map(function(sp) { return sp.t.name; });
+  // A fireball comes from where it bursts, everything else from the caster. Sacred Flame falls straight down
+  var blastAt = low(spell.name) === 'sacred flame' ? null : spell.aoeFt && /^(sphere|)$/.test(spell.aoeShape || '') && req.center || (mapState.tokens || {})[caster.id] || null;
   var askHeroes = function() {
     var safe = knows(pc, 'Sculpt Spells') && spell.damageType && spell.kind === 'save' ? 1 + slotLevel : 0;
     heroSaves.forEach(function(sp) {
       if (safe > 0 && sp.t !== caster) { safe--; logCombat(caster.name + ' shaped ' + spell.name + ' around ' + sp.t.name, 'info'); return; }
-      var ab = low(spell.saveAbility || 'dex'), meta = { source: spell.name, condition: spell.applyCondition || '', magic: true, link: link, push: workOf(spell.name).push ? { by: caster.id, ft: workOf(spell.name).push } : null, prompt: (sp.t === caster ? 'You\'re caught in your own ' + spell.name : caster.name + ' cast ' + spell.name) + '. Roll a d20.' };
+      var ab = low(spell.saveAbility || 'dex'), meta = { from: blastAt, source: spell.name, condition: spell.applyCondition || '', magic: true, link: link, push: workOf(spell.name).push ? { by: caster.id, ft: workOf(spell.name).push } : null, prompt: (sp.t === caster ? 'You\'re caught in your own ' + spell.name : caster.name + ' cast ' + spell.name) + '. Roll a d20.' };
       if (sp.baseDamage) meta.half = { amount: sp.baseDamage, type: low(spell.damageType || ''), onSave: spell.halfOnSave !== false ? 'half' : 'none', caster: caster.name, after: true };
-      if (spared > 0 && sp.t !== caster) { spared--; resolveSaveOutcome(sp.t, ab, dc, Math.max(1, dc - saveBonusFor(sp.t, ab)), meta); } else promptSave(sp.t, ab, dc, meta);
+      if (spared > 0 && sp.t !== caster) { spared--; resolveSaveOutcome(sp.t, ab, dc, Math.max(1, dc - saveBonusFor(sp.t, ab, blastAt)), meta); } else promptSave(sp.t, ab, dc, meta);
     });
     if (heroSaves.length && window.cloudSave) window.cloudSave();
   };
@@ -2792,13 +2801,13 @@ function processCastSpell(req) {
   if (savePending.length) {
     var ability = (spell.saveAbility || 'dex').toUpperCase();
     var rollEntries = savePending.map(function(sp) {
-      var sb = saveBonusFor(sp.t, spell.saveAbility || 'dex');
-      return { id: String(sp.t.id), label: sp.t.name, sub: signed(sb), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), save: { id: sp.t.id, dc: dc, bonus: sb }, adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0)) };
+      var sb = saveBonusFor(sp.t, spell.saveAbility || 'dex', blastAt);
+      return { id: String(sp.t.id), label: sp.t.name, sub: saveSub(sp.t, spell.saveAbility || 'dex', blastAt), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), save: { id: sp.t.id, dc: dc, bonus: sb }, adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0)) };
     });
     requestRolls(caster.name + '\'s ' + spell.name + ': ' + (ABILITY[low(ability)] || ability) + ' saves, DC ' + dc, rollEntries, function(results) {
       savePending.forEach(function(sp) {
         var t = sp.t, entry = sp.entry;
-        var sb = saveBonusFor(t, spell.saveAbility || 'dex');
+        var sb = saveBonusFor(t, spell.saveAbility || 'dex', blastAt);
         var sRoll = results[String(t.id)] || 10;
         var sTotal = sRoll + sb;
         var saved = sTotal >= dc;

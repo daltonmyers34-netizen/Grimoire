@@ -1,6 +1,6 @@
 // What monsters do by nature: the traits in their stat block that change a fight and are easy to forget.
 // The text in monster-stats.js is the truth; numbers are read out of it. The rest is listed in the Act menu.
-var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption)/;
+var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption)/;
 function natural(c, name) {
   var s = c && c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null;
   return (s && (s.traits || []).find(function(t) { return t.name.indexOf(name) === 0; })) || null;
@@ -16,6 +16,16 @@ function hunts(c, t, melee) {
   if (natural(c, 'Pack Tactics') && friendBeside(c, t)) return 'the pack is on them';
   if (melee && natural(c, 'Blood Frenzy') && t.hp < (t.maxHp || 0)) return 'it smells blood';
   return '';
+}
+// Daylight on the table: open ground, by day, and no rain or fog in the way
+function inSun() {
+  var s = liveScene(); if (!openSky() || (s ? s.time : skyAt(hourNow())) !== 'day') return false;
+  return !(s ? s.weather || s.fog > 0.4 : weatherNow && weatherNow.sky);
+}
+// What the sun does to somebody: 'eyes' (attacks and Perception), 'checks' (attacks and every check), 'all' (saves too)
+function sunHurts(c) {
+  var t = natural(c, 'Sunlight') || natural(c, 'Vampire Weaknesses'); if (!t || !inSun()) return '';
+  return /^Vampire/.test(t.name) ? (/disadvantage on attack rolls and ability/.test(t.text) ? 'checks' : '') : /saving throws/.test(t.text) ? 'all' : 'eyes';
 }
 // Extra dice on a hit, each once a turn
 function natureRiders(c, t, a, once) {
