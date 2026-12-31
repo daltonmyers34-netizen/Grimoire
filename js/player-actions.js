@@ -1763,11 +1763,17 @@ function dmNextAttack(attackerId) {
 }
 
 // The damage-roll step: enter it, or animated auto-roll for suspense.
+// The extra dice this hit brings, only to say so: asking uses them up, so the turn is put back as it was
+function ridersToCome(c, t, a, crit) {
+  if (!c || !t) return ''; var was = JSON.stringify(c), list = ridersFor(c, t, a, crit), tu = JSON.parse(was).turnUsed; if (tu) c.turnUsed = tu; else delete c.turnUsed;
+  return list.map(function(r) { return r.dice + (r.type ? ' ' + low(r.type) : '') + (r.label ? ' (' + r.label + ')' : ''); }).join(', ');
+}
 function dmShowDamageStep(attackerId, targetId, actionIdx, roll, crit, auto) {
   var a = (window.__dmActActions || [])[actionIdx], body = document.getElementById('dm-hit-body');
   if (!a || !body) return;
   var dice = critDiceFor(combatants.find(function(x) { return x.id === attackerId; }), a, crit);
-  body.innerHTML = '<div>Roll <b>' + esc(dice) + '</b>' + (crit ? ', dice doubled' : '') + '</div>' +
+  var more = ridersToCome(byId(attackerId), byId(targetId), a, crit);
+  body.innerHTML = '<div>Roll <b>' + esc(dice) + '</b>' + (crit ? ', dice doubled' : '') + '</div>' + (more ? '<div class="note">The app adds ' + esc(more) + '</div>' : '') +
     '<div class="fold-row mt-2" style="justify-content:center;align-items:center;"><input id="dm-dmg-input" type="number" min="0" aria-label="Damage" style="flex:0 0 110px;font-size:28px;text-align:center;">' +
     '<button class="btn btn-ghost" onclick="dmDamageAuto(\'' + dice.replace(/[^\dd+\- ]/gi, '') + '\')">Roll for me</button></div>' +
     '<button class="btn btn-gold mt-3" onclick="dmDamageApply(' + attackerId + ',' + targetId + ',' + actionIdx + ',' + roll + ')">Deal the damage</button>';
@@ -3512,7 +3518,7 @@ function dmGrantAction(combatantId) {
 function dmResetEconomy(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });
   if (!c) return;
-  c.turnUsed = { actions: 0, bonus: false, movedFt: 0 };
+  c.turnUsed = { actions: 0, bonus: false, movedFt: 0 }; var stood = (mapState.tokens || {})[c.id]; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y };
   c.reactionUsed = false;
   c._surgeExtra = 0; // "as if their turn just started" — granted extras reset too
   var m = document.getElementById('dm-act-modal');

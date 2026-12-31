@@ -126,7 +126,7 @@ function actRow(c, a, i) {
 // The nearest few on the other side this can hit from here
 function inReach(c, a) {
   var tok = mapState.tokens || {}, from = tok[c.id], reach = a.thrown || parseInt(a.range) || 5; if (!from) return [];
-  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id]; }).map(function(t) { return { t: t, ft: gapFt(from, tok[t.id]) }; })
+  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id] && (!a.only || a.only === t.id); }).map(function(t) { return { t: t, ft: gapFt(from, tok[t.id]) }; })
     .filter(function(x) { return x.ft <= reach && !wallIn(from, tok[x.t.id]) && !bellyBetween(c, x.t, combatants); }).sort(function(x, y) { return x.ft - y.ft; }).slice(0, 4).map(function(x) { return x.t; });
 }
 function dmOpenActMenu(combatantId) {
@@ -134,7 +134,7 @@ function dmOpenActMenu(combatantId) {
   if (!c) return;
   var pc = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
   if (!pc && (!c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; }))) learnStats(c); // creatures from before the stat blocks
-  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), all = own.concat(spells);
+  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), all = own.concat(pc ? [] : whileDown(c), spells);
   if (!all.length && !(pc && heroSpells(pc).length)) { dmEditActions(combatantId); return; }
   window.__dmActActions = all;
   var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
@@ -156,12 +156,14 @@ function dmOpenActMenu(combatantId) {
     '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') + natureNotes(c) +
     (combatActive ? '<div class="chips mt-3">' + ((c.conditions || []).indexOf('Grappled') >= 0 ? '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'escape\')">Break free</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'grapple\')">Grab</button><button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'shove\')">Shove</button>' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
       : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].concat(natural(c, 'Reckless') ? [['Reckless', 'Advantage on its attacks this turn, and on attacks against it']] : []).map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
-    '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
+    '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" id="suggest-btn" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
     (combatActive ? '<button class="btn btn-ghost" onclick="dmGrantAction(' + combatantId + ')">One more action</button><button class="btn btn-ghost" onclick="dmResetEconomy(' + combatantId + ')">Start turn over</button>' : '') +
     '<span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'dm-act-modal\')">Close</button></div>');
+  if (c.type === 'enemy' && combatActive && combatants[currentTurn] === c && !dmSuggestTactics(combatantId, true)) document.getElementById('dm-tactics-box').innerHTML = '';
 }
 function dmRunAction(id, i, targetId) {
   var a = (window.__dmActActions || [])[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
+  if (a.only) targetId = a.only;
   askFair(c, brokenRules(c, a), function() {
     if (a.kind === 'other') return dmUseOther(c, a);
     if (a.forcesSave) return dmAimArea(id, i, targetId);
@@ -364,7 +366,36 @@ function dmUseOther(c, a, who) {
 // ── Suggest a move ───────────────────────────────────────────
 // Focus on whoever is nearly down, count how many a breath catches, stay out of reach when it can,
 // and patch up a badly hurt friend when there's nothing to hit.
-function dmSuggestTactics(combatantId) {
+// Where it would have to stand to use `a` on `t`, and whether that makes a charge. Null when it can't get there this turn
+function walkUp(c, t, a) {
+  var tok = mapState.tokens || {}, at = tok[c.id], to = tok[t.id], ft = feetLeft(c); if (!at || !to || ft < 5) return null;
+  var W = walkFrom(mapState, at, ft, whoWalks(c), combatants), reach = a.thrown || a.range || 5, best = null, run = chargeText(c, a), from = c.turnUsed && c.turnUsed.from || at;
+  Object.keys(W).forEach(function(k) {
+    var q = k.split(','), p = { x: +q[0], y: +q[1], ft: W[k] }; if (!p.ft || gapFt(p, to) > reach || wallIn(p, to) || !openSquare(p.x, p.y, c) || trapAt(p)) return;
+    p.charge = run && gapFt(from, p) >= run.ft && gapFt(from, to) - gapFt(p, to) >= run.ft - 5 && p.ft <= dmDistFt(at, p) + 5 ? run : null;
+    var s = p.ft - (p.charge ? 1000 : 0); if (!best || s < best.s) { best = p; best.s = s; }
+  });
+  if (best) best.free = combatants.filter(function(x) { var z = tok[x.id]; return z && x.type !== c.type && x.type !== 'neutral' && x.hp > 0 && !x.reactionUsed && !hasCond(c, 'Disengaged') && combatantCanAct(x).ok && gapFt(z, at) <= 5 && gapFt(z, best) > 5; });
+  return best;
+}
+// The square that brings it closest to any of them
+function walkNearer(c, foes) {
+  var tok = mapState.tokens || {}, at = tok[c.id], ft = feetLeft(c); if (!at || ft < 5) return null;
+  var W = walkFrom(mapState, at, ft, whoWalks(c), combatants), far = foes.filter(function(t) { return tok[t.id]; }).map(function(t) { return walkFrom(mapState, tok[t.id], 1e9); }), key = at.x + ',' + at.y;
+  var left = function(k) { return Math.min.apply(null, far.map(function(F) { return F[k] === undefined ? 1e9 : F[k]; }).concat(1e9)); }, now = left(key);
+  return Object.keys(W).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k], left: left(k) }; }).filter(function(p) { return p.left < now && openSquare(p.x, p.y, c) && !trapAt(p); }).sort(function(a, b) { return a.left - b.left || a.ft - b.ft; })[0] || null;
+}
+// "Do it": walk there first, then the attack. When the walk makes somebody swing or roll, the attack waits in the Act window
+function dmGoAndDo(id, i, targetId, x, y, ft) {
+  var c = byId(id), at = c && mapState.tokens[id]; if (!at) return;
+  snapshotBeforeAction(c.name + ' walking up'); shut('dm-act-modal');
+  var tu = ensureTurnUsed(c); tu.movedFt = (tu.movedFt || 0) + ft; mapState.tokens[id] = { x: x, y: y }; dragAlong(c, at); mapNeedsSync = true; renderCombatants(); renderMap();
+  mapFinalizeTokenDrop({ id: id, fromX: at.x, fromY: at.y });
+  if (c.hp <= 0) return; if (targetId && !document.getElementById('oa-modal') && !document.getElementById('hurt-modal')) return dmRunAction(id, i, targetId);
+  dmOpenActMenu(id); if (!targetId) dmSuggestTactics(id);
+}
+// `quiet`: the Act window asks by itself, and only wants to hear about something to do
+function dmSuggestTactics(combatantId, quiet) {
   var c = combatants.find(function(x) { return x.id === combatantId; }), box = document.getElementById('dm-tactics-box'); if (!c || !box) return;
   var acts = window.__dmActActions || [], pos = (mapState.tokens || {})[combatantId], mult = Math.max(1, c.multiattack || 1), best = null;
   var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
@@ -379,19 +410,28 @@ function dmSuggestTactics(combatantId) {
     }
     var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgDiceExpr(a.dice) || 8) * (melee ? mult : 1);
     foes.forEach(function(t) {
+      if (a.only && a.only !== t.id) return;
       var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);
-      var s = (near ? 1000 : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + (t.hp <= exp ? 40 : 0) + exp + (ctx.net || 0) * 8;
+      var go = near || a.spell ? null : walkUp(c, t, a);
+      var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + (t.hp <= exp ? 40 : 0) + exp + (ctx.net || 0) * 8;
       if (best && s <= best.score) return;
       var low1 = foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).sort(function(x, y) { return x.hp - y.hp; })[0];
-      best = { score: s, i: i, a: a, t: t, why: [near ? (low1 === t && foes.length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp ? 'likely to drop them' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
+      best = { score: s, i: i, a: a, t: t, go: go, far: !near && !go, why: [go ? (go.charge ? (go.charge.leap ? 'pounces from ' : 'charges ') + go.ft + ' ft' + (go.charge.leap ? ' away' : '') + (go.charge.dice ? ' for ' + go.charge.dice + ' more' : '') + (go.charge.save ? ', and they save or fall' : '') : 'walks ' + go.ft + ' ft to get there') + (go.free.length ? '. ' + sayNames(go.free.map(function(f) { return f.name; })) + (go.free.length > 1 ? ' get' : ' gets') + ' a free swing at it' : '') : near ? (low1 === t && foes.length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp ? 'likely to drop them' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
     });
   });
   if (!best) acts.forEach(function(a, i) {
     var hurt = a.kind === 'heal' && !spentWhy(c, a) && combatants.filter(function(t) { return t.type === c.type && t.hp > 0 && t.hp < t.maxHp * 0.5; }).sort(function(x, y) { return x.hp / x.maxHp - y.hp / y.maxHp; })[0];
     if (hurt && !best) best = { i: i, a: a, t: hurt, why: ['badly hurt, ' + hurt.hp + ' of ' + hurt.maxHp + ' HP'] };
   });
-  box.innerHTML = !best ? '<div class="note" style="margin-bottom:10px;">' + (combatActive && theirTurn(c) && !actionAvailable(c, 'action') && !(c.turnUsed || {}).attacksMade ? 'Its action is used. It can still move, or end the turn.' : 'Nobody to go after.') + '</div>'
-    : '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>' + esc(best.a.name + (best.n > 1 ? '' : ' on ' + best.t.name)) + '</b><small>' + esc(cap(best.why.join(', '))) + '</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',' + best.i + ',' + best.t.id + ')">Do it</button></div>';
+  if (best && best.far && pos) { // nobody it can get to this turn: close in, or run
+    var nearer = walkNearer(c, foes), dash = !nearer && theirTurn(c) && actionAvailable(c, 'action') && feetLeft(c) < 5 && dashFactor(c) < 2;
+    if (nearer || dash) { box.innerHTML = '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>' + (nearer ? 'Walk ' + nearer.ft + ' ft closer' : 'Dash') + '</b><small>Nobody is in reach this turn</small></div><button class="btn btn-gold btn-sm" onclick="' + (nearer ? 'dmGoAndDo(' + [combatantId, 0, 0, nearer.x, nearer.y, nearer.ft].join() + ')' : 'dmMonsterAction(' + combatantId + ',\'Dash\')') + '">Do it</button></div>'; if (quiet) document.getElementById('suggest-btn').hidden = true; return true; }
+    best = null;
+  }
+  if (quiet) { if (!best) return false; document.getElementById('suggest-btn').hidden = true; }
+  box.innerHTML = !best ? '<div class="note" style="margin-bottom:10px;">' + (combatActive && theirTurn(c) && !actionAvailable(c, 'action') && !(c.turnUsed || {}).attacksMade ? 'Its action is used. It can still move, or end the turn.' : foes.length ? 'It can\'t get to anyone right now. It could dodge, or wait for them.' : 'Nobody to go after.') + '</div>'
+    : '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>' + esc(best.a.name + (best.n > 1 ? '' : ' on ' + best.t.name)) + '</b><small>' + esc(cap(best.why.join(', '))) + '</small></div><button class="btn btn-gold btn-sm" onclick="' + (best.go ? 'dmGoAndDo(' + [combatantId, best.i, best.t.id, best.go.x, best.go.y, best.go.ft].join() + ')' : 'dmRunAction(' + combatantId + ',' + best.i + ',' + best.t.id + ')') + '">Do it</button></div>';
+  return true;
 }
 
 // ── The stat block, for reading ──────────────────────────────

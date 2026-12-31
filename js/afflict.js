@@ -80,14 +80,25 @@ function dragIn(c, t, ft) {
 
 // ── A run-up ─────────────────────────────────────────────────
 // Charge, Pounce, Trampling Charge: straight at them this turn, then the right attack
+// What a charge needs and gives, when this attack is the one that goes with it
+function chargeText(c, a) {
+  var tr = natural(c, 'Charge') || natural(c, 'Pounce') || natural(c, 'Trampling Charge'), m = tr && !a.spell && tr.text.match(/at least (\d+) (?:ft|feet)[\s\S]*?hits it with (?:an? |its )?(\w+)/); if (!m || low(a.name).indexOf(low(m[2]).replace(/s$/, '')) < 0) return null;
+  var d = tr.text.match(/extra[^.]*?(\d+d\d+)/); return { leap: tr.name === 'Pounce', ft: +m[1], dice: d ? d[1] : '', save: /DC \d+ Strength/.test(tr.text) };
+}
 function chargeOf(c, t, a) {
   var tr = natural(c, 'Charge') || natural(c, 'Pounce') || natural(c, 'Trampling Charge'), from = c.turnUsed && c.turnUsed.from, tok = mapState.tokens || {}, A = tok[c.id], B = tok[t.id];
   if (!tr || !from || !A || !B || a.spell) return null;
   var m = tr.text.match(/at least (\d+) (?:ft|feet)[\s\S]*?hits it with (?:an? |its )?(\w+)/); if (!m || low(a.name).indexOf(low(m[2]).replace(/s$/, '')) < 0) return null;
   return gapFt(from, B) - gapFt(A, B) >= +m[1] - 5 && gapFt(from, A) >= +m[1] ? tr : null;
 }
+// Whoever it knocked over gets one more, as a bonus action: a tiger's bite, an elephant's foot
+function whileDown(c) {
+  var tu = c.turnUsed || {}, t = tu.bowled && byId(tu.bowled), tr = natural(c, 'Pounce') || natural(c, 'Trampling Charge'); if (!tr || !t || t.hp <= 0 || !hasCond(t, 'Prone')) return [];
+  var m = tr.text.match(/can make (?:one|another) (?:(\w+) attack|attack with its (\w+)) against it as a bonus/), a = m && (c.actions || []).find(function(x) { return plainName(x.name) === plainName(m[1] || m[2]); });
+  return a ? [Object.assign({}, a, { cost: 'bonus', only: t.id })] : [];
+}
 function knocksDown(c, t, a) {
-  var tr = chargeOf(c, t, a), m = tr && tr.text.match(/DC (\d+) Strength/), tu = c.turnUsed; if (!m || tu.bowled) return; tu.bowled = true;
+  var tr = chargeOf(c, t, a), m = tr && tr.text.match(/DC (\d+) Strength/), tu = c.turnUsed; if (!m || tu.bowled) return; tu.bowled = t.id;
   if (hasCond(t, 'Prone')) return;
   promptSave(t, 'str', +m[1], { source: c.name + '\'s charge', condition: 'Prone', push: /pushed up to 10/.test(tr.text) ? { by: c.id, ft: 10 } : null, prompt: 'It slams into you. Roll a d20.' });
 }
