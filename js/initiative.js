@@ -105,17 +105,6 @@ function spendCombatantInspiration(id) {
   showToast(c.name + ' spent Inspiration', 'info');
 }
 
-function togglePartyInspiration(id) {
-  var pc = party.find(function(p) { return p.id === id; });
-  if (!pc) return;
-  pc.inspiration = (parseInt(pc.inspiration) || 0) + 1;
-  var c = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
-  if (c) { c.inspiration = pc.inspiration; if (typeof renderCombatants === 'function') renderCombatants(); if (typeof syncCombatState === 'function') syncCombatState(); }
-  savePartyStorage();
-  renderParty();
-  showToast(pc.name + ' has Inspiration' + (pc.inspiration > 1 ? ' (' + pc.inspiration + ')' : ''), 'success');
-}
-
 function setCombatantConc(id) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;

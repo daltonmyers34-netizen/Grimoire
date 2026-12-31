@@ -93,6 +93,7 @@ details summary { min-height: 40px; display: flex; align-items: center; cursor: 
 .nav-b { flex: 1; min-height: 56px; text-align: center; font-size: 17px; font-weight: 500; color: var(--soft); border-top: 3px solid transparent; } .nav-b[aria-current] { color: var(--text); font-weight: 700; border-top-color: var(--gold); }
 .nav-b i { font-style: normal; background: var(--gold); color: #1b1408; border-radius: 9px; padding: 0 6px; font-size: 14px; font-weight: 700; margin-left: 4px; }
 #pv-note { position: fixed; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 9600; margin: 0 auto; max-width: 480px; padding: 11px 15px; border-radius: 9px; background: var(--raise); border: 1px solid #57483a; box-shadow: 0 8px 24px rgba(0,0,0,.5); text-align: center; pointer-events: none; }
+body:has(.pv-overlay:not(.typing)) #pv-note { bottom: auto; top: calc(10px + env(safe-area-inset-top)); } /* never over the buttons of an open sheet */
 .pv-offline { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; padding: 10px 16px; text-align: center; background: #5f2418; color: #ffe9e2; }
 
 /* ===== Pop-ups ===== */
@@ -110,7 +111,10 @@ details summary { min-height: 40px; display: flex; align-items: center; cursor: 
 .pad.plus button { height: 44px; font-size: 18px; } .sub.plus { margin: 0 0 6px; }
 .total { min-height: 40px; margin-bottom: 10px; text-align: center; color: var(--soft); font-size: 17px; } .total b { font-size: 30px; color: var(--text); margin-right: 8px; vertical-align: -3px; }
 .adv { padding: 9px 12px; border-radius: 8px; margin-bottom: 10px; background: #1f3029; color: #b9e6d6; } .adv.dis { background: #37231c; color: #f6c0b1; }
-#pv-amount { font-size: 28px; font-weight: 700; text-align: center; min-height: 62px; }
+#pv-amount, .pv-part { font-size: 28px; font-weight: 700; text-align: center; min-height: 62px; }
+.pv-do[aria-pressed=true] { border-color: var(--gold); } .pv-do[aria-pressed=true] b { color: var(--gold); }
+.long { max-height: 58vh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 10px; }
+.part { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; } .part span { flex: 1; font-size: 18px; } .part small { display: block; color: var(--dim); font-size: 15px; } .part input { width: 118px; margin: 0; }
 .fld { display: block; margin-bottom: 10px; font-size: 16px; color: var(--soft); } .fld input, .fld select, .fld textarea { margin-top: 4px; font-size: 17px; color: var(--text); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 10px; }
 .picks { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 14px; } .picks .b { font-size: 16px; padding: 6px 12px; }

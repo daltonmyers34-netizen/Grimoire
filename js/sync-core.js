@@ -140,7 +140,7 @@ function publicCharacter(pc) {
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
   if (typeof spellCost === 'function') {
-    out.spells = (pc.spells || []).map(function(s) { s = castReady(pc, s); if (spellCost(s) === 'bonus') s.cost = 'bonus'; return s; });
+    out.spells = (pc.spells || []).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; return s; });
     if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs
     out.cunning = hasCunningAction(pc);
   }

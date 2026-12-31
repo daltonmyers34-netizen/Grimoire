@@ -23,7 +23,6 @@ var A_LONG_TIME = 4800; // rounds. Anything over 60 is shown without a count
 
 function workOf(name) { return SPELL_WORK[low(String(name || '').replace(/[’`]/g, '\'')).trim()] || {}; }
 function spellReach(s, up) { var w = workOf(s.name); return (w.many || 1) + (w.more || 0) * Math.max(0, up || 0); }
-function heroOf(c) { return c && c.type === 'ally' ? party.find(function(p) { return p.name === c.name; }) : null; }
 
 // A timed effect from a spell. With a link it ends when the caster stops concentrating
 function giveEffect(c, name, rounds, effects, link) {
@@ -149,7 +148,7 @@ function heroSpellRows(c, pc) {
     return { i: i, s: castReady(pc, s) };
   }).sort(function(a, b) { return (a.s.level || 0) - (b.s.level || 0); }).map(function(x) {
     var s = x.s, no = (s.level || 0) > 0 && !keptSpell(c, s.name) && !(pc.spellSlots || []).some(function(sl, k) { return k + 1 >= s.level && sl.max > sl.used; });
-    return '<button class="pick-row' + (no ? ' far' : '') + '" onclick="dmCastFor(' + c.id + ',' + x.i + ')"><b>' + esc(s.name) + '</b><span>' + esc([keptSpell(c, s.name) ? 'Again, no slot' : s.level ? 'Level ' + s.level : 'Cantrip', spellCost(s) === 'bonus' ? 'Bonus action' : '', SPELL_SAYS[s.name] || '', no ? 'No slots left' : ''].filter(Boolean).join('. ')) + '</span></button>';
+    return '<button class="pick-row' + (no ? ' far' : '') + '" onclick="dmCastFor(' + c.id + ',' + x.i + ')"><b>' + esc(s.name) + '</b><span>' + esc([keptSpell(c, s.name) ? 'Again, no slot' : s.level ? 'Level ' + s.level : 'Cantrip', { bonus: 'Bonus action', reaction: 'Reaction' }[spellCost(s)] || '', SPELL_SAYS[s.name] || '', no ? 'No slots left' : ''].filter(Boolean).join('. ')) + '</span></button>';
   }).join('') + '</details>';
 }
 function dmCastFor(id, i) {

@@ -6,7 +6,41 @@
 //   way.cost   action, bonus or free     way.n     how many it takes (1 if left out)
 //   way.ask    friend, foe, amount, roll or slot: what the phone asks first
 // ============================================================
-var DRAGON_BREATH = 'Tell your DM where you breathe. Everyone there makes a Dexterity or Constitution save.';
+// Metamagic. `spells` in each way lists what it can bend, `did` is how the log says it. castSpell carries the choice as `bend`
+var BENDS = {
+  careful: { name: 'Careful spell', did: 'shaped', n: 1, text: 'Friends caught in it make the save by themselves.', fits: function(s) { return s.kind === 'save' && s.aoeFt; } },
+  distant: { name: 'Distant spell', did: 'stretched', n: 1, text: 'It reaches twice as far.', fits: function(s) { return s.range > 0; } },
+  empowered: { name: 'Empowered spell', did: 'empowered', n: 1, text: 'Roll some of the damage dice again.', fits: function(s) { return s.dice && s.kind !== 'heal' && s.damageType; } },
+  extended: { name: 'Extended spell', did: 'extended', n: 1, text: 'It lasts twice as long.', fits: function(s) { return s.concentration || s.kind === 'buff'; } },
+  heightened: { name: 'Heightened spell', did: 'heightened', n: 3, text: 'One creature has disadvantage on the save.', fits: function(s) { return s.kind === 'save'; } },
+  quickened: { name: 'Quickened spell', did: 'quickened', n: 2, text: 'Cast it with your bonus action. After that, no more big spells this turn, only cantrips.', fits: function(s) { return spellCost(s) === 'action'; } },
+  subtle: { name: 'Subtle spell', did: 'quietly cast', n: 1, text: 'No words and no gestures, so nobody can counter it.', fits: function() { return true; } },
+  twinned: { name: 'Twinned spell', did: 'twinned', n: 1, text: 'It hits a second target too. Costs as many points as the spell\'s level.', fits: function(s) { return !s.aoeFt && !s.rays && !s.sure && !s.free && !(s.many > 1) && s.range > 0; } }
+};
+function bendsKnown(pc) { return (pc.bends || []).filter(function(k) { return BENDS[k]; }); }
+function bendWays(pc, lv) {
+  var most = lv >= 17 ? 4 : lv >= 10 ? 3 : lv >= 3 ? 2 : 0, known = bendsKnown(pc), ready = (pc.spells || []).map(function(s) { return castReady(pc, s); });
+  if (!most) return [];
+  var pick = { id: 'learn', cost: 'free', ask: 'pick', count: most, picked: known, name: known.length ? 'Change your metamagic' : 'Pick your metamagic', peace: known.length >= most, text: 'You know ' + most + ' ways to bend a spell.',
+    picks: Object.keys(BENDS).map(function(k) { return { id: k, name: BENDS[k].name, line: BENDS[k].text }; }) };
+  return known.map(function(k) {
+    var b = BENDS[k], again = Math.max(1, hMod(effectiveAbility(pc, 'cha')));
+    return { id: k, bend: true, cost: k === 'quickened' ? 'bonus' : 'action', n: b.n, again: again, name: b.name, text: b.text + (k === 'twinned' ? '' : ' ' + b.n + (b.n > 1 ? ' points.' : ' point.')), spells: ready.filter(b.fits).map(function(s) { return s.name; }) };
+  }).concat([pick]);
+}
+// A dragonborn's breath depends on the dragon in the family. It is cast like a spell, from castSpell
+var DRAGONS = { black: ['acid', 'line'], blue: ['lightning', 'line'], brass: ['fire', 'line'], bronze: ['lightning', 'line'], copper: ['acid', 'line'], gold: ['fire', 'cone'], green: ['poison', 'cone', 'con'], red: ['fire', 'cone'], silver: ['cold', 'cone', 'con'], white: ['cold', 'cone', 'con'] };
+function dragonOf(pc) { return DRAGONS[pc.dragon] ? pc.dragon : Object.keys(DRAGONS).find(function(k) { return low(pc.race || '').indexOf(k) >= 0; }) || ''; }
+function breathSpell(pc) {
+  var d = DRAGONS[dragonOf(pc)], lv = parseInt(pc.level, 10) || 1; if (!d || !/dragonborn/i.test(pc.race || '')) return null;
+  return { name: cap(d[0]) + ' breath', level: 0, kind: 'save', saveAbility: d[2] || 'dex', saveDC: 8 + getProfBonus(lv) + hMod(effectiveAbility(pc, 'con')), dice: (lv >= 16 ? 5 : lv >= 11 ? 4 : lv >= 6 ? 3 : 2) + 'd6', damageType: d[0], aoeShape: d[1], aoeFt: d[1] === 'line' ? 30 : 15, range: 0, halfOnSave: true, power: 'breath' };
+}
+function breathWays(pc) {
+  var s = breathSpell(pc), mine = dragonOf(pc);
+  var pick = { id: 'dragon', cost: 'free', ask: 'pick', count: 1, picked: mine ? [mine] : [], peace: !!mine, name: mine ? 'Change your dragon' : 'Pick your dragon', text: 'It decides what you breathe, and what barely hurts you.',
+    picks: Object.keys(DRAGONS).map(function(k) { return { id: k, name: cap(k), line: cap(DRAGONS[k][0]) + ', ' + (DRAGONS[k][1] === 'line' ? '30 ft line' : '15 ft cone') }; }) };
+  return s ? [{ id: 'breathe', cost: 'action', spell: s, name: 'Breathe ' + s.damageType, text: s.aoeFt + ' ft ' + s.aoeShape + ', ' + s.dice + ' ' + s.damageType + '. ' + ABILITY[s.saveAbility] + ' save, DC ' + s.saveDC + ', for half.' }, pick] : [pick];
+}
 function limitedPowers(pc) {
   var lv = parseInt(pc.level, 10) || 1, cls = pc.cls, out = [], f = pc.features || [], spent = pc.spent || {}, race = String(pc.race || '').toLowerCase();
   var mod = function(k) { return Math.floor((effectiveAbility(pc, k) - 10) / 2); }, step = function(list) { return list.reduce(function(n, x) { return lv >= x[0] ? x[1] : n; }, 0); };
@@ -34,9 +68,9 @@ function limitedPowers(pc) {
     add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'note', cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft. Ask your DM.' }]);
   }
   if (cls === 'Druid') add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
-  if (cls === 'Sorcerer') add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', [{ id: 'note', cost: 'free', ask: 'amount', name: 'Bend a spell', text: 'Metamagic: twinned, quickened and the rest.' }, { id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]);
+  if (cls === 'Sorcerer') add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat([{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]));
   if (cls === 'Wizard') add('recovery', 'Arcane Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
-  if (/dragonborn/.test(race)) add('breath', 'Breath Weapon', 1, 'short', [{ id: 'note', cost: 'action', name: 'Breathe', text: DRAGON_BREATH }]);
+  if (/dragonborn/.test(race)) add('breath', 'Breath Weapon', 1, 'short', breathWays(pc));
   if (/half-?orc/.test(race)) add('endure', 'Relentless Endurance', 1, 'long', []);
   var die = HIT_DIE[cls] || 8, con = mod('con');
   add('hd', 'Hit Dice', lv, 'half', [{ id: 'hd', cost: 'free', ask: 'dice', peace: true, die: die, con: con, name: 'Rest and heal', text: 'Each is a d' + die + signedOrNot(con) + '. Roll them on a short rest.' }]);
@@ -73,6 +107,13 @@ function processUsePower(req) {
   var done = function() { showRest(); savePartyStorage(); renderParty(); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); }, no = function(t) { if (c) rejectPlayer(c, t); else showToast(pc.name + ': ' + t, 'warn'); };
   if (req.way === 'back') { if (p.left < p.max) { snapshotBeforeAction(pc.name + '\'s ' + p.name); spendUse(pc, p.key, -1); done(); } return; } // tapped by mistake
   var w = p.ways.find(function(x) { return x.id === req.way; }); if (!w) return;
+  if (w.bend || w.spell) return; // those arrive as castSpell
+  if (w.ask === 'pick') {
+    var chose = (Array.isArray(req.picks) ? req.picks : []).filter(function(k, i, all) { return w.picks.some(function(x) { return x.id === k; }) && all.indexOf(k) === i; }).slice(0, w.count); if (!chose.length) return;
+    if (w.id === 'learn') pc.bends = chose;
+    else { var before = DRAGONS[dragonOf(pc)]; pc.resist = (pc.resist || []).filter(function(r) { return !before || r !== before[0]; }).concat([DRAGONS[chose[0]][0]]); pc.dragon = chose[0]; recomputePcCombat(pc); }
+    showToast(pc.name + ' picked ' + sayNames(chose.map(function(k) { return low(w.picks.find(function(x) { return x.id === k; }).name); })), 'success'); done(); return;
+  }
   var n = w.n || (w.ask === 'amount' || w.amount || w.ask === 'dice' ? Math.max(1, Math.min(999, parseInt(req.n, 10) || 1)) : 1), level = Math.max(1, Math.min(5, parseInt(req.n, 10) || 1));
   if (w.ask === 'slot') n = [0, 2, 3, 5, 6, 7][level];
   if (p.left < n) { no(p.left ? 'You only have ' + p.left + ' left' : 'None left. It comes back when you rest'); return; }

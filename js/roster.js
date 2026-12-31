@@ -34,12 +34,13 @@ function addCreature(c, opts) {
   opts = opts || {};
   c = Object.assign({ conditions: [] }, c, { id: uniqueId() });
   if (c.type !== 'ally') c.name = numberedName(c.name);
+  var db = c.type === 'enemy' ? knownMonster(c.name) : null;
   if (c.type === 'enemy') {
-    var db = knownMonster(c.name);
     if (!c.creatureType && typeof inferCreatureType === 'function') c.creatureType = inferCreatureType(c.name);
     if (!learnStats(c) && (!c.actions || !c.actions.length)) c.actions = [improvisedAttackFor(c.name, c.cr)];
     if (!c.cr && db) c.cr = db.cr;
   }
+  if (!(c.maxHp > 0)) { c.maxHp = c.hp || (db && db.hp) || 10; c.hp = c.hp || c.maxHp; } if (!c.ac) c.ac = (db && db.ac) || 10; if (c.init === undefined) c.init = 10;
   if (!opts.batch) snapshotBeforeAction('adding ' + c.name);
   combatants.push(c);
   if (combatActive && isBoss(c) && !c.hidden) entrance = { id: c.id, n: uniqueId() };

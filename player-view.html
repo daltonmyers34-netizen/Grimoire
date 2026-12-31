@@ -330,14 +330,16 @@ function rollSheet(o) {
   });
 }
 // Damage: type the total, or let the app roll
+// parts: [{ dice, type, label }] when a hit brings more than one kind of dice. Each gets its own box
 function amountSheet(o) {
-  showOverlay(head(o.title, o.sub) + '<input id="pv-amount" type="number" inputmode="numeric" min="0" max="999" aria-label="Total" placeholder="Total">' +
+  const parts = o.parts || [];
+  showOverlay(head(o.title, o.sub) + (parts.length > 1 ? parts.map((p, i) => '<label class="part"><span><b>' + esc(p.dice) + '</b> ' + esc(low(p.type || '')) + (p.label ? '<small>' + esc(p.label) + '</small>' : '') + '</span><input ' + (i ? 'class="pv-part"' : 'id="pv-amount"') + ' type="number" inputmode="numeric" min="0" max="999" placeholder="Total"></label>').join('') : '<input id="pv-amount" type="number" inputmode="numeric" min="0" max="999" aria-label="Total" placeholder="Total">') +
     btns('<button type="button" class="b" id="pv-amount-auto">Roll it for me</button>', '<button type="button" class="b go" id="pv-amount-go">' + o.go + '</button>'), o.sticky, true);
-  const inp = el('pv-amount'), send = () => { const v = parseInt(inp.value, 10); if (isNaN(v) || v < 0 || v > 999) { inp.value = ''; inp.focus(); return; } o.send(v); };
+  const inp = el('pv-amount'), more = [...document.querySelectorAll('.pv-part')], send = () => { const all = [inp, ...more], v = all.map(i => parseInt(i.value, 10)), bad = v.findIndex(n => isNaN(n) || n < 0 || n > 999); if (bad >= 0) { all[bad].value = ''; all[bad].focus(); return; } o.send(v[0], v.slice(1)); };
   inp.focus();
   el('pv-amount-go').addEventListener('click', send);
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
-  el('pv-amount-auto').addEventListener('click', () => o.auto(inp));
+  [inp, ...more].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') send(); }));
+  el('pv-amount-auto').addEventListener('click', () => { o.auto(inp); more.forEach((m, i) => { m.value = rollDice(parts[i + 1].dice); }); });
 }
 function rollDice(expr) {
   const m = String(expr || '1d6').match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/i);
@@ -531,14 +533,14 @@ function pvTurnOptions(d, kind) {
   (pc.spells || []).forEach((s, i) => {
     const k = keptSpell(me, s); // already paid for: use it again
     if (k) { if ((s.again === 'bonus') === bonus) out.unshift({ group: s.again === 'free' ? 'Free' : 'Keep going', name: s.name, text: s.mark ? 'Put it on someone new. No slot needed' : 'No slot needed. ' + spellText(s), run: () => castSpell(i), why: s.again === 'free' ? tu['did ' + s.name] ? 'Done this turn' : can.ok ? '' : stop : stop || (s.mark && marked(d, me, s) ? marked(d, me, s).name + ' is still up' : '') }); return; }
-    if ((s.cost === 'bonus') !== bonus || ON_A_HIT.test(s.name)) return;
+    if ((s.cost === 'bonus') !== bonus || s.cost === 'reaction') return;
     if (rays && low(rays.name) === low(s.name)) { out.unshift({ group: 'Keep going', name: s.name, text: rays.left + ' more ray' + (rays.left > 1 ? 's' : '') + '. ' + s.dice + ' ' + low(s.damageType) + ' each', run: () => castSpell(i), why: can.ok ? '' : stop }); return; }
     add('Cast a spell', s.name, (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ' + spellText(s), () => castSpell(i), slotFor(pc, s) ? '' : 'No spell slots left');
   });
   limits(pc).forEach(p => p.ways.forEach(w => {
     if (w.peace || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
-    const why = p.left < (w.n || 1) ? 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' ? w.name : p.name;
-    out.push({ group: w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop) });
+    const why = w.ask !== 'pick' && p.left < (w.n || 1) ? p.left ? 'You have ' + p.left + ' left' : 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' || w.ask === 'pick' ? w.name : p.name;
+    out.push({ group: w.bend || w.id === 'learn' ? 'Bend a spell' : w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 && w.ask !== 'pick' ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop) });
   }));
   const gone = key => { const p = limits(pc).find(x => x.key === key); return p && !p.left ? 'None left. ' + backWhen(p) : ''; };
   if (bonus && pc.shape && pc.shape.kind === 'wild') add('Your powers', 'Change back', 'Be yourself again, with your own HP.', () => _pvChangeBack());
@@ -592,7 +594,10 @@ function startPower(key, wayId) {
   const d = latestData, pc = myPC(d), p = limits(pc).find(x => x.key === key), w = p && p.ways.find(x => x.id === wayId), me = myCombatant(d); if (!w) return;
   const send = more => { closeOverlay(); ask('usePower', Object.assign({ pcId: pc.id, key, way: wayId }, more)); };
   const pad = (max, off) => '<div class="pad">' + Array.from({ length: max }, (_, i) => '<button type="button" data-n="' + (i + 1) + '"' + (off && off(i + 1) ? ' disabled' : '') + '>' + (i + 1) + '</button>').join('') + '</div>';
-  if (w.ask === 'amount') { showOverlay(head(esc(w.name), 'How many? You have ' + p.left + '.') + pad(Math.min(20, p.left)) + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
+  if (w.bend) bendSheet(p, w);
+  else if (w.spell) { bending = null; aimSpell(w.spell, 0); }
+  else if (w.ask === 'pick') pickSome(w, picks => send({ picks }));
+  else if (w.ask === 'amount') { showOverlay(head(esc(w.name), 'How many? You have ' + p.left + '.') + pad(Math.min(20, p.left)) + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
   else if (w.ask === 'slot') { const cost = [0, 2, 3, 5, 6, 7]; showOverlay(head(esc(w.name), 'Which level? You have ' + p.left + ' points.') + [1, 2, 3, 4, 5].map(l => ({ l, s: (pc.spellSlots || [])[l - 1] })).filter(x => x.s && x.s.max).map(x => pick('data-n="' + x.l + '"', 'Level ' + x.l, x.s.used ? cost[x.l] + ' points' : 'You still have them all', '', !x.s.used || p.left < cost[x.l])).join('') + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
   else if (w.ask === 'foe') chooseTarget({ title: esc(w.name), sub: 'Who did you just hit?', who: (d.combatants || []).filter(c => c.type !== 'ally' && c.hp > 0 && !c.hidden), from: me, range: 5, then: t => send({ target: t.id }) });
   else if (w.ask === 'friend') {
@@ -608,6 +613,17 @@ function startPower(key, wayId) {
   else if (w.ask === 'dice') hitDice(pc, p, w, send);
   else send({});
 }
+// Choose one, or tick a few, from a list
+function pickSome(w, then) {
+  const on = new Set(w.picked), draw = () => {
+    const old = document.querySelector('.pv-overlay .long'), top = old ? old.scrollTop : 0;
+    showOverlay(head(esc(w.name), w.count > 1 ? 'Pick ' + w.count + '. You have ' + on.size + '.' : esc(w.text)) + '<div class="long">' + w.picks.map(x => pick('data-some="' + x.id + '" aria-pressed="' + on.has(x.id) + '"', esc(x.name), esc(x.line), on.has(x.id) ? 'Picked' : '')).join('') + '</div>' + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-some-go"' + (on.size === w.count ? '' : ' disabled') + '>Done</button>'));
+    const now = document.querySelector('.pv-overlay .long'); if (now) now.scrollTop = top;
+    onPick('some', id => { if (on.has(id)) on.delete(id); else { if (w.count === 1) on.clear(); if (on.size < w.count) on.add(id); } draw(); });
+    el('pv-some-go').addEventListener('click', () => then([...on]));
+  };
+  draw();
+}
 // Short rest: how many dice, then what they show
 function hitDice(pc, p, w, send) {
   const c = myCombatant(latestData), hp = c ? c.hp : typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, most = c ? c.maxHp : pc.maxhp;
@@ -618,7 +634,7 @@ function hitDice(pc, p, w, send) {
 window._pvPowerUse = key => {
   const pc = myPC(latestData), d = latestData, p = limits(pc).find(x => x.key === key), turn = isMyTurn(d), fight = d.combatActive && myCombatant(d); if (!p) return;
   const own = { rage: ['Rage', PV_DO.Rage, () => toggleFeature('Rage')], wind: ['Second Wind', PV_DO['Second Wind'], secondWind], surge: ['Action Surge', PV_DO['Action Surge'], () => toggleFeature('Action Surge')], bardic: ['Inspire a friend', PV_DO['Bardic Inspiration'], inspireReq] }[key];
-  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, run: () => startPower(key, w.id), why: w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
+  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
   showOverlay(head(esc(p.name), (p.max === 99 ? 'As often as you like' : p.left + ' of ' + p.max + ' left. ' + backWhen(p)) + '.') + (list.length ? list.map((x, i) => pick('data-do="' + i + '"', esc(x.name), esc(x.why || (fight && !turn ? 'On your turn' : x.text)), '', x.why || !p.left || fight && !turn)).join('') : key === 'endure' ? '<p class="sub">When a hit would drop you, you stay up with 1 HP instead. It happens by itself.</p>' : '') +
     (p.left < p.max && p.max !== 99 ? btn('Give one back', '_pvBack(\'' + key + '\')', 'wide') : '') + btn('Close', CLOSE, 'wide'));
   onPick('do', i => { closeOverlay(); list[i].run(); });
@@ -642,9 +658,15 @@ const raysLeft = me => { const r = me && (me.turnUsed || {}).rays; return r && r
 const keptSpell = (me, s) => s.again && latestData.combatActive ? (me.ongoing || []).find(k => low(k.name) === low(s.name) && (!k.conc || low(me.concentrating || '') === low(s.name))) : null;
 const marked = (d, me, s) => { const b = (me.buffs || []).find(x => x.effects && x.effects.onlyVs && x.name.startsWith(s.name)); return b && (d.combatants || []).find(c => c.id === b.effects.onlyVs && c.hp > 0); };
 let pendingCast = null; // { spell, slotLevel } while you pick a spot on the map
-function castSpell(i, target) {
-  const d = latestData; if (!d || !isMyTurn(d)) return;
-  const pc = myPC(d), s = (pc.spells || [])[i]; if (!s || stopped(myCombatant(d))) return;
+let bending = null;     // the metamagic on the spell being cast: { id, again, hard }
+function bendSheet(p, w) {
+  const pc = myPC(latestData), can = (pc.spells || []).map((s, i) => ({ s, i })).filter(x => w.spells.includes(x.s.name)), cost = s => w.id === 'twinned' ? Math.max(1, s.level || 0) : w.n;
+  showOverlay(head(esc(w.name), esc(w.text) + ' You have ' + p.left + '.') + '<div class="long">' + (can.map(x => { const why = !slotFor(pc, x.s) ? 'No spell slots left' : cost(x.s) > p.left ? 'Takes ' + cost(x.s) + ' points' : ''; return pick('data-bend="' + x.i + '"', esc(x.s.name), why || (x.s.level > 0 ? 'Level ' + x.s.level : 'Cantrip') + '. ' + spellText(x.s), '', why); }).join('') || '<p class="sub">None of your spells can take this.</p>') + '</div>' + btn('Cancel', CLOSE, 'wide'));
+  onPick('bend', i => { closeOverlay(); castSpell(+i, null, { id: w.id, again: w.again }); });
+}
+function castSpell(i, target, bend) {
+  bending = bend || null;
+  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (!s || !isMyTurn(d) && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
   const more = raysLeft(myCombatant(d)); if (more && low(more.name) === low(s.name)) { aimSpell(s, more.slot, target); return; }
   const kept = keptSpell(myCombatant(d), s); if (kept) { aimSpell(s.sureAgain ? Object.assign({}, s, { sure: true }) : s, kept.slot, target); return; }
   const lvl = s.level || 0; if (!lvl) { aimSpell(s, 0, target); return; }
@@ -655,17 +677,18 @@ function castSpell(i, target) {
   onPick('slot', l => { closeOverlay(); aimSpell(s, +l, target); });
 }
 function aimSpell(s, slot, target) {
+  if (bending && bending.id === 'distant') s = Object.assign({}, s, { range: s.range <= 5 ? 30 : s.range * 2 });
   const d = latestData, me = myCombatant(d), m = d.mapState;
   if (s.aoeFt && s.me && m && m.cols && whereIs(d, me)) { pendingCast = { spell: s, slotLevel: slot }; placeAoECast(whereIs(d, me)); return; }
   if (s.aoeFt && m && m.cols && whereIs(d, me)) { pendingCast = { spell: s, slotLevel: slot }; moveSelecting = false; pvMapAuto = true; openTab('map'); return; }
   if (s.free) { finishCast(s, slot, {}); return; }
   if (!s.range && !s.aoeFt && s.kind !== 'attack' && s.kind !== 'save') { finishCast(s, slot, { targetId: me.id }, me); return; } // on yourself
-  const reach = (s.many || 1) + (s.more || 0) * Math.max(0, slot - (s.level || 0)), crowd = s.aoeFt ? 99 : reach; // no map up: name everyone the area catches
+  const reach = (s.many || 1) + (s.more || 0) * Math.max(0, slot - (s.level || 0)) + (bending && bending.id === 'twinned' && s.kind !== 'attack' ? 1 : 0), crowd = s.aoeFt ? 99 : reach; // no map up: name everyone the area catches
   if (target && crowd < 2) { finishCast(s, slot, { targetId: target.id }, target); return; }
   // Bless goes on friends and Hex on a foe, so those spells offer everyone, friends first
-  const who = s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me);
+  const who = s.foe ? foesOf(d, me).filter(c => c.type !== 'ally') : s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me);
   if (crowd > 1) { chooseMany({ title: esc(s.name), sub: s.aoeFt ? 'Who does it catch?' : 'Pick up to ' + reach + '.', who, from: me, range: s.aoeFt ? undefined : s.range || 60, max: crowd, picked: target, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id) }, null, ts.length) }); return; }
-  chooseTarget({ title: esc(s.name), sub: s.kind === 'heal' || s.kind === 'buff' ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, then: t => finishCast(s, slot, { targetId: t.id }, t) });
+  chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, then: t => finishCast(s, slot, { targetId: t.id }, t) });
 }
 window._pvCancelCast = () => { pendingCast = null; pvCastHover = null; closeOverlay(); if (latestData) renderRoot(latestData); };
 // Shape geometry mirror (sphere / cone / line — same math as the DM engine)
@@ -673,7 +696,7 @@ function pvShapeHits(spell, origin, aim, d) {
   const lenFt = spell.aoeFt || 0;
   const shape = spell.aoeShape || 'sphere';
   return (d.combatants || []).filter(c => {
-    if (c.hidden && c.type !== 'ally') return false;
+    if ((c.hidden || c.hp <= 0) && c.type !== 'ally') return false;
     const pos = (d.mapState.tokens || {})[c.id];
     if (!pos) return false;
     if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally')) return false; // the caster, or everyone on their side
@@ -789,11 +812,17 @@ function placeAoECast(center) {
   el('pv-cast-confirm').addEventListener('click', () => { pendingCast = null; pvCastHover = null; closeOverlay(); renderRoot(d); finishCast(cast.spell, cast.slotLevel, { center }); });
 }
 function finishCast(s, slotLevel, targeting, target, many) {
+  if (bending && bending.id === 'heightened' && !bending.hard) { // whose save is the hard one?
+    const d = latestData, at = whereIs(d, myCombatant(d)), foes = (targeting.center ? pvShapeHits(s, at, targeting.center, d) : (d.combatants || []).filter(c => (targeting.targetIds || [targeting.targetId]).includes(c.id))).filter(c => c.type !== 'ally' && c.hp > 0);
+    bending.hard = foes.length ? foes[0].id : 1;
+    if (foes.length > 1) { showOverlay(head(esc(s.name), 'Who has disadvantage on the save?') + foes.map(c => pick('data-hard="' + c.id + '"', '<span class="foe">' + esc(c.name) + '</span>', '')).join('')); onPick('hard', id => { bending.hard = parseFloat(id); finishCast(s, slotLevel, targeting, target, many); }); return; }
+  }
   const d = latestData, pc = myPC(d), me = myCombatant(d), up = Math.max(0, slotLevel - (s.level || 0));
-  let extra; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me.id, pcId: pc.id, spell: s, slotLevel, roll, damageRoll, extra }, targeting)); note('Casting ' + s.name + '…', 8000); };
+  const riders = target && s.kind === 'attack' && !s.sure ? ((me && me.buffs) || []).map(b => b.effects || {}).filter(e => e.extraDamageOnHit && !e.weapon && (!e.onlyVs || e.onlyVs === target.id)).map(e => ({ dice: e.extraDamageOnHit, type: e.extraDamageType || s.damageType, label: 'Extra from your spell' })) : [];
+  let extra, extraDice; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me.id, pcId: pc.id, spell: s, slotLevel, roll, damageRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined }, targeting)); bending = null; note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
     if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
-    amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '')), go: 'Cast it', send: v => send(roll, v), auto: () => send(roll, null) });
+    amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: riders.length ? [{ dice: dbl(s.dice), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { extraDice = more; send(roll, v); }, auto: () => send(roll, null) });
   };
   if (s.kind !== 'attack' || s.sure) { amount(null); return; }
   const ctx = target ? pvAttackContext(me, target, { name: s.name, range: s.range || 60 }) : { net: 0, notes: [] };
@@ -897,17 +926,19 @@ function showCheckPrompt(pk, who) {
   rollSheet({ title: forWho(who) + esc(pk.label), sub: 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
 }
 function showDamagePrompt(pd, who) {
-  amountSheet({ title: forWho(who) + (pd.crit ? 'Critical hit on ' : 'You hit ') + esc(pd.targetName), sub: 'Roll <b>' + esc(pd.dice) + '</b>' + (pd.damageType ? ' ' + esc(low(pd.damageType)) : '') + (pd.sneak ? ' and <b>' + esc(pd.sneak) + '</b> for Sneak Attack' : '') + ', then type the total.' + (pd.crit ? ' The dice are doubled already.' : ''),
-    go: 'Deal it', sticky: true, send: damage => answer('damageRoll', it => ({ damageId: it.id, damage }), damage + ' damage'), auto: inp => { inp.value = rollDice(pd.dice) + (pd.sneak ? rollDice(pd.sneak) : 0); buzz('hit'); } });
+  const riders = pd.riders || [], parts = [{ dice: pd.dice + (pd.sneak ? ' + ' + pd.sneak : ''), type: pd.damageType, label: pd.sneak ? 'With Sneak Attack' : '' }, ...riders];
+  amountSheet({ title: forWho(who) + (pd.crit ? 'Critical hit on ' : 'You hit ') + esc(pd.targetName), parts, sub: riders.length ? 'Roll each and type the totals.' + (pd.crit ? ' The dice are doubled already.' : '') : 'Roll <b>' + esc(pd.dice) + '</b>' + (pd.damageType ? ' ' + esc(low(pd.damageType)) : '') + (pd.sneak ? ' and <b>' + esc(pd.sneak) + '</b> for Sneak Attack' : '') + ', then type the total.' + (pd.crit ? ' The dice are doubled already.' : ''),
+    go: 'Deal it', sticky: true, send: (damage, extra) => answer('damageRoll', it => ({ damageId: it.id, damage, extra }), extra.reduce((a, b) => a + b, damage) + ' damage'), auto: inp => { inp.value = rollDice(pd.dice) + (pd.sneak ? rollDice(pd.sneak) : 0); buzz('hit'); } });
 }
 function showDeathPrompt(item, who) {
   rollSheet({ title: forWho(who) + 'Death save', sub: (tableMode ? '10 or more is good.' : 'You\'re dying. 10 or more is good. Only you and your DM see this.') + '</p><p class="sub">' + deathDots(who), go: 'Send it', sticky: true, send: roll => answer('deathSave', () => ({ roll }), '') });
 }
 const deathDots = c => 'Good ' + dots(c.deathSuccess || 0, 3, 'ok') + ' &nbsp; Bad ' + dots(c.deathFail || 0, 3, 'ko');
+const smiteDice = (ps, l) => (Math.min(5, 1 + l) + (ps.holy ? 1 : 0)) * (ps.crit ? 2 : 1) + 'd8';
 function showSmitePrompt(ps, who) {
-  showOverlay(head(forWho(who) + 'Divine Smite?', 'You hit ' + esc(ps.targetName) + (ps.crit ? ' with a critical, so smite dice double' : '') + '. Spend a slot for extra radiant damage?') +
-    (ps.slots || []).map(o => pick('data-smite="' + o.level + '"', '+' + Math.min(5, 1 + o.level) * (ps.crit ? 2 : 1) + 'd8 radiant', 'Level ' + o.level + ' slot', o.free + ' of ' + o.max + ' left', o.free <= 0)).join('') + '<button type="button" class="b wide" id="pv-pass">No, save it</button>', true);
-  onPick('smite', l => answer('smite', it => ({ smiteId: it.id, slotLevel: +l }), 'Smite!'));
+  showOverlay(head(forWho(who) + 'Divine Smite?', 'You hit ' + esc(ps.targetName) + (ps.crit ? ' with a critical, so smite dice double' : '') + '. Spend a slot for extra radiant damage?' + (ps.holy ? ' It\'s an unholy thing, so you roll one more die.' : '')) +
+    (ps.slots || []).map(o => pick('data-smite="' + o.level + '"', '+' + smiteDice(ps, o.level) + ' radiant', 'Level ' + o.level + ' slot', o.free + ' of ' + o.max + ' left', o.free <= 0)).join('') + '<button type="button" class="b wide" id="pv-pass">No, save it</button>', true);
+  onPick('smite', l => { const asked = openPrompt; amountSheet({ title: 'Divine Smite', sub: 'Roll <b>' + smiteDice(ps, +l) + '</b> radiant and type the total.', go: 'Smite', sticky: true, auto: inp => { inp.value = rollDice(smiteDice(ps, +l)); }, send: damage => answer('smite', it => ({ smiteId: it.id, slotLevel: +l, damage }), damage + ' radiant') }); openPrompt = asked; }); // still the same question
   el('pv-pass').addEventListener('click', () => answer('smite', it => ({ smiteId: it.id, accept: false })));
 }
 function showReactionPrompt(pr, who) {
@@ -1156,8 +1187,8 @@ function renderYou(d, pc) {
   const spells = (pc.spells || []).map((s, i) => ({ s, i })), slots = (pc.spellSlots || []).map((s, i) => ({ s, lv: i + 1 })).filter(x => x.s.max > 0);
   if (spells.length) h += '<div class="sec"><h3>Spells' + (n.spellDC ? '<span>Save ' + n.spellDC + ', attack ' + fmtMod(n.spellHit) + '</span>' : '') + '</h3>' +
     (slots.length ? '<div class="slots">' + slots.map(x => '<span>Level ' + x.lv + ' ' + dots(x.s.max - x.s.used, x.s.max) + '</span>').join('') + '</div>' : '') +
-    [...new Set(spells.map(x => x.s.level || 0))].sort((a, b) => a - b).map(l => '<p class="group">' + (l ? 'Level ' + l : 'Cantrips') + '</p><div class="rows">' + spells.filter(x => (x.s.level || 0) === l).map(({ s, i }) => '<div class="row"><button type="button" class="grow" onclick="_pvSpell(' + i + ')"><b>' + esc(s.name) + (s.cost === 'bonus' ? ' <span class="dim">bonus</span>' : '') + '</b><small>' + spellText(s) + '</small></button>' +
-      (turn && free(s.cost) && slotFor(pc, s) && !ON_A_HIT.test(s.name) ? '<button type="button" class="use" onclick="castNo(' + i + ')">Cast</button>' : '') + '</div>').join('') + '</div>').join('') + (d.combatActive || !LIST_LETTER[pc.cls] ? '' : btn('Change your spells', '_pvSpells()', 'wide')) + '</div>';
+    [...new Set(spells.map(x => x.s.level || 0))].sort((a, b) => a - b).map(l => '<p class="group">' + (l ? 'Level ' + l : 'Cantrips') + '</p><div class="rows">' + spells.filter(x => (x.s.level || 0) === l).map(({ s, i }) => '<div class="row"><button type="button" class="grow" onclick="_pvSpell(' + i + ')"><b>' + esc(s.name) + (s.cost === 'bonus' || s.cost === 'reaction' ? ' <span class="dim">' + s.cost + '</span>' : '') + '</b><small>' + spellText(s) + '</small></button>' +
+      ((s.cost === 'reaction' ? d.combatActive && me && !me.reactionUsed && me.hp > 0 : turn && free(s.cost)) && slotFor(pc, s) && !ON_A_HIT.test(s.name) ? '<button type="button" class="use" onclick="castNo(' + i + ')">Cast</button>' : '') + '</div>').join('') + '</div>').join('') + (d.combatActive || !LIST_LETTER[pc.cls] ? '' : btn('Change your spells', '_pvSpells()', 'wide')) + '</div>';
   else if (LIST_LETTER[pc.cls] && heroLimits(heroChoices(pc)).top && !d.combatActive) h += '<div class="sec"><h3>Spells</h3>' + btn('Pick your spells', '_pvSpells()', 'wide') + '</div>';
 
   if (limits(pc).length) h += '<div class="sec"><h3>Uses left</h3><div class="rows">' + limits(pc).map(p => '<button type="button" class="row" onclick="_pvPowerUse(\'' + p.key + '\')"><span class="grow"><b>' + esc(p.name) + '</b><small>' + backWhen(p) + '</small></span>' + (p.max === 99 ? '' : p.max <= 6 ? dots(p.left, p.max) : '<b>' + p.left + '<span class="dim"> of ' + p.max + '</span></b>') + '</button>').join('') + '</div></div>';
@@ -1208,7 +1239,7 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 // ── The fight: map, turn order, what happened ────────────────
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
-  const tip = !mine ? '' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  const tip = !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
   return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + btn('Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div></div>';
@@ -1313,7 +1344,8 @@ window._pvEquip = (id, on, sure) => {
 };
 function useItemReq(id) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), it = itemById(id); if (!it) return;
-  const send = targetId => { closeOverlay(); ask('useItem', { pcId: pc.id, itemId: id, targetId }); note('Drinking ' + it.name); };
+  const give = (targetId, heal) => { closeOverlay(); ask('useItem', { pcId: pc.id, itemId: id, targetId, heal }); note((targetId ? 'Giving ' : 'Drinking ') + it.name); }, dice = it.slot === 'potion' ? it.healDice || (it.buff ? '' : '2d4+2') : '';
+  const send = targetId => dice ? amountSheet({ title: esc(it.name), sub: 'Roll <b>' + esc(dice) + '</b> and type the total. That\'s how much it heals.', go: targetId ? 'Give it' : 'Drink it', auto: inp => { inp.value = rollDice(dice); }, send: v => give(targetId, v) }) : give(targetId);
   const here = me && d.combatActive && whereIs(d, me), near = here ? friendsOf(d).filter(c => c.id !== me.id && whereIs(d, c) && gapFt(here, whereIs(d, c)) <= 5) : [];
   if (it.slot !== 'potion' || !near.length) { send(); return; }
   showOverlay(head(esc(it.name), 'Who drinks it?') + pick('data-drink=""', 'You', 'Uses your bonus action') + near.map(c => pick('data-drink="' + c.id + '"', '<span class="ally">' + esc(c.name) + '</span>', 'Uses your action', c.hp <= 0 ? 'Down' : '')).join('') + btn('Cancel', CLOSE, 'wide'));
