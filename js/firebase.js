@@ -47,7 +47,19 @@ window.uploadToStorage = async (dataUrl, path) => {
 const picRef = id => doc(db, 'users', currentUid, 'data', 'pic-' + id);
 window.storePicture = async (id, url) => { if (!currentUid) throw new Error('Sign in first'); await setDoc(picRef(id), { url }); };
 window.loadPicture = async id => { if (!currentUid) throw new Error('Not signed in'); const s = await getDoc(picRef(id)); return s.exists() ? s.data().url : ''; };
-window.dropPicture = id => { if (currentUid) deleteDoc(picRef(id)).catch(() => {}); };
+window.dropPicture = id => { if (currentUid && !manyCampaigns) deleteDoc(picRef(id)).catch(() => {}); };
+// The campaigns that aren't on the table (campaigns.js). Without an answer in 12 seconds it counts as failed
+let manyCampaigns = false; // a saved map can be in two campaigns, so then its picture is kept
+const campRef = id => doc(db, 'users', currentUid, 'data', id ? 'camp-' + id : 'campaigns');
+const answered = p => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), 12000))]);
+const campIndex = async () => { const s = await answered(getDoc(campRef(''))), l = s.exists() && Array.isArray(s.data().list) ? s.data().list : []; if (l.length) manyCampaigns = true; return l; };
+window.campStore = {
+  ready: () => !!currentUid && cloudReady,
+  list: campIndex,
+  get: async id => { const s = await answered(getDoc(campRef(id))); return s.exists() ? s.data().state : null; },
+  put: async (m, state) => { const l = await campIndex(); await answered(setDoc(campRef(m.id), { state, name: m.name, savedAt: m.savedAt })); await answered(setDoc(campRef(''), { list: [m, ...l.filter(x => x.id !== m.id)] })); manyCampaigns = true; },
+  drop: async id => { const l = (await campIndex()).filter(x => x.id !== id); await answered(setDoc(campRef(''), { list: l })); deleteDoc(campRef(id)).catch(() => {}); return l; },
+};
 window.__db = db; window.__doc = doc; window.__onSnapshot = onSnapshot;
 
 let currentUid    = null;
@@ -186,6 +198,9 @@ function takeRemote() {
   if (!got || !cloudReady) return;
   if (got.writer === TAB_ID && (got.updatedAt || '') < lastSent) return; // our own older save coming back; the newer one follows
   const remote = got.state;
+  if (campaign && remote.campaign && remote.campaign.id !== campaign.id) { // another device opened another campaign
+    clearTable(); applyState(JSON.parse(JSON.stringify(remote))); rememberBase(remote); writePlayerView(); showToast((remote.campaign.name || 'Another campaign') + ' was opened on your other device', 'info', 8000); return;
+  }
   if (!changedParts(baseParts, campaignParts(remote)).length) return;
   const merged = mergeCampaign(baseParts, collectState(), remote);
   applyState(JSON.parse(JSON.stringify(merged.state)));
@@ -397,7 +412,7 @@ function askUnsent(mine) {
   const at = new Date(mine.savedAt), when = at.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
   popup('kept-modal', 440, 2950, '<h3>Bring back what you did offline?</h3><p class="mt-2">Last time the connection dropped, and your changes up to ' + esc(when) + ' stayed on this computer.</p><p class="mt-2">What you see behind this is the older version from the cloud.</p><div class="modal-btns"><button class="btn btn-gold" id="kept-yes">Bring it back</button><button class="btn btn-ghost" id="kept-no">Keep the older one</button></div>', () => {});
   const done = () => { localStorage.removeItem('dm_grimoire_kept'); shut('kept-modal'); };
-  document.getElementById('kept-yes').onclick = () => { applyState(JSON.parse(JSON.stringify(mine))); if (typeof storyBaseline === 'function') storyBaseline(); done(); window.cloudSaveNow(); showToast('It\'s all back', 'success'); };
+  document.getElementById('kept-yes').onclick = () => { done(); putBack(mine, '', () => showToast('It\'s all back', 'success')); };
   document.getElementById('kept-no').onclick = done;
 }
 function saveFailed(what, e, lane) {

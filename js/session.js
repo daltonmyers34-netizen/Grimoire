@@ -37,6 +37,7 @@ function collectState() {
     story: (typeof story !== 'undefined') ? story : null,
     handouts: handouts,
     tonight: tonight,
+    campaign: campaign,
     pvMessages: window.pvMessages || {},
     pvPartyMessage: window.pvPartyMessage || '',
     notes: {
@@ -77,6 +78,7 @@ function applyState(s) {
   if (typeof trades !== 'undefined') { trades = s.trades || []; if (typeof renderTradeInbox === 'function') renderTradeInbox(); }
   if (s.quests && typeof quests !== 'undefined') { quests = s.quests; if (typeof renderQuests === 'function') renderQuests(); }
   if (s.partyNotes !== undefined && typeof partyNotes !== 'undefined') { partyNotes = s.partyNotes; var gn = document.getElementById('party-notes'); if (gn && document.activeElement !== gn) gn.value = s.partyNotes; }
+  if (s.campaign) campaign = s.campaign;
   handouts = s.handouts || []; renderHandouts();
   tonight = s.tonight && Array.isArray(s.tonight.list) ? s.tonight : { at: 0, list: [] };
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
@@ -117,11 +119,7 @@ function loadNamedSession(name) {
   var sessions = getSessions();
   var s = sessions.find(function(s) { return s.name === name; });
   if (!s) { showToast('Session not found', 'danger'); return; }
-  applyState(s);
-  localStorage.setItem(SESSION_KEY, JSON.stringify(s));
-  if (window.cloudSaveNow) window.cloudSaveNow();
-  showToast('Loaded "' + name + '"', 'success');
-  closeSessionsModal();
+  putBack(s, name, function() { showToast('"' + name + '" is open', 'success'); });
 }
 
 function deleteNamedSession(name) {
@@ -151,17 +149,8 @@ function importSession(file) {
     try {
       var s = JSON.parse(e.target.result);
       if (!s.version) throw new Error('Not a valid session file');
-      applyState(s);
-      if (s.name) {
-        var sessions = getSessions();
-        var idx = sessions.findIndex(function(x) { return x.name === s.name; });
-        if (idx >= 0) sessions[idx] = s; else sessions.unshift(s);
-        localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
-      }
-      localStorage.setItem(SESSION_KEY, JSON.stringify(s));
-      if (window.cloudSaveNow) window.cloudSaveNow();
-      showToast('Opened ' + (s.name || 'the file'), 'success');
-      closeSessionsModal();
+      var file = s.name && s.name !== 'grimoire-export' ? s.name : '', go = function() { putBack(s, file, function() { showToast('The file is open', 'success'); }); };
+      if (!sameCampaign(s)) go(); else askSure('Go back to what\'s in this file? It\'s from ' + new Date(s.savedAt).toLocaleDateString([], { day: 'numeric', month: 'long' }) + ', and it replaces what\'s on screen now.', 'Open it', function() { saveNamedSession('Before opening a file ' + new Date().toLocaleString()); go(); });
     } catch(err) { showToast('Import failed: ' + err.message, 'danger'); }
   };
   reader.readAsText(file);
@@ -192,18 +181,17 @@ function renderSessionsList() {
       '<button class="btn btn-ghost btn-sm" onclick="loadCopy(' + i + ')">Open</button><button class="btn btn-ghost btn-sm" onclick="deleteCopy(' + i + ')">Delete</button></div>';
   }).join('');
 }
-function loadCopy(i) { var s = getSessions()[i]; if (s && isSure('Open "' + s.name + '"? It replaces what\'s on screen now.', 'Open it', function() { loadCopy(i); })) loadNamedSession(s.name); }
+function loadCopy(i) { var s = getSessions()[i]; if (s && isSure('Open "' + s.name + '"? ' + (sameCampaign(s) ? 'It replaces what\'s on screen now.' : 'It\'s another campaign, so the one you have open is put away first.'), 'Open it', function() { loadCopy(i); })) loadNamedSession(s.name); }
 function deleteCopy(i) { var s = getSessions()[i]; if (s && isSure('Delete the copy "' + s.name + '"?', 'Delete', function() { deleteCopy(i); })) deleteNamedSession(s.name); }
 
 
 // ============================================================
 // NEW CAMPAIGN — wipe the slate, keep library assets
 // ============================================================
-function newCampaign() {
-  if (!isSure('Start a new campaign?\n\nIt clears the party, the fight, people, places, quests, loot, XP, notes and the map.\n\nSaved copies, saved fights and saved maps stay. To come back to this campaign later, cancel and keep a copy first (Menu, Saves).', 'Start a new one', function() { newCampaign(); })) return;
-
-  window.__campaignReset = true; // tells the save guard this emptiness is deliberate
-
+// An empty table. Saved maps, saved fights and the spellbook stay: they belong to the DM, not to one campaign
+function clearTable() {
+  document.querySelectorAll('.modal-overlay.show').forEach(function(m) { m.classList.remove('show'); });
+  undoStack.length = 0; renderUndo(); leaving = null; counterAsk = null; dmHolds = 0; entrance = null; mistLeft = false; openRow = null; try { sessionStorage.removeItem('dm_asking'); } catch(e) {}
   // Combat
   combatants = []; currentTurn = -1; round = 0; combatActive = false;
   if (typeof stopTurnTimer === 'function') try { stopTurnTimer(); } catch(e) {}
@@ -229,7 +217,7 @@ function newCampaign() {
   if (typeof stage !== 'undefined') stage = defaultStage();
   if (typeof story !== 'undefined') { story = defaultStory(); telling = null; voyage = _onward = null; storyBaseline(); renderStory(); }
   window.saveQueue = [];
-  ['pendingSave','pendingCheck','pendingDamage','pendingReaction','pendingSmite','lastActionResult','lastRejection'].forEach(function(k) { window[k] = null; });
+  ['pendingSave','pendingCheck','pendingDamage','pendingReaction','pendingSmite','restAsk','initAsk','lastActionResult','lastRejection'].forEach(function(k) { window[k] = null; });
   var gn = document.getElementById('party-notes'); if (gn) gn.value = '';
   window.pvMessages = {}; window.pvPartyMessage = '';
   if (typeof mapState !== 'undefined' && typeof defaultMapState === 'function') mapState = defaultMapState();
@@ -245,15 +233,8 @@ function newCampaign() {
   ['renderCombatants','renderParty','renderNPCs','renderLocations','renderXP','updateWorldDisplay','renderWeather','renderSavedEncounters','renderPartyInventory','renderMap','renderSavedMaps','renderQuests','renderCombatLog','renderDirector'].forEach(function(fn) {
     try { if (typeof window[fn] === 'function') window[fn](); } catch(e) {}
   });
-
-  // Persist the fresh slate locally and to the cloud IMMEDIATELY —
-  // the debounced save can be lost if the page is refreshed right away
-  try { localStorage.setItem(SESSION_KEY, JSON.stringify(collectState())); } catch(e) {}
-  if (window.cloudSaveNow) window.cloudSaveNow();
-  else if (window.cloudSave) window.cloudSave();
-  closeSessionsModal();
-  showToast('New campaign started', 'success');
 }
+function newCampaign() { closeSessionsModal(); openCampaigns(); }
 
 // Auto-save every 60 seconds (silent — no toast)
 setInterval(function() {
@@ -274,7 +255,7 @@ async function renderCloudBackups() {
   window.__cloudBackups = list;
   box.innerHTML = list.map(function(b, i) {
     var st = b.state || {};
-    return '<div class="backup-row"><div><strong>' + esc(b.label || 'Backup') + '</strong><span>' +
+    return '<div class="backup-row"><div><strong>' + esc((st.campaign || {}).name || b.label || 'Backup') + '</strong><span>' +
       esc(new Date(b.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) + '. ' +
       (st.party || []).length + ' heroes, ' + (st.quests || []).length + ' quests</span></div>' +
       '<button class="btn btn-ghost btn-sm" onclick="restoreCloudBackup(' + i + ')">Restore</button></div>';
@@ -283,9 +264,8 @@ async function renderCloudBackups() {
 function restoreCloudBackup(i) {
   var b = (window.__cloudBackups || [])[i];
   if (!b || !b.state) return;
-  if (!isSure('Replace the current campaign with this backup?\n\nThe current one is saved first as "Before restore" in your sessions.', 'Replace it', function() { restoreCloudBackup(i); })) return;
-  saveNamedSession('Before restore ' + new Date().toLocaleString());
-  applyState(b.state);
-  if (window.cloudSaveNow) window.cloudSaveNow();
-  showToast('Backup restored', 'success');
+  var same = sameCampaign(b.state);
+  if (!isSure(same ? 'Go back to this backup?\n\nWhat\'s on screen now is kept first, as a copy called "Before restore".' : 'Open this backup?\n\nIt\'s another campaign, so the one you have open is put away first.', same ? 'Go back to it' : 'Open it', function() { restoreCloudBackup(i); })) return;
+  if (same) saveNamedSession('Before restore ' + new Date().toLocaleString());
+  putBack(b.state, '', function() { showToast('The backup is open', 'success'); });
 }

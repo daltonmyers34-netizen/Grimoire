@@ -25,6 +25,7 @@
     <button class="btn btn-ghost btn-sm" id="menu-btn" onclick="togglePop('menu-pop')" aria-expanded="false">Menu</button>
 
     <div class="pop" id="menu-pop" hidden>
+      <button class="item" onclick="openCampaigns()">Campaigns<small id="camp-now">Start a new one, or open another</small></button>
       <button class="item" onclick="openPlayerView()">Invite players<small>The link for their phones</small></button>
       <button class="item" onclick="openTV()">Open the 3D table<small>In its own window, for the TV</small></button>
       <button class="item" onclick="openSomebody()">Make somebody up<small>A person with a want and a secret, on the spot</small></button>
@@ -619,14 +620,14 @@
 <div id="sessions-modal" class="modal-overlay" onclick="if(event.target===this)closeSessionsModal()">
   <div class="modal" style="width:520px;">
     <h3>Saves and backups</h3>
-    <p class="note" style="margin-bottom:12px;">Everything saves by itself. Keep a copy here before a big session, or to run a second campaign.</p>
+    <p class="note" style="margin-bottom:12px;">Everything saves by itself. Keep a copy here before a big session, so you can go back to it.</p>
     <div class="fold-row"><input id="session-name-input" aria-label="Name for this copy" placeholder="Name this copy" onkeydown="if(event.key==='Enter')saveCopy()"><button class="btn btn-gold" onclick="saveCopy()">Keep a copy</button></div>
     <div id="sessions-list" class="mt-3"></div>
     <details class="backup-box"><summary>Automatic backups</summary><div id="cloud-backups"></div></details>
     <div class="modal-btns" style="border-top:1px solid var(--line);padding-top:16px;">
       <button class="btn btn-ghost" onclick="exportSession()">Download as a file</button>
       <label class="btn btn-ghost">Open a file<input type="file" accept=".json" hidden onchange="if(this.files[0])importSession(this.files[0]);this.value=''"></label>
-      <button class="btn btn-ghost" onclick="newCampaign()">New campaign</button>
+      <button class="btn btn-ghost" onclick="newCampaign()">Campaigns</button>
       <span class="grow"></span><button class="btn btn-gold" onclick="closeSessionsModal()">Done</button>
     </div>
   </div>
@@ -679,6 +680,7 @@
 <script src="js/world.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/session.js"></script>
+<script src="js/campaigns.js"></script>
 <script src="js/gorge2d.js"></script>
 <script src="js/walls.js"></script>
 <script src="js/says.js"></script>

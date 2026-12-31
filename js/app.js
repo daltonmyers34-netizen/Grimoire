@@ -155,6 +155,7 @@ function buildNav() {
 function togglePop(id, open) {
   const el = document.getElementById(id), show = open === undefined ? el.hidden : open;
   closePops();
+  if (id === 'menu-pop') document.getElementById('camp-now').textContent = campaign ? 'Now open: ' + campaign.name : 'Start a new one, or open another';
   el.hidden = !show;
   const btn = document.querySelector('[onclick*="' + id + '"]'); if (btn) btn.setAttribute('aria-expanded', show);
 }
