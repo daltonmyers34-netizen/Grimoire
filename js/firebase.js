@@ -294,7 +294,7 @@ function buildPlayerView(state) {
     pendingSaves: (window.saveQueue || []).slice(),
     pendingCheck: window.pendingCheck || null,
     pendingInit: window.initAsk || null,
-    pendingCounter: publicCounter(),
+    pendingCounter: publicCounter(), dmHolds: dmHolds,
     pendingLeave: leaving,
     pendingRest: window.restAsk || null,
     pendingDamage: window.pendingDamage || null,

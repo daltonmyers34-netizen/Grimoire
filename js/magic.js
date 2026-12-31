@@ -265,7 +265,7 @@ function mayBeCountered(c, name, level, go, stop) {
   var foes = c.type !== 'ally' ? [] : combatants.filter(function(x) { if (x.type !== 'enemy' || !canCounter(x, c)) return false; var a = foeCounter(x); return a && !spentWhy(x, a); });
   if (!heroes.length && !foes.length) return false;
   counterAsk = { id: uniqueId(), casterId: c.id, caster: c.name, spell: name, level: level, heroes: heroes.map(function(x) { return { id: x.id, name: x.name }; }), foes: foes.map(function(x) { return x.id; }), go: go, stop: stop };
-  drawCounter(); if (window.cloudSaveNow) window.cloudSaveNow(); return true;
+  if (foes.length) dmHolds = c.id; drawCounter(); if (window.cloudSaveNow) window.cloudSaveNow(); return true;
 }
 function foeCounter(x) { return monsterSpells(x).find(function(a) { return a.name === 'Counterspell'; }); }
 function publicCounter() { return counterAsk && counterAsk.heroes.length ? { id: counterAsk.id, caster: counterAsk.caster, spell: counterAsk.spell, heroes: counterAsk.heroes } : null; }
@@ -275,9 +275,9 @@ function drawCounter() {
     (foe ? K.foes : K.heroes.map(function(h) { return h.id; })).map(function(i) { var x = byId(i), pc = heroOf(x); return (pc ? counterSlots(pc) : [3]).map(function(l) { return '<button class="pick-row" onclick="counterWith(' + i + ',' + l + ')"><b>' + esc(x.name) + ' counters it</b><span>' + (pc ? 'Level ' + l + ' slot' + (l < K.level ? ', and a roll' : '') : slotsLeft(x, 3) + ' slots left for it' + (K.level > 3 ? ', and it has to roll' : '')) + '</span></button>'; }).join(''); }).join('') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="counterPass()">' + (foe ? 'Let them cast' : 'Go on without') + '</button></div>', function() {});
 }
-function counterPass() { var K = counterAsk; counterAsk = null; shut('counter-modal'); if (K) K.go(); }
+function counterPass() { var K = counterAsk; counterAsk = null; dmHolds = 0; shut('counter-modal'); if (K) K.go(); }
 function counterWith(id, slot) {
-  var K = counterAsk, x = byId(id), c = K && byId(K.casterId), pc = x && heroOf(x); if (!K || !x || !c) return; counterAsk = null; shut('counter-modal');
+  var K = counterAsk, x = byId(id), c = K && byId(K.casterId), pc = x && heroOf(x); if (!K || !x || !c) return; counterAsk = null; dmHolds = 0; shut('counter-modal');
   snapshotBeforeAction(x.name + "'s Counterspell"); x.reactionUsed = true;
   if (pc) { slot = burnLowestSlot(pc, slot); savePartyStorage(); } else { var a = foeCounter(x); slot = 3; if (a) markUsed(x, a); }
   var mod = pc ? hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int')) : Math.floor(((statsFor(x).ab || [])[AB_KEYS.indexOf((statsFor(x).cast || {}).ability)] - 10) / 2) || 0;

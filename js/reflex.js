@@ -13,10 +13,11 @@ function foeAnswers(by, t, a, roll, total, go) {
   if (n && total >= ac && total < ac + n) list.push({ name: 'Parry', n: n, text: signed(n) + ' AC against this one attack' });
   if (sh && !spentWhy(t, sh) && total >= ac && total < ac + 5) list.push({ name: 'Shield', n: 5, a: sh, text: '+5 AC until its next turn. ' + (sh.slot ? slotsLeft(t, sh.slot) + ' slots of that level left' : 'It can do this any time') });
   if (!list.length) return false;
+  if (by.type === 'ally') holdOnFor(by.id);
   popup('answer-modal', 420, 2750, '<h3>' + esc(t.name) + ' is about to be hit</h3><p class="note" style="margin-bottom:14px;">' + esc(by.name) + '\'s ' + total + ' beats AC ' + ac + '. ' + esc(t.name) + ' can still make it miss with its reaction.</p>' +
     list.map(function(o, i) { return '<button class="pick-row" data-answer="' + i + '"><b>' + o.name + '</b><span>' + esc(o.text) + '</span></button>'; }).join('') + '<div class="modal-btns"><button class="btn btn-gold" data-answer="no">Take the hit</button></div>', function() {});
   document.querySelectorAll('#answer-modal [data-answer]').forEach(function(b) { b.onclick = function() {
-    var o = list[+b.dataset.answer]; shut('answer-modal'); if (!o) return go(false);
+    var o = list[+b.dataset.answer]; shut('answer-modal'); dmHolds = 0; if (!o) return go(false);
     _parry = { id: t.id, n: o.n }; try { go(true); } finally { _parry = null; }
     t = byId(t.id); if (!t) return; t.reactionUsed = true; if (o.a) { markUsed(t, o.a); sufferCondition(t, 'Shielded', {}); }
     logCombat(t.name + (o.a ? ' cast Shield' : ' parried'), 'info'); if (window.lastActionResult) (window.lastActionResult.notes = window.lastActionResult.notes || []).push(t.name + (o.a ? ' cast Shield' : ' parried it'));

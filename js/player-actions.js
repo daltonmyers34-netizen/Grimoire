@@ -967,7 +967,7 @@ function undoLastAction() {
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
   party = s.party; battlefieldLoot = s.loot; if (s.stash) { partyInventory = s.stash; renderPartyInventory(); } pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;
   if (typeof stage !== 'undefined' && s.stage) { stage = s.stage; if (typeof renderDirector === 'function') renderDirector(); }
-  ['lastActionResult', 'pendingSave', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite'].forEach(function(k) { window[k] = null; });
+  ['lastActionResult', 'pendingSave', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite'].forEach(function(k) { window[k] = null; }); dmHolds = 0; ['answer-modal', 'fair-modal'].forEach(shut);
   window.saveQueue = []; if (typeof _stageFoes !== 'undefined') _stageFoes = {};
   ['save-wait-bar', 'damage-wait-bar', 'check-wait-bar', 'death-wait-bar', 'dm-roll-modal'].forEach(function(id) { var el = document.getElementById(id); if (el) el.remove(); });
   _rollGroups = {};
@@ -1550,6 +1550,7 @@ function processPlayerCombatAction(req) {
   var attacker = combatants.find(function(x) { return x.id === req.combatantId; });
   var target = combatants.find(function(x) { return x.id === req.targetId; });
   if (!attacker || attacker.type !== 'ally') return;
+  if (dmHolds === attacker.id) { rejectPlayer(attacker, 'Your DM is still deciding on the last one'); return; }
   if (!requireTurn(attacker)) return;
   // Never trust the numbers a phone sends: use the DM's own copy of that attack
   var a = trustedAction(attacker, (req.action || {}).name);
@@ -2538,6 +2539,7 @@ function processCastSpell(req) {
     if (onSheet[k] !== undefined && onSheet[k] !== null && onSheet[k] !== '') spell[k] = onSheet[k];
   });
   spell = castReady(pc, spell); if (spell.choose) { spell = wayOf(spell, String(req.choice || '')); if (!spell.choice) spell = wayOf(spell, spell.choose[0].id); }
+  if (!req.dm && !req.answered && !req.fair && !req.waited && dmHolds === caster.id) { rejectPlayer(caster, 'Your DM is still deciding on the last one'); return; }
   if (!req.dm && spellCost(spell) !== 'reaction' && !requireTurn(caster)) return;
   var can = combatantCanAct(caster);
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }

@@ -3,6 +3,8 @@
 // Actions, bonus actions, movement, reactions, recharge and turn order are counted, and
 // anything the rules don't allow asks first. A yes always goes through: the DM decides.
 // ============================================================
+var dmHolds = 0; // whose move waits for the DM's answer: their phone says so
+function holdOnFor(id) { dmHolds = id; if (window.cloudSaveNow) window.cloudSaveNow(); }
 var _fairFree = ''; // "Don't ask again this turn", for one creature
 function fairNow(c) { return round + ':' + ((combatants[currentTurn] || {}).id || 0) + ':' + c.id; }
 function toggleStrictCombat() {
@@ -64,7 +66,7 @@ function noteSpell(c, name, level, cost) { var tu = ensureTurnUsed(c); if (cost 
 // `player`: a player asked for it, so the DM allows it or not
 function askFair(c, broken, go, no, player) {
   if (!strictCombat || !broken.length || _fairFree === fairNow(c)) return go();
-  var done = function(f) { shut('fair-modal'); if (f) f(); };
+  var done = function(f) { shut('fair-modal'); if (player) dmHolds = 0; if (f) f(); }; if (player) holdOnFor(c.id);
   popup('fair-modal', 420, 3200, '<h3>' + (player ? 'Allow it?' : 'Are you sure?') + '</h3>' + broken.map(function(t) { return '<p class="mt-2">' + esc(t) + '</p>'; }).join('') +
     '<div class="modal-btns"><button class="btn btn-gold" id="fair-yes">' + (player ? 'Allow it' : 'Do it anyway') + '</button><button class="btn btn-ghost" id="fair-no">' + (player ? 'Not this time' : 'Cancel') + '</button>' +
     (combatActive && !player ? '<button class="btn btn-ghost" style="flex:1 0 100%;" id="fair-all">Yes to everything ' + esc(c.name) + ' does this turn</button>' : '') + '</div>', function() { done(no); });

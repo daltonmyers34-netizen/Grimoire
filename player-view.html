@@ -1346,7 +1346,7 @@ function renderTop(d, pc) {
   if (tableMode || !pc) { top.innerHTML = ''; return; }
   const { c, hp, max } = health(d, pc);
   top.innerHTML = '<button type="button" class="who" onclick="_pvMenu()" aria-label="' + esc(pc.name) + ', menu">' + face(pc, 46) + '<span class="grow"><span class="name" style="display:block;">' + esc(pc.name) + '</span><span class="hp"><span><b>' + hp + '</b> of ' + max + ' HP' + (c && c.tempHp > 0 ? ' <span class="ally">+' + c.tempHp + '</span>' : '') + '</span>' + bar(hp, max) + '</span></span><span class="ac"><b>' + nums(pc).ac + '</b>AC</span><span class="more">Menu</span></button>' +
-    tags(c) + turnBar(d);
+    tags(c) + turnBar(d) + (d.dmHolds && (d.dmHolds === (myCombatant(d) || {}).id || myUnits(d).some(u => u.id === d.dmHolds)) ? '<div class="hold" role="status">Hold on, your DM is deciding</div>' : '');
 }
 function turnBar(d) {
   const me = myCombatant(d), all = d.combatants || []; if (!d.combatActive || !me) return '';
