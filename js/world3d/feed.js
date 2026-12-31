@@ -1,12 +1,13 @@
 // Where the TV gets its news. The DM's own window is fastest (same laptop, no
 // internet). Without it, the shared player snapshot in Firestore is used.
+const tellOf = (d, t) => { if (!t || !t.hand) return t || null; const h = (d.handouts || []).find(x => x.id === t.hand); return h ? { id: t.id, paper: true, title: h.title, text: h.text, pic: h.pic } : null; };
 export function snapFromView(d) {
   const st = d.stage || {}, party = d.party || [], cur = (d.combatants || [])[d.currentTurn];
   const creatures = (d.combatants || []).map(c => {
     const pc = c.type === 'ally' ? party.find(p => p.name === c.name) : null, w = pc && (pc.weapon || ((pc.inventory || []).find(i => i.equipped && (i.type === 'weapon' || i.damage || i.dice)) || {}).name || ((pc.actions || [])[0] || {}).name);
     return { id: c.id, name: String(c.name), type: c.type, hero: !!pc, hp: +c.hp || 0, maxHp: +c.maxHp || 1, tempHp: c.tempHp || 0, conditions: (c.conditions || []).map(String), concentrating: !!c.concentrating, isDead: !!c.isDead, deathSuccess: c.deathSuccess || 0, deathFail: c.deathFail || 0, creatureType: c.creatureType || '', look: c.look || '', cls: pc ? pc.cls || pc.class || '' : '', race: pc ? pc.race || '' : '', weapon: w || '', portrait: pc ? pc.portrait || '' : '', avatar: (pc && pc.avatar) || null };
   });
-  return { scene: st.scene || null, camera: st.camera || 'auto', enter: st.enter || null, tell: st.tell || null, map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
+  return { scene: st.scene || null, camera: st.camera || 'auto', enter: st.enter || null, tell: tellOf(d, st.tell), map: d.mapState || null, creatures, active: !!d.combatActive, round: d.currentRound || 1, turnId: cur ? cur.id : null, feed: d.actionFeed || null };
 }
 export function listen({ uid, onView, onState }) {
   let local = 0, chan = null, cloud = false;

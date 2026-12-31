@@ -930,7 +930,7 @@ function syncPrompts(d) {
   next.show(next.item, next.who);
   openPrompt = next;
 }
-setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) syncPrompts(latestData); }, 3000);
+setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); newHands(latestData); } }, 3000);
 const forWho = who => tableMode ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
@@ -1304,6 +1304,8 @@ function renderParty(d, pc) {
   const open = (d.quests || []).filter(q => q.status === 'active'), done = (d.quests || []).filter(q => q.status === 'resolved'), stash = d.partyInventory || [];
   let h = heroesHTML(d);
   h += '<div class="sec"><h3>Quests</h3>' + (open.map(q => '<div class="row"><span class="grow"><b>' + esc(q.title) + '</b>' + (q.giver ? '<small>From ' + esc(q.giver) + '</small>' : '') + (q.notes ? '<span class="msg" style="display:block;margin-top:3px;">' + esc(q.notes) + '</span>' : '') + '</span></div>').join('') || '<p class="empty">Nothing to do yet.</p>') + (done.length ? '<p class="dim" style="margin-top:8px;">Done: ' + esc(done.map(q => q.title).join(', ')) + '</p>' : '') + '</div>';
+  const hands = myHands(d);
+  if (hands.length) h += '<div class="sec"><h3>Handouts</h3><div class="rows">' + hands.map(x => '<button type="button" class="row" onclick="_pvHand(' + x.id + ')"><span class="grow"><b>' + esc(x.title) + '</b></span></button>').join('') + '</div></div>';
   if (d.recap) h += '<div class="sec"><h3>Last time</h3><p class="msg tale">' + esc(d.recap.text) + '</p></div>';
   if (d.worldMap) h += '<div class="sec"><h3>' + esc(d.worldMap.name || 'The world') + '<span>Tap to look closer</span></h3><div class="world small" onclick="_pvWorld()"><img alt="Map of the world" src="' + esc(worldPicture(d.worldMap)) + '">' + worldPins(d.worldMap) + '</div></div>';
   h += '<div class="sec"><h3>Shared stash</h3>' + (stash.length > 7 ? '<input id="pv-stash-search" type="search" value="' + esc(stashQuery) + '" oninput="_pvStashSearch(this.value)" placeholder="Search" aria-label="Search the stash" style="margin-bottom:6px;">' : '') +
@@ -1311,6 +1313,18 @@ function renderParty(d, pc) {
   h += '<div class="sec"><h3>Group notes<span id="pv-notes-state">Everyone can write here</span></h3><textarea id="pv-party-notes" rows="4" aria-label="Group notes" placeholder="Plans, clues, who owes who gold">' + esc(d.partyNotes) + '</textarea></div>';
   h += '<div class="sec"><h3>Your journal<span id="pv-journal-state">You and your DM</span></h3><textarea id="pv-journal" rows="7" aria-label="Your journal">' + esc(pc.journal) + '</textarea></div>';
   return h;
+}
+// What the DM handed over: a letter, a poster, a map. It opens by itself the first time
+const myHands = d => (d.handouts || []).filter(h => h.to === 'all' || (!tableMode && (h.to || []).some(id => String(id) === String(selectedPcId))));
+window._pvHand = id => {
+  const h = myHands(latestData).find(x => x.id === id); if (!h) return;
+  showOverlay('<h2 class="name" style="margin-bottom:12px;">' + esc(h.title) + '</h2>' + (h.pic ? '<img class="hand-pic" alt="' + esc(h.title) + '" src="' + esc(h.pic) + '">' : '') +
+    (h.text ? '<div class="paper msg">' + esc(h.text) + '</div>' : '') + btn('Close', CLOSE, 'wide'));
+};
+function newHands(d) {
+  if ((!selectedPcId && !tableMode) || document.querySelector('.pv-overlay')) return;
+  const all = myHands(d), seen = (store.get('hands') || '').split(','), fresh = all.filter(h => !seen.includes(h.id + ':' + h.at));
+  if (!fresh.length) return; store.set('hands', all.map(h => h.id + ':' + h.at).join(',')); buzz('turn'); window._pvHand(fresh[0].id);
 }
 // The world, big enough to read. Drag to look around, tap a place to see what you know of it
 let worldK = 2.4;
@@ -1667,7 +1681,7 @@ if (dmUid) {
       lastFeedId = d.actionFeed.id; sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh && selectedPcId) showActionResult(d.actionFeed);
     }
-    if (!refused) syncPrompts(d);
+    if (!refused) { syncPrompts(d); newHands(d); }
     offline(false);
   }, err => { console.error('Snapshot error:', err); offline(true); setTimeout(listen, 4000); });
   listen();

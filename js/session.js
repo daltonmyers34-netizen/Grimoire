@@ -35,6 +35,7 @@ function collectState() {
     partyInventory: partyInventory || [],
     stage: (typeof stage !== 'undefined') ? stage : null,
     story: (typeof story !== 'undefined') ? story : null,
+    handouts: handouts,
     pvMessages: window.pvMessages || {},
     pvPartyMessage: window.pvPartyMessage || '',
     notes: {
@@ -71,6 +72,7 @@ function applyState(s) {
   if (typeof trades !== 'undefined') { trades = s.trades || []; if (typeof renderTradeInbox === 'function') renderTradeInbox(); }
   if (s.quests && typeof quests !== 'undefined') { quests = s.quests; if (typeof renderQuests === 'function') renderQuests(); }
   if (s.partyNotes !== undefined && typeof partyNotes !== 'undefined') { partyNotes = s.partyNotes; var gn = document.getElementById('party-notes'); if (gn && document.activeElement !== gn) gn.value = s.partyNotes; }
+  handouts = s.handouts || []; renderHandouts();
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
   if (s.pvPartyMessage !== undefined) { window.pvPartyMessage = s.pvPartyMessage; }
   if (typeof stage !== 'undefined') { stage = migrateStage(s.stage); if (typeof renderMap === 'function') renderMap(); if (typeof renderDirector === 'function') renderDirector(); }
@@ -213,6 +215,7 @@ function newCampaign() {
   worldTotalHours = 6; worldSeason = 0;
   savedEncounters = [];
   quests = [];
+  handouts = []; handPics = {}; renderHandouts();
   battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null;
   worldMap = { image: null, name: '' };
   if (typeof stage !== 'undefined') stage = defaultStage();

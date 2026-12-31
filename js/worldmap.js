@@ -89,11 +89,9 @@ function pinBattle(id) {
 
 // ── The picture ──────────────────────────────────────────────
 function uploadWorldMapImage(file) {
-  compressMapImage(file, function(dataUrl) {
-    showToast('Uploading the picture', 'info');
-    var apply = function(src) { worldMap.image = src; delete worldMap.seed; syncMapState(); renderWorldMapTab(); showToast('That\'s your world map now', 'success'); };
-    if (window.uploadToStorage) window.uploadToStorage(dataUrl, 'maps/world-' + Date.now() + '.jpg').then(function(url) { apply(url || dataUrl); }); else apply(dataUrl);
-  }, 2400);
+  keepPicture(file, 2400, 220000, 'maps/world-' + Date.now() + '.jpg', function(src) {
+    worldMap.image = src; delete worldMap.seed; syncMapState(); renderWorldMapTab(); showToast('That\'s your world map now', 'success');
+  });
 }
 function generateWorldMap() {
   if ((worldMap.image || worldMap.edited) && !confirm('Draw a new world? The map you have now, and the places on it, will be gone.')) return;

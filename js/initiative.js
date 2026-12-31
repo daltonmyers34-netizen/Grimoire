@@ -248,7 +248,7 @@ function startCombat() {
     if (c.type !== 'enemy' || c.hp > 0) return true;
     delete mapState.tokens[c.id]; return false;
   });
-  openRow = null;
+  openRow = null; telling = null;
   combatActive = true;
   round = 1;
   currentTurn = 0;

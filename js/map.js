@@ -71,20 +71,9 @@ function mapBgImage(m) {
 }
 
 function uploadBattleMapImage(file) {
-  compressMapImage(file, function(dataUrl, kb) {
-    showToast('Uploading the picture', 'info');
-    var apply = function(src, viaCloud) {
-      mapState.bgImage = src;
-      renderMap();
-      syncMapState();
-      showToast('That\'s your battle map now', 'success');
-    };
-    if (window.uploadToStorage) {
-      window.uploadToStorage(dataUrl, 'maps/battle-' + Date.now() + '.jpg').then(function(url) {
-        apply(url || dataUrl, !!url);
-      });
-    } else apply(dataUrl, false);
-  }, 2000); // Storage path can afford higher resolution
+  keepPicture(file, 2000, 340000, 'maps/battle-' + Date.now() + '.jpg', function(src) {
+    mapState.bgImage = src; renderMap(); syncMapState(); showToast('That\'s your battle map now', 'success');
+  });
 }
 
 function clearBattleMapImage() {
@@ -93,23 +82,28 @@ function clearBattleMapImage() {
   syncMapState();
 }
 
-function compressMapImage(file, cb, maxDimOverride) {
-  var reader = new FileReader();
-  reader.onload = function(e) {
-    var img = new Image();
-    img.onload = function() {
-      var maxDim = maxDimOverride || 1400;
-      var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-      var cv = document.createElement('canvas');
-      cv.width = Math.round(img.width * scale);
-      cv.height = Math.round(img.height * scale);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      var dataUrl = cv.toDataURL('image/jpeg', 0.72);
-      cb(dataUrl, Math.round(dataUrl.length * 0.75 / 1024));
-    };
-    img.src = e.target.result;
+// A photo as a small enough JPEG. room: how many letters it may take (the campaign has to stay under 1 MB)
+function shrinkPicture(file, maxDim, room, cb) {
+  var link = URL.createObjectURL(file), img = new Image();
+  img.onload = function() {
+    var url, dim = maxDim, q = 0.8, cv = document.createElement('canvas');
+    for (var i = 0; i < 14; i++) {
+      var k = Math.min(1, dim / Math.max(img.width, img.height)); cv.width = Math.max(1, Math.round(img.width * k)); cv.height = Math.max(1, Math.round(img.height * k));
+      var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+      url = cv.toDataURL('image/jpeg', q); if (!room || url.length <= room) break;
+      if (q > 0.62) q -= 0.09; else dim *= 0.85;
+    }
+    URL.revokeObjectURL(link); cb(url);
   };
-  reader.readAsDataURL(file);
+  img.onerror = function() { URL.revokeObjectURL(link); showToast('That file isn\'t a picture this browser can read', 'warn'); };
+  img.src = link;
+}
+// Big in cloud storage if there is any, otherwise small enough to live in the campaign
+function keepPicture(file, maxDim, room, path, done) {
+  showToast('Uploading the picture', 'info');
+  var small = function() { shrinkPicture(file, maxDim, room, done); };
+  if (!window.uploadToStorage) return small();
+  shrinkPicture(file, maxDim, 0, function(url) { window.uploadToStorage(url, path).then(function(link) { if (link) done(link); else small(); }); });
 }
 
 function toggleMapGrid() {

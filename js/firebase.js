@@ -43,6 +43,11 @@ window.uploadToStorage = async (dataUrl, path) => {
     return null;
   }
 };
+// Pictures too big for the campaign itself, one document each. Only the DM can read them
+const picRef = id => doc(db, 'users', currentUid, 'data', 'pic-' + id);
+window.storePicture = async (id, url) => { if (!currentUid) throw new Error('Sign in first'); await setDoc(picRef(id), { url }); };
+window.loadPicture = async id => { if (!currentUid) throw new Error('Not signed in'); const s = await getDoc(picRef(id)); return s.exists() ? s.data().url : ''; };
+window.dropPicture = id => { if (currentUid) deleteDoc(picRef(id)).catch(() => {}); };
 window.__db = db; window.__doc = doc; window.__onSnapshot = onSnapshot;
 
 let currentUid    = null;
@@ -277,6 +282,7 @@ function buildPlayerView(state) {
     recap: (state.story && state.story.recap) || null,
     quests: (state.quests || []).filter(q => q.status !== 'abandoned')
       .map(q => ({ id: q.id, title: q.title, giver: q.giver || '', status: q.status, notes: q.notesHidden ? '' : (q.notes || '') })),
+    handouts: publicHandouts(),
     pvMessages: state.pvMessages || {},
     pvPartyMessage: state.pvPartyMessage || '',
     mapState: pub.mapState,
