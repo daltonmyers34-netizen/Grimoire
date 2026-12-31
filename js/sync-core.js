@@ -93,7 +93,7 @@ function publicCombatant(c) {
     defsKnown: c.defsKnown, knownDefs: (c.knownDefs || []).slice(), owner: c.owner, size: c.size, look: c.look
   };
   if (c.tempHp > 0) out.tempHp = full ? c.tempHp : 10;
-  if (c.acKnown || full) out.ac = c.ac;
+  if (c.acKnown || full) out.ac = acNow(c);
   if (c.typeKnown || full) out.creatureType = c.creatureType;
   ['resist', 'immune', 'vuln'].forEach(function(k) {
     out[k] = (c.defsKnown || full) ? (c[k] || []).slice()
@@ -166,7 +166,7 @@ function heroNumbers(pc) {
   Object.keys(SKILL_ABILITY).forEach(function(k) { n.check[k] = checkBonusFor(c, k); });
   Object.keys(n.check).concat(Object.keys(ABILITY).map(function(k) { return 'save:' + k; })).forEach(function(k) { var e = edgeOn(c, k); if (e.why) n.edge[k] = e; });
   if (raceTraits(pc).indexOf('Lucky') >= 0) n.lucky = true; if (knows(pc, 'Reliable Talent')) n.sure = Object.keys(SKILL_ABILITY).filter(function(k) { return skillRank(pc, k); });
-  n.ac = effectiveAC(pc) + (buffMods(c).ac || 0);
+  n.ac = effectiveAC(pc) + conditionACMod(c);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
   n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c);
   if (pc.cls in CASTING_ABILITY && heroSpells(pc).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }

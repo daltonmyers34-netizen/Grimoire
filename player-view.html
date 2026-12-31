@@ -32,6 +32,7 @@
 <script src="js/newhero.js"></script>
 <script src="js/gorge2d.js"></script>
 <script src="js/walls.js"></script>
+<script src="js/says.js"></script>
 <script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
 <script src="js/board2d.js"></script>
@@ -441,6 +442,9 @@ function attackRoll(a, me, t) {
 
 // ── Conditions, in plain words ───────────────────────────────
 const PV_COND_INFO = {
+  'Charmed': 'You can\'t attack whoever charmed you, and they have an easier time talking you into things.',
+  'Deafened': 'You can\'t hear a thing.',
+  'Outlined': 'You glow, so attacks against you have advantage.',
   'Prone': 'You can only crawl, at half speed. Attacks from up close have advantage against you, attacks from afar have disadvantage, and so do yours. Standing up costs half your movement.',
   'Poisoned': 'Disadvantage on attacks and ability checks.',
   'Dancing': 'Your feet won\'t stop. You can\'t go anywhere, your attacks have disadvantage and attacks against you have advantage.',
@@ -489,6 +493,18 @@ const PV_COND_INFO = {
   'Exhaustion': 'Level 1: disadvantage on checks. 2: half speed. 3: disadvantage on attacks and saves. 4: half your maximum HP. 5: you can\'t move. 6: death. A long rest takes away one level.'
 };
 const PV_FEATURES = { 'Rage': 'Raging', 'Reckless Attack': 'Reckless', 'Dodge': 'Dodging', 'Disengage': 'Disengaged', 'Hide': 'Hidden' };
+const effectText = (b, me) => { const s = effectSays(b); return (s.length ? s.map(x => '<p>' + esc(x) + '.</p>').join('') : '') + '<p class="sub">' + esc(effectLasts(b, me)) + '</p>'; };
+window._pvEffect = id => {
+  const me = myCombatant(latestData), b = me && (me.buffs || []).find(x => String(x.id) === String(id)); if (!b) return;
+  showOverlay(head(esc(b.name)) + '<div class="spell-text">' + effectText(b, me.name) + '</div>' + btn('Close', CLOSE, 'wide'));
+};
+// The spell you're keeping up: what that means, and letting go of it
+window._pvFocus = () => {
+  const me = myCombatant(latestData), s = me && me.concentrating; if (!s) return; const b = (me.buffs || []).find(x => x.name.indexOf(s) === 0);
+  showOverlay(head(esc(s), 'You\'re concentrating on it. If you get hurt, you roll to keep it going. Casting another spell like it ends this one.') + (b ? '<div class="spell-text">' + effectSays(b).map(x => '<p>' + esc(x) + '.</p>').join('') + '</div>' : '') +
+    btns('<button type="button" class="b" id="pv-let-go">Stop concentrating</button>', btn('Keep it', CLOSE)));
+  el('pv-let-go').addEventListener('click', () => { closeOverlay(); ask('letGo', { combatantId: me.id }); note('You let it go'); });
+};
 window._pvCond = name => {
   const stance = Object.keys(PV_FEATURES).find(f => PV_FEATURES[f] === name), up = name === 'Prone' && isMyTurn(latestData);
   showOverlay(head(esc(name), PV_COND_INFO[name] || 'Ask your DM what this one does.') + (up ? btn('Stand up', '_pvStandUp()', 'go wide') : '') +
@@ -1340,9 +1356,9 @@ function tags(c, small) {
   const out = (c.conditions || []).map(n => '<' + on + ' class="tag' + (good.includes(n) ? ' up' : '') + '"' + (small ? '' : ' data-c="' + esc(n) + '" onclick="_pvCond(this.dataset.c)"') + '>' + esc(n === 'Bardic Die' ? 'Bard\'s die' : n) + esc(rounds((meta[n] || {}).rounds)) + '</' + off + '>');
   if (!small) {
     const held = c.concentrating && (c.buffs || []).find(b => b.name.indexOf(c.concentrating) === 0); // one chip says both
-    (c.buffs || []).filter(b => b !== held).forEach(b => out.push('<span class="tag up">' + esc(b.name) + (b.rounds > 60 ? '' : rounds(b.rounds)) + '</span>'));
+    (c.buffs || []).filter(b => b !== held).forEach(b => out.push('<button type="button" class="tag' + (badEffect(b) ? '' : ' up') + '" data-b="' + esc(b.id) + '" onclick="_pvEffect(this.dataset.b)">' + esc(b.name) + (b.rounds > 60 ? '' : rounds(b.rounds)) + '</button>'));
     if (c.exhaustion > 0) out.push('<button type="button" class="tag" onclick="_pvCond(\'Exhaustion\')">Exhaustion ' + c.exhaustion + '</button>');
-    if (c.concentrating) out.push('<span class="tag up">' + esc(held ? held.name + ', concentrating' : 'Concentrating on ' + c.concentrating) + '</span>');
+    if (c.concentrating) out.push('<button type="button" class="tag up" onclick="_pvFocus()">' + esc(held ? held.name + ', concentrating' : 'Concentrating on ' + c.concentrating) + '</button>');
   }
   return out.length ? '<div class="tags">' + out.join('') + '</div>' : '';
 }

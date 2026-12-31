@@ -129,6 +129,8 @@ function conditionACMod(c) {
   });
   return m + buffMods(c).ac + (_parry && _parry.id === c.id ? _parry.n : 0);
 }
+// Their AC as it is right now, spells and cover and all: what every screen shows
+function acNow(c) { return (parseInt(c.ac, 10) || 10) + conditionACMod(c); }
 
 // ─── Timed buffs ─────────────────────────────────────────────
 // A buff is a named, self-expiring effect (Haste, Bless, Heroism, a potion, a
@@ -1430,6 +1432,7 @@ function processPlayerAction(req) {
     else if (req.type === 'useItem') withHeroes(function() { processUseItem(req); });
     else if (req.type === 'steady') processSteady(req);
     else if (req.type === 'douse') processDouse(req);
+    else if (req.type === 'letGo') letGoOf(combatants.find(function(x) { return x.id === req.combatantId && x.type === 'ally'; }));
     else if (req.type === 'door') processDoor(req);
     else if (req.type === 'thing') processThing(req);
     else if (req.type === 'reaction') processPlayerReaction(req);

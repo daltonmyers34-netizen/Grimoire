@@ -113,7 +113,7 @@ body[data-area="play"] #play.on { display: grid; grid-template-columns: minmax(3
 .combatant-hp-fill { height: 100%; background: var(--good); transition: width .3s; } .combatant-hp-fill.medium { background: #d9a63c; } .combatant-hp-fill.low { background: var(--bad); }
 .c-tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; } .c-tags:empty { display: none; }
 .cond-badge { background: var(--line); color: var(--text); border: 0; border-radius: 4px; padding: 2px 8px; font-size: 14px; line-height: 1.4; }
-button.cond-badge:hover { background: #57473a; text-decoration: line-through; } button.cond-badge.ready { border: 1px solid var(--gold-dim); padding: 6px 10px; text-align: left; } button.cond-badge.ready:hover { text-decoration: none; } .cond-badge.ready b { color: var(--gold); margin-left: 4px; }
+button.cond-badge:hover { background: #57473a; text-decoration: line-through; } button.cond-badge.tell:hover { text-decoration: none; } button.cond-badge.ready { border: 1px solid var(--gold-dim); padding: 6px 10px; text-align: left; } button.cond-badge.ready:hover { text-decoration: none; } .cond-badge.ready b { color: var(--gold); margin-left: 4px; }
 .cond-badge.gold { color: var(--gold-light); } .cond-badge.magic { color: var(--magic); } .cond-badge.good { color: var(--good); }
 .c-more { padding: 2px 10px 12px 52px; } .combatant:not(.open) .c-more { display: none; }
 .c-left { font-size: 15px; color: var(--soft); margin-bottom: 8px; }

@@ -207,7 +207,7 @@ function dmPickTarget(attackerId, actionIdx) {
   }).sort(function(x, y) { return (heal ? y.same - x.same : x.same - y.same) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
   popup('dm-act-modal', 440, 2600, '<h3>' + esc(a.name) + ' on whom?</h3>' + list.map(function(x) {
     return '<button class="pick-row' + (x.far ? ' far' : '') + '" onclick="dmExecuteAction(' + attackerId + ',' + x.t.id + ',' + actionIdx + ')"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
-      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + x.t.ac, x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', ' + x.wall : x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></button>';
+      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + acNow(x.t), x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', ' + x.wall : x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></button>';
   }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + attackerId + ')">Back</button></div>');
 }
 

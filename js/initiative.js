@@ -91,10 +91,26 @@ function spendCombatantInspiration(id) {
   showToast(c.name + ' spent Inspiration', 'info');
 }
 
+// They stop on purpose. Costs nothing, at any time
+function letGoOf(c) {
+  if (!c || !c.concentrating) return; var spell = c.concentrating;
+  snapshotBeforeAction(c.name + ' letting go of ' + spell); c.concentrating = null; dropLinkedConditions(c.name, spell); logCombat(c.name + ' let go of ' + spell, 'info');
+  renderCombatants(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow();
+}
+// What a spell or power on somebody does, from the chip in their row
+function showEffect(id, bid) {
+  var c = combatants.find(function(x) { return x.id === id; }), b = c && (c.buffs || []).find(function(x) { return String(x.id) === String(bid); }); if (!b) return;
+  popup('effect-modal', 420, 1000, '<h2>' + esc(b.name) + '</h2><p class="note">On ' + esc(c.name) + '</p>' + effectSays(b, true).map(function(x) { return '<p>' + esc(x) + '.</p>'; }).join('') + '<p class="note">' + esc(effectLasts(b, c.name, true)) + '</p>' +
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="takeEffectOff(' + id + ',\'' + esc(b.id) + '\')">Take it off</button><button class="btn btn-gold" onclick="shut(\'effect-modal\')">Close</button></div>');
+}
+function takeEffectOff(id, bid) {
+  var c = combatants.find(function(x) { return x.id === id; }), b = c && (c.buffs || []).find(function(x) { return String(x.id) === String(bid); }); shut('effect-modal'); if (!b) return;
+  snapshotBeforeAction('taking ' + b.name + ' off ' + c.name); endEffect(c, b); renderCombatants(); syncCombatState();
+}
 function setCombatantConc(id) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;
-  if (c.concentrating) { var oldSpell = c.concentrating; c.concentrating = null; if (typeof dropLinkedConditions === 'function') dropLinkedConditions(c.name, oldSpell); renderCombatants(); syncCombatState(); showToast(c.name + ' stopped concentrating', 'info'); return; }
+  if (c.concentrating) { letGoOf(c); showToast(c.name + ' stopped concentrating', 'info'); return; }
   var pc = party.find(function(p) { return p.name === c.name; }), s = pc ? null : statsFor(c), names = pc ? (pc.spells || []).map(function(x) { return x.name; }) : s && s.cast ? [].concat(s.cast.spells || []).map(function(x) { return x.name || x; }) : [];
   askText('What is ' + c.name + ' concentrating on?', { ok: 'Set it', picks: names.filter(function(n) { var x = findSpell(n); return x && x.concentration; }) }, function(spell) {
     c.concentrating = spell || 'a spell';
@@ -419,7 +435,7 @@ function rowHTML(c, i) {
     var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[cond];
     return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
   }), held = c.concentrating && (c.buffs || []).find(function(b) { return b.name.indexOf(c.concentrating) === 0; }); // one chip says both
-  tags = tags.concat((c.buffs || []).filter(function(b) { return b !== held; }).map(function(b) { return '<span class="cond-badge good">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</span>'; }));
+  tags = tags.concat((c.buffs || []).filter(function(b) { return b !== held; }).map(function(b) { return '<button class="cond-badge tell' + (badEffect(b) ? '' : ' good') + '" title="' + esc(effectSays(b, true).join('. ')) + '" onclick="event.stopPropagation();showEffect(' + id + ',\'' + esc(b.id) + '\')">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</button>'; }));
   if (sh) tags.push('<span class="cond-badge good">' + esc(sh.name) + ', ' + c.hp + ' of ' + c.maxHp + ' HP underneath</span>');
   if (c.concentrating) tags.push('<span class="cond-badge magic">' + esc(held ? held.name + ', concentrating' : 'Concentrating on ' + c.concentrating) + '</span>');
   if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' (' + insp + ')' : '') + '</button>');
@@ -434,7 +450,7 @@ function rowHTML(c, i) {
     '<div class="c-top" onclick="rowOpen(' + id + ')">' +
       '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.init || '–') + '</button>' +
       '<div class="c-name ' + c.type + '">' + esc(c.name) + '</div>' +
-      '<div class="c-nums"><span class="hp-number-wrap" id="hp-num-' + id + '">' + hp + '</span><span class="ac">AC ' + c.ac + '</span></div>' +
+      '<div class="c-nums"><span class="hp-number-wrap" id="hp-num-' + id + '">' + hp + '</span><span class="ac">AC ' + acNow(c) + '</span></div>' +
       '<div class="combatant-hp-bar"><div class="combatant-hp-fill ' + (pct > 50 ? '' : pct > 25 ? 'medium' : 'low') + '" style="width:' + pct + '%"></div></div>' +
       '<div class="c-tags">' + tags.join('') + '</div>' +
     '</div>';
