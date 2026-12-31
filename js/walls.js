@@ -44,13 +44,13 @@ function wallSet(m, mover, folk, looking) {
   });
   return S;
 }
-// Ground that costs double: { 'x,y': 'water', 'plants', 'webs' or 'magic' }. What doesn't slow somebody is in their `ease` (ground.js)
+// Ground that costs double: { 'x,y': 'water', 'plants', 'webs', 'rubble' or 'magic' }. What doesn't slow somebody is in their `ease` (ground.js)
 var SLOW_SPELLS = /^(web|entangle|grease|spike growth|sleet storm|ice storm|(evard's )?black tentacles|insect plague|blade barrier|wall of thorns)$/i;
 function slowGround(m, folk, mover) {
   var out = {}, place = typeof placeOf === 'function' && placeOf(m), x, y; if (!m) return out;
   if (place) for (y = 0; y < m.rows; y++) for (x = 0; x < m.cols; x++) if (['water', 'sea', 'lava'].indexOf(place.tile(x, y)) >= 0) out[x + ',' + y] = 'water';
   (m.props || []).forEach(function(p) {
-    if (p.kind !== 'aoe') { if (thingKind(p) === 'bush') out[p.x + ',' + p.y] = 'plants'; return; }
+    if (p.kind !== 'aoe') { var w = { bush: 'plants', rubble: 'rubble' }[thingKind(p)]; if (w) out[p.x + ',' + p.y] = w; return; }
     var guard = /^spirit guardians$/i.test(p.spell || '') && mover && (folk || []).find(function(c) { return c.name === String(p.hold).split('|')[0]; });
     if (guard ? guard.type === mover.type : !SLOW_SPELLS.test(p.spell || '')) return; var kind = /^web$/i.test(p.spell) ? 'webs' : 'magic';
     if (p.squares) { p.squares.forEach(function(k) { out[k] = kind; }); return; } var r = Math.ceil(p.r || 0);

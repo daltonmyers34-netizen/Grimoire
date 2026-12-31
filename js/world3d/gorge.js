@@ -1,5 +1,6 @@
 // The place: sky, light, cliffs, river, trees. Also a plain board for other maps.
 import { T, CELL, load, noise, fbm, rng, clamp, lerp, smooth, colorMesh, SUN_DIR, softDot } from './kit.js';
+import { shapeThing } from './things.js';
 
 export const MOODS = {
   day:   { top: 0x4d7fb0, mid: 0x9dbdd0, low: 0xdfe6dc, fog: 0xaebfc9, sun: 0xfff0d2, sunI: 3.4, hemiS: 0xbdd6ee, hemiG: 0x6a5f4c, hemiI: 1.35, stars: 0, torch: 0.35, exposure: 0.92 },
@@ -152,7 +153,7 @@ export function deadTree(x, z, k, r) {
 
 // ── Any other battle map: ground, walls, props and buildings from the grid ──
 const GROUND = { stone: 0x77716a, grass: 0x5f7a3e, wood: 0x80583a, cave: 0x4c4644, sand: 0xb39a68, water: 0x3a6684, snow: 0xd7dde6 };
-export const PROP = { 'tree': ['tree_a', 4.2], 'pine': ['tree_b', 4.6], 'house': ['home_a', 4.6], 'church': ['church', 4.6], 'crate': ['crates', 0.75], 'barrel': ['barrel', 0.85], 'chest': ['chest', 0.9], 'table': ['table', 0.8], 'candle': ['torch', 1.4], 'fire': ['torch', 1.8], 'urn': ['keg', 1] };
+export const PROP = { 'tree': ['tree_a', 4.2], 'pine': ['tree_b', 4.6], 'house': ['home_a', 4.6], 'church': ['church', 4.6], 'crate': ['crates', 0.75], 'barrel': ['barrel', 0.85], 'chest': ['chest', 0.9], 'table': ['table', 0.8], 'candle': ['torch', 1.4], 'keg': ['keg', 1], 'urn': ['keg', 1] };
 export const HOUSE = { inn: 'tavern', tavern: 'tavern', temple: 'church', church: 'church', smith: 'smith', blacksmith: 'smith', smithy: 'smith', tower: 'tower', keep: 'tower' };
 export async function buildBoard(scene, map) {
   const g = new T.Group(), W = map.cols * CELL, H = map.rows * CELL, base = new T.Color(GROUND[map.ground] || GROUND.stone), seed = map.seed || 3, some = i => { const h = Math.sin(i * 12.9898 + seed * 7.1) * 43758.5; return h - Math.floor(h); };
@@ -173,12 +174,13 @@ export async function buildBoard(scene, map) {
     else if (kind === 'rock') { m = colorMesh(rockG, new T.MeshStandardMaterial({ color: 0x7b736c, flatShading: true, roughness: 1 })); m.position.y = 0.3 * k; m.scale.setScalar(k); }
     else if (kind === 'trap') { m = new T.Group(); const pit = new T.Mesh(new T.BoxGeometry(1.5, 0.06, 1.5), new T.MeshStandardMaterial({ color: 0x15100d })), steel = new T.MeshStandardMaterial({ color: 0x9a948c, roughness: 0.5, flatShading: true }); pit.position.y = 0.05; m.add(pit); for (const x of [-0.4, 0, 0.4]) for (const z of [-0.4, 0, 0.4]) { const c = new T.Mesh(new T.ConeGeometry(0.1, 0.5, 5), steel); c.position.set(x, 0.3, z); c.castShadow = true; m.add(c); } }
     else if (kind === 'bones' || kind === 'skull') { m = colorMesh(boneG, new T.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.9 })); m.scale.setScalar(k * 1.2); }
+    else if ((m = shapeThing(kind, some(p.x * 7 + p.y * 13)))) m.scale.setScalar(k);
     if (kind === 'door') { // two posts and a leaf that swings
       const W = new Set(map.walls || []), up = !W.has((p.x - 1) + ',' + p.y) && !W.has((p.x + 1) + ',' + p.y) && (W.has(p.x + ',' + (p.y - 1)) || W.has(p.x + ',' + (p.y + 1))), wood = new T.MeshStandardMaterial({ color: 0x7a4f2b, roughness: 0.9 }), dark = new T.MeshStandardMaterial({ color: 0x3b2818, roughness: 0.9 }), iron = new T.MeshStandardMaterial({ color: 0x55524f, roughness: 0.6 });
       m = new T.Group(); const part = (to, w, h, d2, x, y, mat) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d2), mat); b.position.set(x, y, 0); b.castShadow = b.receiveShadow = true; to.add(b); }; for (const s of [-1, 1]) part(m, 0.16, 2.1, 0.34, s * 0.92, 1.05, dark); part(m, 2, 0.16, 0.34, 0, 2.14, dark);
       const leaf = new T.Group(); leaf.position.x = -0.84; part(leaf, 1.66, 2, 0.13, 0.83, 1, wood); for (const y of [0.45, 1.5]) part(leaf, 1.5, 0.12, 0.18, 0.8, y, iron); part(leaf, 0.12, 0.12, 0.3, 1.45, 1, iron); m.add(leaf); o.userData.leaf = leaf; leaf.rotation.y = o.userData.shut ? 0 : -1.45; o.add(m); const [wx, wz] = at(p.x, p.y); o.position.set(wx, 0, wz); o.rotation.y = up ? Math.PI / 2 : 0; return;
     }
-    if (!m || o.gone) return; if (kind === 'trap') turnless = true; if (/^(tree|pine|house|church)$/.test(kind)) { o.userData = { r: 1.1 * k, h: 5 * k }; tallOnes.push(o); } m.rotation.y = turnless ? 0 : turn; const [wx, wz] = at(p.x, p.y); o.add(m); o.position.set(wx, 0, wz);
+    if (!m || o.gone) return; if (/^(trap|statue|coffin|tent)$/.test(kind)) turnless = true; if (/^(tree|pine|house|church)$/.test(kind)) { o.userData = { r: 1.1 * k, h: 5 * k }; tallOnes.push(o); } m.rotation.y = turnless ? 0 : turn; const [wx, wz] = at(p.x, p.y); o.add(m); o.position.set(wx, 0, wz);
   };
   const soft = new T.HemisphereLight(0xc4cbe0, 0x4a3a30, 0); g.add(soft);
   const place = { group: g, ground: () => 0, mood: '', steep: 0,
@@ -206,7 +208,10 @@ export async function buildBoard(scene, map) {
         const was = o.userData.see === undefined ? 1 : o.userData.see, now = was + ((hide ? 0.22 : 1) - was) * Math.min(1, dt * 5); if (Math.abs(now - was) < 0.002) return; o.userData.see = now;
         o.traverse(m => { if (!m.isMesh) return; if (!m.userData.own) { m.material = m.material.clone(); m.userData.own = true; } m.material.transparent = now < 0.98; m.material.opacity = now; m.material.depthWrite = now > 0.6; }); });
     },
-    update(t, dt) { things.forEach(o => { const l = o.userData.leaf; if (l) l.rotation.y += ((o.userData.shut ? 0 : -1.45) - l.rotation.y) * Math.min(1, (dt || 0.016) * 5); }); lamps.forEach((l, i) => { l.intensity = l.userData.p * (0.9 + Math.sin(t * 11 + i * 2) * 0.06 + Math.sin(t * 23.7 + i) * 0.06); }); }
+    update(t, dt, fx) { if (fx) things.forEach((o, k) => { // campfires burn
+        if (!/^fire,/.test(k) || o.gone || Math.random() > dt * 30) return; const p = o.position; fx.glow.add({ x: p.x + (Math.random() - 0.5) * 0.6, y: 0.3, z: p.z + (Math.random() - 0.5) * 0.5, vx: (Math.random() - 0.4) * 0.4, vy: 1.3 + Math.random() * 1.4, life: 0.5 + Math.random() * 0.4, s0: 0.85, s1: 0.1, r: 1.7, gr: 0.6, b: 0.13, a: 0.62 });
+        if (Math.random() < 0.1) fx.glow.add({ x: p.x, y: 0.9, z: p.z, vx: Math.random() * 1.4 - 0.4, vy: 2 + Math.random() * 2, vz: Math.random() - 0.5, life: 2.4, s0: 0.09, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 });
+      }); things.forEach(o => { const l = o.userData.leaf; if (l) l.rotation.y += ((o.userData.shut ? 0 : -1.45) - l.rotation.y) * Math.min(1, (dt || 0.016) * 5); }); lamps.forEach((l, i) => { l.intensity = l.userData.p * (0.9 + Math.sin(t * 11 + i * 2) * 0.06 + Math.sin(t * 23.7 + i) * 0.06); }); }
   };
   const put = async (name, x, z, s) => { const gl = await load(name).catch(() => null); if (!gl) return; const o = gl.scene.clone(); o.position.set(x, 0, z); o.scale.setScalar(s); o.userData = { r: s * 0.55, h: s * 1.05 }; tallOnes.push(o); g.add(o); };
   await Promise.all((map.buildings || []).slice(0, 40).map((b, n) => { const w = b.w || 3, h = b.h || 3; const [wx, wz] = at((b.x || 0) + (w - 1) / 2, (b.y || 0) + (h - 1) / 2); return put(HOUSE[String(b.type || '').toLowerCase()] || (n % 2 ? 'home_a' : 'home_b'), wx, wz, Math.min(w, h) * CELL * 0.95); }).concat(place.sync(map)));

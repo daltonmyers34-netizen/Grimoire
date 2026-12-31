@@ -56,9 +56,10 @@ function letGoOfItem(it) { delete it.attuned; delete it.attuning; delete it.stud
 function attunedTo(pc) { return (pc.inventory || []).filter(function(i) { return i.attuned; }); }
 
 function knowsIt(pc, it, how) {
-  var was = it.name; unveil(it); logCombat((pc ? pc.name + ' found out what the ' + low(was) + ' is' : 'The ' + low(was) + ' gave up its secret') + ': ' + it.name + (how ? ' (' + how + ')' : ''), 'info'); return it.name;
+  var was = it.name; unveil(it); logCombat((pc ? pc.name + ' found out about the ' + low(was) : 'No more secrets about the ' + low(was)) + '. ' + itIs(it.name) + (how ? ' (' + how + ')' : ''), 'info'); return it.name;
 }
-function itIs(n) { return (/^(bracers|boots|winged boots|gloves|gauntlets|goggles|eyes|armor|\+\d.*(armor|mail|leather|plate))/i.test(n) ? 'It\'s ' : /^[aeiou]/i.test(n) ? 'It\'s an ' : 'It\'s a ') + n; }
+function plenty(n) { return /^(bracers|(winged )?boots|slippers|gloves|gauntlets|goggles|eyes)\b/i.test(n); }
+function itIs(n) { return (plenty(n) ? 'They\'re ' : /^(armor|\+\d.*(armor|mail|leather|plate))/i.test(n) ? 'It\'s ' : /^[aeiou]/i.test(n) ? 'It\'s an ' : 'It\'s a ') + n; }
 // The end of a rest: what they spent it on
 function getToKnow() {
   var told = [];

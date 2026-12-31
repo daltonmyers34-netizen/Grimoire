@@ -26,7 +26,7 @@ function coverOf(c, t, a) {
 }
 function refreshStrictBtn() {
   var u = document.getElementById('attune-btn'); if (u) u.innerHTML = 'Magic items need attuning: ' + (noAttune ? 'off' : 'on') + '<small>Three for each hero, and it takes a rest</small>';
-  var g = document.getElementById('slow-btn'); if (g) g.innerHTML = 'Slow ground: ' + (slowRule ? 'on' : 'off') + '<small>Walking through water, bushes, webs and spells like Entangle costs double</small>';
+  var g = document.getElementById('slow-btn'); if (g) g.innerHTML = 'Slow ground: ' + (slowRule ? 'on' : 'off') + '<small>Walking through water, bushes, rubble, webs and spells like Entangle costs double</small>';
   var k = document.getElementById('cover-btn'); if (k) k.innerHTML = 'Cover counts by itself: ' + (coverRule ? 'on' : 'off') + '<small>+2 AC against shots from behind a tree, a table or somebody else, and on Dexterity saves</small>';
   var b = document.getElementById('strict-combat-btn');
   if (b) b.innerHTML = 'Ask before breaking a rule: ' + (strictCombat ? 'on' : 'off') + '<small>Turns, actions, speed and range. You can always say yes</small>';

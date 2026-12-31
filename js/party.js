@@ -699,7 +699,7 @@ function openInventoryModal(pcId) {
 var ITEM_KINDS = [['weapon', 'Weapon'], ['armor', 'Armor'], ['shield', 'Shield'], ['wearable', 'Worn'], ['potion', 'Potion'], ['light', 'Light'], ['ammo', 'Ammunition'], ['gear', 'Gear']];
 // "+1, 1d8 slashing, +2d6 fire, crits on 19"
 function itemLine(it) {
-  if (it.truly) { var known = Object.assign({}, it); delete known.truly; return [itemLine(known), 'there\'s magic in it'].filter(Boolean).join(', '); } if (it.asleep) return 'not attuned. ' + cap(itemLine(trueForm(it)));
+  if (it.truly) { var known = Object.assign({}, it); delete known.truly; return [itemLine(known), 'there\'s magic in it'].filter(Boolean).join(', '); } if (it.asleep) return ['not attuned', cap(itemLine(trueForm(it)))].filter(Boolean).join('. ');
   var out = [], g = gearSays(it); if (g) return g;
   if (it.magicBonus) out.push('+' + it.magicBonus);
   if (it.dice && !isWand(it)) out.push(it.dice + (it.damageType ? ' ' + it.damageType : ''));

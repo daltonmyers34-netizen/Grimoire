@@ -162,7 +162,7 @@ const reachable = (d, me) => walkFrom(d.mapState, whereIs(d, me), quiet(d) ? 1e9
 const slowSays = (d, me) => {
   const at = whereIs(d, me), e = (me && me.ease) || {}; if (!at || e.air || e.all) return ''; const S = slowGround(d.mapState, d.combatants || [], me), ft = pvMoveLeft(d, me), seen = {};
   Object.keys(S).forEach(k => { const q = k.split(','); if (!e[S[k]] && distFt(at, { x: +q[0], y: +q[1] }) <= ft) seen[S[k]] = 1; });
-  const n = Object.keys(seen).map(k => ({ water: 'water', plants: 'bushes', webs: 'webs', magic: 'the spell on the ground' })[k]); return n.length ? ' ' + cap(n.join(' and ')) + (n.length > 1 || seen.plants || seen.webs ? ' cost' : ' costs') + ' double.' : '';
+  const n = Object.keys(seen).map(k => ({ water: 'water', plants: 'bushes', webs: 'webs', rubble: 'rubble', magic: 'the spell on the ground' })[k]); return n.length ? ' ' + cap(n.join(' and ')) + (n.length > 1 || seen.plants || seen.webs ? ' cost' : ' costs') + ' double.' : '';
 };
 const canWalk = d => isMyTurn(d) || quiet(d) && !!activeUnit(d) && activeUnit(d).hp > 0 && !!whereIs(d, activeUnit(d)) && pvCanAct(activeUnit(d)).ok;
 function distFt(a, b) {
@@ -1713,7 +1713,7 @@ function itemNews(d) {
   const inv = pc.inventory || [], was = (store.get('odd' + pc.id) || '').split(','), out = inv.filter(i => !i.odd && was.includes('o' + i.id)), on = inv.filter(i => i.attuned && was.includes('a' + i.id));
   store.set('odd' + pc.id, inv.filter(i => i.odd).map(i => 'o' + i.id).concat(inv.filter(i => i.attuning).map(i => 'a' + i.id)).join(','));
   if (!out.length && !on.length) return; buzz('turn');
-  showOverlay(out.map(i => head(esc(i.name), 'That\'s what it is. ' + ([esc(cap(i.line)), esc(i.desc)].filter(Boolean).join('. ') || 'Nothing more to it.')) + (i.attune && !i.attuned && !d.noAttune ? pick('onclick="_pvKnow(' + i.id + ',\'attune\')"', 'Attune to it', 'During your next rest. Three things at most') : '')).concat(on.map(i => head(esc(i.name), 'You\'re attuned to it. ' + esc(cap(i.line)) + '.'))).join('') + btn('Close', CLOSE, 'wide'));
+  showOverlay(out.map(i => head(esc(i.name), 'That\'s what it is. ' + ([esc(cap(i.line)).replace(/\.$/, ''), esc(i.desc)].filter(Boolean).join('. ') || 'Nothing more to it.')) + (i.attune && !i.attuned && !d.noAttune ? pick('onclick="_pvKnow(' + i.id + ',\'attune\')"', 'Attune to it', 'During your next rest. Three things at most') : '')).concat(on.map(i => head(esc(i.name), 'You\'re attuned to it. ' + esc(cap(i.line)) + '.'))).join('') + btn('Close', CLOSE, 'wide'));
 }
 window._pvToStash = id => { closeOverlay(); ask('stashContribute', { pcId: myPC(latestData).id, itemId: id }); note('In the shared bag'); };
 window._pvDrop = id => { const it = itemById(id); if (!it) return; showOverlay(head('Throw away ' + esc(it.name) + '?', 'It\'s gone for good.') + btns(btn('Keep it', CLOSE), btn('Throw it away', 'closeOv();_pvDropNow(' + id + ')', 'no'))); };

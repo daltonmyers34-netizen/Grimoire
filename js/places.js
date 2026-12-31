@@ -80,7 +80,7 @@ var PLACES = {
   }
 };
 // Everything that can stand on a map
-var THING_NAMES = { tree: 'Tree', pine: 'Pine', bush: 'Bush', rock: 'Rock', log: 'Log', fire: 'Campfire', tent: 'Tent', table: 'Table', chair: 'Stool', barrel: 'Barrel', keg: 'Keg', crate: 'Crate', chest: 'Chest', candle: 'Candles', door: 'Door', coffin: 'Coffin', urn: 'Urn', statue: 'Statue', skull: 'Skull', bones: 'Bones', trap: 'Trap', fountain: 'Fountain', house: 'House' };
+var THING_NAMES = { tree: 'Tree', pine: 'Pine', bush: 'Bush', rock: 'Rock', rubble: 'Rubble', log: 'Log', fire: 'Campfire', tent: 'Tent', table: 'Table', chair: 'Stool', barrel: 'Barrel', keg: 'Keg', crate: 'Crate', chest: 'Chest', candle: 'Candles', door: 'Door', coffin: 'Coffin', urn: 'Urn', statue: 'Statue', skull: 'Skull', bones: 'Bones', trap: 'Trap', fountain: 'Fountain', house: 'House' };
 // What older saved maps call them
 var OLD_THINGS = { '🌳': 'tree', '🌲': 'pine', '🌿': 'bush', '🪨': 'rock', '⛰': 'rock', '🪵': 'log', '🔥': 'fire', '⛺': 'tent', '🪑': 'table', '🛢': 'barrel', '🍺': 'keg', '📦': 'crate', '💰': 'chest', '🕯': 'candle', '🚪': 'door', '⚰': 'coffin', '⚱': 'urn', '🏺': 'urn', '🗿': 'statue', '💀': 'skull', '🦴': 'bones', '⛲': 'fountain', '🏠': 'house', '🏛': 'house' };
 function thingKind(p) { var k = String(p.icon || '').replace(/\uFE0F/g, ''); return THING_NAMES[k] ? k : OLD_THINGS[k] || ''; }

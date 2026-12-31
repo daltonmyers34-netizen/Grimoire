@@ -894,6 +894,10 @@ function mapGenDungeon() {
     if (Math.random() < 0.4) {
       m.props.push({ id: Date.now() + idx * 7 + 3, x: r.x + r.w - 1, y: r.y + r.h - 1, icon: Math.random() < 0.5 ? 'skull' : 'bones', size: 0.7 });
     }
+    if (idx && r.w > 3 && r.h > 3 && Math.random() < 0.35) { // part of the ceiling has come down
+      var bx = mapRandInt(r.x + 1, r.x + r.w - 2), by = mapRandInt(r.y + 1, r.y + r.h - 2);
+      [[0, 0], [1, 0], [0, 1], [-1, 0], [1, 1]].slice(0, mapRandInt(2, 5)).forEach(function(q) { var x = bx + q[0], y = by + q[1]; if (x < r.x || y < r.y || x >= r.x + r.w || y >= r.y + r.h || m.props.some(function(p) { return p.x === x && p.y === y; })) return; m.props.push({ id: uniqueId(), x: x, y: y, icon: 'rubble', size: 0.8 }); });
+    }
   });
 
   // A trap or two in the corridors, where nobody is standing
