@@ -62,6 +62,7 @@ function processDoor(req) {
     if (combatants.some(function(o) { var t = mapState.tokens[o.id]; return t && t.x === p.x && t.y === p.y; })) return no('Someone is in the doorway');
     p.shut = true; logCombat(c.name + ' shut a door', 'info'); return doorMoved(p);
   }
+  if (p.ours && p.locked) { p.shut = false; logCombat(c.name + ' opened a door', 'info'); return doorMoved(p); } // their own Arcane Lock
   if (p.locked && how !== 'pick' && how !== 'force') { p.tried = true; no('You can pick the lock with thieves\' tools, or try to break it down.', 'It\'s locked'); logCombat(c.name + ' found a locked door', 'info'); renderMap(); return syncMapState(); }
   if (p.locked) {
     var tools = lockBonus(c); if (how === 'pick' && tools === null) return no('You need thieves\' tools for that');

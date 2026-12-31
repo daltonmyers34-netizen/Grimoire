@@ -271,6 +271,7 @@ function lurks(c) { return !!mapState.autoReveal && c.type === 'enemy' && !c.hid
 function skipInTurnOrder(c) {
   if (!c) return false;
   if (c.hidden || lurks(c)) return true;
+  if (hasCond(c, 'Away') && !((c.condMeta || {}).Away || {}).saveAbility && !((c.condMeta || {}).Away || {}).back) return true; // banished
   if (runBy(c)) return true; // a summon or pet acts on its owner's turn
   // Surprised creatures lose their whole first turn (round 1 only)
   if (round === 1 && c.surprised) {
@@ -301,9 +302,10 @@ function nextTurn() {
   var maxIter = combatants.length;
 
   var prevRound = round, ended = combatants[currentTurn];
-  currentTurn++;
+  var same = goesAgain(ended); // Time Stop
+  if (!same) currentTurn++;
   if (currentTurn >= combatants.length) { currentTurn = 0; round++; }
-  while (skipInTurnOrder(combatants[currentTurn])) {
+  while (!same && skipInTurnOrder(combatants[currentTurn])) {
     currentTurn++;
     if (currentTurn >= combatants.length) { currentTurn = 0; round++; }
     safety++;

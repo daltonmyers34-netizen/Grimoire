@@ -166,7 +166,7 @@ function hurtSkip() {
 
 // ── Starting a turn too close ────────────────────────────────
 function tooClose(c) {
-  var tok = mapState.tokens || {}, me = tok[c.id]; if (!me || c.hp <= 0 || hasCond(c, 'Swallowed')) return;
+  var tok = mapState.tokens || {}, me = tok[c.id]; if (!me || c.hp <= 0 || outOfPlay(c)) return;
   combatants.forEach(function(x) {
     var at = tok[x.id]; if (x === c || x.type === c.type || x.type === 'neutral' || c.type === 'neutral' || x.hp <= 0 || x.hidden || !at || lurks(x)) return;
     var able = combatantCanAct(x).ok, calm = (c.calm || []).indexOf(x.id) >= 0, ft = gapFt(at, me), near = function(tr) { return ft <= parseInt((tr.text.match(/within (\d+)/) || [])[1], 10); }, dc = function(tr) { return parseInt((tr.text.match(/DC (\d+)/) || [])[1], 10); };

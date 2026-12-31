@@ -39,7 +39,7 @@ function wallSet(m, mover, folk, looking) {
   // Someone who doesn't want you past them is in the way too, unless one of you is two sizes bigger (SRD 5.1)
   var size = function(c) { var i = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].indexOf(c.size); return i < 0 ? 2 : i; };
   if (mover) (folk || []).forEach(function(c) {
-    var p = (m.tokens || {})[c.id]; if (!p || c.hp <= 0 || c.hidden || c.type === 'neutral' || c.type === mover.type || Math.abs(size(c) - size(mover)) > 1 || mover.nimble && size(c) > size(mover)) return;
+    var p = (m.tokens || {})[c.id]; if (!p || c.hp <= 0 || c.hidden || outOfPlay(c) || c.type === 'neutral' || c.type === mover.type || Math.abs(size(c) - size(mover)) > 1 || mover.nimble && size(c) > size(mover)) return;
     S[p.x + ',' + p.y] = 1;
   });
   return S;
@@ -127,9 +127,12 @@ function seenFrom(m, from, ft, lamps) {
   return out;
 }
 
+// Not standing on the map right now: swallowed, or sent away by a spell
+function outOfPlay(c) { return !!c && (c.conditions || []).some(function(k) { return k === 'Swallowed' || k === 'Away'; }); }
 // Someone swallowed only reaches what swallowed them, and nobody outside reaches them. Says why, or ''
 function bellyBetween(c, t, folk) {
   var inside = function(x) { var w = x && (x.conditions || []).indexOf('Swallowed') >= 0 && x.condMeta && x.condMeta.Swallowed; return w ? String(w.by) : ''; }, A = inside(c), B = inside(t);
+  if (c && t && c.id !== t.id) { var off = function(x) { return (x.conditions || []).indexOf('Away') >= 0; }; if (off(t)) return 'not here right now'; if (off(c)) return 'you\'re not there'; }
   var name = function(id) { return ((folk || []).find(function(x) { return String(x.id) === id; }) || {}).name || 'it'; };
   if (!A && !B || c === t || c.id === t.id || A === B || A === String(t.id) || B === String(c.id)) return '';
   return A ? 'you\'re inside ' + name(A) : 'inside ' + name(B);

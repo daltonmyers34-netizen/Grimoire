@@ -22,6 +22,8 @@ var CALLS = {
   'find familiar': { times: { 1: 1 }, stays: true, one: true, meek: true, who: { 'Owl': 1, 'Cat': 1, 'Raven': 1, 'Bat': 1, 'Hawk': 1, 'Rat': 1, 'Weasel': 1, 'Frog': 1, 'Spider': 1, 'Lizard': 1, 'Poisonous Snake': 1, 'Crab': 1 } },
   'find steed': { times: { 2: 1 }, stays: true, one: true, who: { 'Warhorse': 1, 'Pony': 1, 'Camel': 1, 'Elk': 1, 'Mastiff': 1 } },
   'phantom steed': { times: { 3: 1 }, stays: true, one: true, who: { 'Riding Horse': 1 } },
+  'conjure fey': { times: { 6: 1 }, who: { 'Green Hag': 1, 'Mammoth': 1, 'Triceratops': 1, 'Giant Crocodile': 1 } },
+  'arcane hand': { times: { 5: 1 }, one: true, own: true, things: { 'A giant hand': ['Arcane Hand', 1, 'Large', 60, 20, 8, '4d8', 'force'] } },
   'animate objects': { times: { 5: 1 }, things: { 'Small things, like daggers': ['Flying Thing', 10, 'Tiny', 20, 18, 8, '1d4+4'], 'Chairs': ['Walking Chair', 5, 'Medium', 40, 13, 5, '2d6+1'], 'Tables': ['Walking Table', 2, 'Large', 50, 10, 6, '2d10+2'], 'A statue': ['Walking Statue', 1, 'Huge', 80, 10, 8, '2d12+4'] } }
 };
 var HOW_MANY = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
@@ -45,7 +47,7 @@ function callThem(c, pc, spell, slot, pick) {
   var n = callCount(k, k.who ? k.who[pick] : k.things[pick][1], slot), out = [], cur = combatActive ? combatants[currentTurn] : null, at = combatants.indexOf(c), here = mapState.tokens[c.id];
   for (var i = 0; i < n; i++) {
     var m = { id: uniqueId(), type: 'ally', owner: pc.name, init: c.init, conditions: [], summoned: { by: c.name, spell: spell.name, stays: !!k.stays } }, t = k.things && k.things[pick];
-    if (t) Object.assign(m, { name: numberedName(t[0]), size: t[2], hp: t[3], maxHp: t[3], ac: t[4], speed: 30, creatureType: 'construct', actions: [{ name: 'Slam', kind: 'attack', bonus: t[5], range: 5, melee: true, dice: t[6], damageType: 'bludgeoning' }] });
+    if (t) Object.assign(m, { name: numberedName(t[0]), size: t[2], hp: t[3], maxHp: t[3], ac: t[4], speed: 30, creatureType: 'construct', actions: [{ name: 'Slam', kind: 'attack', bonus: t[5], range: 5, melee: true, dice: t[6], damageType: t[7] || 'bludgeoning' }] });
     else { var s = MONSTER_STATS[pick]; Object.assign(m, { name: numberedName(name === 'phantom steed' ? 'Phantom Steed' : pick), base: pick, hp: s.hp, maxHp: s.hp, ac: s.ac, creatureType: s.type }); learnStats(m); if (name === 'phantom steed') m.speed = 100; if (k.meek || name === 'phantom steed') m.actions = (m.actions || []).filter(function(a) { return !a.dice; }); }
     combatants.splice(at + 1 + i, 0, m); out.push(m);
     if (here) { var spot = freeNear(here, m, c); if (spot) mapState.tokens[m.id] = spot; }
@@ -198,7 +200,7 @@ function magicEdges(a, t) { // [{ n, why }] for an attack
   return out.concat(murkEdges(mapState, mapState.tokens[a.id], mapState.tokens[t.id], keenOf(a), keenOf(t)));
 }
 function magicEdgeOn(c, save, ab) { // for edgeOn: why there is advantage, or a '-' in front for the opposite
-  return (c && c.buffs || []).map(function(b) { var e = b.effects || {}, k = save ? e.saveEdge : e.edge; return k === 'all' || k && k === ab ? b.name : e.worse === ab ? '-you\'re ' + low(b.name) : ''; }).filter(Boolean);
+  return (c && c.buffs || []).map(function(b) { var e = b.effects || {}, k = save ? e.saveEdge : e.edge; return k === 'all' || k && String(k).split(',').indexOf(ab) >= 0 ? b.name : e.worse === ab ? '-you\'re ' + low(b.name) : ''; }).filter(Boolean);
 }
 // Three copies: a hit may land on one of them instead. True: it did
 function hitsAnImage(t, notes) {
@@ -307,7 +309,7 @@ function plainToSee(c) {
   if (im) out.copies = im.effects.images;
   if (has('Enlarged')) out.grown = 1; else if (has('Shrunk')) out.grown = -1;
   if (fire) out.flames = fire.effects.thorns.type || 'fire';
-  if (has('Flying')) out.aloft = 1;
+  if (has('Flying') || hasCond(c, 'Lifted')) out.aloft = 1;
   if (has('Shield of Faith') || has('Sanctuary') || has('Holy Aura') || has('Protection from Evil and Good')) out.shell = 1;
   var lit = fx(c, 'glow'), pc = heroOf(c); if (lit) out.glow = lit.effects.glow; else if (pc && (pc.inventory || []).some(function(i) { return i.equipped && i.lightFt; })) out.glow = 'fire';
   if (c.summoned) out.called = 1;

@@ -1,5 +1,5 @@
 // Names under the tokens, for the DM map and the phones. They stay the same size
-// on screen however far the map is zoomed out, and never sit on top of each other.
+// on screen however far the map is zoomed out, never sit on top of each other, and keep off the others' tokens.
 // list: [{ x, y, r, name, first }] in canvas pixels, `first` gets its place before the rest
 function drawTokenNames(ctx, list) {
   var shown = ctx.canvas.clientWidth, k = shown ? ctx.canvas.width / shown : 1, px = 14 * k, taken = [];
@@ -7,11 +7,15 @@ function drawTokenNames(ctx, list) {
   ctx.font = '700 ' + px + 'px "Alegreya Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.lineWidth = 4 * k; ctx.strokeStyle = 'rgba(10,8,6,0.9)'; ctx.fillStyle = '#fff';
   list.slice().sort(function(a, b) { return (b.first ? 1 : 0) - (a.first ? 1 : 0); }).forEach(function(t) {
-    var w = ctx.measureText(t.name).width / 2 + 3 * k, x = Math.max(w, Math.min(ctx.canvas.width - w, t.x));
-    [t.y + t.r + px * 0.75, t.y - t.r - px * 0.75].some(function(y) {
-      if (y < px / 2 || y > ctx.canvas.height - px / 2 || taken.some(function(b) { return Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < px; })) return false;
-      taken.push({ x: x, y: y, w: w }); ctx.strokeText(t.name, x, y); ctx.fillText(t.name, x, y); return true;
+    var w = ctx.measureText(t.name).width / 2 + 3 * k, W = ctx.canvas.width, H = ctx.canvas.height, up = t.r + px * 0.75, side = t.r + w + 2 * k, best = null, mid = Math.max(w, Math.min(W - w, t.x));
+    // Under, over, right or left of the token: wherever it hides the least of the others
+    [[mid, t.y + up], [mid, t.y - up], [t.x + side, t.y], [t.x - side, t.y]].forEach(function(p, n) {
+      var x = p[0], y = p[1]; if (x < w || x > W - w || y < px / 2 || y > H - px / 2 || taken.some(function(b) { return Math.abs(b.x - x) < b.w + w && Math.abs(b.y - y) < px; })) return;
+      var bad = n * 0.01; list.forEach(function(o) { if (o === t) return; var dx = Math.min(x + w, o.x + o.r) - Math.max(x - w, o.x - o.r), dy = Math.min(y + px * 0.4, o.y + o.r) - Math.max(y - px * 0.4, o.y - o.r); if (dx > 0 && dy > 0) bad += dx * dy / (o.r * o.r); });
+      if (!best || bad < best.bad - 0.03) best = { x: x, y: y, w: w, bad: bad };
     });
+    if (!best) return;
+    taken.push(best); ctx.strokeText(t.name, best.x, best.y); ctx.fillText(t.name, best.x, best.y);
   });
   ctx.restore();
 }

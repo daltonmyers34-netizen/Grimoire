@@ -234,11 +234,11 @@ function overTheEdge(by) {
 function askAboutTheFall() {
   var s = liveScene(); if (!s || !s.fallen || s.fallen.done) return; var old = document.getElementById('stage-fall-dmg'), typed = old ? old.value : '';
   shut('dm-fall'); popup('dm-fall', 440, 2700, '<div id="dm-fall-body"></div>'); document.getElementById('dm-fall-body').innerHTML = rulingHTML(s, true);
-  if (typed) { document.querySelectorAll('#dm-fall input').forEach(function(i) { i.value = typed; }); }
+  if (typed) { document.querySelectorAll('#dm-fall input:not([data-soft])').forEach(function(i) { i.value = typed; }); }
 }
 function stageRollFall() {
   var r = rollDiceExpr('4d6'), i = document.getElementById('stage-fall-dmg'); if (i) i.value = r.total;
-  document.querySelectorAll('[data-fall]').forEach(function(x) { x.value = r.total; });
+  document.querySelectorAll('[data-fall]:not([data-soft])').forEach(function(x) { x.value = r.total; });
 }
 function stageApplyFall() {
   var s = liveScene(); if (!s || !s.fallen || s.fallen.done) return;
@@ -250,6 +250,7 @@ function stageApplyFall() {
     var def = applyDamageWithDefenses(c, n, 'bludgeoning'), res = applyHpDamage(c, def.taken, {});
     if (def.taken > 0) checkConcentration(c, def.taken);
     if (n > 0) { c.conditions = c.conditions || []; if (c.conditions.indexOf('Prone') < 0) c.conditions.push('Prone'); }
+    if (!n && fxName(c, 'Feather Fall')) return logCombat(c.name + ' floats down and lands softly', 'info');
     logCombat(c.name + ' hit the rocks for ' + def.taken + also(def.notes.concat(res.notes)), 'damage');
   });
   s.fallen.done = true; shut('dm-fall'); renderCombatants(); stageRefresh();
@@ -403,8 +404,8 @@ function rulingHTML(s, pop) {
   if (!who.length) return '';
   var fates = [['floor', 'Fell'], ['cling', 'Caught a rope'], ['hover', 'Stayed up']].filter(function(x) { return !f.edge || x[0] !== 'cling'; });
   return '<div class="' + (pop ? '' : 'st-ruling') + '"><h3>' + (pop ? 'Over the edge' : f.done ? 'Where they ended up' : 'Your ruling') + '</h3>' + (f.done ? '' : '<p class="st-hint">Nobody has lost any HP yet. A 40 ft fall is 4d6. Type the roll, change anyone who should differ, then apply.</p>' +
-    '<div class="st-row"><label for="stage-fall-dmg">Fall damage</label><input id="stage-fall-dmg" type="number" min="0" inputmode="numeric" placeholder="4d6" oninput="document.querySelectorAll(\'[data-fall]\').forEach(i=>i.value=this.value)"><button class="btn btn-ghost btn-sm" onclick="stageRollFall()">Roll for me</button></div>') +
-    who.map(function(c) { var ft = s.fates[c.id] || 'floor'; return '<div class="st-row who"><strong>' + esc(c.name) + (savePending('bridge', c.id) ? ' <span class="st-wait">rolling…</span>' : '') + '</strong>' + '<div class="st-pick" role="group" aria-label="What happened to ' + esc(c.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + c.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>' + (!f.done && ft === 'floor' ? '<input type="number" min="0" data-fall="' + c.id + '" aria-label="Damage for ' + esc(c.name) + '" value="' + esc(String(f.dmg[c.id] === undefined ? '' : f.dmg[c.id])) + '">' : '') + '</div>'; }).join('') +
+    '<div class="st-row"><label for="stage-fall-dmg">Fall damage</label><input id="stage-fall-dmg" type="number" min="0" inputmode="numeric" placeholder="4d6" oninput="document.querySelectorAll(\'[data-fall]:not([data-soft])\').forEach(i=>i.value=this.value)"><button class="btn btn-ghost btn-sm" onclick="stageRollFall()">Roll for me</button></div>') +
+    who.map(function(c) { var ft = s.fates[c.id] || 'floor'; return '<div class="st-row who"><strong>' + esc(c.name) + (savePending('bridge', c.id) ? ' <span class="st-wait">rolling…</span>' : '') + '</strong>' + '<div class="st-pick" role="group" aria-label="What happened to ' + esc(c.name) + '">' + fates.map(function(o) { return '<button type="button" aria-pressed="' + (o[0] === ft) + '" onclick="stageFate(' + c.id + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>' + (!f.done && ft === 'floor' ? (fxName(c, 'Feather Fall') ? '<span class="st-hint">Floats down</span><input type="hidden" data-soft="1" data-fall="' : '<input type="number" min="0" data-fall="') + c.id + '" aria-label="Damage for ' + esc(c.name) + '" value="' + esc(fxName(c, 'Feather Fall') ? '0' : String(f.dmg[c.id] === undefined ? '' : f.dmg[c.id])) + '">' : '') + '</div>'; }).join('') +
     (f.done ? '' : '<div class="st-row"><button class="btn btn-gold" onclick="stageApplyFall()">Apply damage and knock prone</button><button class="btn btn-ghost btn-sm" onclick="stageSkipFall()">No damage</button></div>') +
     '<p class="st-hint">To climb out, drag them onto a bank on the map.</p></div>';
 }

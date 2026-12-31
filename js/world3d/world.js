@@ -300,7 +300,7 @@ export class World {
     this.scale = damp(this.scale, this.scaleTo, this.scaleTo < 1 ? 14 : 4, raw); const dt = raw * this.scale; this.time += dt; const t = this.time; if (!this.place) return;
     if (this.phys) { this.acc = Math.min(this.acc + dt, 0.1); const loads = this.bridge && !this.bridge.broken ? this.onBridge().map(f => ({ x: f.pos.x, z: f.pos.z, mass: f.mass * (f.moving > 0.3 ? 1 + 0.45 * Math.sin(t * 9 + f.id) : 1) })) : []; while (this.acc >= STEP) { this.acc -= STEP; if (this.bridge) this.bridge.substep(loads); else if (this.anyFalling) this.phys.world.step(); } if (this.bridge) this.bridge.sync(); }
     for (const f of this.figures.values()) {
-      f.update(dt, t); f.root.visible = !f.has('Swallowed'); this.fx.conditions(f, dt, t);
+      f.update(dt, t); f.root.visible = !f.has('Swallowed') && !f.has('Away'); this.fx.conditions(f, dt, t);
       if (f.downT > 0) { if (!this.snap.scene || this.snap.scene.settled !== false || f.downT > 1) f.downT -= dt; if (f.mode === 'floor' && !f.isDown() && !f.has('Prone')) { f.setBase('Lie_Idle', 0.1); if (f.downT <= 0) f.play('Lie_StandUp'); } }
       if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.big ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
     }

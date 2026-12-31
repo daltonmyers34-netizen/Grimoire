@@ -57,7 +57,7 @@ function stepAside(p, c) {
 
 // ── Who is in it ─────────────────────────────────────────────
 function inZone(p, c, at) {
-  if (!at || hasCond(c, 'Swallowed')) return false;
+  if (!at || outOfPlay(c)) return false;
   if (p.squares) return p.squares.indexOf(at.x + ',' + at.y) >= 0;
   if (p.shape) return aoeTargetsFor({ aoeFt: p.r * 5, aoeShape: p.shape }, { x: p.x, y: p.y }, { x: p.tx, y: p.ty }, [c]).length > 0;
   return dmDistFt(p, at) <= p.r * 5 && !wallIn(p, at);

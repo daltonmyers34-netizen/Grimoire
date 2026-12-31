@@ -108,7 +108,7 @@ function dragAlong(c, from) {
 }
 function openSquare(x, y, t) {
   return x >= 0 && y >= 0 && x < mapState.cols && y < mapState.rows && !placeSolid(mapState, x, y) && (mapState.walls || []).concat(shutDoors(mapState)).indexOf(x + ',' + y) < 0 &&
-    !combatants.some(function(o) { var p = mapState.tokens[o.id]; return o.id !== t.id && o.hp > 0 && p && p.x === x && p.y === y; });
+    !combatants.some(function(o) { var p = mapState.tokens[o.id]; return o.id !== t.id && o.hp > 0 && !hasCond(o, 'Away') && p && p.x === x && p.y === y; });
 }
 
 // ── Shoving ──────────────────────────────────────────────────

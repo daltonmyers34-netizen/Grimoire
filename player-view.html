@@ -152,7 +152,7 @@ function isMyTurn(d) {
   return !!cur && cur.id === me.id;
 }
 // How far apart two creatures are, the drop into the gorge included
-function gapFt(a, b) { return Math.max(distFt(a, b), gorgeDrop(latestData.mapState, latestData.stage && latestData.stage.scene, a, b)); }
+function gapFt(a, b) { return Math.max(distFt(a, b), gorgeDrop(latestData.mapState, latestData.stage && latestData.stage.scene, a, b), Math.abs((a.up || 0) - (b.up || 0))); }
 const wallIn = (a, b) => wallBetween(latestData.mapState, a, b, ((latestData.stage || {}).scene || {}).step);
 // Every square you can walk to, and how many feet it takes
 const reachable = (d, me) => walkFrom(d.mapState, whereIs(d, me), quiet(d) ? 1e9 : pvMoveLeft(d, me), me, d.combatants || []);
@@ -446,6 +446,11 @@ const PV_COND_INFO = {
   'Rotting': 'Mummy rot. You can\'t regain HP until someone lifts the curse.',
   'Diseased': 'Lesser Restoration or Lay on Hands cures it.',
   'Swallowed': 'You\'re inside it. You can\'t see or walk away, but you can cut your way out: hurt it.',
+  'Away': 'You\'re not here right now. Nobody can reach you, and you can\'t reach them.',
+  'Lifted': 'You hang 20 ft in the air. You can\'t walk, and only things that reach that far can get to you.',
+  'Weakened': 'Your hits with Strength do half damage.',
+  'Calmed': 'You don\'t feel like fighting. It ends when someone hurts you.',
+  'Mist': 'You\'re a cloud of mist. You can drift 10 ft and slip through cracks, but not attack, cast or talk.',
   'Looking away': 'You don\'t meet its eyes. Your attacks on it have disadvantage and it hits you more easily, until your next turn.',
   'Blinded': 'You can\'t see. Your attacks have disadvantage and attacks against you have advantage.',
   'Restrained': 'You can\'t move. Your attacks and Dexterity saves have disadvantage, and attacks against you have advantage.',
@@ -789,11 +794,11 @@ function pvShapeHits(spell, origin, aim, d) {
   const lenFt = spell.aoeFt || 0;
   const shape = spell.aoeShape || 'sphere', W = isWall(spell) ? wallHere(spell, origin, aim, d) : null;
   return (d.combatants || []).filter(c => {
-    if ((c.hidden || c.hp <= 0) && c.type !== 'ally' || (c.conditions || []).includes('Swallowed')) return false;
+    if ((c.hidden || c.hp <= 0) && c.type !== 'ally' || outOfPlay(c)) return false;
     const pos = (d.mapState.tokens || {})[c.id];
     if (W) return !!pos && W.includes(pos.x + ',' + pos.y);
     if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return false; // a wall stops it
-    if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally')) return false; // the caster, or everyone on their side
+    if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally') && spell.spare !== 'foes' || spell.spare === 'foes' && c.type !== 'ally') return false; // the caster, or everyone on their side
     if (shape === 'sphere') return distFt(pos, aim) <= lenFt;
     if (!origin) return false;
     if (shape === 'cube') return inCube(origin, aim, lenFt, pos);
@@ -840,7 +845,7 @@ function fitPvMap(d) {
   const add = (x, y, r, w = r) => { x0 = Math.min(x0, x - w); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + 1 + w); y1 = Math.max(y1, y + 1 + r); };
   (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, 1.5, Math.max(1.5, o.name.length * 0.19 - 0.4)); }); // room for the name too
   if (moveSelecting) { const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id]; if (p) add(p.x, p.y, quiet(d) ? 7 : pvMoveLeft(d, me) / 5 + 0.5); }
-  if (x1 < 0) { x0 = 0; y0 = 0; x1 = m.cols; y1 = m.rows; }
+  if (x1 < 0 || pendingCast && /^(eye|fly)$/.test(pendingCast.spell.spot || '')) { x0 = 0; y0 = 0; x1 = m.cols; y1 = m.rows; } // the whole map when looking far away
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(m.cols, x1); y1 = Math.min(m.rows, y1);
   const W = box.clientWidth, H = (parseFloat(getComputedStyle(box).maxHeight) || window.innerHeight * 0.7) - 4;
   const px = Math.min(W / (x1 - x0), H / (y1 - y0), 72); // size of one square on screen
@@ -905,7 +910,17 @@ function drawCastGhost(ctx, m, d) {
 
 // Misty Step and Dimension Door: tap where you want to be
 function goPick(s, slot) { pendingCast = { spell: s, slotLevel: slot }; moveSelecting = false; pvMapAuto = true; openTab('map'); }
+// Clairvoyance, Passwall and the like: the square is not where you go, but what it works on
+function spotPicked(p) {
+  const d = latestData, m = d.mapState, from = whereIs(d, myCombatant(d) || activeUnit(d)), { spell: s, slotLevel } = pendingCast, k = p.x + ',' + p.y, solid = (m.walls || []).includes(k), ft = distFt(from, p);
+  const no = ft > s.go ? 'That\'s ' + ft + ' ft. It reaches ' + s.go : s.spot === 'wall' ? (solid ? '' : 'There\'s no wall there') : s.spot === 'door' ? ((m.props || []).some(o => o.x === p.x && o.y === p.y && ['door', 'chest'].includes(thingKind(o))) ? '' : 'Tap a door or a chest') : solid ? 'That\'s solid rock' : '';
+  if (no) { note(no); return; }
+  pvCastHover = p; drawPlayerMap(d); const w = { eye: ['You see that place as if you stood there.', 'Look there'], fly: ['Nobody notices it. You see everything on its way, too.', 'Send the eye'], wall: ['It goes up to 20 ft deep and stays open for an hour.', 'Open the wall'], door: ['Your side can still open it. Anyone else has a hard time.', 'Lock it'] }[s.spot];
+  showOverlay(head(esc(s.name), w[0]) + '<button type="button" class="b go wide" data-land="">' + w[1] + '</button>' + btns(btn('Pick another spot', CLOSE), btn('Don\'t cast', '_pvCancelCast()')));
+  onPick('land', () => { pendingCast = null; pvCastHover = null; closeOverlay(); renderRoot(d); finishCast(s, slotLevel, { center: p }); });
+}
 function landSpot(p) {
+  if (pendingCast.spell.spot) return spotPicked(p);
   const d = latestData, m = d.mapState, me = myCombatant(d) || activeUnit(d), from = whereIs(d, me), { spell: s, slotLevel } = pendingCast, k = p.x + ',' + p.y, taken = (d.combatants || []).some(c => c.id !== me.id && (c.hp > 0 || c.type === 'ally') && (q => q && q.x === p.x && q.y === p.y)(whereIs(d, c)));
   const no = distFt(from, p) > s.go ? 'That\'s ' + distFt(from, p) + ' ft. You can go ' + s.go : taken ? 'Someone is standing there' : s.see && (wallIn(from, p) || (m.fog || []).includes(k)) ? 'You can\'t see that spot' : (m.walls || []).includes(k) || placeSolid(m, p.x, p.y) || gorgeAt(m, p.x) && !gorgeOnBridge(m, p.x, p.y) ? 'You can\'t land there' : '';
   if (no) { note(no); return; }
@@ -947,7 +962,7 @@ function finishCast(s, slotLevel, targeting, target, many) {
   let extra, extraDice; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me ? me.id : undefined, pcId: pc.id, spell: s, choice: s.choice, slotLevel, roll, damageRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined }, targeting)); bending = null; note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
     if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
-    amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: riders.length ? [{ dice: dbl(s.dice) + (up && s.upcastDice ? ' + ' + addDice(dbl(s.upcastDice), up) : ''), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { extraDice = more; send(roll, v); }, auto: () => send(roll, null) });
+    amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(dbl(s.dice)) + (up && s.upcastDice ? ' plus ' + esc(addDice(dbl(s.upcastDice), up)) : '') + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : s.name === 'Time Stop' ? 'how many more turns you get' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: riders.length ? [{ dice: dbl(s.dice) + (up && s.upcastDice ? ' + ' + addDice(dbl(s.upcastDice), up) : ''), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { extraDice = more; send(roll, v); }, auto: () => send(roll, null) });
   };
   if (s.kind !== 'attack' || s.sure) { amount(null); return; }
   const ctx = target ? pvAttackContext(me, target, { name: s.name, range: s.range || 60 }) : { net: 0, notes: [] };
@@ -1056,7 +1071,8 @@ setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { 
 const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
-  rollSheet({ title: forWho(who) + (ABILITY[low(ps.ability)] || ps.ability) + ' save', sub: (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ', or you start turning to stone' : ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.',
+  const blink = ps.kind === 'blink';
+  rollSheet({ title: forWho(who) + (blink ? 'Blink' : (ABILITY[low(ps.ability)] || ps.ability) + ' save'), sub: blink ? 'On 11 or more you\'re gone until your next turn.' : (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ', or you start turning to stone' : ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.',
     bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total),
     other: ps.away && { name: 'Look away', says: 'Look away and you don\'t have to roll. Until your next turn it\'s harder to hit it, and easier for it to hit you.', run: () => answer('saveRoll', it => ({ saveId: it.id, away: true }), 'You look away') } });
 }
@@ -1450,8 +1466,8 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
   const stroll = quiet(d) && canWalk(d);
-  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.go ? 'Tap where you want to be.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
-  return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
+  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.spot ? { eye: 'Tap the place you want to see.', fly: 'Tap where the eye should fly.', wall: 'Tap the wall you want to open.', door: 'Tap the door or chest to lock.' }[s.spot] : s && s.go ? 'Tap where you want to be.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll && !s ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + btn('Search', '_pvSearch()', 'grow') + '</div>' : '') + '</div>';
 }
@@ -1711,7 +1727,7 @@ function drawPlayerMap(d) {
   const names = [];
   // Small ones on top of big ones
   (d.combatants || []).slice().sort((a, b) => tokenRadius(m, b) - tokenRadius(m, a)).forEach(c => {
-    if (c.hidden || (c.conditions || []).includes('Swallowed')) return;
+    if (c.hidden || outOfPlay(c)) return;
     const pos = (m.tokens || {})[c.id];
     if (!pos) return;
     const cx = (pos.x + 0.5) * m.cell, cy = (pos.y + 0.5) * m.cell, r = tokenRadius(m, c);
@@ -1796,7 +1812,8 @@ function drawPlayerMap(d) {
   // How far Misty Step takes you, and what you can see from here
   if (pendingCast && pendingCast.spell.go) {
     const from = whereIs(d, myCombatant(d) || activeUnit(d)), shut = new Set((m.walls || []).concat(shutDoors(m)));
-    if (from) for (let yy = 0; yy < m.rows; yy++) for (let xx = 0; xx < m.cols; xx++) if (distFt(from, { x: xx, y: yy }) <= pendingCast.spell.go && !shut.has(xx + ',' + yy) && !placeSolid(m, xx, yy) && !(pendingCast.spell.see && wallIn(from, { x: xx, y: yy }))) { ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fillRect(xx * m.cell, yy * m.cell, m.cell, m.cell); }
+    if (pendingCast.spell.spot) { if (pendingCast.spell.spot === 'wall') (m.walls || []).forEach(k => { const [x, y] = k.split(',').map(Number); if (distFt(from, { x, y }) <= pendingCast.spell.go) { ctx.fillStyle = 'rgba(212,175,55,0.35)'; ctx.fillRect(x * m.cell, y * m.cell, m.cell, m.cell); } }); }
+    else if (from) for (let yy = 0; yy < m.rows; yy++) for (let xx = 0; xx < m.cols; xx++) if (distFt(from, { x: xx, y: yy }) <= pendingCast.spell.go && !shut.has(xx + ',' + yy) && !placeSolid(m, xx, yy) && !(pendingCast.spell.see && wallIn(from, { x: xx, y: yy }))) { ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fillRect(xx * m.cell, yy * m.cell, m.cell, m.cell); }
   }
 
   // Fog — fully opaque for players
