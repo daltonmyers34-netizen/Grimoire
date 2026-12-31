@@ -117,7 +117,7 @@ function stageBuild() {
   if (d.heroes) party.forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
   d.foes.forEach(function(f) {
     var have = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && baseCreatureName(c.name).toLowerCase() === f.name.toLowerCase(); }).length, m = knownMonster(f.name);
-    for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: rollDiceExpr('1d20').total + (m.init || 0), cr: m.cr }, { batch: true });
+    for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: kinInit(f.name, m.init), cr: m.cr }, { batch: true });
   });
   if (s.template !== 'board') { mapState = freshStageMap(s.template); placeOnBanks(true); }
   stageDraft = ''; stageOverride = {};

@@ -50,7 +50,7 @@ function addCombatant() {
   var val = function(id) { return document.getElementById(id).value.trim(); }, counted = countedName(val('new-name')), name = counted.name;
   if (!name) { document.getElementById('new-name').focus(); return; }
   var db = knownMonster(name) || (val('new-type') === 'enemy' && statsFor(name)), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
-  var n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
+  var n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? val('new-type') === 'enemy' ? kinInit(name, db.init) : Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
   snapshotBeforeAction('adding ' + (n > 1 ? n + ' ' : '') + name);
   for (var i = 0; i < n; i++) addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: val('new-type') }, { batch: true });
   finishRosterChange();
@@ -71,7 +71,7 @@ function refreshMapRoster() {
 function addCombatantFromDB(m) {
   addCreature({
     name: m.name,
-    init: Math.max(1, Math.floor(Math.random() * 20) + 1 + (m.initiative_bonus || m.init || 0)),
+    init: kinInit(m.name, m.initiative_bonus || m.init),
     hp: parseInt(m.hp) || 10, maxHp: parseInt(m.hp) || 10, ac: parseInt(m.ac) || 10,
     type: m.type || 'enemy', cr: m.cr, creatureType: m.creatureType, actions: m.actions
   });
@@ -463,7 +463,7 @@ function rowHTML(c, i) {
   return html + '<div class="c-more">' +
     (turn && !down ? '<div class="c-left">' + turnLeft(c) + '</div>' : '') +
     (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
-    '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' +
+    '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' + (turn && packOf(c).length > 1 ? '<button class="btn btn-ghost btn-sm" onclick="openPack(' + id + ')">All ' + packOf(c).length + ' at once</button>' : '') +
       '<button class="btn btn-ghost btn-sm" onclick="openHPModal(' + id + ')">Damage or heal</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="openCondModal(' + id + ')">Conditions</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>' +
@@ -896,7 +896,7 @@ function savePresets() { localStorage.setItem('dm_presets', JSON.stringify(battl
 function loadPreset(idx) {
   var p = battlePresets[idx]; if (!p) return;
   snapshotBeforeAction('bringing in ' + p.name);
-  p.combatants.forEach(function(c) { addCreature(Object.assign({}, c, { init: Math.floor(Math.random() * 20) + 1 }), { batch: true }); });
+  p.combatants.forEach(function(c) { addCreature(Object.assign({}, c, { init: kinInit(c.name, (knownMonster(baseCreatureName(c.name)) || {}).init) }), { batch: true }); });
   finishRosterChange(); playSide('order');
 }
 

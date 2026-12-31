@@ -368,7 +368,7 @@ function bringInEncounter(enc) {
   snapshotBeforeAction('bringing in ' + (enc.title || 'that fight'));
   (enc.enemies || []).forEach(e => {
     for (let i = 0; i < (parseInt(e.count) || 1); i++) {
-      addCreature({ name: e.name, init: Math.max(1, Math.floor(Math.random() * 20) + 1 + (parseInt(e.initiative_bonus) || 0)), hp: parseInt(e.hp) || 10, maxHp: parseInt(e.hp) || 10,
+      addCreature({ name: e.name, init: kinInit(e.name, e.initiative_bonus), hp: parseInt(e.hp) || 10, maxHp: parseInt(e.hp) || 10,
         ac: parseInt(e.ac) || 10, type: 'enemy', resist: e.resist || [], immune: e.immune || [], vuln: e.vuln || [], actions: e.actions || [] }, { batch: true });
     }
   });

@@ -56,7 +56,7 @@ function makeDelve(who, hard) {
     var spots = []; for (var y = r.y; y < r.y + r.h; y++) for (var x = r.x; x < r.x + r.w; x++) if (!mapState.props.some(function(p) { return p.x === x && p.y === y; }) && mapState.fog.indexOf(x + ',' + y) >= 0) spots.push({ x: x, y: y });
     spots = shuffleArray(spots).sort(function(a, b) { return Math.hypot(a.x - r.cx, a.y - r.cy) - Math.hypot(b.x - r.cx, b.y - r.cy) + (Math.random() - 0.5) * 2; });
     delveFoes(kind, last ? h[2] : h[1], last ? level + 2 : Math.max(0.5, level * 0.7), last).forEach(function(name, k) {
-      if (!spots.length) return; var db = knownMonster(name), c = addCreature({ name: name, type: 'enemy', init: Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) }, { batch: true });
+      if (!spots.length) return; var db = knownMonster(name), c = addCreature({ name: name, type: 'enemy', init: kinInit(name, db.init) }, { batch: true });
       mapState.tokens[c.id] = spots.shift(); n++; if (last && !k) boss = name;
     });
   });

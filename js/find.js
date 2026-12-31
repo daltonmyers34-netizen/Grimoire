@@ -112,7 +112,7 @@ function findBody(e) {
 }
 function findAddMonster(name) {
   var m = knownMonster(name); if (!m) return;
-  var init = Math.max(1, 1 + Math.floor(Math.random() * 20) + (m.init || 0));
+  var init = kinInit(m.name, m.init);
   addCreature({ name: m.name, hp: m.hp, maxHp: m.hp, ac: m.ac, init: init, type: 'enemy' });
   playSide('order'); showToast(m.name + ' is in the turn order at ' + init, 'success');
 }
