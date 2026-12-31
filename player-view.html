@@ -932,6 +932,7 @@ window._pvScore = k => {
   const n = nums(myPC(latestData));
   showOverlay(head(ABILITY[k], 'What are you rolling?') + pick('onclick="_pvRoll(\'' + k + '\')"', ABILITY[k] + ' check', 'When you try something', fmtMod(n.check[k])) + pick('onclick="_pvRoll(\'save:' + k + '\')"', ABILITY[k] + ' save', 'When something happens to you', fmtMod(n.save[k])) + btn('Cancel', CLOSE, 'wide'));
 };
+window._pvSearch = () => { const n = nums(myPC(latestData)); _pvRoll((n.check.investigation || 0) > (n.check.perception || 0) ? 'investigation' : 'perception'); };
 window._pvRoll = key => {
   const pc = myPC(latestData), n = nums(pc), save = key.startsWith('save:') ? key.slice(5) : '', name = save ? ABILITY[save] + ' save' : SKILLS[key] ? skillName(key) : ABILITY[key] + ' check', b = save ? n.save[save] : n.check[key];
   const edge = (n.edge || {})[key] || { n: 0, why: '' };
@@ -1341,7 +1342,7 @@ function mapHTML(d) {
   const tip = stroll && moveSelecting ? 'Tap where you go.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
   return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
-    '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + '</div>' : '') + '</div>';
+    '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + btn('Search', '_pvSearch()', 'grow') + '</div>' : '') + '</div>';
 }
 function orderHTML(d) {
   if (!(d.combatants || []).length) return '';

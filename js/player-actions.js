@@ -633,6 +633,7 @@ function resolveCheckOutcome(c, checkKey, dc, roll, meta) {
   var passed = total >= dc;
   var label = meta.label || checkLabel(checkKey);
   if (meta.contest) { contestAnswered(meta.contest, passed, total); return passed; }
+  if (c.type === 'ally' && /^(perception|investigation)$/.test(checkKey)) searchRound(c, total);
   if (passed) {
     logCombat(c.name + ' passed ' + label, 'heal', total + ' against DC ' + dc);
     showToast(c.name + ' passed ' + label + ' with ' + total, 'success');
@@ -703,7 +704,7 @@ function processPlayerRoll(req) {
   if (!save) req.roll = reliable(pc, key, req.roll);
   var who = c || { name: pc.name, conditions: [] }, b = (save ? saveBonusFor(who, save) : checkBonusFor(who, key)) + addTableDice(c, save ? 'save' : 'check', req.extra), name = save ? ABILITY[save] + ' save' : SKILL_ABILITY[key] ? checkLabel(key) : ABILITY[key];
   logCombat(pc.name + ' rolled ' + name, 'info', (req.roll + b) + ', ' + (/^(8|11|18)$/.test(req.roll) ? 'an ' : 'a ') + req.roll + ' on the die');
-  showToast(pc.name + ' rolled ' + (req.roll + b) + ' on ' + name, 'info', 9000);
+  showToast(pc.name + ' rolled ' + (req.roll + b) + ' on ' + name, 'info', 9000); if (/^(perception|investigation)$/.test(key)) searchRound(c, req.roll + b);
   if (window.cloudSave) window.cloudSave();
 }
 

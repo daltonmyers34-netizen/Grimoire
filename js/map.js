@@ -283,9 +283,10 @@ function mapTokenList(forPlayers) {
       } else {
         pos = { x: mapState.cols - 2 - (placedEnemies % (mapState.cols - 2)), y: 1 };
       }
+      var kin = null;
       // Exploring in the dark: enemies wait where nobody has looked yet, the same kind together
       if (c.type !== 'ally' && mapState.autoReveal && (mapState.fog || []).length) {
-        var kin = cmbs.find(function(o) { return o !== c && o.type !== 'ally' && mapState.tokens[o.id] && fogHides(mapState, o.id) && baseCreatureName(o.name) === baseCreatureName(c.name); });
+        kin = cmbs.find(function(o) { return o !== c && o.type !== 'ally' && mapState.tokens[o.id] && fogHides(mapState, o.id) && baseCreatureName(o.name) === baseCreatureName(c.name); });
         var dark = mapState.fog.filter(function(k) { return (mapState.walls || []).indexOf(k) < 0; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1] }; }), roomy = dark.filter(function(q) { return [[1, 0], [0, 1], [1, 1]].every(function(v) { return (mapState.walls || []).indexOf((q.x + v[0]) + ',' + (q.y + v[1])) < 0; }); });
         var lair = kin ? mapState.tokens[kin.id] : (roomy.length ? roomy : dark)[Math.floor(Math.random() * (roomy.length || dark.length))]; if (lair) pos = { x: lair.x, y: lair.y };
       }
@@ -295,6 +296,12 @@ function mapTokenList(forPlayers) {
                cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
                gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).concat(shutDoors(mapState)).indexOf(p.x + ',' + p.y) >= 0;
       };
+      // Friends start together: beside each other as you'd walk it, not on the other side of a wall
+      var near = c.type === 'ally' ? cmbs.find(function(o) { return o !== c && o.type === 'ally' && mapState.tokens[o.id]; }) : kin, from = near ? mapState.tokens[near.id] : c.type === 'ally' && mapState.start;
+      if (from && !open && ((mapState.walls || []).length || mapState.start)) {
+        var W = walkFrom(mapState, from, 1e9), close = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; }).sort(function(p, q) { return p.ft - q.ft; }).find(function(p) { return !blocked(p) && !trapAt(p); });
+        if (close) pos = { x: close.x, y: close.y };
+      }
       if (blocked(pos)) {
         var all = [], want = pos; for (var ry = 0; ry < mapState.rows; ry++) for (var rx = 0; rx < mapState.cols; rx++) all.push({ x: rx, y: ry });
         pos = all.sort(function(p, q) { return Math.hypot(p.x - want.x, p.y - want.y) - Math.hypot(q.x - want.x, q.y - want.y); }).find(function(p) { return !blocked(p); }) || want;
@@ -839,7 +846,7 @@ function mapRandInt(min, max) { return min + Math.floor(Math.random() * (max - m
 
 // The buttons go through here, so Undo brings back the map you had
 var mapExplore = localStorage.getItem('dm_explore') === '1'; // new maps start hidden, kept per device
-function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); draw(); if (mapExplore) startExploring(); }
+function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); delete mapState.start; draw(); if (mapExplore) startExploring(); }
 function setMapExplore(on) { mapExplore = on; localStorage.setItem('dm_explore', on ? '1' : '0'); }
 function mapGenDungeon() {
   var m = mapState;
@@ -919,10 +926,20 @@ function mapGenDungeon() {
   var inRoom = function(x, y) { return rooms.some(function(r) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }); }, halls = shuffleArray(Object.keys(floor).map(function(k) { var p = k.split(','); return { x: +p[0], y: +p[1] }; }).filter(function(p) { return !inRoom(p.x, p.y) && !doors[p.x + ',' + p.y]; })), traps = halls.slice(0, mapRandInt(0, 2));
   traps.forEach(function(p) { m.props.push(newTrap(p.x, p.y)); });
 
+  // Now and then a closet behind a secret door, with a chest in it (only when the map starts hidden, or everyone would see it)
+  var nooks = []; if (mapExplore && Math.random() < 0.6) rooms.forEach(function(r) {
+    for (var ny = r.y; ny < r.y + r.h; ny++) [[r.x - 1, -1], [r.x + r.w, 1]].forEach(function(s) { var in1 = s[0] + s[1], in2 = in1 + s[1], ok = in2 > 0 && in2 < m.cols - 1 && ny > 0 && ny < m.rows - 1;
+      for (var q = 0; ok && q <= 3; q++) for (var v = -1; v <= 1; v++) if ((q || !v) && solid(s[0] + s[1] * q, ny + v) === false) ok = false; if (ok) nooks.push({ d: s[0], a: in1, b: in2, y: ny }); });
+  });
+  var nook = nooks[Math.floor(Math.random() * nooks.length)];
+  if (nook) { m.walls = m.walls.filter(function(k) { return [nook.d, nook.a, nook.b].every(function(x) { return k !== x + ',' + nook.y; }); }); m.props.push({ id: uniqueId(), x: nook.d, y: nook.y, icon: 'door', size: 0.8, shut: true, secret: true, dc: 14 }, { id: uniqueId(), x: nook.b, y: nook.y, icon: 'chest', size: 0.8 }); }
+
+  m.start = { x: rooms[0].cx, y: rooms[0].cy }; // the heroes come in here, far from the best room
+
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast(rooms.length + ' rooms, ' + (traps.length ? traps.length === 1 ? 'a hidden trap' : traps.length + ' hidden traps' : 'no traps') + ' and a chest. Click any of them to change it.', 'success');
+  showToast(rooms.length + ' rooms, ' + (traps.length ? traps.length === 1 ? 'a hidden trap' : traps.length + ' hidden traps' : 'no traps') + (nook ? ', a chest, and another behind a secret door' : ' and a chest') + '. Click any of them to change it.', 'success');
 }
 
 function mapGenTavern() {

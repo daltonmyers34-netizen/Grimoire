@@ -26,6 +26,24 @@ function spotTraps(c, at) {
     if (thingKind(p) !== 'trap' || !p.secret || p.done || eyes < p.dc || dmDistFt(at, p) > 15 || wallIn(at, p)) return false; delete p.secret; return true;
   });
 }
+// Somebody rolled Perception or Investigation: is there anything within 30 ft they could have found?
+// The DM hears what it is and what it takes, and decides
+function searchRound(c, total) {
+  var at = c && mapState.tokens[c.id]; if (!at) return;
+  var near = (mapState.props || []).filter(function(p) {
+    if (!p.secret || p.done || dmDistFt(at, p) > 30) return false; if (thingKind(p) !== 'door') return thingKind(p) === 'trap' && !wallIn(at, p);
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function(v) { var q = { x: p.x + v[0], y: p.y + v[1] }, k = q.x + ',' + q.y; return (mapState.walls || []).indexOf(k) < 0 && mapState.fog.indexOf(k) < 0 && !wallIn(at, q); });
+  }); if (!near.length) return;
+  var says = function(p) { return (thingKind(p) === 'door' ? 'a secret door' : 'a hidden trap') + ' (' + (p.dc || 15) + ')'; }, got = near.filter(function(p) { return total >= (p.dc || 15); });
+  if (!got.length) { showToast(c.name + ' got ' + total + ' and misses ' + near.map(says).join(' and '), 'info', 9000); return; }
+  popup('search-modal', 400, 2640, '<h3>' + esc(c.name) + ' looks around</h3><p style="margin-bottom:12px;">With ' + total + ' they\'d find ' + got.map(says).join(' and ') + '.</p>' +
+    '<div class="modal-btns"><button class="btn btn-gold grow" id="search-yes">They find it</button><button class="btn btn-ghost" onclick="shut(\'search-modal\')">Not yet</button></div>', function() {});
+  document.getElementById('search-yes').onclick = function() {
+    shut('search-modal'); snapshotBeforeAction('finding something', true); var ids = got.map(function(p) { return p.id; }), what = sayNames(got.map(function(p) { return thingKind(p) === 'door' ? 'a secret door' : 'a trap'; }));
+    ids.forEach(function(id) { var p = propById(id); if (p) delete p.secret; });
+    logCombat(c.name + ' found ' + what, 'info'); rejectPlayer(c, cap(what) + '. It\'s on the map now', 'You found something'); renderMap(); syncMapState(); if (window.cloudSaveNow) window.cloudSaveNow();
+  };
+}
 var _trap = null;
 // The DM decides whether it really goes off, and for how much
 function fireTrap(p, c) {
