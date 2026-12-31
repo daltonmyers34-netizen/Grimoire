@@ -89,7 +89,7 @@ function removeCombatant(id) {
   var gone = combatants[idx];
   snapshotBeforeAction('removing ' + gone.name);
   rememberHeroHp();
-  combatants.splice(idx, 1);
+  combatants.splice(idx, 1); forgetAsking([gone]);
   if (mapState.tokens) delete mapState.tokens[id];
   if (combatActive) {
     if (!combatants.length) currentTurn = -1;

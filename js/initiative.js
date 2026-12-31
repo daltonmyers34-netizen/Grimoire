@@ -388,7 +388,7 @@ function resetCombat() {
   if (!combatants.length || !confirm('Clear everyone out of the turn order?\n\nHeroes keep the HP they have now, and Undo brings the fight back.')) return;
   snapshotBeforeAction('clearing everyone out');
   rememberHeroHp();
-  combatants = []; currentTurn = -1; round = 0; combatActive = false; openRow = null;
+  var gone = combatants; combatants = []; currentTurn = -1; round = 0; combatActive = false; openRow = null; forgetAsking(gone);
   stopTurnTimer();
   renderCombatants();
   renderMap();
@@ -481,6 +481,7 @@ function rowHTML(c, i) {
 }
 // The map shows whose turn it is, who is down and who is hurt, so it follows the list
 var _mapSoon = 0;
+var showLurkers = false;
 function renderCombatants() {
   showReactBar();
   if (!_mapSoon) _mapSoon = requestAnimationFrame(function() { _mapSoon = 0; try { renderMap(); } catch (e) {} });
@@ -489,10 +490,12 @@ function renderCombatants() {
   updateRoundDisplay();
   var list = document.getElementById('combatant-list'); if (!list) return;
   if (!combatants.length) {
-    list.innerHTML = '<li class="empty-state">Nobody is in the turn order yet.<div class="chips" style="justify-content:center;margin-top:14px;">' + (party.length ? '<button class="btn btn-gold" onclick="addPartyToInitiative()">Add the party</button>' : '<button class="btn btn-gold" onclick="openPlayerView()">Invite your players</button><button class="btn btn-ghost" onclick="addCharacter()">Make a character</button>') + '<button class="btn btn-ghost" onclick="playSide(\'add\')">Add a creature</button></div></li>';
+    list.innerHTML = '<li class="empty-state">Nobody is in the turn order yet.<div class="chips" style="justify-content:center;margin-top:14px;">' + (party.length ? '<button class="btn btn-gold" onclick="addPartyToInitiative()">Add the party</button><button class="btn btn-ghost" onclick="askDelve()">Make a dungeon</button>' : '<button class="btn btn-gold" onclick="openPlayerView()">Invite your players</button><button class="btn btn-ghost" onclick="addCharacter()">Make a character</button>') + '<button class="btn btn-ghost" onclick="playSide(\'add\')">Add a creature</button></div></li>';
     return;
   }
-  list.innerHTML = combatants.map(rowHTML).join('');
+  // A dungeon full of monsters nobody has met yet would bury the fight at hand: those fold away at the bottom
+  var away = combatants.filter(lurks); if (away.length < 3) away = [];
+  list.innerHTML = combatants.filter(function(c) { return away.indexOf(c) < 0; }).map(rowHTML).join('') + (away.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showLurkers + '" onclick="showLurkers=!showLurkers;renderCombatants()">' + (showLurkers ? 'Hide the ' + away.length + ' still out of sight' : away.length + ' more still out of sight') + '</button></li>' + (showLurkers || away.some(function(c) { return c.id === openRow; }) ? away.map(rowHTML).join('') : '') : '');
   var on = combatActive && combatants[currentTurn], key = on ? round + ':' + on.id : '';
   if (key !== list.dataset.turn) { list.dataset.turn = key; var li = list.querySelector('.active-turn'), box = list.parentNode; if (li && (li.offsetTop - box.offsetTop < box.scrollTop || li.offsetTop - box.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.offsetTop - 60; }
 }

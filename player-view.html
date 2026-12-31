@@ -1277,7 +1277,7 @@ function renderYou(d, pc) {
   if (store.get('lv' + pc.id) == null) store.set('lv' + pc.id, lv); else if (store.get('lv' + pc.id) < lv) h += '<button type="button" class="strip" onclick="_pvLevel()"><span class="grow"><b>You\'re level ' + lv + '</b><small>See what\'s new</small></span><span class="gold">Look</span></button>';
   const open = limits(pc).flatMap(p => p.ways.filter(w => w.ask === 'pick' && w.picked.length < w.count).map(w => ({ p, w })))[0]; // a choice their class still owes them
   if (open) h += '<button type="button" class="strip" onclick="_pvChoose(\'' + open.p.key + '\', \'' + open.w.id + '\')"><span class="grow"><b>' + esc(open.w.name) + '</b><small>' + esc(open.w.text) + '</small></span><span class="gold">Pick</span></button>';
-  if (!pc.avatar) h += '<button type="button" class="strip look-btn" onclick="_pvDesign()"><span class="grow"><b>Design your 3D look</b><small>How you appear on the big screen</small></span><span class="gold">Start</span></button>';
+  if (!pc.avatar && !d.combatActive) h += '<button type="button" class="strip look-btn" onclick="_pvDesign()"><span class="grow"><b>Design your 3D look</b><small>How you appear on the big screen</small></span><span class="gold">Start</span></button>';
 
   const sh = pc.shape, own = (me && me.own) || { hp: pc.currentHp === undefined ? pc.maxhp : pc.currentHp, maxHp: pc.maxhp };
   if (sh) h += '<div class="strip"><span class="grow"><b>You\'re ' + (/^[aeiou]/i.test(sh.name) ? 'an ' : 'a ') + esc(low(sh.name)) + '</b><small>' + own.hp + ' of ' + own.maxHp + ' HP of your own underneath. ' + (sh.kind === 'wild' ? 'No spells until you change back.' : 'It ends when the caster stops concentrating.') + '</small></span>' + (sh.kind === 'wild' && (!d.combatActive || turn) ? '<button type="button" class="b" onclick="_pvChangeBack()">Change back</button>' : '') + '</div>';
@@ -1739,7 +1739,7 @@ if (dmUid) {
     renderRoot(d);
     wantLock = tableMode || !!(d.combatActive && selectedPcId); awake();
     const nowMine = !!selectedPcId && isMyTurn(d);
-    if (nowMine && !wasMyTurn) buzz('turn');
+    if (nowMine && !wasMyTurn) { buzz('turn'); if (!document.querySelector('.pv-overlay')) window.scrollTo(0, 0); }
     if (!nowMine && wasMyTurn && !openPrompt) { moveSelecting = false; pendingCast = null; pvCastHover = null; if (!document.querySelector('.pv-overlay')) renderRoot(d); }
     wasMyTurn = nowMine;
 

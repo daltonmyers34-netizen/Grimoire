@@ -16,7 +16,7 @@ export class Director {
   group(list, pad) { v.set(0, 0, 0); let n = 0; list.forEach(f => { v.add(f.center(w)); n++; }); if (!n) return null; v.divideScalar(n); let r = 0; list.forEach(f => { r = Math.max(r, f.center(w).distanceTo(v)); }); return { c: v.clone(), r: r + pad }; }
   // Closest camera, looking along az/el, that keeps every point inside the picture and clear of the HUD
   fit(pts, az, el, fov) {
-    const up = this.cam.aspect < 0.9, ty = Math.tan(fov * Math.PI / 360), tx = ty * this.cam.aspect, M = up ? { l: 0.86, r: 0.86, t: 0.72, b: 0.46 } : { l: 0.9, r: 0.88, t: 0.72, b: 0.66 };
+    const up = this.cam.aspect < 0.9, ty = Math.tan(fov * Math.PI / 360), tx = ty * this.cam.aspect, M = up ? { l: 0.86, r: 0.86, t: 0.72, b: 0.46 } : { l: 0.9, r: 0.88, t: this.world && this.world.active() ? 0.6 : 0.72, b: 0.66 }; // in a fight the turn order is up there
     const sa = Math.sin(az), ca = Math.cos(az), se = Math.sin(el), ce = Math.cos(el); let A = -1e9, B = -1e9, C = -1e9, D = -1e9, sum = 0;
     const tr = tx * M.r, tl = tx * M.l, tt = ty * M.t, tb = ty * M.b;
     for (let i = 0; i < pts.length; i += 3) { const px = pts[i], py = pts[i + 1], pz = pts[i + 2], x = px * ca - pz * sa, y = -px * sa * se + py * ce - pz * ca * se, z = -(px * sa * ce + py * se + pz * ca * ce); A = Math.max(A, x - tr * z); B = Math.max(B, -x - tl * z); C = Math.max(C, y - tt * z); D = Math.max(D, -y - tb * z); sum += z; }

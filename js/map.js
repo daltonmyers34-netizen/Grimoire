@@ -161,7 +161,7 @@ function fitMapCanvas() {
 }
 window.addEventListener('resize', fitMapCanvas);
 document.addEventListener('DOMContentLoaded', function() { if (window.ResizeObserver) new ResizeObserver(fitMapCanvas).observe(document.getElementById('map-scroll')); });
-function toggleMapSetup(btn) { var on = document.getElementById('tab-map').classList.toggle('show-setup'); btn.setAttribute('aria-expanded', on); btn.textContent = on ? 'Close' : 'Change map'; }
+function toggleMapSetup(btn) { var on = document.getElementById('tab-map').classList.toggle('show-setup'); btn.setAttribute('aria-expanded', on); document.getElementById('rename-houses').hidden = !(mapState.buildings || []).length; btn.textContent = on ? 'Close' : 'Change map'; }
 function renderMap() {
   var canvas = document.getElementById('battle-map-canvas');
   if (!canvas) return;
@@ -925,6 +925,16 @@ function mapGenDungeon() {
       if (!floor[wx + ',' + wy]) walls.push(wx + ',' + wy);
   m.walls = walls;
 
+  // The heroes come in at one end, and the last room is the longest walk from there
+  var stepsFrom = function(r) {
+    var far = {}, line = [[r.cx, r.cy]]; far[r.cx + ',' + r.cy] = 0;
+    for (var q = 0; q < line.length; q++) [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function(v) { var nx = line[q][0] + v[0], ny = line[q][1] + v[1], k = nx + ',' + ny; if (floor[k] && far[k] === undefined) { far[k] = far[line[q][0] + ',' + line[q][1]] + 1; line.push([nx, ny]); } });
+    return function(o) { return far[o.cx + ',' + o.cy] || 0; };
+  };
+  var ends = { n: -1 };
+  rooms.forEach(function(r) { var far = stepsFrom(r); rooms.forEach(function(o) { if (far(o) > ends.n) ends = { n: far(o), from: r, far: far }; }); });
+  rooms.sort(function(a, b) { return ends.far(a) - ends.far(b); });
+
   // A shut door where a corridor meets a room. The last room is where the good things are, so that one may be locked
   var solid = function(x, y) { return !floor[x + ',' + y]; }, doors = {}, ring = {};
   rooms.forEach(function(r, idx) {
@@ -967,6 +977,7 @@ function mapGenDungeon() {
   renderMap();
   syncMapState();
   showToast(rooms.length + ' rooms, ' + (traps.length ? traps.length === 1 ? 'a hidden trap' : traps.length + ' hidden traps' : 'no traps') + (nook ? ', a chest, and another behind a secret door' : ' and a chest') + '. Click any of them to change it.', 'success');
+  return rooms;
 }
 
 function mapGenTavern() {

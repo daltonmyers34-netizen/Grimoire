@@ -233,12 +233,15 @@
   </div>
 
   <div class="map-setup">
+    <div class="set-row"><span>Ready to play</span><div>
+      <button class="btn btn-ghost btn-sm" onclick="askDelve()">Make a dungeon with monsters</button>
+    </div></div>
     <div class="set-row"><span>Draw a new one</span><div>
-      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenDungeon)">Dungeon</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenDungeon)">Empty dungeon</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTavern)">Tavern</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenForest)">Forest</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTown)">Town</button>
-      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapNewMap)">Empty</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapNewMap)">Nothing on it</button>
       <label class="st-check"><input type="checkbox" id="map-explore" onchange="setMapExplore(this.checked)"> Hidden until the heroes walk there</label>
     </div></div>
     <div class="set-row"><span>Your own picture</span><div>
@@ -257,7 +260,7 @@
     </div></div>
     <div class="set-row"><span>Keep it</span><div>
       <button class="btn btn-ghost btn-sm" onclick="saveCurrentMap()">Save this map</button>
-      <button class="btn btn-ghost btn-sm" onclick="mapAIRenameBuildings()">Rename the buildings with AI</button>
+      <button class="btn btn-ghost btn-sm" id="rename-houses" onclick="mapAIRenameBuildings()">Rename the buildings with AI</button>
     </div></div>
     <div id="saved-maps-grid" class="preset-grid"></div>
   </div>
@@ -663,6 +666,7 @@
 <script src="js/gear.js"></script>
 <script src="js/doors.js"></script>
 <script src="js/traps.js"></script>
+<script src="js/delve.js"></script>
 <script src="js/monster-turn.js"></script>
 <script src="js/grapple.js"></script>
 <script src="js/shapes.js"></script>

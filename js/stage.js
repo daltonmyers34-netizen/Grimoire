@@ -363,7 +363,7 @@ function draftType(v) { stageDraft = v; renderDraft(); }
 function renderDraft() {
   var box = document.getElementById('stage-draft'); if (!box) return;
   var go = document.getElementById('stage-go'); if (go) go.disabled = !stageDraft.trim();
-  var cur = stageDraft.trim() ? sceneDraft().template : '', places = '<div class="st-pick st-places" role="group" aria-label="Ready-made places">' + ['rope-bridge'].concat(Object.keys(PLACES)).map(function(k) { return '<button type="button" aria-pressed="' + (cur === k) + '" onclick="draftPlace(\'' + k + '\')">' + placeLabel(k) + '</button>'; }).join('') + '</div>';
+  var cur = stageDraft.trim() ? sceneDraft().template : '', places = '<div class="st-pick st-places" role="group" aria-label="Ready-made places">' + ['rope-bridge'].concat(Object.keys(PLACES)).map(function(k) { return '<button type="button" aria-pressed="' + (cur === k) + '" onclick="draftPlace(\'' + k + '\')">' + placeLabel(k) + '</button>'; }).join('') + '<button type="button" onclick="askDelve()">A whole dungeon</button></div>';
   if (!stageDraft.trim()) { box.innerHTML = places + '<p class="st-hint">Pick a place, or describe one in your own words.</p>'; return; }
   var d = sceneDraft(), chip = function(on, label, fn) { return '<button type="button" class="st-chip" aria-pressed="' + !!on + '" onclick="' + fn + '">' + label + '</button>'; };
   var fogs = [[0, 'No fog'], [0.35, 'Light fog'], [0.6, 'Fog'], [0.85, 'Heavy fog']], fi = 0; fogs.forEach(function(f, i) { if (Math.abs(f[0] - d.fog) < Math.abs(fogs[fi][0] - d.fog)) fi = i; });

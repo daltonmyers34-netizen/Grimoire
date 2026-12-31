@@ -1,0 +1,65 @@
+// ============================================================
+// MAKE A DUNGEON — one button: rooms, doors, traps, treasure and monsters that suit the party.
+// The first room is where the heroes come in, the last one holds the boss and the best chest.
+// Everything is ordinary map and turn order afterwards, so the DM can change any of it.
+// ============================================================
+var DELVES = {
+  goblins: { name: 'Goblins', folk: ['Goblin', 'Hobgoblin', 'Worg', 'Bugbear', 'Goblin Boss', 'Ogre', 'Hobgoblin Captain', 'Troll'], lead: ['Goblin Boss', 'Bugbear Chief', 'Hobgoblin Captain', 'Hobgoblin Warlord', 'Oni'] },
+  undead: { name: 'The dead', folk: ['Skeleton', 'Zombie', 'Ghoul', 'Shadow', 'Specter', 'Ghast', 'Ogre Zombie', 'Minotaur Skeleton', 'Wight', 'Mummy', 'Wraith', 'Vampire Spawn', 'Revenant'], lead: ['Ghoul', 'Ghast', 'Wight', 'Banshee', 'Flameskull', 'Wraith', 'Vampire Spawn', 'Necromancer', 'Vampire', 'Mummy Lord', 'Death Knight', 'Lich'] },
+  cult: { name: 'A cult and its demons', folk: ['Cultist', 'Acolyte', 'Dretch', 'Imp', 'Quasit', 'Cult Fanatic', 'Hell Hound', 'Bearded Devil', 'Shadow Demon', 'Barbed Devil', 'Vrock', 'Chain Devil'], lead: ['Cult Fanatic', 'Priest', 'Succubus', 'Cambion', 'Mage', 'War Priest', 'Bone Devil', 'Erinyes', 'Marilith', 'Pit Fiend'] },
+  bandits: { name: 'Bandits', folk: ['Bandit', 'Thug', 'Scout', 'Spy', 'Berserker', 'Swashbuckler', 'Veteran', 'Gladiator'], lead: ['Spy', 'Bandit Captain', 'Swashbuckler', 'Veteran', 'Gladiator', 'Assassin', 'Champion', 'Warlord'] },
+  dragon: { name: 'Kobolds and a dragon', folk: ['Kobold', 'Kobold Inventor', 'Kobold Dragonshield', 'Half-Red Dragon Veteran'], lead: ['Kobold Dragonshield', 'Dragon Wyrmling (White)', 'Dragon Wyrmling (Black)', 'Dragon Wyrmling (Red)', 'Young White Dragon', 'Young Black Dragon', 'Young Red Dragon', 'Adult White Dragon', 'Adult Red Dragon'] },
+  vermin: { name: 'Spiders and slime', folk: ['Giant Rat', 'Giant Centipede', 'Giant Spider', 'Gray Ooze', 'Ettercap', 'Carrion Crawler', 'Ochre Jelly', 'Gelatinous Cube', 'Phase Spider', 'Hook Horror', 'Umber Hulk'], lead: ['Giant Spider', 'Ettercap', 'Phase Spider', 'Black Pudding', 'Otyugh', 'Drider', 'Grick Alpha', 'Behir', 'Purple Worm'] },
+  deep: { name: 'Things from below', folk: ['Grimlock', 'Kuo-toa', 'Drow', 'Gazer', 'Duergar', 'Intellect Devourer', 'Grell', 'Hook Horror', 'Drow Elite Warrior', 'Drider'], lead: ['Kuo-toa Whip', 'Nothic', 'Spectator', 'Chuul', 'Mind Flayer', 'Drow Mage', 'Cloaker', 'Aboleth', 'Beholder', 'Death Tyrant'] }
+};
+// How hard an ordinary room and the last room should be (fightRank: 1 easy, 2 fair, 3 hard, 4 deadly)
+var DELVE_HARD = [['Gentle', 1, 2], ['Fair', 2, 3], ['Rough', 3, 4]];
+var delvePick = { who: '', hard: 1 };
+
+function askDelve() {
+  if (combatActive) { showToast('End the fight first', 'info'); return; }
+  if (!party.length) { showToast('Add the heroes on the Party page first, so the monsters suit them', 'info'); return; }
+  popup('delve-modal', 440, 1200, '<h3>Make a dungeon</h3><p class="note" style="margin-bottom:12px;">Rooms, doors, traps, treasure and monsters to suit your party. Players see nothing until their heroes get there.</p>' +
+    '<div class="field-group"><label for="delve-who">Who lives there</label><select id="delve-who"><option value="">Surprise me</option>' + Object.keys(DELVES).map(function(k) { return '<option value="' + k + '"' + (delvePick.who === k ? ' selected' : '') + '>' + DELVES[k].name + '</option>'; }).join('') + '</select></div>' +
+    '<div class="field-group"><label>How dangerous</label><div class="chips" id="delve-hard">' + DELVE_HARD.map(function(h, i) { return '<button type="button" class="chip" aria-pressed="' + (i === delvePick.hard) + '" onclick="delvePick.hard=' + i + ';this.parentNode.querySelectorAll(\'button\').forEach(function(b){b.setAttribute(\'aria-pressed\',b===this)},this)">' + h[0] + '</button>'; }).join('') + '</div></div>' +
+    '<div class="modal-btns"><button class="btn btn-gold grow" onclick="delvePick.who=document.getElementById(\'delve-who\').value;shut(\'delve-modal\');makeDelve(delvePick.who,delvePick.hard)">Make it</button><button class="btn btn-ghost" onclick="shut(\'delve-modal\')">Cancel</button></div>');
+}
+
+function delveCr(name) { return crNumber((knownMonster(name) || {}).cr); }
+// The group that comes closest to being `want` hard. `cap`: nobody stronger than this
+function delveFoes(kind, want, cap, boss) {
+  var ok = function(n) { return knownMonster(n) && delveCr(n) <= cap; }, some = function(a) { return a[Math.floor(Math.random() * a.length)]; };
+  var folk = kind.folk.filter(ok), lead = kind.lead.filter(ok); if (!folk.length) folk = kind.folk.slice(0, 1); if (!lead.length) lead = folk.slice(-1);
+  var fits = lead.filter(function(n) { return fightRank([{ name: n }]) <= want; }); if (fits.length) lead = fits;
+  var top = Math.max.apply(null, lead.map(delveCr)); lead = lead.filter(function(n) { return delveCr(n) >= top * 0.55; }); // a leader worth the name
+  var best = null;
+  for (var i = 0; i < 90; i++) {
+    var out = boss ? [some(lead)] : [], a = some(folk), b = some(folk), n = boss ? Math.floor(Math.random() * 6) : 1 + Math.floor(Math.random() * 6), m = Math.random() < 0.4 ? 1 + Math.floor(Math.random() * 2) : 0;
+    while (n-- > 0) out.push(a); while (m-- > 0) out.push(b);
+    var off = Math.abs(fightRank(out.map(function(x) { return { name: x }; })) - want) * 10 + Math.max(0, out.length - 5) * 2 + Math.random() * 3; if (!best || off < best.off) best = { off: off, list: out };
+  }
+  return best.list;
+}
+
+function makeDelve(who, hard) {
+  var level = partyLevel(), h = DELVE_HARD[hard] || DELVE_HARD[1];
+  // Surprise me: somebody whose leader is about a match for them
+  if (!DELVES[who]) { var fit = Object.keys(DELVES).filter(function(k) { return DELVES[k].lead.some(function(n) { var cr = delveCr(n); return cr <= level + 2 && cr >= level * 0.6; }); }); if (!fit.length) fit = Object.keys(DELVES); who = fit[Math.floor(Math.random() * fit.length)]; }
+  var kind = DELVES[who];
+  snapshotBeforeAction('making a dungeon', true);
+  var gone = combatants.filter(function(c) { return c.type !== 'ally'; }); combatants = combatants.filter(function(c) { return c.type === 'ally'; }); forgetAsking(gone); entrance = null;
+  delete mapState.start; delete mapState.bgImage; mapState.cols = 26; mapState.rows = 17;
+  party.forEach(function(p) { if (!combatants.some(function(c) { return c.name === p.name; })) addHero(p, 0); });
+  var rooms = mapGenDungeon(), n = 0, boss = ''; startExploring();
+  rooms.forEach(function(r, i) {
+    var last = i === rooms.length - 1; if (!i || !last && i > 1 && Math.random() < 0.25) return;
+    var spots = []; for (var y = r.y; y < r.y + r.h; y++) for (var x = r.x; x < r.x + r.w; x++) if (!mapState.props.some(function(p) { return p.x === x && p.y === y; }) && mapState.fog.indexOf(x + ',' + y) >= 0) spots.push({ x: x, y: y });
+    spots = shuffleArray(spots).sort(function(a, b) { return Math.hypot(a.x - r.cx, a.y - r.cy) - Math.hypot(b.x - r.cx, b.y - r.cy) + (Math.random() - 0.5) * 2; });
+    delveFoes(kind, last ? h[2] : h[1], last ? level + 2 : Math.max(0.5, level * 0.7), last).forEach(function(name, k) {
+      if (!spots.length) return; var db = knownMonster(name), c = addCreature({ name: name, type: 'enemy', init: Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) }, { batch: true });
+      mapState.tokens[c.id] = spots.shift(); n++; if (last && !k) boss = name;
+    });
+  });
+  finishRosterChange(); renderMap(); syncMapState(); switchTab('initiative'); playSide('order');
+  showToast(kind.name + ': ' + rooms.length + ' rooms and ' + n + ' monsters. ' + cap(anA(boss)) + ' waits in the last room.', 'success', 9000);
+}

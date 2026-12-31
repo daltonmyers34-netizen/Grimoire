@@ -751,6 +751,14 @@ function resumeAsking() {
   var d = window.pendingDamage, by = d && combatants.find(function(c) { return c.id === d.combatantId; }), at = d && combatants.find(function(c) { return c.id === d.targetId; });
   if (d) showDamageWaitBar(by, at, d.crit);
 }
+// Somebody left the table: nobody is waiting for a roll by them or against them any more
+function forgetAsking(gone) {
+  var names = function(q) { return q && gone.some(function(c) { return c.id === q.combatantId || c.id === q.targetId || c.id === q.attackerId; }); };
+  ASKING.forEach(function(n) { if (n === 'saveQueue') window.saveQueue = (window.saveQueue || []).filter(function(q) { return !names(q); }); else if (names(window[n])) window[n] = null; });
+  window.pendingSave = window.saveQueue[0] || null;
+  if (!window.pendingDamage) { var bar = document.getElementById('damage-wait-bar'); if (bar) bar.remove(); }
+  renderSaveWaitBar(); showCheckWaitBar(); showReactBar();
+}
 window.addEventListener('pagehide', keepAsking);
 function promptSave(target, ability, dc, meta) {
   meta = meta || {};
