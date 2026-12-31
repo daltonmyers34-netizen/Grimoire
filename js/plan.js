@@ -217,7 +217,7 @@ async function sceneGo(id) {
     pic = (s.kept ? _scenePics[id] : mapPics[sm.id]) || '';
     if (!pic) { _sceneBusy = true; try { pic = window.loadPicture ? await window.loadPicture(key) : ''; } catch (e) {} _sceneBusy = false; if (pic) { if (s.kept) _scenePics[id] = pic; else mapPics[sm.id] = pic; } else showToast('The picture of this map didn\'t load', 'warn'); }
   }
-  snapshotBeforeAction((stay ? 'bringing in ' : 'going to ') + sceneTitle(s), true);
+  snapshotBeforeAction(/^On the (way|road)/.test(s.name || '') ? 'the trouble on the road' : (stay ? 'bringing in ' : 'going to ') + sceneTitle(s), true);
   if (stay) sceneArrive(s);
   else if (!back) { sceneStow(s); if (combatActive) closeFight(); sceneSet(s, sm, pic); }
   tonight.at = id; s.been = true; sceneOpen = true; scenesFit(); if (!stay && !back) sceneFlag(s);
