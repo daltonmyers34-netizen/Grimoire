@@ -1432,11 +1432,13 @@ function mapHTML(d) {
 }
 function orderHTML(d) {
   if (!(d.combatants || []).length) return '';
+  // Fallen enemies share one line at the end: they'd only be in the way
+  const down = d.combatants.filter((c, i) => c.type !== 'ally' && !c.hidden && c.hp <= 0 && !(d.combatActive && i === d.currentTurn));
   return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : 'Who\'s here') + '</h3>' + d.combatants.map((c, i) => {
-    if (c.hidden) return ''; const ally = c.type === 'ally', on = d.combatActive && i === d.currentTurn, open = ally || c.allKnown;
+    if (c.hidden || down.includes(c)) return ''; const ally = c.type === 'ally', on = d.combatActive && i === d.currentTurn, open = ally || c.allKnown;
     return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined || !d.combatActive ? '' : c.init) + '</span><span class="grow"><span class="name ' + (ally ? 'ally' : 'foe') + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
       (open ? '<span>' + c.hp + ' of ' + c.maxHp + '</span>' : '<span class="' + looks(c)[1] + '">' + looks(c)[0] + '</span>') + '</' + (ally ? 'div' : 'button') + '>';
-  }).join('') + '</div>';
+  }).join('') + (down.length ? '<p class="dim" style="padding:6px 10px 0;">Down: ' + esc(down.map(c => c.name).join(', ')) + '</p>' : '') + '</div>';
 }
 window._pvInfo = id => { const c = (latestData.combatants || []).find(x => String(x.id) === id); if (c) showMonsterInfo(c); };
 // Wolves you called, your familiar, a raised skeleton: they go on your turn, each with its own move and attack

@@ -13,7 +13,7 @@ var SCENE_DRAWS = { road: 'Open road', field: 'Field', forest: 'Forest', dungeon
 var SCENE_ROOM = 320000; // letters of campaign the whole evening may take
 
 function sceneById(id) { return tonight.list.find(function(s) { return s.id === id; }); }
-function sceneNext() { var i = tonight.list.findIndex(function(s) { return s.id === tonight.at; }); return tonight.list[i + 1] || null; }
+function sceneNext() { var i = tonight.list.findIndex(function(s) { return s.id === tonight.at; }); return tonight.list.slice(i + 1).find(function(s) { return !(s.been && s.map === 'stay'); }) || null; } // whoever already walked in doesn't do it twice
 function scenePlace(s) { return s.map.indexOf('place:') === 0 ? s.map.slice(6) : ''; }
 // What the players may read: the name of where they are, if the DM gave it one
 function sceneSign() { var s = sceneById(mapState.sceneId); return s && s.name || ''; }
