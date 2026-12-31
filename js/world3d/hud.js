@@ -7,6 +7,7 @@ export class Hud {
   constructor(root) {
     this.root = root; root.innerHTML = ''; this.bars = [el('w-bar top', root), el('w-bar bottom', root)]; this.layer = el('w-labels', root); this.ribbon = el('w-ribbon', root); this.turn = el('w-turn', root); this.party = el('w-party', root); this.card = el('w-card', root); this.card.setAttribute('role', 'status'); this.vig = el('w-pain', root); this.labels = new Map(); this.faces = new Map(); this.v = new T.Vector3(); this.key = ''; this.queue = 0;
   }
+  grief(on) { document.body.classList.toggle('grief', on); clearTimeout(this.grieving); if (on) this.grieving = setTimeout(() => this.grief(false), 6600); }
   letterbox(on, alone) { this.root.classList.toggle('cine', on); this.root.classList.toggle('alone', !!alone); }
   title(big, small, secs = 3.4, cls = '') { this.card.className = 'w-card ' + cls; this.card.innerHTML = ''; if (small) el('small', this.card, small); el('big', this.card, big); void this.card.offsetWidth; this.card.classList.add('on'); clearTimeout(this.queue); this.queue = setTimeout(() => this.card.classList.remove('on'), secs * 1000); }
   // "Last time", read out loud: the lines come up at about the speed of a voice

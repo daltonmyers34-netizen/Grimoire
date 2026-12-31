@@ -61,7 +61,7 @@ function watchStory() {
   // Heroes going down, and who got them up
   combatants.forEach(function(c) {
     var o = was.foes[c.id]; if (!o || !isAllyHero(c)) return;
-    if (c.isDead && !o.dead) { add('died', { who: c.name }); return; }
+    if (c.isDead && !o.dead) { add('died', { who: c.name, by: c.hurtLast || '' }); return; }
     if (o.hp > 0 && c.hp <= 0) add('down', { who: c.name });
     if (o.hp <= 0 && c.hp > 0) for (var i = story.beats.length - 1; i >= 0; i--) { var b = story.beats[i]; if (b.k === 'down' && b.who === c.name) { if (!b.up) { var by = whoDid(c.name); b.up = by && isHero(by.who) ? by.who : 'someone'; changed++; } break; } }
   });
@@ -106,7 +106,7 @@ function sayBeat(b) {
     case 'fight': return 'You ' + (b.lost ? 'lost a fight with ' : 'fought ') + sayFoes(b) + atPlace(b.place).replace('at the open sea', 'on the open sea') + (b.over && !b.lost && Object.keys(b.foes).every(function(id) { return b.dead[id]; }) ? ' and won' : '') + '.';
     case 'kill': return b.who + ' killed ' + theFoe(b.foe) + (b.crit ? ' with a critical hit' : b.how ? ' with ' + b.how : '') + '.';
     case 'down': return b.who + ' went down' + (!b.up ? '' : b.up === b.who ? ' and got back up alone' : b.up === 'someone' ? ' but got back up' : ', and ' + b.up + ' got them back up') + '.';
-    case 'died': return b.who + ' died.';
+    case 'died': return b.who + ' died' + (b.by ? ', killed by ' + b.by : '') + '.';
     case 'met': return 'You met ' + sayMet(b) + '.';
     case 'joined': return b.who + ' joined the party.';
     case 'level': return b.who + ' reached level ' + b.level + '.';

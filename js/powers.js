@@ -202,7 +202,7 @@ function shortRest() {
 function diceLeft(pc) { var l = limitedPowers(pc).filter(function(x) { return /^hd/.test(x.key); }); return l.find(function(x) { return x.left > 0; }) || l[0]; }
 function showRest(open) {
   if (!open && !document.getElementById('rest-modal')) return;
-  var rows = party.map(function(pc) {
+  var rows = aliveHeroes().map(function(pc) {
     var hp = typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, p = diceLeft(pc), hurt = hp < pc.maxhp;
     return '<div class="item-row"><div class="grow"><b>' + esc(pc.name) + '</b><div class="dim">' + (hurt ? hp + ' of ' + pc.maxhp + ' HP. ' + p.left + ' of ' + p.max + ' Hit Dice left, d' + p.ways[0].die : 'Not hurt') + '</div></div>' + (hurt && p.left ? '<button class="btn btn-ghost btn-sm" onclick="restFor(' + pc.id + ')">Roll for them</button>' : '') + '</div>';
   }).join('');

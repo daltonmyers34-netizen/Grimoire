@@ -247,7 +247,7 @@ function sceneArrive(s) {
 function sceneSet(s, sm, pic) {
   var k = scenePlace(s), gone = combatants.filter(function(c) { return c.type !== 'ally'; }), was = s.stageId && stage.scenes[s.stageId];
   combatants = combatants.filter(function(c) { return c.type === 'ally'; }); currentTurn = -1; openRow = null; entrance = null; forgetAsking(gone);
-  party.forEach(function(p) { if (!combatants.some(function(c) { return c.type === 'ally' && c.name === p.name; })) addHero(p, 0); });
+  aliveHeroes().forEach(function(p) { if (!combatants.some(function(c) { return c.type === 'ally' && c.name === p.name; })) addHero(p, 0); });
   if (k) {
     putMapAway();
     if (was) { stage.liveId = s.stageId; mapState = was.map ? JSON.parse(JSON.stringify(was.map)) : freshStageMap(k); }

@@ -317,7 +317,9 @@ async function sendPlayerRequest(payload) {
 }
 // The button that sent it goes quiet until the answer redraws the page, so nobody presses twice
 let lastTap = null; document.addEventListener('click', e => { lastTap = { b: e.target.closest && e.target.closest('button'), at: Date.now() }; }, true);
+const DEAD_CANT = /^(move|action|castSpell|toggleFeature|useItem|usePower|standUp|help|ready|wrestle|steady|douse|door|thing|changeBack|study|attune|pickupLoot|levelUp)$/;
 const ask = (type, extra) => {
+  if (DEAD_CANT.test(type) && !tableMode && (myPC(latestData || {}) || {}).dead) { say('You\'re dead', 'Your friends have to act for you now.'); return Promise.resolve(false); }
   const b = lastTap && Date.now() - lastTap.at < 400 && lastTap.b;
   if (b && b.isConnected && !stuck()) { b.classList.add('sent'); setTimeout(() => b.classList.remove('sent'), 4000); }
   return sendPlayerRequest(Object.assign({ type, ts: Date.now() }, extra));
@@ -1186,7 +1188,7 @@ function syncPrompts(d) {
   next.show(next.item, next.who);
   openPrompt = next;
 }
-setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
+setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); deathNews(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
 const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
@@ -1471,7 +1473,7 @@ function renderTop(d, pc) {
   const top = el('pv-top'), mine = pc && isMyTurn(d); top.className = mine ? 'mine' : '';
   if (tableMode || !pc) { top.innerHTML = ''; return; }
   const { c, hp, max } = health(d, pc);
-  top.innerHTML = '<button type="button" class="who" onclick="_pvMenu()" aria-label="' + esc(pc.name) + ', menu">' + face(pc, 46) + '<span class="grow"><span class="name" style="display:block;">' + esc(pc.name) + '</span><span class="hp"><span><b>' + hp + '</b> of ' + max + ' HP' + (c && c.tempHp > 0 ? ' <span class="ally">+' + c.tempHp + '</span>' : '') + '</span>' + bar(hp, max) + '</span></span><span class="ac"><b>' + nums(pc).ac + '</b>AC</span><span class="more">Menu</span></button>' +
+  top.innerHTML = '<button type="button" class="who" onclick="_pvMenu()" aria-label="' + esc(pc.name) + ', menu">' + face(pc, 46) + '<span class="grow"><span class="name" style="display:block;">' + esc(pc.name) + '</span><span class="hp"><span>' + (pc.dead ? '<b class="foe">Dead</b>' : '<b>' + hp + '</b> of ' + max + ' HP') + (c && c.tempHp > 0 ? ' <span class="ally">+' + c.tempHp + '</span>' : '') + '</span>' + bar(hp, max) + '</span></span><span class="ac"><b>' + nums(pc).ac + '</b>AC</span><span class="more">Menu</span></button>' +
     tags(c) + turnBar(d) + (d.stage && d.stage.day && !d.combatActive ? '<div class="day">' + esc(d.stage.day.says + (d.stage.day.weather ? '. ' + d.stage.day.weather : '')) + '</div>' : '') + (d.dmHolds && (d.dmHolds === (myCombatant(d) || {}).id || myUnits(d).some(u => u.id === d.dmHolds)) ? '<div class="hold" role="status">Hold on, your DM is deciding</div>' : '');
 }
 function turnBar(d) {
@@ -1487,7 +1489,7 @@ function turnBar(d) {
   const cur = all[d.currentTurn], order = [];
   for (let i = 1; i <= all.length; i++) { const c = all[(Math.max(0, d.currentTurn) + i) % all.length]; if (c.hp > 0 || c.type === 'ally' && downed(c)) order.push(c); }
   const at = order.findIndex(c => c.id === me.id);
-  return '<button type="button" class="wait" onclick="_pvTab(\'map\')"><span>' + (cur ? '<span class="' + sideOf(cur) + '">' + esc(cur.name) + '</span>\'s turn' : 'Something stirs') + '</span>' + (at === 0 ? '<b>You\'re next</b>' : at > 0 ? '<span>You\'re up after ' + esc(order[at - 1].name) + '</span>' : '') + '</button>';
+  return '<button type="button" class="wait" onclick="_pvTab(\'map\')"><span>' + (cur ? '<span class="' + sideOf(cur) + '">' + esc(cur.name) + '</span>\'s turn' : 'Something stirs') + '</span>' + ((myPC(d) || {}).dead ? '' : at === 0 ? '<b>You\'re next</b>' : at > 0 ? '<span>You\'re up after ' + esc(order[at - 1].name) + '</span>' : '') + '</button>';
 }
 function renderNav(d, pc) {
   const nav = el('pv-nav'); if (tableMode || !pc) { nav.innerHTML = ''; return; }
@@ -1530,8 +1532,9 @@ function renderYou(d, pc) {
   const can = !me || pvCanAct(me).ok, free = (cost, spell) => !can ? false : cost === 'bonus' ? !tu.bonus : me && pvActionsUsed(me) + (spell && tu.attacksMade > 0 ? 1 : 0) < pvMaxActions(me);
   const row = (name, small, on, call, word) => '<button type="button" class="row"' + (on ? ' onclick="' + call + '"' : ' disabled') + '><span class="grow"><b>' + name + '</b><small>' + small + '</small></span>' + (on ? '<span class="use">' + word + '</span>' : '') + '</button>';
   let h = '';
-  if (downed(me)) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dying</h3><p>' + deathDots(me) + '</p><p class="dim" style="margin-top:8px;">You roll a death save at the start of each of your turns. Only you and your DM see it.</p></div>';
-  if (d.combatActive && me && me.hp > 0 && !can) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (turn ? 'There\'s nothing you can do this turn. Tap End turn.' : /Asleep|Entranced/.test(pvCanAct(me).reason) ? 'Until something hurts you, or a friend shakes you awake.' : ((me.condMeta || {}).Stunned || {}).mind ? 'Your mind is gone. Only strong magic brings it back.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
+  if (pc.dead) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dead</h3><p>' + (pc.dead.by ? 'Killed by ' + esc(pc.dead.by) + '. ' : '') + esc(pc.dead.says) + '</p>' + btns(btn('Make a new character', '_pvNewHero()')) + '</div>';
+  else if (downed(me)) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dying</h3><p>' + deathDots(me) + '</p><p class="dim" style="margin-top:8px;">You roll a death save at the start of each of your turns. Only you and your DM see it.</p></div>';
+  if (d.combatActive && me && me.hp > 0 && !can && !pc.dead) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (turn ? 'There\'s nothing you can do this turn. Tap End turn.' : /Asleep|Entranced/.test(pvCanAct(me).reason) ? 'Until something hurts you, or a friend shakes you awake.' : ((me.condMeta || {}).Stunned || {}).mind ? 'Your mind is gone. Only strong magic brings it back.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
   if (parseInt(pc.inspiration) > 0) h += '<button type="button" class="strip" onclick="_pvInspiration()"><span class="grow"><b>You have inspiration' + (pc.inspiration > 1 ? ', ' + parseInt(pc.inspiration) + ' of them' : '') + '</b><small>Trade it for advantage on one roll</small></span><span class="gold">Use it</span></button>';
   if (n.xpNext && n.xp >= n.xpNext) h += d.combatActive ? '' : '<button type="button" class="strip" onclick="_pvLevelUp()"><span class="grow"><b>Level ' + (lv + 1) + ' is yours</b><small>Roll for HP and see what you get</small></span><span class="gold">Level up</span></button>';
   if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';
@@ -1732,6 +1735,12 @@ function newPeople(d) {
   if (tableMode || !selectedPcId || document.querySelector('.pv-overlay')) return;
   const seen = (store.get('people') || '').split(','), key = p => p.id + ':' + p.at, fresh = (d.people || []).filter(p => !seen.includes(key(p)) && Math.abs(Date.now() - p.at) < 900000);
   if (!fresh.length) return; const p = fresh[fresh.length - 1]; store.set('people', seen.concat(key(p)).slice(-60).join(',')); buzz('turn'); window._pvPerson(p.id, true);
+}
+// The worst news there is, once, by itself. And the best
+function deathNews(d) {
+  const pc = !tableMode && selectedPcId && myPC(d), was = pc && store.get('dead' + pc.id) || '', now = pc && pc.dead ? String(pc.dead.id) : ''; if (!pc || was === now || document.querySelector('.pv-overlay')) return;
+  store.set('dead' + pc.id, now); buzz('turn');
+  showOverlay('<div class="folk' + (now ? ' gone' : '') + '">' + face(pc, 128) + '<h2 class="name">' + esc(pc.name) + '</h2><p class="dim">' + (now ? (pc.dead.by ? 'Killed by ' + esc(pc.dead.by) : 'Dead') : 'You\'re alive again') + '</p></div>' + (now ? '<p style="margin:14px 0 18px;">' + esc(pc.dead.says) + '</p>' : '') + btn('Close', CLOSE, 'wide'));
 }
 // What the DM handed over: a letter, a poster, a map. It opens by itself the first time
 const myHands = d => (d.handouts || []).filter(h => h.to === 'all' || (!tableMode && (h.to || []).some(id => String(id) === String(selectedPcId))));
@@ -2063,7 +2072,7 @@ if (dmUid) {
       lastFeedId = d.actionFeed.id; sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh && selectedPcId) showActionResult(d.actionFeed);
     }
-    if (!refused) { syncPrompts(d); newHands(d); newPeople(d); itemNews(d); }
+    if (!refused) { syncPrompts(d); deathNews(d); newHands(d); newPeople(d); itemNews(d); }
     offline(false);
   }, err => { console.error('Snapshot error:', err); offline(true); setTimeout(listen, 4000); });
   listen();

@@ -118,7 +118,7 @@ function stageBuild() {
   if (!d.template && onStage(mapState)) restorePrevMap();
   var s = stageRecord(Object.assign({}, d, { name: d.name || (PLACES[d.template] ? PLACES[d.template].name : d.template ? 'The Rope Bridge' : 'This Place') }), stageDraft);
   var old = oldFoes(d); if (d.clear) { combatants = combatants.filter(function(c) { return old.indexOf(c) < 0; }); old.forEach(function(c) { if (mapState.tokens) delete mapState.tokens[c.id]; if (stage.prevMap && stage.prevMap.tokens) delete stage.prevMap.tokens[c.id]; }); }
-  if (d.heroes) party.forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
+  if (d.heroes) aliveHeroes().forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
   d.foes.forEach(function(f) {
     var have = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && baseCreatureName(c.name).toLowerCase() === f.name.toLowerCase(); }).length, m = knownMonster(f.name);
     for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: kinInit(f.name, m.init), cr: m.cr }, { batch: true });
@@ -330,7 +330,7 @@ function tvView() {
   var feed = publicFeed(window.lastActionResult); if (feed) { feed = Object.assign({}, feed); delete feed.targetAC; delete feed.reaction; }
   return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(), worldMap: voyage || !worldMap.image ? publicWorld(worldMap) : null, pendingInit: window.initAsk || null,
     handouts: telling && telling.hand ? publicHandouts().filter(function(h) { return h.id === telling.hand; }) : [], people: telling && telling.who ? publicPeople(true).filter(function(p) { return p.id === telling.who; }) : [],
-    party: party.map(function(x) { return { id: x.id, name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
+    party: party.map(function(x) { return { dead: x.dead ? { by: x.dead.by } : null, id: x.id, name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
 }
 function heldWeapon(pc) {
   var w = (pc.inventory || []).filter(function(i) { return i.equipped && (i.type === 'weapon' || i.damage || i.dice); })[0];

@@ -204,6 +204,9 @@ export class World {
     if (c.look) { this.hud.title(c.look, c.name, 2.8, 'spell'); this.dir.bump(wild ? 0.5 : 0.3); this.after(0.5, () => { const g = this.figures.get(c.id); if (g && g.rig && g.attack) g.attack('breath'); }); }
   }
   changes(f, a, b) {
+    // A hero is gone: the colour goes out of the world for a moment. Or somebody brought them back
+    if (b.hero && b.isDead && !a.isDead) this.after(1.4, () => { this.hud.grief(true); this.hud.title(b.name, b.slain ? 'Killed by ' + b.slain : 'Dead', 6, 'gone'); });
+    else if (b.hero && a.isDead && !b.isDead) { this.hud.grief(false); this.after(0.4, () => { f.center(v); this.fx.burst(v, 0xffd98a, 46, 5, 0.22); this.hud.title(b.name, 'Alive again', 3.6, 'back'); }); }
     const n = (a.seen || {}).copies || 0, left = (b.seen || {}).copies || 0; if (left < n) this.after(0.5, () => { for (let i = left; i < n; i++) if (f.ghostAt(i, v)) this.fx.burst(v, 0xbfd6ff, 22, 3, 0.16); });
     if (b.hp < a.hp) { const lost = a.hp - b.hp, big = lost / (a.maxHp || 1) > 0.25, feed = this.snap.feed, mine = feed && String(feed.id) !== String(this.feedId) && (feed.target === b.name || (feed.targets || []).some(t => t.name === b.name));
       if (!mine) { f.hurt(big); f.center(v); this.fx.burst(v, 0xff4a30, 14, 3.4, 0.15); if (b.type === 'ally') this.hud.float(f, '−' + lost, 'dmg'); } if (b.type === 'ally' && b.hp <= 0 && a.hp > 0) this.after(mine ? 1.1 : 0.2, () => { this.dir.bump(0.6); this.slow(0.35, 0.9); this.hud.title(b.name + ' falls', '', 2.6, 'grim'); }); }

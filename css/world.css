@@ -84,3 +84,6 @@ body { font-size: clamp(12px, 1.06vw, 28px); color: var(--bone); font-family: 'A
   body { font-size: 9.5px; } .w-ribbon { top: 1em; } .w-turn { left: calc(env(safe-area-inset-left) + 1.8em); bottom: 1.5em; } .w-turn .who { font-size: 3em; } .w-turn .sub { font-size: 1.5em; } .w-party { right: calc(env(safe-area-inset-right) + 1.8em); bottom: 1.6em; width: 15em; gap: .4em; }
 }
 @media (prefers-reduced-motion: reduce) { .w-card.on .big, .w-turn.in .who, .w-turn.in .sub { animation: none; } }
+/* A hero dies: the colour leaves the world, and only the name is left */
+#stage { transition: filter 1.4s; } .grief #stage { filter: grayscale(1) brightness(.45); } .grief .w-labels, .grief .w-ribbon, .grief .w-turn, .grief .w-pain { opacity: 0 !important; transition: opacity 1s; }
+.w-card.gone, .w-card.back { display: flex; flex-direction: column-reverse; align-items: center; } .w-card.back { top: 13%; } .w-card.gone .big { font-size: 7em; } .w-card.gone .small { color: #d9a59a; font-size: 2.1em; }

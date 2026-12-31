@@ -166,7 +166,7 @@ function longRest() {
   showToast('Long rest taken. HP, spell slots and powers are back. It\'s ' + clockSays(), 'success');
 }
 function restUp() {
-  party.forEach(function(pc) {
+  aliveHeroes().forEach(function(pc) {
     pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
     pc.lastRest = 'long';
     pc.currentHp = pc.maxhp;
@@ -175,9 +175,9 @@ function restUp() {
   sleepItOff(); getToKnow();
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
-    if (c.isDead) { var dead = party.find(function(p) { return p.name === c.name; }); if (dead) dead.currentHp = 0; return; }
+    if (c.isDead) return;
     c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
-    c.tempHp = 0; (c.buffs || []).slice().forEach(function(b) { endEffect(c, b); });
+    c.tempHp = 0; (c.buffs || []).slice().forEach(function(b) { if (!(b.effects || {}).check) endEffect(c, b); }); c.buffs = lessPale(c.buffs);
     healCreature(c, c.maxHp);
   });
   restPowers('long'); restoreItemCharges('long');
@@ -463,10 +463,10 @@ function rowHTML(c, i) {
   return html + '<div class="c-more">' +
     (turn && !down ? turnChips(c) : '') +
     (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
-    '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' + (turn && packOf(c).length > 1 ? '<button class="btn btn-ghost btn-sm" onclick="openPack(' + id + ')">' + (packOf(c).length === 2 ? 'Both' : 'All ' + packOf(c).length) + ' at once</button>' : '') +
+    (hero && hero.dead ? '<div class="c-left">' + (hero.dead.by ? 'Killed by ' + esc(hero.dead.by) + '. ' : '') + '<button class="btn btn-ghost btn-sm" onclick="askBack(' + hero.id + ')">What now?</button></div>' : '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' + (turn && packOf(c).length > 1 ? '<button class="btn btn-ghost btn-sm" onclick="openPack(' + id + ')">' + (packOf(c).length === 2 ? 'Both' : 'All ' + packOf(c).length) + ' at once</button>' : '') +
       '<button class="btn btn-ghost btn-sm" onclick="openHPModal(' + id + ')">Damage or heal</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="openCondModal(' + id + ')">Conditions</button>' +
-      '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>' +
+      '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>') +
     '<div class="c-small">' +
       (hero ? '<button onclick="openInventoryModal(' + hero.id + ')">Bag</button><button onclick="editPlayer(' + hero.id + ')">Sheet</button><button onclick="toggleCombatantInspiration(' + id + ')">Give inspiration</button>' : '') +
       '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +

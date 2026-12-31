@@ -340,7 +340,7 @@ function applyDamageWithDefenses(target, amount, dmgType, caster, swing) { // ca
 function applyHpDamage(target, taken, opts) {
   opts = opts || {};
   var notes = [];
-  taken = Math.max(0, Math.round(taken));
+  taken = Math.max(0, Math.round(taken)); if (taken > 0 && target.type === 'ally' && !opts.riderDamage) target.hurtLast = opts.by && opts.by.name && !opts.by.hidden ? killerName(opts.by.name) : '';
   if (taken > 0 && (target.conditions || []).indexOf('Turned') >= 0) { target.conditions = target.conditions.filter(function(x) { return x !== 'Turned'; }); if (target.condMeta) delete target.condMeta.Turned; }
   if (taken > 0 && hasCond(target, 'Calmed')) { dropCond(target, 'Calmed'); notes.push(target.name + ' isn\'t calm any more'); }
   if (taken > 0 && (hasCond(target, 'Asleep') || hasCond(target, 'Entranced'))) { comeRound(target); if (target.hp > taken) notes.push(target.name + ' wakes up'); }
@@ -652,7 +652,7 @@ function checkBonusFor(combatant, checkKey) {
   var score = typeof effectiveAbility === 'function' ? effectiveAbility(pc, ability) : (pc[ability] || 10);
   var bonus = Math.floor((score - 10) / 2), rank = isSkill ? skillRank(pc, checkKey) : 0;
   if (!rank) bonus += halfProf(pc, ability);
-  (combatant.buffs || []).forEach(function(b) { bonus += (b.effects && b.effects.skill || {})[checkKey] || 0; }); // Pass Without Trace
+  (combatant.buffs || []).forEach(function(b) { var e = b.effects || {}; bonus += ((e.skill || {})[checkKey] || 0) + (e.check || 0); }); // Pass Without Trace, back from the dead
   if (isSkill) {
     bonus += (typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2) * rank;
     var mods = typeof equipmentMods === 'function' ? equipmentMods(pc) : { skills: {} };
@@ -1433,7 +1433,7 @@ function processPlayerReaction(req) {
 
 // ─── Player request pipeline ─────────────────────────────────
 function processPlayerAction(req) {
-  if (!req || !req.type) return;
+  if (!req || !req.type || deadAsks(req)) return;
   try {
     if (req.type === 'move') processPlayerMove(req);
     else if (req.type === 'action') processPlayerCombatAction(req);
@@ -2953,7 +2953,7 @@ function carveFogAroundParty(who, way) {
 // Hide the whole map and let the players find it
 function startExploring() {
   combatants.forEach(function(c) { delete c.awake; });
-  if (!combatants.some(function(c) { return c.type === 'ally'; })) party.forEach(function(p) { addHero(p, 0); });
+  if (!combatants.some(function(c) { return c.type === 'ally'; })) aliveHeroes().forEach(function(p) { addHero(p, 0); });
   mapState.autoReveal = true; mapState.fog = []; for (var y = 0; y < mapState.rows; y++) for (var x = 0; x < mapState.cols; x++) mapState.fog.push(x + ',' + y);
   mapTokenList(false); carveFogAroundParty(); mapSyncControls(); renderCombatants(); renderMap(); syncMapState();
 }

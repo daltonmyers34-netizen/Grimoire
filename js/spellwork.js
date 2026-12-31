@@ -68,8 +68,8 @@ var SPELL_GIVES = {
   'remove curse': function(t) { return cureOne(t, ['Rotting', 'Cursed']); },
   'greater restoration': function(t) { var worst = noMind(t) ? 'Stunned' : hasCond(t, 'Petrified') ? 'Petrified' : ''; if (worst) return cureOne(t, [worst]); if (exhaustionLevel(t)) { t.exhaustion--; return 'less exhausted'; } if (t.hpCut) { t.maxHp += t.hpCut; delete t.hpCut; return 'whole again'; } return cureOne(t, ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened']); },
   'spare the dying': function(t) { if (t.hp > 0 || t.isDead) return { no: t.name + (t.isDead ? ' is past saving that way' : ' isn\'t dying') }; if (t.conditions.indexOf('Stable') < 0) t.conditions.push('Stable'); t.deathSuccess = 0; t.deathFail = 0; return 'stable'; },
-  'revivify': function(t) { return raise(t, 1); }, 'raise dead': function(t) { return raise(t, 1); }, 'reincarnate': function(t) { return raise(t, 999); },
-  'resurrection': function(t) { return raise(t, 999); }, 'true resurrection': function(t) { return raise(t, 999); },
+  'revivify': function(t) { return raise(t, 1, 'Revivify'); }, 'raise dead': function(t) { return raise(t, 1, 'Raise Dead', true); }, 'reincarnate': function(t) { return raise(t, 999, 'Reincarnate'); },
+  'resurrection': function(t) { return raise(t, 999, 'Resurrection', true); }, 'true resurrection': function(t) { return raise(t, 999, 'True Resurrection'); },
   'goodberry': function(t, o) {
     if (!o.pc) return { no: 'No bag to put them in' }; o.pc.inventory = o.pc.inventory || [];
     var had = o.pc.inventory.find(function(i) { return i.name === 'Goodberry'; });
@@ -84,10 +84,6 @@ function markFoe(t, o, name, effects) {
 function cureOne(t, list) {
   var c = list.find(function(x) { return t.conditions.indexOf(x) >= 0; }); if (!c) return { no: 'There\'s nothing on ' + t.name + ' it can cure' };
   t.conditions = t.conditions.filter(function(x) { return x !== c; }); if (t.condMeta) delete t.condMeta[c]; return 'no longer ' + low(c);
-}
-function raise(t, hp) {
-  if (!t.isDead && !(t.type !== 'ally' && t.hp <= 0)) return { no: t.name + ' isn\'t dead' };
-  t.isDead = false; t.hp = 0; healCreature(t, hp); return 'alive again';
 }
 
 // Sleep and Color Spray: weakest first, until the dice run out. Anyone it can't touch is passed over

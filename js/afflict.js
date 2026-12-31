@@ -27,7 +27,7 @@ function hitExtras(c, t, a, result) {
   var inside = c.condMeta && c.condMeta.Swallowed; if (inside && String(inside.by) === String(t.id)) inside.dealt = (inside.dealt || 0) + result.amount;
   if (a.swallow && t.hp > 0) swallow(c, t, a, result);
   if (/takes hold of anyone/.test(actText(c, a)) && t.hp > 0 && !hasCond(t, 'Grappled') && sizeRank(t) <= sizeRank(c) && sufferCondition(t, 'Grappled')) { holdOn(c, t, escapeDC(c, a)); result.notes.push(t.name + ' is in its grip'); }
-  if (a.name === 'Extract Brain' && t.hp <= 0 && !t.isDead) { dieNow(t); result.notes.push('their brain is gone'); }
+  if (a.name === 'Extract Brain' && t.hp <= 0 && !t.isDead) { t.noBrain = true; dieNow(t); result.notes.push('their brain is gone'); }
 }
 function leavesBehind(c, t, a, result) {
   if (a.spell || c.type === 'ally' && heroOf(c) && !shapeOf(c)) return;
@@ -235,7 +235,7 @@ function wearMarks(pc, c) {
 // A long night: drained life comes back, mummy rot eats on
 function sleepItOff() {
   combatants.forEach(function(c) { if (c.type !== 'ally') return; c.calm = []; dropCond(c, 'Bleeding'); if (c.hpCut && !hasCond(c, 'Rotting')) { c.maxHp += c.hpCut; delete c.hpCut; } });
-  party.forEach(function(pc) { var m = pc.marks; if (!m) return; delete m.buffs; if (m.conds.indexOf('Rotting') < 0) m.cut = 0; if (!m.cut && !m.conds.length) delete pc.marks; });
+  party.forEach(function(pc) { var m = pc.marks; if (!m) return; m.buffs = lessPale((m.buffs || []).filter(function(b) { return (b.effects || {}).check; })); if (!m.buffs.length) delete m.buffs; if (m.conds.indexOf('Rotting') < 0) m.cut = 0; if (!m.cut && !m.conds.length && !m.buffs) delete pc.marks; });
   combatants.forEach(function(c) { if (c.type === 'ally' && hasCond(c, 'Rotting') && !c.isDead) { leave(c, { kind: 'drain', n: rollDiceExpr('3d6').total }); if (c.hpCut) logCombat('Mummy rot eats away at ' + c.name, 'damage'); } });
 }
 // End of a turn: somebody inside may have hurt it enough to be spat out

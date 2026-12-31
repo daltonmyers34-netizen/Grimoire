@@ -156,6 +156,7 @@ function publicCharacter(pc) {
   }
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
+  if (pc.dead) try { out.dead = deadForPlayers(pc); } catch (e) {}
   if (pc.marks && pc.marks.cut) out.maxhp = Math.max(1, (pc.maxhp || 1) - pc.marks.cut);
   if (typeof spellCost === 'function') {
     out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; if (asRitual(pc, s)) s.ritual = true; return s; });

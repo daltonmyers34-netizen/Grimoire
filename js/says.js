@@ -11,7 +11,7 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.ac) out.push(plus(e.ac) + ' AC'); if (e.noHeal) out.push('Nothing gives you HP back'); if (e.rattled) out.push('Disadvantage on ' + (e.always ? 'every attack' : 'your next attack')); if (e.lit) out.push('The next attack against you has advantage'); if (e.dumb) out.push('You can\'t cast spells or make sense of words');
   if (e.order) out.push('On your next turn you have to ' + ({ grovel: 'drop to the ground', halt: 'stand still', flee: 'run away', approach: 'come closer', drop: 'drop what you hold' }[e.order] || 'obey'));
   if (e.attack && e.attack === e.damage) out.push(plus(e.attack) + ' to hit and damage'); else { if (e.attack) out.push(plus(e.attack) + ' to hit'); if (e.damage) out.push(plus(e.damage) + ' damage'); }
-  if (e.save) out.push(plus(e.save) + ' on saves');
+  if (e.save) out.push(plus(e.save) + ' on ' + (e.check ? 'saves and checks. A long rest takes one off' : 'saves'));
   if (e.maxHp) out.push(plus(e.maxHp) + ' HP, full and current');
   if (e.tempEach) out.push(e.tempEach + ' temporary HP at the start of every turn');
   if (b.name === 'Flying') out.push('You\'re in the air');
@@ -48,7 +48,7 @@ function effectSays(b, them) { // them: about somebody else, for the DM
 }
 // Who keeps it going, and for how long
 function effectLasts(b, me, them) {
-  var n = b.rounds, by = b.link && b.link.caster, left = n > 600 ? 'It lasts for hours.' : n > 60 ? 'It lasts well past this fight.' : typeof n === 'number' ? n + (n === 1 ? ' round' : ' rounds') + ' left.' : '';
+  if ((b.effects || {}).check) return ''; var n = b.rounds, by = b.link && b.link.caster, left = n > 600 ? 'It lasts for hours.' : n > 60 ? 'It lasts well past this fight.' : typeof n === 'number' ? n + (n === 1 ? ' round' : ' rounds') + ' left.' : '';
   return (by ? 'It ends when ' + (by === me ? them ? 'they stop' : 'you stop' : by + ' stops') + ' concentrating. ' : '') + left;
 }
 // A curse, not a gift
