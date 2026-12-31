@@ -7,6 +7,7 @@
 //   Zones                                spells that stay on the ground while someone concentrates
 import { T, CELL, clamp, lerp, smooth, rng, canvasTex, softDot, colorMesh, noise } from './kit.js';
 import { TINT } from './effects.js';
+import { SpellWall } from './spellwalls.js';
 const UP = new T.Vector3(0, 1, 0), r = rng(23), rnd = (a, b) => a + r() * (b - a), turn = () => r() * Math.PI * 2;
 const share = g => { g.userData.shared = true; return g; };
 const ROCK = share(new T.IcosahedronGeometry(1, 1)), SPIKE = share(new T.ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0)), LINK = share(new T.CylinderGeometry(0.84, 1, 1, 7).translate(0, 0.5, 0)), DISC = share(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2)), RING = share(new T.TorusGeometry(1, 0.026, 6, 56).rotateX(Math.PI / 2));
@@ -149,16 +150,20 @@ export function sweep(W, kind, a, end, line) {
 
 // ── Spells that stay: a web, a wall of thorns, a cloud somebody is keeping up ──
 export class Zones {
-  constructor(W) { this.W = W; this.on = new Map(); this.t = 0; }
-  sync(map) {
+  constructor(W) { this.W = W; this.on = new Map(); this.walls = new Map(); this.t = 0; }
+  sync(map, fresh) {
+    const stand = new Map(); ((map && map.props) || []).forEach(p => { if (p.kind === 'aoe' && p.squares && p.squares.length && (p.hold || p.solid)) stand.set(String(p.id), p); });
+    this.walls.forEach((w, id) => { const p = stand.get(id); if (p && p.squares.join(' ') === w.key) return; this.walls.delete(id); if (p) { w.free(); this.walls.set(id, new SpellWall(this.W, p, map, true)); } else w.leave(); });
+    stand.forEach((p, id) => { if (!this.walls.has(id)) this.walls.set(id, new SpellWall(this.W, p, map, fresh)); });
     const want = new Map(); ((map && map.props) || []).forEach(p => { if (p.kind === 'aoe' && p.hold && !p.shape) want.set(String(p.id), p); });
     this.on.forEach((z, id) => { if (!want.has(id)) { z.leave = 0; this.on.delete(id); this.fade(z); } });
-    want.forEach((p, id) => { if (this.on.has(id)) return; const W = this.W, k = lookOf(p.spell, p.type), x = (p.x + 0.5) * CELL - map.cols, z = (p.y + 0.5) * CELL - map.rows, R = p.r * CELL, c = COLOR[k] || COLOR[''], g = new T.Group(), y = ground(W, x, z), rim = new T.Mesh(RING, light(k === 'dark' ? 0x7a5cc0 : c, { opacity: 0 })), disc = new T.Mesh(DISC, basic(k === 'web' ? 0xf2efe6 : k === 'vines' ? 0x26380f : k === 'dark' ? 0x08060e : c, { map: k === 'web' ? web() : burn(), transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 })); disc.renderOrder = 1; rim.scale.set(R, R * 0.3, R); disc.scale.setScalar(R); disc.position.y = 0.06; rim.position.y = 0.12; g.add(rim, disc); g.position.set(x, y, z); W.scene.add(g); const arms = [], tall = k === 'vines' ? 1.5 : k === 'tendrils' ? 2.8 : 0; if (tall) { const mat = plant(k === 'vines' ? 0x4d7a2c : 0x2a1838); for (let i = 0; i < clamp(R * 2.4, 8, 24); i++) { const [ax, az] = inside({ x, z }, R * 0.92), A = arm(mat, tall * rnd(0.6, 1.2)); A.g.position.set(ax - x, ground(W, ax, az) - y - 0.05, az - z); g.add(A.g); arms.push(A); } } this.on.set(id, { arms, g, rim, disc, k, R, c: new T.Color(c), o: 0, x, y, z }); });
+    want.forEach((p, id) => { const old = this.on.get(id); if (old) { old.x = (p.x + 0.5) * CELL - map.cols; old.z = (p.y + 0.5) * CELL - map.rows; return; } const W = this.W, k = lookOf(p.spell, p.type), x = (p.x + 0.5) * CELL - map.cols, z = (p.y + 0.5) * CELL - map.rows, R = p.r * CELL, c = COLOR[k] || COLOR[''], g = new T.Group(), y = ground(W, x, z), rim = new T.Mesh(RING, light(k === 'dark' ? 0x7a5cc0 : c, { opacity: 0 })), disc = new T.Mesh(DISC, basic(k === 'web' ? 0xf2efe6 : k === 'vines' ? 0x26380f : k === 'dark' ? 0x08060e : c, { map: k === 'web' ? web() : burn(), transparent: true, depthWrite: false, opacity: 0, polygonOffset: true, polygonOffsetFactor: -4 })); disc.renderOrder = 1; rim.scale.set(R, R * 0.3, R); disc.scale.setScalar(R); disc.position.y = 0.06; rim.position.y = 0.12; g.add(rim, disc); g.position.set(x, y, z); W.scene.add(g); const arms = [], tall = k === 'vines' ? 1.5 : k === 'tendrils' ? 2.8 : 0; if (tall) { const mat = plant(k === 'vines' ? 0x4d7a2c : 0x2a1838); for (let i = 0; i < clamp(R * 2.4, 8, 24); i++) { const [ax, az] = inside({ x, z }, R * 0.92), A = arm(mat, tall * rnd(0.6, 1.2)); A.g.position.set(ax - x, ground(W, ax, az) - y - 0.05, az - z); g.add(A.g); arms.push(A); } } this.on.set(id, { arms, g, rim, disc, k, R, c: new T.Color(c), o: 0, x, y, z }); });
   }
   fade(z) { const o = z.disc.material.opacity, q = z.rim.material.opacity; this.W.fx.items.push({ t: 0, life: 0.8, o: z.g, f: k => { z.disc.material.opacity = o * (1 - k); z.rim.material.opacity = q * (1 - k); z.arms.forEach(A => A.pose(this.t * 0.5, 1 - k)); }, done: () => { z.disc.material.dispose(); z.rim.material.dispose(); } }); }
-  clear() { this.on.forEach(z => this.W.scene.remove(z.g)); this.on.clear(); }
+  clear() { this.on.forEach(z => this.W.scene.remove(z.g)); this.on.clear(); this.walls.forEach(w => w.free()); this.walls.clear(); }
   update(dt) {
-    this.t += dt; const W = this.W; this.on.forEach(z => {
+    this.t += dt; const W = this.W; this.walls.forEach(w => w.update(dt)); this.on.forEach(z => {
+      const P = z.g.position, near = Math.min(1, dt * 6); P.x += (z.x - P.x) * near; P.z += (z.z - P.z) * near; // some go where the caster goes
       z.o = Math.min(1, z.o + dt); z.rim.material.opacity = z.o * (0.5 + Math.sin(this.t * 1.6) * 0.12); z.disc.material.opacity = z.o * (z.k === 'web' ? 0.95 : z.k === 'dark' ? 0.85 : z.k === 'vines' || z.k === 'mud' ? 0.6 : 0.22); const n = z.R * z.R * dt;
       if (z.k === 'fog' || z.k === 'dark' || z.k === 'poison') { if (r() < n * 0.2) cloud(W, z, z.R, 1, z.k === 'poison' ? 0x6f7f2c : z.k === 'dark' ? 0x0a0812 : COLOR[z.k], z.k === 'dark' ? 0.8 : 0.42, 4.5, 1.6); }
       else if (!['web', 'mud', 'vines', 'tendrils'].includes(z.k) && r() < n * 0.35) { const [x, y] = inside(z, z.R); W.fx.glow.add({ x, y: z.y + 0.1, z: y, vy: rnd(0.4, 1.4), life: rnd(0.8, 1.8), s0: z.k === 'fire' ? 0.5 : 0.18, s1: 0.03, r: z.c.r * 1.5, gr: z.c.g * 1.5, b: z.c.b * 1.5, a: 0.8 }); }

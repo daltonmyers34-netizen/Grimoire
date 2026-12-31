@@ -64,7 +64,7 @@ function packSpot(c) {
 function packCloser() {
   packKeep(); snapshotBeforeAction('moving the ' + packKind()); _pack.walked = _pack.walked || {};
   _pack.ids.map(packWho).filter(function(c) { return c && mapState.tokens[c.id] && !_pack.walked[c.id] && _pack.rows.some(function(r) { return r.id === c.id; }) && !packChoices(c, 0).length; }).forEach(function(c) {
-    var p = packSpot(c); if (!p) return; mapState.tokens[c.id] = { x: p.x, y: p.y }; _pack.walked[c.id] = 1; if (combatants[currentTurn] === c) ensureTurnUsed(c).movedFt = (c.turnUsed.movedFt || 0) + p.ft;
+    var p = packSpot(c), was = mapState.tokens[c.id]; if (!p) return; mapState.tokens[c.id] = { x: p.x, y: p.y }; zoneWalk(c, was, walkSteps(mapState, was, p) || [p]); _pack.walked[c.id] = 1; if (combatants[currentTurn] === c) ensureTurnUsed(c).movedFt = (c.turnUsed.movedFt || 0) + p.ft;
   });
   renderCombatants(); renderMap(); syncMapState(); drawPack();
 }

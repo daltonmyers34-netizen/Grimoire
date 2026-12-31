@@ -60,7 +60,7 @@ export class World {
       this.snap = s; this.map = map; this.mood(sc, fresh);
       if (this.bridge) this.syncBridge(sc, fresh); if (this.place.setStep && fresh) { this.step3 = (sc && sc.step) || 0; this.place.setStep(this.step3, false); }
       await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
-      if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); this.zones.sync(map); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
+      if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); this.zones.sync(map, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
       const sign = (sc && sc.name) || s.place; if (fresh && sign && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sign, '', 4.2, 'scene'); }
       this.hud.tell(s.tell); this.hud.rolls(s.rolls); this.syncEnter(s, fresh); this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
     }
@@ -156,7 +156,7 @@ export class World {
   }
   path(a, b) {
     const out = [], p = this.place; if (p && p.gorge && this.bridge && !this.bridge.broken) { const side = x => Math.abs(x) < p.half ? 0 : Math.sign(x), sa = side(a.x), sb = side(b.x), lane = z => clamp(z, p.zc - p.width / 2 * LANE, p.zc + p.width / 2 * LANE); const mouth = (s, z) => new T.Vector3(s * (p.half + 0.8), 0, lane(z)); if (sa !== sb) { if (sa) out.push(mouth(sa, sb ? b.z : b.z)); if (sb && sb !== sa) out.push(mouth(sb, b.z)); } }
-    const m = this.map; if (m && (m.walls || []).length && !m.gorge) { // around the walls, not through them
+    const m = this.map; if (m && ((m.walls || []).length || window.shutDoors(m).length) && !m.gorge) { // around the walls, not through them
       const sq = q => ({ x: clamp(Math.floor((q.x + m.cols) / CELL), 0, m.cols - 1), y: clamp(Math.floor((q.z + m.rows) / CELL), 0, m.rows - 1) }), A = sq(a), B = sq(b), way = window.wallBetween(m, A, B) && window.walkSteps(m, A, B);
       if (way) way.slice(0, -1).forEach((q, i) => { const o = way[i - 1] || A, n = way[i + 1]; if (n.x - q.x !== q.x - o.x || n.y - q.y !== q.y - o.y) out.push(new T.Vector3((q.x + 0.5) * CELL - m.cols, 0, (q.y + 0.5) * CELL - m.rows)); });
     }
@@ -251,12 +251,13 @@ export class World {
     if (r.after) { ts.forEach(([f, t], i) => this.after(0.15 + i * 0.12, () => { if (t.taken > 0) this.fx.burst(f.center(v), TINT[kind] || TINT[''], 18, 4, 0.18); show(f, t); })); return; }
     const spot = area ? new T.Vector3((r.aim.x + 0.5) * CELL - m.cols, 0.8, (r.aim.y + 0.5) * CELL - m.rows) : null, R = (r.radius || r.aoeFt || 20) / 5 * CELL, first = spot || (ts[0] && ts[0][0].pos) || ((by((r.at || [])[0]) || {}).pos);
     if (a && first && !(ts[0] && ts[0][0] === a && !area) && !r.self) a.face(first);
-    const out = area && a && (r.shape === 'cone' || r.shape === 'line' || r.shape === 'cube'), breath = /breath/i.test(name); let hits = 0.5;
+    const out = area && a && (r.shape === 'cone' || r.shape === 'line' || r.shape === 'cube'), breath = /breath/i.test(name), wall = r.shape === 'wall' || r.shape === 'ring'; let hits = 0.5;
     if (a) { if (a.rig) hits = a.attack(out || breath ? 'breath' : undefined); else a.play(r.buff || r.self ? 'Spellcast_Raise' : 'Spellcast_Shoot'); }
     if (r.spell && name) this.hud.title(name, a ? a.c.name : '', 2.6, 'spell');
     if (area) {
       const at = a ? a.pos.clone().lerp(spot, out ? 0.6 : 0.75) : spot.clone(); at.y = 1; this.dir.cue('look', 3.6, { at, el: 0.26, dist: clamp((a && !r.self ? a.pos.distanceTo(spot) : 0) + R * 1.5, 13, 34), az: 0.25 });
       if (out) { const end = spot.clone().sub(a.pos).setY(0); if (!end.lengthSq()) end.set(0, 0, 1); end.normalize().multiplyScalar(R).add(a.pos).setY(0.7); this.after(hits, () => sweep(this, kind, a, end, r.shape === 'line')); hits += kind === 'lightning' ? 0.1 : clamp(R / 26, 0.25, 0.9); }
+      else if (wall) hits += 0.3; // the wall comes up by itself (spellwalls.js)
       else if (r.self || !a || kind === 'lightning' || kind === 'radiant' || kind === 'psychic' || kind === 'vines' || kind === 'tendrils' || kind === 'fog' || kind === 'dark') this.after(hits, () => blast(this, kind, spot, R));
       else { const secs = clamp(a.pos.distanceTo(spot) / 30, 0.2, 0.6); this.after(hits, () => fly(this, kind, a.hand(new T.Vector3()), spot, secs, () => blast(this, kind, spot, R))); hits += secs; }
     } else (r.at || []).map(by).filter(Boolean).forEach(f => this.after(hits, () => touch(this, kind, f)));

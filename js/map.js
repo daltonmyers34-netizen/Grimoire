@@ -173,7 +173,7 @@ function renderMap() {
 
   var s = m.place && liveScene();
   drawBoard(ctx, m, { cuts: stageCuts(), step: s ? s.step || 0 : 0, pic: mapBgImage(m) });
-  drawMapAoE(ctx, m);
+  drawAreas(ctx, m);
   drawMapTokens(ctx, m, false);
   drawMapFog(ctx, m, false);
   drawMapGrid(ctx, m);
@@ -200,55 +200,6 @@ function mapHitBuilding(pt) {
     if (pt.x >= b.x && pt.x < b.x + b.w && pt.y >= b.y && pt.y < b.y + b.h) return b;
   }
   return null;
-}
-
-function drawMapAoE(ctx, m) {
-  (m.props || []).forEach(function(p) {
-    if (p.kind !== 'aoe') return;
-    var cx = (p.x + 0.5) * m.cell, cy = (p.y + 0.5) * m.cell;
-    var r = p.r * m.cell;
-    if (p.shape === 'cone' || p.shape === 'line' || p.shape === 'cube') {
-      var ang = Math.atan2((p.ty - p.y), (p.tx - p.x));
-      ctx.beginPath();
-      if (p.shape === 'cone') {
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, r, ang - 0.49, ang + 0.49);
-        ctx.closePath();
-      } else if (p.shape === 'cube') {
-        var q = cubeAt(p, { x: p.tx, y: p.ty }, p.r * 5); ctx.rect(q.x * m.cell, q.y * m.cell, q.n * m.cell, q.n * m.cell);
-      } else {
-        var ex = cx + Math.cos(ang) * r, ey = cy + Math.sin(ang) * r;
-        var w = m.cell * 0.5;
-        ctx.moveTo(cx + Math.cos(ang + Math.PI/2) * w, cy + Math.sin(ang + Math.PI/2) * w);
-        ctx.lineTo(ex + Math.cos(ang + Math.PI/2) * w, ey + Math.sin(ang + Math.PI/2) * w);
-        ctx.lineTo(ex + Math.cos(ang - Math.PI/2) * w, ey + Math.sin(ang - Math.PI/2) * w);
-        ctx.lineTo(cx + Math.cos(ang - Math.PI/2) * w, cy + Math.sin(ang - Math.PI/2) * w);
-        ctx.closePath();
-      }
-      ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.22)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(' + (p.color || '255,120,30') + ',0.75)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      return;
-    }
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.22)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(' + (p.color || '255,120,30') + ',0.75)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.9)';
-    ctx.font = 'bold ' + Math.floor(m.cell * 0.28) + 'px "Alegreya Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText((p.r * 5) + 'ft', cx, cy);
-  });
 }
 
 function drawMapMeasure(ctx, m) {
@@ -548,6 +499,7 @@ function mapHitProp(pt) {
   var props = mapState.props || [];
   for (var i = props.length - 1; i >= 0; i--) {
     var p = props[i];
+    if (p.squares) { if (p.squares.indexOf(pt.x + ',' + pt.y) >= 0) return p; continue; }
     var span = p.kind === 'aoe' ? 1 : (p.cells || 1);
     if (pt.x >= p.x && pt.x < p.x + span && pt.y >= p.y && pt.y < p.y + span) return p;
   }
@@ -622,7 +574,7 @@ function mapMouseDown(e) {
   else if (mapTool === 'erase') {
     var hit = mapHitProp(pt);
     if (hit) {
-      mapState.props = mapState.props.filter(function(p) { return p.id !== hit.id; });
+      if (hit.kind === 'aoe') eraseZone(hit, pt); else mapState.props = mapState.props.filter(function(p) { return p.id !== hit.id; });
       renderMap();
       mapNeedsSync = true;
     } else {
@@ -775,8 +727,9 @@ function mapFinalizeTokenDrop(drag) {
     var moved = combatants.find(function(c) { return c.id === drag.id; });
     var newPos = mapState.tokens[drag.id];
     if (moved && newPos && (newPos.x !== drag.fromX || newPos.y !== drag.fromY)) {
-      if (moved.willBlink) { delete moved.willBlink; moved.blinked = (moved.blinked || 0) + 1; renderCombatants(); } // it teleported: gone in a puff, and nobody gets a swing at it
+      if (moved.willBlink) { delete moved.willBlink; moved.blinkedNow = true; moved.blinked = (moved.blinked || 0) + 1; renderCombatants(); } // it teleported: gone in a puff, and nobody gets a swing at it
       else checkOpportunityAttacks(moved, { x: drag.fromX, y: drag.fromY }, newPos);
+      zoneWalk(moved, { x: drag.fromX, y: drag.fromY }, moved.blinkedNow ? [newPos] : walkSteps(mapState, { x: drag.fromX, y: drag.fromY }, newPos) || [newPos]); delete moved.blinkedNow;
       if (moved.type === 'ally' && moved.hp > 0) { var tr = trapAt(newPos); if (tr) fireTrap(tr, moved); else spotTraps(moved, newPos); }
     }
   }

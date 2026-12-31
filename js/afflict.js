@@ -143,14 +143,16 @@ function turnHurts(c) {
 }
 function nextHurt() {
   var h = hurtLine[0]; if (!h || document.getElementById('hurt-modal')) return;
-  popup('hurt-modal', 400, 2640, '<h3>' + esc(h.title) + '</h3><p>' + esc(h.note) + '</p><div class="fold-row mt-3" style="align-items:center;"><input id="hurt-dmg" type="number" min="0" inputmode="numeric" aria-label="Damage" placeholder="' + h.dice + '" style="flex:0 0 92px;font-size:22px;text-align:center;">' +
+  var c0 = h.ask && byId(h.ids[0]), sv = c0 ? saveAdvFor(c0, true, h.zone.ab, { condition: h.zone.meta.condition, type: h.type }) : 0;
+  popup('hurt-modal', 400, 2640, '<h3>' + esc(h.title) + '</h3><p>' + esc(h.note) + '</p>' + (c0 ? '<div class="fold-row mt-3" style="align-items:center;"><input id="hurt-save" type="number" min="1" max="20" inputmode="numeric" aria-label="Its save" placeholder="d20" style="flex:0 0 92px;font-size:22px;text-align:center;"><button class="btn btn-ghost" onclick="document.getElementById(\'hurt-save\').value=rollD20WithAdvState(' + sv + ')">Roll</button><span class="grow note">Its save, ' + signed(saveBonusFor(c0, h.zone.ab)) + (sv > 0 ? ', advantage' : sv < 0 ? ', disadvantage' : '') + '</span></div>' : '') + '<div class="fold-row mt-3" style="align-items:center;"><input id="hurt-dmg" type="number" min="0" inputmode="numeric" aria-label="Damage" placeholder="' + h.dice + '" style="flex:0 0 92px;font-size:22px;text-align:center;">' +
     '<button class="btn btn-ghost" onclick="document.getElementById(\'hurt-dmg\').value=rollDiceExpr(\'' + h.dice + '\').total">Roll</button><span class="grow"></span><button class="btn btn-gold" onclick="hurtNow()">Deal it</button></div>' +
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="hurtSkip()">' + (h.stopSays || 'Not this time') + '</button></div>', function() {});
-  document.getElementById('hurt-dmg').focus();
+  document.getElementById(c0 ? 'hurt-save' : 'hurt-dmg').focus();
 }
 function hurtNow() {
-  var h = hurtLine.shift(), v = document.getElementById('hurt-dmg').value, n = v === '' ? rollDiceExpr(h.dice).total : Math.max(0, parseInt(v, 10) || 0); shut('hurt-modal');
+  var h = hurtLine.shift(), v = document.getElementById('hurt-dmg').value, n = v === '' ? rollDiceExpr(h.dice).total : Math.max(0, parseInt(v, 10) || 0), sr = document.getElementById('hurt-save'), roll = sr ? Math.min(20, parseInt(sr.value, 10) || 0) : 0; shut('hurt-modal');
   snapshotBeforeAction(h.title);
+  if (h.zone) { zoneNow(h, n, roll); if (window.cloudSaveNow) window.cloudSaveNow(); return nextHurt(); }
   h.ids.forEach(function(id) {
     var c = byId(id); if (!c) return; var def = applyDamageWithDefenses(c, n, h.type), was = c.hp, r = applyHpDamage(c, def.taken, {});
     logCombat(c.name + ' ' + h.say + also(r.notes), 'damage', def.taken + (h.type ? ' ' + h.type : '') + ', ' + was + ' to ' + c.hp + ' HP'); if (def.taken) checkConcentration(c, def.taken);

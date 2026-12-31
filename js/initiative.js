@@ -367,7 +367,7 @@ function endCombat() {
   else showToast('The fight is over', 'info');
 }
 function closeFight() {
-  combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null;
+  combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null; hurtLine = []; shut('hurt-modal'); endShortZones();
   combatants.forEach(function(c) { delete c.ongoing; (c.buffs || []).slice().forEach(function(b) { if (b.rounds <= 100) endEffect(c, b); }); }); // short effects end with the fight
   combatants.forEach(function(c) { if (c.type === 'ally' && c.pcId) c.init = 0; }); // the next fight is a new roll
   stopTurnTimer();

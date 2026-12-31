@@ -309,6 +309,7 @@ function plainToSee(c) {
   if (fire) out.flames = fire.effects.thorns.type || 'fire';
   if (has('Flying')) out.aloft = 1;
   if (has('Shield of Faith') || has('Sanctuary') || has('Holy Aura') || has('Protection from Evil and Good')) out.shell = 1;
+  var lit = fx(c, 'glow'), pc = heroOf(c); if (lit) out.glow = lit.effects.glow; else if (pc && (pc.inventory || []).some(function(i) { return i.equipped && i.lightFt; })) out.glow = 'fire';
   if (c.summoned) out.called = 1;
   return Object.keys(out).length ? out : undefined;
 }

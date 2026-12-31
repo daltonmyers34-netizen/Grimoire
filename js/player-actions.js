@@ -221,7 +221,7 @@ function startTurnFor(c) {
   var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: 0 }; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
   c.reactionUsed = false;
-  askBurn(c); knit(c); turnHurts(c);
+  askBurn(c); knit(c); turnHurts(c); tickZones(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -236,13 +236,13 @@ function startTurnFor(c) {
   }
   // An unused readied action is lost at the start of your next turn
   if (c.readied) { logCombat(c.name + ' never got to use what they readied', 'info'); c.readied = null; }
-  tooClose(c);
+  tooClose(c); zoneTurn(c, 'start');
 }
 
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  digest(c); tickKept(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  zoneTurn(c, 'end'); digest(c); tickKept(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -1517,6 +1517,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   if (combatActive) ensureTurnUsed(c).movedFt += ways[goal.x + ',' + goal.y] || 0;
   mapState.tokens[c.id] = { x: goal.x, y: goal.y };
   if (from) checkOpportunityAttacks(c, from, goal);
+  zoneWalk(c, from, walked.slice(0, walked.indexOf(goal) < 0 ? walked.length : walked.indexOf(goal) + 1));
   dragAlong(c, from); if (req.together && !combatActive) gatherRound(c);
   if (combatActive) carveFogAroundParty(c, walked);
   var saw = sayNames(met.map(function(o) { return o.name; }).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
@@ -2528,6 +2529,7 @@ function cantripStep(lv) { return lv >= 17 ? 4 : lv >= 11 ? 3 : lv >= 5 ? 2 : 1;
 var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph)$/;
 function castReady(pc, s) {
   var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int'));
+  if (known) Object.keys(known).forEach(function(k) { if (o[k] === undefined || o[k] === null || o[k] === '') o[k] = known[k]; }); // a sheet may hold no more than the name
   if (n === 'magic missile') { o.sure = true; if (!o.dice || o.dice === '3d4') { o.dice = '3d4+3'; o.upcastDice = '1d4+1'; } }
   else if (n === 'scorching ray') { o.rays = 3; if (!o.dice || o.dice === '6d6') { o.dice = '2d6'; o.upcastDice = ''; } }
   else if (n === 'eldritch blast') o.rays = step;
@@ -2538,7 +2540,9 @@ function castReady(pc, s) {
   ['again', 'spare', 'me', 'mark', 'pool', 'sureAgain', 'push'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
   ['go', 'see', 'choose', 'summon', 'friends', 'prop'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
   if (w.own || w.friends || w.go) o.range = 0;
-  if (w.shape) { o.aoeShape = w.shape; o.range = 0; }
+  if (w.shape) { o.aoeShape = w.shape; if (w.shape === 'cube') o.range = 0; } if (w.ft) o.aoeFt = w.ft; if (w.solid) o.solid = w.solid; if (w.hot) o.hot = w.hot;
+  if (w.calm) { o.kind = 'buff'; o.dice = ''; } // casting it hurts nobody yet
+  if (STAYS[n] && STAYS[n].mine && combatActive && combatants.some(function(x) { return x.name === pc.name && mapState.tokens[x.id]; })) delete o.again; // on the map it follows them and asks by itself
   if (w.does && !o.applyCondition) o.applyCondition = w.does;
   if (w.pool) { o.applyCondition = ''; o.damageType = ''; if (w.dice) { o.kind = 'save'; o.dice = w.dice; o.upcastDice = w.up; } }
   if (o.kind === 'buff' && !o.applyCondition && !SPELL_GIVES[n] && !SPELL_AIMS[known ? known.name : s.name]) o.free = true; // Light, Detect Magic: nobody to point it at
@@ -2638,11 +2642,14 @@ function processCastSpell(req) {
   if (spell.aoeFt && !req.center && spell.me) req.center = (mapState.tokens || {})[caster.id] || null;
   if (spell.aoeFt && req.center) {
     var casterPos = (typeof mapState !== 'undefined' && mapState.tokens) ? mapState.tokens[caster.id] : null;
-    targets = req.dm && byHand.length ? combatants.filter(function(x) { return byHand.indexOf(x.id) >= 0; }) : aoeTargetsFor(spell, casterPos, req.center); // the DM ticks who it catches
+    targets = req.dm && byHand.length ? combatants.filter(function(x) { return byHand.indexOf(x.id) >= 0; }) : aoeTargetsFor(Object.assign({}, spell, { turn: req.turn, long: wallLong(spell, req) }), casterPos, req.center); // the DM ticks who it catches
     if (spell.spare) targets = targets.filter(function(t) { return t !== caster && (spell.spare === 'self' || t.type !== caster.type); });
     if (kept) clearBlasts(caster.name + '|' + spell.name);
     // The shape shows on the map until the next turn, or for as long as they concentrate on it
-    markBlast(casterPos ? spell.aoeShape || 'sphere' : 'sphere', casterPos || req.center, req.center, spell.aoeFt, spell.damageType, spell.concentration ? caster.name + '|' + spell.name : '');
+    if (spell.solid || spell.kind === 'buff' && !spell.applyCondition && !SPELL_GIVES[low(spell.name)]) targets = []; // it goes on a place, not on people
+    var upBy = Math.max(0, slotLevel - (spell.level || 0)), known2 = findSpell(spell.name) || spell;
+    settleZone(markBlast(casterPos ? spell.aoeShape || 'sphere' : 'sphere', casterPos || req.center, req.center, spell.aoeFt, spell.damageType, spell.concentration ? caster.name + '|' + spell.name : '', { turn: req.turn, long: wallLong(spell, req), solid: spell.solid, hot: spell.hot }), caster,
+      { name: spell.name, dc: spellSaveDC(pc, spell), ab: spell.saveAbility, dice: moreDice(spell.dice || known2.dice, spell.upcastDice, upBy), type: spell.damageType, half: spell.halfOnSave !== false, cond: spell.applyCondition, push: workOf(spell.name).push }, targets);
     renderMap();
   } else {
     var most = spell.aoeFt ? 99 : spellReach(spell, slotLevel - (spell.level || 0)) + (twin && !twoShots ? 1 : 0);
@@ -2851,7 +2858,7 @@ function sightOf(c) {
 // `way`: the squares one hero just walked, so they see what they passed. Tells you who came into view
 function carveFogAroundParty(who, way) {
   if (!mapState.autoReveal || !(mapState.fog || []).length) return null;
-  var lamps = (mapState.props || []).filter(function(p) { return /^(candle|fire)$/.test(thingKind(p)); }), seen = {}, before = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && !c.hidden && fogHides(mapState, c.id); });
+  var lamps = (mapState.props || []).filter(function(p) { return p.kind !== 'aoe' && /^(candle|fire)$/.test(thingKind(p)); }).concat((mapState.props || []).filter(function(p) { return p.kind === 'aoe' && low(p.spell || '') === 'daylight'; }).map(function(p) { return { x: p.x, y: p.y, ft: 60 }; })), seen = {}, before = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && !c.hidden && fogHides(mapState, c.id); });
   combatants.forEach(function(c) {
     var at = mapState.tokens[c.id]; if (c.type !== 'ally' || c.hp <= 0 || !at || who && c !== who || (c.conditions || []).indexOf('Blinded') >= 0) return;
     (way || [at]).forEach(function(p) { Object.assign(seen, seenFrom(mapState, p, sightOf(c), lamps)); });
@@ -3065,14 +3072,17 @@ function recomputePcCombat(pc) {
 // ============================================================
 // AOE SHAPES — spheres, cones, and lines
 // ============================================================
+// How long they made their wall, never more than the spell allows
+function wallLong(spell, req) { return spell.aoeShape === 'wall' ? Math.max(10, Math.min(spell.aoeFt, parseInt(req.long, 10) || Math.min(60, spell.aoeFt))) : 0; }
 // origin: caster cell (cones/lines) · aim: tapped cell (sphere center, or direction)
 function aoeTargetsFor(spell, origin, aim, allCombatants) {
   var lenFt = spell.aoeFt || 0;
   var shape = spell.aoeShape || 'sphere';
-  var hits = [];
+  var hits = [], W = shape === 'wall' || shape === 'ring' ? wallSquares(mapState, aim, origin, spell.long || lenFt, { turn: spell.turn, ring: shape === 'ring', tight: !!spell.solid }) : null;
   (allCombatants || combatants).forEach(function(c) {
     if (c.hp <= 0 && c.type === 'enemy' || hasCond(c, 'Swallowed')) return;
     var pos = (typeof mapState !== 'undefined' && mapState.tokens) ? mapState.tokens[c.id] : null;
+    if (W) { if (pos && W.indexOf(pos.x + ',' + pos.y) >= 0) hits.push(c); return; }
     if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return; // a wall stops it
     if (shape === 'sphere') {
       if (dmDistFt(pos, aim) <= lenFt) hits.push(c);

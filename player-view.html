@@ -292,7 +292,8 @@ const ask = (type, extra) => sendPlayerRequest(Object.assign({ type, ts: Date.no
 function showOverlay(html, sticky, typing) {
   closeOverlay(); clearNote();
   const ov = document.createElement('div');
-  ov.className = 'pv-overlay' + (typing ? ' typing' : ''); // typing: at the top, clear of the keyboard
+  ov.className = 'pv-overlay' + (typing ? ' typing' : '') + (pendingCast ? ' aiming' : ''); // aiming: the map stays bright behind it
+  // typing: at the top, clear of the keyboard
   if (sticky) ov.dataset.sticky = '1';
   ov.innerHTML = '<div class="pv-overlay-card" role="dialog" aria-modal="true">' + html + '</div>';
   ov.addEventListener('click', e => { if (e.target === ov && !sticky) closeOverlay(); });
@@ -552,7 +553,7 @@ function openMapAttack(target) {
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
 const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.range || 5) + ' ft' + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
 const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
-  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
+  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
 // ── Your turn: Action, Bonus and Move ────────────────────────
 const PV_DO = {
@@ -780,13 +781,17 @@ function aimSpell(s, slot, target) {
   chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, then: t => finishCast(s, slot, { targetId: t.id }, t) });
 }
 window._pvCancelCast = () => { pendingCast = null; pvCastHover = null; closeOverlay(); if (latestData) renderRoot(latestData); };
+// A wall lies across the way to where they tapped. They can turn it and make it shorter or longer
+const isWall = s => s.aoeShape === 'wall' || s.aoeShape === 'ring', wallLong = s => s.aoeShape !== 'wall' ? 0 : pendingCast && pendingCast.long || Math.min(60, s.aoeFt);
+const wallHere = (s, from, at, d) => wallSquares(d.mapState, at, from, wallLong(s) || s.aoeFt, { turn: pendingCast ? pendingCast.turn : undefined, ring: s.aoeShape === 'ring', tight: !!s.solid });
 // Shape geometry mirror (sphere / cone / line — same math as the DM engine)
 function pvShapeHits(spell, origin, aim, d) {
   const lenFt = spell.aoeFt || 0;
-  const shape = spell.aoeShape || 'sphere';
+  const shape = spell.aoeShape || 'sphere', W = isWall(spell) ? wallHere(spell, origin, aim, d) : null;
   return (d.combatants || []).filter(c => {
     if ((c.hidden || c.hp <= 0) && c.type !== 'ally' || (c.conditions || []).includes('Swallowed')) return false;
     const pos = (d.mapState.tokens || {})[c.id];
+    if (W) return !!pos && W.includes(pos.x + ',' + pos.y);
     if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return false; // a wall stops it
     if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally')) return false; // the caster, or everyone on their side
     if (shape === 'sphere') return distFt(pos, aim) <= lenFt;
@@ -851,13 +856,18 @@ function drawCastGhost(ctx, m, d) {
   const me = activeUnit(d) || myCombatant(d);
   const origin = me ? (m.tokens || {})[me.id] : null;
   const shape = s.aoeShape || 'sphere';
+  if (isWall(s)) {
+    const p = { kind: 'aoe', x: pvCastHover.x, y: pvCastHover.y, r: 1, solid: s.solid, squares: wallHere(s, origin, pvCastHover, d) };
+    if (s.hot && origin) { const t = wallTurn(pvCastHover, origin, pendingCast.turn), nx = [0, -1, 1, 1][t], ny = [1, 1, 0, 1][t], way = nx * (p.x - origin.x) + ny * (p.y - origin.y) < 0 ? -1 : 1; p.hot = { ft: s.hot, x: nx * way, y: ny * way }; }
+    ctx.save(); ctx.globalAlpha = 0.75; drawArea(ctx, m, p); ctx.restore();
+  }
   ctx.save();
   ctx.fillStyle = 'rgba(255,140,40,0.18)';
   ctx.strokeStyle = 'rgba(255,140,40,0.7)';
   ctx.lineWidth = 2;
   ctx.setLineDash([5, 4]);
   const rr = (s.aoeFt / 5) * m.cell;
-  if (shape === 'sphere' || !origin) {
+  if (isWall(s)) { /* drawn above */ } else if (shape === 'sphere' || !origin) {
     const cx = (pvCastHover.x + 0.5) * m.cell, cy = (pvCastHover.y + 0.5) * m.cell;
     ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else {
@@ -904,16 +914,28 @@ function landSpot(p) {
   onPick('land', id => { pendingCast = null; pvCastHover = null; closeOverlay(); renderRoot(d); finishCast(s, slotLevel, { center: p, takes: id ? parseFloat(id) : undefined }); });
 }
 
+const aimWords = (s, inside, me) => {
+  const who = inside.length ? list(inside.map(c => '<b class="' + sideOf(c) + '">' + (me && c.id === me.id ? 'you' : esc(c.name)) + '</b>')) : '', long = s.aoeShape === 'wall' ? wallLong(s) + ' ft long. ' : '';
+  if (s.aoeShape === 'ring') return 'It closes all the way around that spot.';
+  if (s.kind === 'buff') return long + (s.solid ? who ? 'Anyone in the way ends up beside it.' : '' : who ? 'Standing in it: ' + who + '.' : 'Nobody is standing there.');
+  return long + (who ? 'It catches ' + who + '.' : 'It hits nobody there.') + (s.hot ? ' The pale side burns whoever ends a turn on it.' : '');
+};
 // The spot is picked: show who it catches, then cast, move it, or call it off
 function placeAoECast(center) {
-  const cast = pendingCast, d = latestData, me = activeUnit(d) || myCombatant(d);
+  const cast = pendingCast, d = latestData, me = activeUnit(d) || myCombatant(d), wall = isWall(cast.spell), far = !cast.spell.me && cast.spell.range > 0 && me && whereIs(d, me) ? distFt(whereIs(d, me), center) : 0;
+  if (far > cast.spell.range) { note('That\'s ' + far + ' ft away. It reaches ' + cast.spell.range); return; }
   pvCastHover = center; drawPlayerMap(d);
   const inside = pvShapeHits(cast.spell, me ? whereIs(d, me) : null, center, d), friends = inside.filter(c => c.type === 'ally');
-  showOverlay(head(esc(cast.spell.name), inside.length ? 'It catches ' + list(inside.map(c => '<b class="' + sideOf(c) + '">' + (me && c.id === me.id ? 'you' : esc(c.name)) + '</b>')) + '.' : 'It hits nobody there.') +
-    (friends.length ? '<p class="adv dis">Careful, that includes ' + (friends.length > 1 ? 'friends' : me && friends[0].id === me.id ? 'you' : 'a friend') + '.</p>' : '') +
+  showOverlay(head(esc(cast.spell.name), aimWords(cast.spell, inside, me)) +
+    (cast.spell.aoeShape === 'wall' ? '<div class="btns" style="margin-bottom:10px">' + btn('Turn it', '_pvWall(1,0)') + btn('Shorter', '_pvWall(0,-10)') + btn('Longer', '_pvWall(0,10)') + '</div>' : '') +
+    (friends.length && cast.spell.kind !== 'buff' && !(cast.spell.solid && !cast.spell.dice) ? '<p class="adv dis">Careful, that includes ' + (friends.length > 1 ? 'friends' : me && friends[0].id === me.id ? 'you' : 'a friend') + '.</p>' : '') +
     '<button type="button" class="b go wide" id="pv-cast-confirm">' + (cast.spell.me ? 'Cast it' : 'Cast it here') + '</button>' + (cast.spell.me ? btn('Don\'t cast', '_pvCancelCast()', 'wide') : btns(btn('Pick another spot', CLOSE), btn('Don\'t cast', '_pvCancelCast()'))));
-  el('pv-cast-confirm').addEventListener('click', () => { pendingCast = null; pvCastHover = null; closeOverlay(); renderRoot(d); finishCast(cast.spell, cast.slotLevel, { center }); });
+  el('pv-cast-confirm').addEventListener('click', () => { const o = { center }; if (cast.spell.aoeShape === 'wall') { o.long = wallLong(cast.spell); if (cast.turn !== undefined) o.turn = cast.turn; } pendingCast = null; pvCastHover = null; closeOverlay(); renderRoot(d); finishCast(cast.spell, cast.slotLevel, o); });
 }
+window._pvWall = (turn, more) => {
+  const c = pendingCast, me = activeUnit(latestData) || myCombatant(latestData); if (!c || !pvCastHover) return;
+  if (turn) c.turn = (wallTurn(pvCastHover, whereIs(latestData, me), c.turn) + 1) % 4; if (more) c.long = Math.max(10, Math.min(c.spell.aoeFt, wallLong(c.spell) + more)); placeAoECast(pvCastHover);
+};
 function finishCast(s, slotLevel, targeting, target, many) {
   if (bending && bending.id === 'heightened' && !bending.hard) { // whose save is the hard one?
     const d = latestData, at = whereIs(d, myCombatant(d)), foes = (targeting.center ? pvShapeHits(s, at, targeting.center, d) : (d.combatants || []).filter(c => (targeting.targetIds || [targeting.targetId]).includes(c.id))).filter(c => c.type !== 'ally' && c.hp > 0);
@@ -1122,7 +1144,7 @@ function showActionResult(r) {
     html = '<div class="dim">' + esc(by) + ' casts</div><div class="verdict">' + esc(name) + '</div>' + extra((r.targets || []).map(t => {
       const dmg = t.taken !== undefined ? ', ' + t.taken + ' damage' : '';
       return '<b class="' + sideOf(t) + '">' + esc(t.name) + '</b> ' + (t.healed !== undefined ? 'gets ' + t.healed + ' HP back' : t.save ? (t.save.saved ? 'saves' : 'fails the save') + dmg : t.hit !== undefined ? (t.hit ? 'is hit' + dmg : 'gets missed') : t.buffed ? 'is ' + esc(low(t.buffed)) : 'is the target') + (t.defNotes && t.defNotes.length ? ' (' + esc(low(t.defNotes.join(', '))) + ')' : '');
-    }).concat((r.notes || []).map(esc))) + ((r.targets || []).length || (r.notes || []).length || !r.aoeFt ? '' : '<p class="sub">It hits nobody.</p>');
+    }).concat((r.notes || []).map(esc))) + ((r.targets || []).length || (r.notes || []).length || !r.aoeFt || r.shape === 'wall' || r.shape === 'ring' || r.buff ? '' : '<p class="sub">It hits nobody.</p>');
   } else if (r.kind === 'heal') {
     html = '<div class="dim">' + esc(name) + '</div><div class="sum"><span class="big">+' + r.amount + '</span></div><div class="verdict"><small>' + esc(r.target) + ' feels better</small></div>' + extra((r.notes || []).map(esc));
   } else {
@@ -1428,7 +1450,7 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
   const stroll = quiet(d) && canWalk(d);
-  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.go ? 'Tap where you want to be.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.go ? 'Tap where you want to be.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
   return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + btn('Search', '_pvSearch()', 'grow') + '</div>' : '') + '</div>';
@@ -1683,53 +1705,7 @@ function drawPlayerMap(d) {
 
   drawBoard(ctx, m, { cuts: pvCuts(d), step: (d.stage && d.stage.scene && d.stage.scene.step) || 0, pic: pvBgImage(m) });
 
-  // AoE templates (spell areas — spheres, cones, lines)
-  (m.props || []).forEach(p => {
-    if (p.kind !== 'aoe') return;
-    const acx = (p.x + 0.5) * m.cell, acy = (p.y + 0.5) * m.cell;
-    if (p.shape === 'cone' || p.shape === 'line' || p.shape === 'cube') {
-      const rr = p.r * m.cell;
-      const ang = Math.atan2((p.ty - p.y), (p.tx - p.x));
-      ctx.beginPath();
-      if (p.shape === 'cone') {
-        ctx.moveTo(acx, acy);
-        ctx.arc(acx, acy, rr, ang - 0.49, ang + 0.49);
-        ctx.closePath();
-      } else if (p.shape === 'cube') {
-        const q = cubeAt(p, { x: p.tx, y: p.ty }, p.r * 5); ctx.rect(q.x * m.cell, q.y * m.cell, q.n * m.cell, q.n * m.cell);
-      } else {
-        const ex = acx + Math.cos(ang) * rr, ey = acy + Math.sin(ang) * rr;
-        const w = m.cell * 0.5;
-        ctx.moveTo(acx + Math.cos(ang + Math.PI/2) * w, acy + Math.sin(ang + Math.PI/2) * w);
-        ctx.lineTo(ex + Math.cos(ang + Math.PI/2) * w, ey + Math.sin(ang + Math.PI/2) * w);
-        ctx.lineTo(ex + Math.cos(ang - Math.PI/2) * w, ey + Math.sin(ang - Math.PI/2) * w);
-        ctx.lineTo(acx + Math.cos(ang - Math.PI/2) * w, acy + Math.sin(ang - Math.PI/2) * w);
-        ctx.closePath();
-      }
-      ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.22)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(' + (p.color || '255,120,30') + ',0.75)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      return;
-    }
-    ctx.beginPath();
-    ctx.arc(acx, acy, p.r * m.cell, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.22)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(' + (p.color || '255,120,30') + ',0.75)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(' + (p.color || '255,120,30') + ',0.9)';
-    ctx.font = 'bold ' + Math.floor(m.cell * 0.28) + 'px "Alegreya Sans", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText((p.r * 5) + 'ft', acx, acy);
-  });
+  drawAreas(ctx, m);
 
   // Tokens — hidden combatants never render for players
   const names = [];

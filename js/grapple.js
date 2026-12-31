@@ -118,7 +118,7 @@ function pushBack(c, t, say) {
   if (!openSquare(x, y, t)) return say(c.name + ' shoved ' + t.name + ', but there was nowhere to go');
   mapState.tokens[t.id] = { x: x, y: y }; t.flung = (t.flung || 0) + 1;
   if (gorgeAt(mapState, x) && !gorgeOnBridge(mapState, x, y) && !gorgeBroken(stageCuts())) return overTheEdge(c, say);
-  say(c.name + ' pushed ' + t.name + ' back 5 ft', 'damage');
+  say(c.name + ' pushed ' + t.name + ' back 5 ft', 'damage'); zoneWalk(t, b, [{ x: x, y: y }]);
 }
 
 // ── The DM does it ───────────────────────────────────────────

@@ -20,3 +20,38 @@ function drawFallen(ctx, x, y, r) {
   ctx.beginPath(); ctx.moveTo(x - r * 0.4, y - r * 0.4); ctx.lineTo(x + r * 0.4, y + r * 0.4); ctx.moveTo(x + r * 0.4, y - r * 0.4); ctx.lineTo(x - r * 0.4, y + r * 0.4);
   ctx.lineWidth = Math.max(2, r * 0.16); ctx.strokeStyle = '#a8a098'; ctx.stroke();
 }
+
+// Where a spell is right now: circles, cones, lines, cubes and walls. `p.squares` is a wall, square by square
+var WALL_LOOKS = { stone: ['#8d8577', '#5d564b'], ice: ['#bfe4f7', '#7fb4d3'], force: ['rgba(190,170,255,0.45)', '#c9b8ff'] };
+function drawAreas(ctx, m) {
+  (m.props || []).forEach(function(p) { if (p.kind === 'aoe') drawArea(ctx, m, p); });
+}
+function drawArea(ctx, m, p) {
+  var C = m.cell, rgb = p.color || '255,120,30', cx = (p.x + 0.5) * C, cy = (p.y + 0.5) * C, r = p.r * C, label = p.spell || '';
+  ctx.save(); ctx.lineWidth = Math.max(2, C * 0.05);
+  if (p.squares) {
+    var is = {}, look = WALL_LOOKS[p.solid], bits = p.squares.map(function(k) { is[k] = 1; var q = k.split(','); return [+q[0], +q[1]]; });
+    if (p.hot) { ctx.fillStyle = 'rgba(' + rgb + ',0.13)'; for (var y = 0; y < m.rows; y++) for (var x = 0; x < m.cols; x++) if (!is[x + ',' + y] && hotSide(p, { x: x, y: y })) ctx.fillRect(x * C, y * C, C, C); }
+    ctx.fillStyle = look ? look[0] : 'rgba(' + rgb + ',0.5)'; bits.forEach(function(q) { ctx.fillRect(q[0] * C, q[1] * C, C, C); });
+    ctx.strokeStyle = look ? look[1] : 'rgba(' + rgb + ',0.95)'; ctx.beginPath(); // the outline only, not every square
+    bits.forEach(function(q) {
+      var X = q[0] * C, Y = q[1] * C, e = function(dx, dy, a, b, c, d) { if (!is[(q[0] + dx) + ',' + (q[1] + dy)]) { ctx.moveTo(X + a * C, Y + b * C); ctx.lineTo(X + c * C, Y + d * C); } };
+      e(0, -1, 0, 0, 1, 0); e(0, 1, 0, 1, 1, 1); e(-1, 0, 0, 0, 0, 1); e(1, 0, 1, 0, 1, 1);
+    });
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    if (p.shape === 'cube') { var q = cubeAt(p, { x: p.tx, y: p.ty }, p.r * 5); ctx.rect(q.x * C, q.y * C, q.n * C, q.n * C); label = ''; }
+    else if (p.shape === 'cone' || p.shape === 'line') {
+      var a = Math.atan2(p.ty - p.y, p.tx - p.x), w = C * 0.5; label = '';
+      if (p.shape === 'cone') { ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a - 0.49, a + 0.49); ctx.closePath(); }
+      else { ctx.translate(cx, cy); ctx.rotate(a); ctx.rect(0, -w, r, w * 2); ctx.rotate(-a); ctx.translate(-cx, -cy); }
+    } else ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(' + rgb + ',' + (/^daylight$/i.test(p.spell || '') ? 0.07 : 0.2) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(' + rgb + ',0.8)'; ctx.setLineDash([C * 0.15, C * 0.1]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (label && !p.squares && p.r > 1) { // the name along the top edge, out of the way of whoever stands in it
+    ctx.font = '700 ' + Math.max(11, Math.round(C * 0.3)) + 'px "Alegreya Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var ty = Math.max(C * 0.3, cy - r + C * 0.32); ctx.lineWidth = Math.max(3, C * 0.09); ctx.strokeStyle = 'rgba(12,9,6,0.75)'; ctx.lineJoin = 'round'; ctx.strokeText(label, cx, ty); ctx.fillStyle = 'rgb(' + rgb + ')'; ctx.fillText(label, cx, ty);
+  }
+  ctx.restore();
+}

@@ -84,7 +84,7 @@ var ABILITY = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'In
 function spellText(s) {
   var dmg = s.dice ? s.dice + ' ' + (s.damageType || (s.kind === 'heal' ? 'healing' : '')) : '';
   var how = s.kind === 'save' ? cap(ABILITY[s.saveAbility] || s.saveAbility) + ' save' : s.kind === 'attack' ? 'Spell attack' : '';
-  return [how, dmg.trim(), s.range ? 'range ' + s.range + ' ft' : '', s.aoeFt ? s.aoeFt + ' ft ' + (s.aoeShape || 'radius') : '', s.applyCondition ? 'causes ' + s.applyCondition : '', s.upcastDice ? '+' + s.upcastDice + ' for each higher slot' : '', s.concentration ? 'concentration' : ''].filter(Boolean).join(', ');
+  return [how, dmg.trim(), s.range ? 'range ' + s.range + ' ft' : '', s.aoeFt ? (workOf(s.name).ft || s.aoeFt) + ' ft ' + (workOf(s.name).shape === 'wall' ? 'wall' : s.aoeShape || 'radius') : '', s.applyCondition ? 'causes ' + s.applyCondition : '', s.upcastDice ? '+' + s.upcastDice + ' for each higher slot' : '', s.concentration ? 'concentration' : ''].filter(Boolean).join(', ');
 }
 function findBody(e) {
   var o = e.o, go = function(label, js) { return '<button class="btn btn-ghost btn-sm" onclick="' + js + '">' + label + '</button>'; }, shut = "closeModal('find-modal');";

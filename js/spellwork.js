@@ -157,7 +157,7 @@ function dmCastFor(id, i) {
   var s = castReady(pc, heroSpells(pc)[i]), kept = combatActive ? keptSpell(c, s.name) : null, free = (pc.spellSlots || []).map(function(sl, k) { return { l: k + 1, n: sl.max - sl.used }; }).filter(function(x) { return x.l >= (s.level || 0) && x.n > 0; });
   if (s.atWill && s.level) free = [{ l: s.level, n: 1 }];
   if (s.level && !kept && !free.length) { showToast(pc.name + ' has no slots left for ' + s.name, 'warn'); return; }
-  var a = { area: s.aoeFt ? { shape: s.aoeShape || 'sphere', ft: s.aoeFt, range: s.me ? 0 : s.range, self: !!s.me } : null }, aims = s.aoeFt ? areaAims(c, a) : [], on = {}, kind = s.kind === 'heal' || s.kind === 'buff';
+  var a = { area: s.aoeFt ? { shape: s.aoeShape || 'sphere', ft: s.aoeFt, range: s.me ? 0 : s.range, self: !!s.me, solid: s.solid } : null }, aims = s.aoeFt ? areaAims(c, a) : [], on = {}, kind = s.kind === 'heal' || s.kind === 'buff';
   if (aims.length) aims[0].hit.forEach(function(t) { on[t] = 1; }); else if (!s.range && !s.aoeFt && s.kind !== 'attack' && s.kind !== 'save') on[c.id] = 1;
   if (s.spare) combatants.forEach(function(t) { if (t === c || s.spare === 'friends' && t.type === c.type) delete on[t.id]; });
   _castFor = { id: id, i: i, s: s, aims: aims, at: aims[0] && aims[0].at, on: on, kept: kept, slot: kept ? kept.slot : s.level ? free[0].l : 0, free: free, friendly: kind };

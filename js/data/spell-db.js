@@ -181,7 +181,7 @@ const SPELL_DB = [
   {"name": "Wind Wall", "level": 3, "kind": "save", "saveAbility": "str", "dice": "3d8", "damageType": "bludgeoning", "range": 120, "aoeFt": 50, "concentration": true, "aoeShape": "line"},
   {"name": "Arcane Eye", "level": 4, "kind": "buff", "dice": "", "range": 30, "aoeFt": 30, "concentration": true},
   {"name": "Banishment", "level": 4, "kind": "save", "saveAbility": "cha", "range": 60, "concentration": true, "dice": "", "applyCondition": "Incapacitated"},
-  {"name": "Black Tentacles", "level": 4, "kind": "save", "saveAbility": "dex", "dice": "3d6", "damageType": "bludgeoning", "range": 90, "aoeFt": 20, "concentration": true},
+  {"name": "Black Tentacles", "level": 4, "kind": "save", "saveAbility": "dex", "dice": "3d6", "damageType": "bludgeoning", "range": 90, "aoeFt": 20, "concentration": true, "applyCondition": "Restrained", "halfOnSave": false},
   {"name": "Blight", "level": 4, "kind": "save", "saveAbility": "con", "dice": "8d8", "upcastDice": "1d8", "damageType": "necrotic", "range": 30},
   {"name": "Compulsion", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "", "range": 30, "concentration": true, "applyCondition": "Charmed"},
   {"name": "Confusion", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "", "range": 90, "aoeFt": 10, "concentration": true, "applyCondition": "Incapacitated"},

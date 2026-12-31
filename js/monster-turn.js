@@ -65,7 +65,7 @@ function spellAction(cast, name, ab) {
   else if (s.kind === 'heal') { a.kind = 'heal'; if (ab && !/[+-]/.test(dice)) a.dice = dice + '+' + Math.max(0, Math.floor((ab - 10) / 2)); }
   else if (s.kind === 'save') {
     a.kind = 'attack'; a.forcesSave = true; a.saveAbility = s.saveAbility || 'dex'; a.saveDC = cast.dc; a.saveHalf = !!dice && s.halfOnSave !== false && a.level > 0;
-    if (s.aoeFt) { a.area = { shape: s.aoeShape || 'sphere', ft: s.aoeFt }; if (!s.aoeShape) { if (s.range > 5) a.area.range = s.range; else a.area.self = true; } }
+    if (s.aoeFt) { a.area = { shape: workOf(s.name).shape || s.aoeShape || 'sphere', ft: s.aoeFt }; if (!s.aoeShape || a.area.shape === 'wall') { if (s.range > 5) a.area.range = s.range; else a.area.self = true; } }
   }
   return a;
 }
@@ -217,12 +217,13 @@ function areaAims(c, a) {
   var tok = mapState.tokens || {}, from = tok[c.id], r = a.area, live = combatants.filter(function(t) { return t.id !== c.id && t.hp > 0; });
   var other = function(t) { return t.type !== c.type; };
   if (!from || !r) return [];
-  var shape = { aoeFt: r.ft, aoeShape: r.shape }, spots = [];
+  var shape = { aoeFt: r.ft, aoeShape: r.shape, long: r.shape === 'wall' ? Math.min(60, r.ft) : 0, solid: r.solid }, spots = [];
   if (r.self) spots.push({ at: from, name: '' });
   else {
-    var foes = live.filter(function(t) { return other(t) && tok[t.id]; });
+    var foes = live.filter(function(t) { return other(t) && tok[t.id]; }); if (r.calm && r.shape !== 'wall') spots.push({ at: from, name: 'On ' + c.name });
     foes.forEach(function(t, i) {
-      spots.push({ at: tok[t.id], name: (r.shape === 'sphere' ? 'On ' : 'Toward ') + t.name });
+      if (r.solid && r.shape === 'wall') return spots.push({ at: { x: Math.round((from.x + tok[t.id].x) / 2), y: Math.round((from.y + tok[t.id].y) / 2) }, name: 'Between ' + c.name + ' and ' + t.name });
+      spots.push({ at: tok[t.id], name: (r.shape === 'sphere' || r.shape === 'ring' ? 'On ' : r.shape === 'wall' ? 'Through ' : 'Toward ') + t.name });
       if (r.shape === 'sphere') foes.slice(i + 1).forEach(function(u) { spots.push({ at: { x: Math.round((tok[t.id].x + tok[u.id].x) / 2), y: Math.round((tok[t.id].y + tok[u.id].y) / 2) }, name: 'Between ' + t.name + ' and ' + u.name }); });
     });
   }
@@ -230,8 +231,8 @@ function areaAims(c, a) {
   return spots.map(function(s) {
     var hit = aoeTargetsFor(shape, from, s.at, live).filter(function(t) { return !r.foes || other(t); }), n = hit.filter(other).length;
     return { at: { x: s.at.x, y: s.at.y }, name: s.name, hit: hit.map(function(t) { return t.id; }), foes: n, far: r.range ? dmDistFt(from, s.at) > r.range : false, score: n - (hit.length - n) * 1.5 };
-  }).filter(function(s) { var k = s.hit.slice().sort().join(); if (seen[k]) return false; return (seen[k] = true); })
-    .sort(function(x, y) { return x.far - y.far || y.score - x.score; }).slice(0, 6);
+  }).filter(function(s) { var k = r.solid || r.calm ? s.name : s.hit.slice().sort().join(); if (seen[k]) return false; return (seen[k] = true); })
+    .sort(function(x, y) { return x.far - y.far || (r.calm ? 0 : y.score - x.score); }).slice(0, 6);
 }
 function dmAimArea(id, i, targetId) {
   var a = window.__dmActActions[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
@@ -249,10 +250,10 @@ function drawAim() {
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(cap(actionLine(a))) + '.</p>' +
     (_aim.aims.length > 1 ? '<div class="chips" style="margin-bottom:12px;">' + _aim.aims.map(function(s, n) { return '<button class="btn btn-sm ' + (s.at === _aim.at ? 'btn-on' : 'btn-ghost') + '" onclick="aimAt(' + n + ')">' + esc(s.name) + (s.far ? ', too far' : '') + '</button>'; }).join('') + '</div>' : '') +
-    '<div class="aim-list">' + list.map(function(x) {
+    (a.area && a.area.calm ? '<p class="note">' + (list.some(function(x) { return x.on; }) ? (a.area.solid ? 'In the way, and ends up beside it: ' : 'Standing in it: ') + esc(sayNames(list.filter(function(x) { return x.on; }).map(function(x) { return x.t.name; }))) + '.' : 'Nobody is standing there.') + ' You can erase squares of it afterwards.</p>' : '<div class="aim-list">' + list.map(function(x) {
       return '<label class="aim-row' + (x.on ? ' on' : '') + '"><input type="checkbox"' + (x.on ? ' checked' : '') + ' onchange="aimTick(' + x.t.id + ',this.checked)"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
         [x.t.hp + ' of ' + x.t.maxHp + ' HP', x.ft === null ? '' : x.ft + ' ft'].filter(Boolean).join(', ') + '</span></label>';
-    }).join('') + '</div>' +
+    }).join('') + '</div>') +
     (a.dice ? '<div class="fold-row mt-3" style="align-items:center;"><label for="area-dmg" class="grow">Damage, <b>' + esc(a.dice) + '</b></label><input id="area-dmg" type="number" min="0" style="flex:0 0 92px;font-size:22px;text-align:center;" value="' + esc(typed) + '"><button class="btn btn-ghost" onclick="document.getElementById(\'area-dmg\').value=rollDiceExpr(\'' + esc(a.dice) + '\').total">Roll for me</button></div>' : '') +
     (full && full.text ? '<details class="mt-2"><summary>What it says</summary><p>' + esc(full.text) + '</p></details>' : '') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="dmFireArea()">' + (a.spell ? 'Cast it' : 'Do it') + '</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
@@ -261,7 +262,8 @@ function aimAt(n) { var s = _aim.aims[n]; _aim.at = s.at; _aim.on = {}; s.hit.fo
 function aimTick(id, on) { if (on) _aim.on[id] = 1; else delete _aim.on[id]; var i = event && event.target; if (i) i.closest('.aim-row').classList.toggle('on', on); }
 function dmFireArea() {
   var A = _aim, a = A.a, c = combatants.find(function(x) { return x.id === A.id; }), who = combatants.filter(function(t) { return A.on[t.id] && t.hp > 0; }), box = document.getElementById('area-dmg'); if (!c) return;
-  if (!who.length) { showToast('Tick who gets caught in it', 'info'); return; }
+  var stays = A.at && a.area && (a.area.calm || a.concentration && a.spell); if (a.area && a.area.calm) who = [];
+  if (!who.length && !stays) { showToast('Tick who gets caught in it', 'info'); return; }
   var amount = !a.dice ? 0 : box && box.value !== '' ? Math.max(0, parseInt(box.value, 10) || 0) : rollDiceExpr(a.dice).total;
   if (!combatantCanAct(c).ok) { showToast(c.name + ' can\'t act: ' + low(combatantCanAct(c).reason), 'warn'); return; }
   if (foeCastWaits(c, a, dmFireArea)) return;
@@ -270,14 +272,16 @@ function dmFireArea() {
   shut('dm-act-modal');
   if (a.spell && a.concentration) startConcentrating(c, a.name);
   var tok = mapState.tokens || {}, from = tok[c.id], shape = a.area ? a.area.shape : '';
-  if (a.area && from && A.at) markBlast(shape, from, A.at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '');
-  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + ' on ' + sayNames(who.map(function(t) { return t.name; })), 'damage', a.pool ? 'enough for ' + amount + ' HP' : a.dice ? amount + (a.damageType ? ' ' + a.damageType : '') + ' before saves' : '');
+  if (a.area && from && A.at) { var W = a.spell ? workOf(a.name) : {}; settleZone(markBlast(shape, from, A.at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '', { long: Math.min(60, a.area.ft), solid: W.solid, hot: W.hot }), c,
+    { name: a.spell ? a.name : '', dc: a.saveDC, ab: a.saveAbility, dice: a.dice, type: a.damageType, half: a.saveHalf, cond: a.applyCondition, push: W.push }, who); }
+  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who.length ? ' on ' + sayNames(who.map(function(t) { return t.name; })) : ''), who.length ? 'damage' : 'info', !who.length ? '' : a.pool ? 'enough for ' + amount + ' HP' : a.dice ? amount + (a.damageType ? ' ' + a.damageType : '') + ' before saves' : '');
   // The table sees it land first, then the saves decide what it did
   window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
     aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && A.at ? A.at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
   if (a.pool) { window.lastActionResult.targets = poolSpell(a.name, who, amount, workOf(a.name).rounds); window.lastActionResult.at = null; }
   renderCombatants(); renderMap();
   if (a.pool) { if (window.cloudSave) window.cloudSave(); return; }
+  if (!who.length) { window.lastActionResult.buff = true; window.lastActionResult.at = null; if (window.cloudSave) window.cloudSave(); return; }
   askSaves(who, a, amount, c);
 }
 // Heroes roll on their phones, everyone else in the DM's roll box
@@ -299,11 +303,16 @@ function askSaves(who, a, amount, c) {
 }
 // The shape stays on the map until the next turn, or as long as they concentrate on it
 var BLAST_COLORS = { fire: '255,120,30', cold: '140,205,255', lightning: '150,180,255', thunder: '190,190,215', acid: '150,205,60', poison: '110,180,70', necrotic: '130,95,160', radiant: '255,220,120', psychic: '225,120,190', force: '175,150,255' };
-function markBlast(shape, from, at, ft, type, hold) {
+// `o`, for walls: { turn, long, solid }. Gives back the mark
+function markBlast(shape, from, at, ft, type, hold, o) {
   var p = { id: uniqueId(), kind: 'aoe', type: type || '', spell: hold ? hold.split('|')[1] : '', x: at.x, y: at.y, r: Math.max(1, Math.round(ft / 5)), color: BLAST_COLORS[type] || '200,170,120' };
   if (shape === 'cone' || shape === 'line' || shape === 'cube') { p.shape = shape; p.x = from.x; p.y = from.y; p.tx = at.x; p.ty = at.y; }
+  if (shape === 'wall' || shape === 'ring') {
+    o = o || {}; p.shape = 'wall'; if (o.solid) p.solid = o.solid; p.squares = wallSquares(mapState, at, from, o.long || ft, { turn: o.turn, ring: shape === 'ring', tight: !!o.solid });
+    if (o.hot && shape === 'wall') { var t = wallTurn(at, from, o.turn), nx = [0, -1, 1, 1][t], ny = [1, 1, 0, 1][t], way = nx * (at.x - from.x) + ny * (at.y - from.y) < 0 ? -1 : 1; p.hot = { ft: o.hot, x: nx * way, y: ny * way }; }
+  }
   if (hold) p.hold = hold; else p.brief = true;
-  (mapState.props = mapState.props || []).push(p);
+  (mapState.props = mapState.props || []).push(p); return p;
 }
 function clearBlasts(hold) { if (mapState.props) mapState.props = mapState.props.filter(function(p) { return !(p.kind === 'aoe' && (hold ? p.hold === hold : p.brief)); }); }
 function startConcentrating(c, name) {
@@ -325,6 +334,10 @@ function dmOnWhomGo(ids) { var who = ids.map(byId).filter(Boolean); if (!who.len
 // Buffs, moves and everything else with no dice in it
 function dmUseOther(c, a, who) {
   var S = a.spell && findSpell(a.name), W = S ? workOf(a.name) : {}, cond = a.applyCondition || W.does || '', gives = S && a.name !== 'Shield' && (SPELL_GIVES[low(a.name)] || cond);
+  if (S && (W.ft || S.aoeFt) && !who && (W.place || W.solid || MURK.test(a.name))) { // it needs a spot, not a target
+    a.area = { shape: W.shape || S.aoeShape || 'sphere', ft: W.ft || S.aoeFt, range: S.range > 5 ? S.range : 0, solid: W.solid, calm: true };
+    return dmAimArea(c.id, window.__dmActActions.indexOf(a));
+  }
   if (gives && !who && SPELL_AIMS[a.name] && !W.own) return dmOnWhom(c, a, S, W.many || 1);
   if (foeCastWaits(c, a, function() { dmUseOther(c, a, who); })) return;
   snapshotBeforeAction(c.name + "'s " + a.name);
@@ -339,7 +352,6 @@ function dmUseOther(c, a, who) {
   else if (cond && CONDITION_EFFECTS[cond]) list.forEach(function(t) { if (sufferCondition(t, cond, { link: link, duration: W.rounds || 0 }) && who) notes.push(t.name + ' is ' + low(cond)); });
   if (W.go) { c.willBlink = true; notes.push('Drag ' + c.name + ' to where it appears'); }
   if (a.name === 'Shield') sufferCondition(c, 'Shielded', {});
-  var sp = a.spell && MURK.test(a.name) && findSpell(a.name), here = mapState.tokens[c.id]; if (sp && here) markBlast('sphere', here, here, sp.aoeFt || 15, '', c.name + '|' + a.name);
   logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who ? ' on ' + sayNames(who.map(function(t) { return t === c ? 'itself' : t.name; })) : ''), 'info');
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   showToast(full && full.text ? full.text : notes.length ? cap(notes.join('. ')) : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);

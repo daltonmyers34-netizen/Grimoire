@@ -3,9 +3,39 @@
 // you walk around it, you can't aim through it, and a blast doesn't reach past it.
 // The DM can still drag anyone anywhere.
 // ============================================================
-function shutDoors(m) { return ((m && m.props) || []).filter(function(p) { return p.shut && thingKind(p) === 'door'; }).map(function(p) { return p.x + ',' + p.y; }); }
-function wallSet(m, mover, folk) {
-  var S = {}; ((m && m.walls) || []).concat(shutDoors(m)).forEach(function(k) { S[k] = 1; });
+// Everything that counts as a wall for now: shut doors, and walls made of magic. `looking`: you can see through a Wall of Force
+function shutDoors(m, looking) {
+  var out = []; ((m && m.props) || []).forEach(function(p) { if (p.kind === 'aoe') { if (p.solid && p.squares && !(looking && p.solid === 'force')) out = out.concat(p.squares); } else if (p.shut && thingKind(p) === 'door') out.push(p.x + ',' + p.y); });
+  return out;
+}
+// The squares a wall of magic stands on. It lies across the way from the caster to the spot they picked, unless they
+// turned it (0 to 3, an eighth of a circle each), and grows from there both ways until something stops it.
+// `ring`: all the way around the spot instead. `tight`: no gaps to slip through on a slant
+function wallSquares(m, at, from, ft, o) {
+  o = o || {}; var S = {}, out = [], got = {}, n = Math.max(1, Math.round(ft / 5)); (m.walls || []).concat(shutDoors(m)).forEach(function(k) { S[k] = 1; });
+  var put = function(x, y) { var k = x + ',' + y; if (x < 0 || y < 0 || x >= m.cols || y >= m.rows || S[k]) return false; if (!got[k]) { got[k] = 1; out.push(k); } return true; };
+  if (o.ring) { for (var y = -n; y <= n; y++) for (var x = -n; x <= n; x++) if (Math.max(Math.abs(x), Math.abs(y)) === n) put(at.x + x, at.y + y); return out; }
+  var t = wallTurn(at, from, o.turn), d = [[1, 0], [1, 1], [0, 1], [-1, 1]][t], ends = [true, true]; if (t % 2) n = Math.max(1, Math.round(n * 0.75));
+  if (!put(at.x, at.y)) return out;
+  for (var i = 1, left = n - 1; left > 0 && (ends[0] || ends[1]); i++) [1, -1].forEach(function(way, e) {
+    if (!ends[e] || left <= 0) return; var px = at.x + d[0] * i * way, py = at.y + d[1] * i * way;
+    if (t % 2 && o.tight && !put(px, py - d[1] * way) && !put(px - d[0] * way, py)) { ends[e] = false; return; }
+    if (put(px, py)) left--; else ends[e] = false;
+  });
+  return out;
+}
+function wallTurn(at, from, turn) {
+  if (turn !== undefined && turn !== null && turn !== '' && !isNaN(turn)) return ((parseInt(turn, 10) % 4) + 4) % 4;
+  if (!from || from.x === at.x && from.y === at.y) return 0;
+  return (((Math.round(Math.atan2(at.y - from.y, at.x - from.x) / (Math.PI / 4)) + 2) % 4) + 4) % 4;
+}
+// The hot side of a Wall of Fire: everything within `ft` on the side away from the caster
+function hotSide(p, q) {
+  if (!p.hot || !p.squares) return false; var near = p.squares.some(function(k) { var c = k.split(','); return Math.max(Math.abs(c[0] - q.x), Math.abs(c[1] - q.y)) <= p.hot.ft / 5; });
+  return near && (q.x - p.x) * p.hot.x + (q.y - p.y) * p.hot.y > 0.4;
+}
+function wallSet(m, mover, folk, looking) {
+  var S = {}; ((m && m.walls) || []).concat(shutDoors(m, looking)).forEach(function(k) { S[k] = 1; });
   // Someone who doesn't want you past them is in the way too, unless one of you is two sizes bigger (SRD 5.1)
   var size = function(c) { var i = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].indexOf(c.size); return i < 0 ? 2 : i; };
   if (mover) (folk || []).forEach(function(c) {
@@ -79,7 +109,7 @@ function cubeAt(from, aim, ft) {
 function inCube(from, aim, ft, p) { var q = cubeAt(from, aim, ft); return p.x >= q.x && p.x < q.x + q.n && p.y >= q.y && p.y < q.y + q.n; }
 // Every square someone standing there can see: { 'x,y': 1 }. `ft` is how far their own light or dark eyes reach, `lamps` are lit torches in the room
 function seenFrom(m, from, ft, lamps) {
-  var S = wallSet(m), out = {}, homes = m.buildings || [], inside = function(h, x, y) { return x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h; };
+  var S = wallSet(m, null, null, true), out = {}, homes = m.buildings || [], inside = function(h, x, y) { return x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h; };
   homes.forEach(function(h) { if (inside(h, from.x, from.y)) return; for (var y = h.y; y < h.y + h.h; y++) for (var x = h.x; x < h.x + h.w; x++) S[x + ',' + y] = 1; });
   var far = function(p, x, y) { var dx = Math.abs(p.x - x), dy = Math.abs(p.y - y); return (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2)) * 5; };
   var clear = function(p, x, y) {
@@ -90,7 +120,7 @@ function seenFrom(m, from, ft, lamps) {
     });
   };
   for (var y = 0; y < m.rows; y++) for (var x = 0; x < m.cols; x++) {
-    if (far(from, x, y) > ft && !(lamps || []).some(function(l) { return far(l, x, y) <= 20 && clear(l, x, y); })) continue;
+    if (far(from, x, y) > ft && !(lamps || []).some(function(l) { return far(l, x, y) <= (l.ft || 20) && clear(l, x, y); })) continue;
     if (clear(from, x, y)) out[x + ',' + y] = 1;
   }
   homes.forEach(function(h) { var hit = false, all = []; for (var y = h.y; y < h.y + h.h; y++) for (var x = h.x; x < h.x + h.w; x++) { all.push(x + ',' + y); hit = hit || !!out[x + ',' + y]; } if (hit) all.forEach(function(k) { out[k] = 1; }); }); // half a roof looks silly
