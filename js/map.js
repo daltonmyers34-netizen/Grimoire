@@ -294,7 +294,7 @@ function mapTokenList(forPlayers) {
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
                cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
-               gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).concat(shutDoors(mapState)).indexOf(p.x + ',' + p.y) >= 0;
+               gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.props || []).some(function(o) { return thingKind(o) === 'chest' && o.x === p.x && o.y === p.y; }) || (mapState.walls || []).concat(shutDoors(mapState)).indexOf(p.x + ',' + p.y) >= 0;
       };
       // Friends start together: beside each other as you'd walk it, not on the other side of a wall
       var near = c.type === 'ally' ? cmbs.find(function(o) { return o !== c && o.type === 'ally' && mapState.tokens[o.id]; }) : kin, from = near ? mapState.tokens[near.id] : c.type === 'ally' && mapState.start;

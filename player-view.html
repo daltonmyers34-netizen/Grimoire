@@ -1064,7 +1064,7 @@ function bindMapInteraction() {
     const { x, y } = cell(e), on = c => { const p = whereIs(d, c); return !!p && p.x === x && p.y === y; };
     const here = (d.combatants || []).filter(c => !(c.hidden && c.type !== 'ally') && on(c)), foe = here.find(c => c.type !== 'ally' && c.hp > 0), body = here.find(c => c.type !== 'ally' && c.hp <= 0);
     if (pendingCast && isMyTurn(d)) { placeAoECast({ x, y }); return; }
-    const thing = (d.mapState.props || []).find(p => p.x === x && p.y === y && (thingKind(p) === 'chest' || thingKind(p) === 'trap' && !p.done)); if (thing && !here.length && (thing.opened || canWalk(d))) { openThing(d, thing); return; }
+    const thing = (d.mapState.props || []).find(p => p.x === x && p.y === y && (thingKind(p) === 'chest' || thingKind(p) === 'trap' && !p.done)); if (thing && !foe && !body && (!here.length || thingKind(thing) === 'chest' && !moveSelecting) && (thing.opened || canWalk(d))) { openThing(d, thing); return; }
     const door = (d.mapState.props || []).find(p => thingKind(p) === 'door' && p.x === x && p.y === y); if (door && !here.length && canWalk(d) && (door.shut || !moveSelecting)) { openDoor(d, door); return; }
     if (moveSelecting && canWalk(d)) { moveTo(d, x, y, here); return; }
     if (foe) { if (isMyTurn(d)) openMapAttack(foe); else showMonsterInfo(foe); return; }

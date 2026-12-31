@@ -37,6 +37,12 @@ function walkUpTo(c, p, what) {
   if (combatActive) { rejectPlayer(c, 'Get next to ' + what + ' first'); return false; }
   var W = walkFrom(mapState, at, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })), spots = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; })
     .filter(function(q) { return Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 1 && !wallIn(q, p); }).sort(function(a, b) { return a.ft - b.ft; }), spot = spots.find(function(q) { return openSquare(q.x, q.y, c); });
+  // A friend in the way: stand as close behind them as you can and reach past
+  var pal = !spot && spots.length && combatants.some(function(o) { var t = mapState.tokens[o.id]; return t && o.type === 'ally' && t.x === spots[0].x && t.y === spots[0].y; });
+  if (pal) {
+    var V = walkFrom(mapState, spots[0], 20), back = Object.keys(V).filter(function(k) { return k !== 'back'; }).sort(function(a, b) { return V[a] - V[b]; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1] }; }), i = back.findIndex(function(q) { return q.x === at.x && q.y === at.y; });
+    spot = back.find(function(q, n) { return i >= 0 && n >= i ? q.x === at.x && q.y === at.y : W[q.x + ',' + q.y] !== undefined && openSquare(q.x, q.y, c) && !trapAt(q); }); if (spot && spot.x === at.x && spot.y === at.y) return true;
+  }
   if (!spot) { rejectPlayer(c, spots.length ? 'Someone is standing in front of ' + what : 'There\'s no way to ' + what + ' from here'); return false; }
   processPlayerMove({ combatantId: c.id, x: spot.x, y: spot.y }, true); at = mapState.tokens[c.id]; return at.x === spot.x && at.y === spot.y; // something may have stopped them on the way
 }
