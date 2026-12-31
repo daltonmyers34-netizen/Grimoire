@@ -1,13 +1,12 @@
-# Crafting Magic Items — Field Reference
+# Magic items: every field
 
-Everything an item can do lives as optional fields on the item object. The **✨ effects
-editor** in a character's bag (🎒 → ✨ on any item) is a visual builder for all of them —
-you never have to write JSON. This doc is the map of what each field does, so you can dream
-up items and know they'll work.
+What an item does is kept in optional fields on the item. You never have to write them by
+hand: open a hero's bag (Party, then Bag), press **Change** next to an item, and tick what it
+does. This page says what each field means.
 
-> **Fastest path:** open a character's bag → **📚 Add from magic item library** → pick
-> something close → **✨** → tweak. The library (`js/data/item-library.js`) is also a set of
-> worked examples of every field below.
+> **Quickest way:** in the bag, press **Browse magic items**, take something close, then
+> **Change** it. The library (`js/data/item-library.js`) also has a working example of nearly
+> every field below.
 
 Everything here **applies automatically while the item is equipped** (weapons: while the
 weapon's attack is used). The DM can change anything at any time; players only ever *use* what
@@ -30,8 +29,8 @@ you give them.
 ```
 
 On a hit it rolls `1d6 + STR + 1` slashing **and** `2d10` poison, then auto-prompts the
-target's **DC 13 CON save** (player rolls on their phone / in person / 🎲 auto) → **Poisoned for
-2 rounds** on a fail. In the library as *"Oozy Poison Hatchet of Death."*
+target's **DC 13 CON save** (a player gets asked on their phone, a monster rolls in the DM's roll box). A fail means
+**Poisoned for 2 rounds**. In the library as *"Oozy Poison Hatchet of Death."*
 
 ---
 
@@ -125,34 +124,30 @@ charges: { max: 10, per: "dawn" }   // "short", "long", "dawn", or "" for never
 - `edge: "magic"` gives advantage on saves against magic, `edge: "stealth"` (or any skill) on that check.
 - `spellBonus: 2` adds to the wearer's own spell attacks and save DC.
 
-## Asking for ability & skill checks
+## Asking for a skill or ability roll
 
-Hit the **🎲** button on any character's combatant row → pick a skill or raw ability + DC. A
-player rolls on their phone (real d20 or 🎲 auto); a monster rolls in the DM modal. The bonus
-is computed automatically: **ability mod (with item stat bonuses) + proficiency × skill rank
-(none/proficient/expertise) + item `skillBonus`.**
+Press **Ask for a roll** on anyone in the turn order, then pick a skill or ability and a DC. A
+player rolls on their phone, a monster in the DM's roll box. The bonus is worked out for you:
+ability modifier (with item bonuses), proficiency for the skill (none, proficient or
+expertise), and the item's `skillBonus`.
 
 ---
 
-## How to add a new item, three ways
+## Three ways to add an item
 
-1. **From the library (easiest):** 🎒 → **📚 Add from magic item library** → pick → **✨** → tweak → 💾.
-2. **From scratch:** 🎒 → type a name + slot → **+ Add** → **✨** to open the builder → fill the
-   sections you want → 💾.
-3. **Rename a base weapon:** type `"+2 Greatsword"` or `"Flame Tongue Longsword"` and the engine
-   resolves the base dice and magic bonus for you; add extras in **✨**.
+1. **From the library:** Bag, **Browse magic items**, pick one, **Change** what you like, **Save**.
+2. **From nothing:** Bag, type a name, **Add**, then **Change**.
+3. **By its name:** type `+2 Greatsword` or `Flame Tongue Longsword`, and the dice and the bonus
+   are filled in for you.
 
 ### Adding to the permanent library
 Append an object to `ITEM_LIBRARY` in `js/data/item-library.js` using any of the fields above,
-plus a short `desc`. It shows up in the 📚 picker for every character.
+plus a short `desc`. It shows up under **Browse magic items** for everyone.
 
 ```js
 { name: "Dagger of Venom", slot: "weapon", dice: "1d4", damageType: "piercing", magicBonus: 1, range: 20,
-  riderDamage: [{ dice: "2d10", type: "poison", onCrit: false }],
   onHitSave: { ability: "con", dc: 15, condition: "Poisoned", duration: 2 },
-  charges: { max: 1, per: "dawn" },
-  desc: "Coat the blade once per dawn for a burst of poison." }
+  desc: "+1. The blade sweats poison, and whoever it cuts may be poisoned." }
 ```
 
-Everything syncs to players automatically — they see the item's effects in their bag, and when
-they attack with it, the riders and saves resolve on the DM screen.
+Players see what an item does in their bag, and what it does happens by itself when they use it.
