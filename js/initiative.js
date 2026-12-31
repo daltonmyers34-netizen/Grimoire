@@ -254,18 +254,10 @@ function startCombat() {
   currentTurn = 0;
   // Skip past anyone surprised (or otherwise unable to take a turn) at the top
   var guard = 0;
-  while (combatants[currentTurn] && guard < combatants.length) {
-    var first = combatants[currentTurn];
-    if (round === 1 && first.surprised) {
-      first.surprised = false;
-      logCombat(first.name + ' is surprised and misses their first turn', 'info');
-      currentTurn++; guard++;
-      if (currentTurn >= combatants.length) { currentTurn = 0; round++; }
-    } else break;
-  }
+  while (guard++ < combatants.length && skipInTurnOrder(combatants[currentTurn])) { currentTurn++; if (currentTurn >= combatants.length) { currentTurn = 0; round++; } }
   if (typeof resetBossState === 'function') resetBossState();
   if (typeof startTurnFor === 'function') startTurnFor(combatants[currentTurn]);
-  var boss = combatants.filter(function(c) { return isBoss(c) && !c.hidden && c.hp > 0; }).sort(function(a, b) { return b.maxHp - a.maxHp; })[0];
+  var boss = combatants.filter(function(c) { return isBoss(c) && !c.hidden && !lurks(c) && c.hp > 0; }).sort(function(a, b) { return b.maxHp - a.maxHp; })[0];
   entrance = boss ? { id: boss.id, n: uniqueId() } : null;
   updateRoundDisplay();
   renderCombatants();
@@ -273,7 +265,23 @@ function startCombat() {
   if (typeof checkLairActions === 'function') checkLairActions(); // initiative 20, round 1
 }
 
-// BUG FIX: Added safety counter to prevent infinite loop if all combatants are hidden or dead
+// Exploring: whoever sits in a room nobody has looked into yet takes no turns. They join the moment they're seen
+function lurks(c) { return !!mapState.autoReveal && c.type === 'enemy' && !c.hidden && fogHides(mapState, c.id); }
+function skipInTurnOrder(c) {
+  if (!c) return false;
+  if (c.hidden || lurks(c)) return true;
+  // Surprised creatures lose their whole first turn (round 1 only)
+  if (round === 1 && c.surprised) {
+    c.surprised = false;
+    logCombat(c.name + ' is surprised and misses their first turn', 'info');
+    return true;
+  }
+  if (c.hp > 0) return false;
+  // At 0 HP: dying ALLIES still take turns (death saves!) — dead/stable don't
+  if (c.type === 'ally' && !c.isDead && (c.conditions || []).indexOf('Stable') < 0) return false;
+  return true;
+}
+
 function nextTurn() {
   if (!combatActive || combatants.length === 0) return;
   var alive = combatants.filter(function(c) { return c.hp > 0 && !c.hidden; });
@@ -290,20 +298,6 @@ function nextTurn() {
   var safety = 0;
   var maxIter = combatants.length;
 
-  function skipInTurnOrder(c) {
-    if (!c) return false;
-    if (c.hidden) return true;
-    // Surprised creatures lose their whole first turn (round 1 only)
-    if (round === 1 && c.surprised) {
-      c.surprised = false;
-      logCombat(c.name + ' is surprised and misses their first turn', 'info');
-      return true;
-    }
-    if (c.hp > 0) return false;
-    // At 0 HP: dying ALLIES still take turns (death saves!) — dead/stable don't
-    if (c.type === 'ally' && !c.isDead && (c.conditions || []).indexOf('Stable') < 0) return false;
-    return true;
-  }
   var prevRound = round;
   currentTurn++;
   if (currentTurn >= combatants.length) { currentTurn = 0; round++; }
@@ -455,7 +449,7 @@ function rowHTML(c, i) {
   if (c.readied) tags.push('<span class="cond-badge gold">Ready: ' + esc(c.readied.action) + (c.readied.trigger ? ' when ' + esc(c.readied.trigger) : '') + '</span>');
   var pips = function(kind, n) { return [0, 1, 2].map(function(k) { return '<button class="death-pip ' + kind + (k < n ? ' filled' : '') + '" aria-label="' + (kind === 'success' ? 'Saved ' : 'Failed ') + (k + 1) + '" onclick="toggleDeathSave(' + id + ',\'' + kind + '\',' + k + ')"></button>'; }).join(' '); };
   var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : now.hp + '<span class="max"> / ' + now.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
-  var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden ? ' unseen' : '') + '" data-id="' + id + '">' +
+  var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden || lurks(c) ? ' unseen' : '') + '" data-id="' + id + '">' +
     '<div class="c-top" onclick="rowOpen(' + id + ')">' +
       '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.init || '–') + '</button>' +
       '<div class="c-name ' + c.type + '">' + esc(c.name) + '</div>' +

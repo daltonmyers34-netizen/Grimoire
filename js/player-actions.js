@@ -2762,6 +2762,7 @@ function carveFogAroundParty(who, way) {
   var n = mapState.fog.length; mapState.fog = mapState.fog.filter(function(k) { return !seen[k]; }); if (mapState.fog.length === n) return null;
   var met = before.filter(function(c) { return !fogHides(mapState, c.id); });
   if (met.length) showToast((who ? who.name + ' sees ' : 'The party sees ') + sayNames(met.map(function(c) { return c.name; })), 'warn');
+  var big = met.find(isBoss); if (big) makeEntrance(big.id);
   return { met: met };
 }
 // Hide the whole map and let the players find it

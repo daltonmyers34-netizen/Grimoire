@@ -47,7 +47,7 @@ function resetBossState() {
 function checkLairActions() {
   if (!combatActive) return;
   var bosses = combatants.filter(function(c) {
-    return c.hp > 0 && !c.hidden && c.lairActions && c.lairActions.length;
+    return c.hp > 0 && !c.hidden && !lurks(c) && c.lairActions && c.lairActions.length;
   });
   if (!bosses.length) return;
   popup('lair-action-modal', 520, 2680, '<h3>Lair actions, round ' + round + '</h3>' + bosses.map(function(b) {
