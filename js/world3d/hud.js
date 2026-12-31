@@ -20,7 +20,7 @@ export class Hud {
   paper(t) {
     const p = this.story || (this.story = el('w-tell', this.root)); p.classList.add('paper'); p.innerHTML = ''; p.style.fontSize = '';
     if (t.pic) { const i = document.createElement('img'); i.alt = ''; i.src = t.pic; p.appendChild(i); }
-    if (t.text) { const s = el('w-sheet', p, t.text); let k = 2; do s.style.fontSize = k + 'em'; k -= 0.1; } while (k > 0.6 && s.scrollHeight > s.clientHeight + 2); }
+    if (t.text) { const s = el('w-sheet', p, t.text); let k = 2; do { s.style.fontSize = k + 'em'; k -= 0.1; } while (k > 0.6 && s.scrollHeight > s.clientHeight + 2); }
   }
   face(id, url) { this.faces.set(id, url); this.key = ''; }
   chip(f, active) {
