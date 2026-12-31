@@ -1529,7 +1529,7 @@ let _pvFaceCache = {};
 function pvPortraitImg(src) {
   if (!src) return null;
   let img = _pvFaceCache[src];
-  if (img) return img.complete ? img : null;
+  if (img) return img.complete && img.naturalWidth ? img : null; // one that won't load must not take the map down with it
   img = new Image();
   img.onload = () => { if (latestData) drawPlayerMap(latestData); };
   img.src = src;
@@ -1541,7 +1541,7 @@ let _pvBgCache = {};
 function pvBgImage(m) {
   if (!m.bgImage) return null;
   let img = _pvBgCache[m.bgImage];
-  if (img) return img.complete ? img : null;
+  if (img) return img.complete && img.naturalWidth ? img : null; // one that won't load must not take the map down with it
   img = new Image();
   img.onload = () => { if (latestData) drawPlayerMap(latestData); };
   img.src = m.bgImage;

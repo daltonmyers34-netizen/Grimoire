@@ -61,7 +61,7 @@ var _bgImageCache = {};
 function mapBgImage(m) {
   if (!m.bgImage) return null;
   var img = _bgImageCache[m.bgImage];
-  if (img) return img.complete ? img : null;
+  if (img) return img.complete && img.naturalWidth ? img : null; // one that won't load must not take the map down with it
   img = new Image();
   img.onload = function() { if (typeof renderMap === 'function') renderMap(); };
   img.src = m.bgImage;
@@ -72,11 +72,14 @@ function mapBgImage(m) {
 
 function uploadBattleMapImage(file) {
   keepPicture(file, 2000, 340000, 'maps/battle-' + Date.now() + '.jpg', function(src) {
+    snapshotBeforeAction('putting up a picture', true);
+    if (!mapState.bgImage) { mapState.walls = []; mapState.roads = []; mapState.buildings = []; mapState.props = []; mapState.fog = []; delete mapState.autoReveal; delete mapState.start; } // what was drawn doesn't fit the picture
     mapState.bgImage = src; renderMap(); syncMapState(); showToast('That\'s your battle map now', 'success');
   });
 }
 
 function clearBattleMapImage() {
+  if (!mapState.bgImage) return; snapshotBeforeAction('taking the picture away', true);
   mapState.bgImage = null;
   renderMap();
   syncMapState();
@@ -319,7 +322,7 @@ var _portraitCache = {};
 function portraitImg(src) {
   if (!src) return null;
   var img = _portraitCache[src];
-  if (img) return img.complete ? img : null;
+  if (img) return img.complete && img.naturalWidth ? img : null; // one that won't load must not take the map down with it
   img = new Image();
   img.onload = function() { if (typeof renderMap === 'function') renderMap(); };
   img.src = src;
@@ -846,7 +849,7 @@ function mapRandInt(min, max) { return min + Math.floor(Math.random() * (max - m
 
 // The buttons go through here, so Undo brings back the map you had
 var mapExplore = localStorage.getItem('dm_explore') === '1'; // new maps start hidden, kept per device
-function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); delete mapState.start; draw(); if (mapExplore) startExploring(); }
+function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); delete mapState.start; delete mapState.bgImage; draw(); if (mapExplore) startExploring(); }
 function setMapExplore(on) { mapExplore = on; localStorage.setItem('dm_explore', on ? '1' : '0'); }
 function mapGenDungeon() {
   var m = mapState;
@@ -1031,45 +1034,39 @@ function saveCurrentMap() {
 }
 function saveMapAs(name) {
   name = name || 'My map';
-  var snapshot = {
-    id: Date.now(),
-    name: name,
-    savedAt: new Date().toISOString(),
-    cols: mapState.cols, rows: mapState.rows, cell: mapState.cell,
-    ground: mapState.ground, seed: mapState.seed,
-    props: JSON.parse(JSON.stringify(mapState.props || [])),
-    walls: (mapState.walls || []).slice(),
-    roads: (mapState.roads || []).slice(),
-    buildings: JSON.parse(JSON.stringify(mapState.buildings || [])),
-    fog: (mapState.fog || []).slice()
-    // tokens intentionally not saved — they belong to whatever combat is live
-  };
+  // Everything about the place, how far they've explored it too. Not who stands where: that belongs to the fight at hand
+  var snapshot = Object.assign(JSON.parse(JSON.stringify(mapState)), { id: uniqueId(), name: name, savedAt: new Date().toISOString() }), pic = snapshot.bgImage || '';
+  delete snapshot.tokens; delete snapshot.hiddenFromPlayers; snapshot.props = (snapshot.props || []).filter(function(p) { return p.kind !== 'aoe'; });
+  if (pic.indexOf('data:') === 0) { snapshot.bgImage = 'own'; mapPics[snapshot.id] = pic; } // a picture gets its own document, the campaign has no room for it
   var existing = savedMaps.findIndex(function(sm) { return sm.name === name; });
   if (existing >= 0) {
     if (!confirm('Replace the ' + name + ' you saved before?')) return;
-    savedMaps[existing] = snapshot;
+    forgetMapPicture(savedMaps[existing]); savedMaps[existing] = snapshot;
   } else {
     savedMaps.push(snapshot);
   }
   renderSavedMaps();
   syncMapState();
-  showToast('Saved ' + name, 'success');
+  if (snapshot.bgImage !== 'own') { showToast('Saved ' + name, 'success'); return; }
+  (window.storePicture ? window.storePicture('map-' + snapshot.id, pic) : Promise.reject()).then(function() { showToast('Saved ' + name, 'success'); }, function() { showToast('Saved ' + name + ', but its picture couldn\'t be kept. Sign in and save it again.', 'warn', 9000); });
 }
+var mapPics = {}; // pictures of saved maps this browser has already seen
+function forgetMapPicture(sm) { if (sm && sm.bgImage === 'own') { delete mapPics[sm.id]; if (window.dropPicture) window.dropPicture('map-' + sm.id); } }
 
 function loadSavedMap(idx) {
   var sm = savedMaps[idx];
   if (!sm) return;
-  mapState.cols = sm.cols; mapState.rows = sm.rows; mapState.cell = sm.cell || 40;
-  mapState.ground = sm.ground; mapState.seed = sm.seed;
-  mapState.props = JSON.parse(JSON.stringify(sm.props || []));
-  mapState.walls = (sm.walls || []).slice();
-  mapState.roads = (sm.roads || []).slice();
-  mapState.buildings = JSON.parse(JSON.stringify(sm.buildings || []));
-  mapState.fog = (sm.fog || []).slice();
-  mapState.tokens = {}; // fresh token placement for current combatants
-  var gsel = document.getElementById('map-ground'); if (gsel) gsel.value = mapState.ground;
-  var mc = document.getElementById('map-cols'); if (mc) mc.value = mapState.cols;
-  var mr = document.getElementById('map-rows'); if (mr) mr.value = mapState.rows;
+  if (sm.bgImage !== 'own' || mapPics[sm.id]) return useSavedMap(sm, sm.bgImage === 'own' ? mapPics[sm.id] : sm.bgImage);
+  (window.loadPicture ? window.loadPicture('map-' + sm.id) : Promise.reject()).catch(function() { return ''; }).then(function(pic) {
+    if (pic) mapPics[sm.id] = pic; else showToast('The picture of ' + sm.name + ' didn\'t load', 'warn'); useSavedMap(sm, pic);
+  });
+}
+function useSavedMap(sm, pic) {
+  snapshotBeforeAction('going to ' + sm.name, true);
+  var m = Object.assign(defaultMapState(), JSON.parse(JSON.stringify(sm)), { hiddenFromPlayers: !!mapState.hiddenFromPlayers, tokens: {} });
+  delete m.id; delete m.name; delete m.savedAt; if (pic) m.bgImage = pic; else delete m.bgImage;
+  mapState = m; if (mapState.autoReveal) { mapTokenList(false); carveFogAroundParty(); }
+  mapSyncControls();
   renderMap();
   syncMapState();
   showToast(sm.name + ' is on the table', 'success');
@@ -1079,7 +1076,7 @@ function deleteSavedMap(idx) {
   var sm = savedMaps[idx];
   if (!sm) return;
   if (!confirm('Delete saved map "' + sm.name + '"?')) return;
-  savedMaps.splice(idx, 1);
+  forgetMapPicture(sm); savedMaps.splice(idx, 1);
   renderSavedMaps();
   syncMapState();
 }
