@@ -392,7 +392,7 @@ function chooseTarget(o) { // title, sub, who[], from, range, then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
   const rows = o.who.map(c => {
     const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range;
-    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far) };
+    return { far, ft: ft || 0, foe: c.type === 'neutral' ? 0.5 : c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
   onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
