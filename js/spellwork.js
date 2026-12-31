@@ -102,6 +102,28 @@ function poolSpell(name, targets, total, rounds, caster) {
   return out;
 }
 
+// ── A spell held back for the right moment ───────────────────
+// The slot goes now and holding it takes concentration. readied = { action, trigger, spell, slot, now }: `now` once the DM says it happens
+function readySpell(c, req) {
+  var pc = heroOf(c), own = pc && heroSpells(pc).find(function(x) { return !x.itemId && cleanText(x.name, 400).toLowerCase() === low(String(req.spell)); }), s = own && castReady(pc, own), no = function(t) { rejectPlayer(c, t); return false; }; if (!s) return no('That spell isn\'t on your character sheet');
+  if (spellCost(s) !== 'action' || s.summon || s.slow) return no('That one can\'t be held back');
+  var can = combatantCanAct(c); if (!can.ok) return no('You can\'t cast: ' + low(can.reason)); if (pc.shape) return no('You can\'t cast spells as ' + anA(pc.shape.name)); if (silenced(c)) return no('Not a sound comes out. Step out of the Silence first');
+  if (twoSpells(c, s.level || 0, 'action')) return no('After a bonus action spell only a cantrip fits this turn');
+  var lv = s.level ? Math.max(s.level, Math.min(9, parseInt(req.slotLevel, 10) || s.level)) : 0, slot = lv && !s.atWill ? (pc.spellSlots || [])[lv - 1] : null;
+  if (lv && !s.atWill && (!slot || slot.used >= slot.max)) return no('No level ' + lv + ' slots left');
+  snapshotBeforeAction(c.name + ' holding back ' + s.name); spendActionFor(c, 'action'); noteSpell(c, s.name, s.level || 0, 'action');
+  if (slot) slot.used++; else if (s.atWill && s.paidBy !== 'free') spendUse(pc, s.paidBy);
+  if (c.concentrating) { var was = c.concentrating; dropLinkedConditions(c.name, was); logCombat(c.name + ' let go of ' + was + ' to hold ' + s.name, 'info'); }
+  c.concentrating = s.name; c.readied = { action: 'Cast ' + s.name, trigger: String(req.trigger || '').slice(0, 120), spell: s.name, slot: lv }; savePartyStorage(); return true;
+}
+function readyTo(r) { return r.spell ? 'cast ' + r.spell : low(r.action); }
+function heldSpell(c, name) { var r = c && c.readied; return r && r.spell && low(r.spell) === low(name) ? r : null; }
+// Hurt and lost it, or they started concentrating on something else
+function tidyHeld() {
+  combatants.forEach(function(c) { if (c.readied && c.readied.spell && low(c.concentrating || '') !== low(c.readied.spell)) { logCombat(c.name + ' lost the ' + c.readied.spell + ' they were holding', 'info'); c.readied = null; } });
+}
+function letHeldGo(c) { if (c.readied && c.readied.spell && low(c.concentrating || '') === low(c.readied.spell)) c.concentrating = null; c.readied = null; }
+
 // ── Spells that keep going without another slot ──────────────
 function keptSpell(c, name) {
   return (c.ongoing || []).find(function(k) { return low(k.name) === low(name) && (!k.conc || low(c.concentrating || '') === low(name)); }) || null;
@@ -148,14 +170,14 @@ function heroSpellRows(c, pc) {
   return '<details class="act-spells"' + (effectiveActions(pc).length ? '' : ' open') + '><summary>Spells' + (slots.length ? '. Slots left, ' + slots.join(', ') : '') + '</summary>' + heroSpells(pc).map(function(s, i) {
     return { i: i, s: castReady(pc, s) };
   }).sort(function(a, b) { return (a.s.level || 0) - (b.s.level || 0); }).map(function(x) {
-    var s = x.s, no = (s.level || 0) > 0 && !s.atWill && !keptSpell(c, s.name) && !(pc.spellSlots || []).some(function(sl, k) { return k + 1 >= s.level && sl.max > sl.used; });
-    return '<button class="pick-row' + (no ? ' far' : '') + '" onclick="dmCastFor(' + c.id + ',' + x.i + ')"><b>' + esc(s.name) + '</b><span>' + esc([s.itemId ? 'From the ' + s.from + (s.uses ? ', ' + s.uses + ' left' : '') : keptSpell(c, s.name) ? 'Again, no slot' : s.level ? 'Level ' + s.level : 'Cantrip', { bonus: 'Bonus action', reaction: 'Reaction' }[spellCost(s)] || '', SPELL_SAYS[s.name] || '', no ? 'No slots left' : ''].filter(Boolean).join('. ')) + '</span></button>';
+    var s = x.s, no = (s.level || 0) > 0 && !s.atWill && !keptSpell(c, s.name) && !heldSpell(c, s.name) && !(pc.spellSlots || []).some(function(sl, k) { return k + 1 >= s.level && sl.max > sl.used; });
+    return '<button class="pick-row' + (no ? ' far' : '') + '" onclick="dmCastFor(' + c.id + ',' + x.i + ')"><b>' + esc(s.name) + '</b><span>' + esc([s.itemId ? 'From the ' + s.from + (s.uses ? ', ' + s.uses + ' left' : '') : heldSpell(c, s.name) ? 'They\'re holding it' : keptSpell(c, s.name) ? 'Again, no slot' : s.level ? 'Level ' + s.level : 'Cantrip', { bonus: 'Bonus action', reaction: 'Reaction' }[spellCost(s)] || '', SPELL_SAYS[s.name] || '', no ? 'No slots left' : ''].filter(Boolean).join('. ')) + '</span></button>';
   }).join('') + '</details>';
 }
 function dmCastFor(id, i) {
   var c = combatants.find(function(x) { return x.id === id; }), pc = heroOf(c); if (!pc || !heroSpells(pc)[i]) return;
-  var s = castReady(pc, heroSpells(pc)[i]), kept = combatActive ? keptSpell(c, s.name) : null, free = (pc.spellSlots || []).map(function(sl, k) { return { l: k + 1, n: sl.max - sl.used }; }).filter(function(x) { return x.l >= (s.level || 0) && x.n > 0; });
-  if (s.atWill && s.level) free = [{ l: s.level, n: 1 }];
+  var s = castReady(pc, heroSpells(pc)[i]), held = heldSpell(c, s.name), kept = combatActive && !held ? keptSpell(c, s.name) : null, free = (pc.spellSlots || []).map(function(sl, k) { return { l: k + 1, n: sl.max - sl.used }; }).filter(function(x) { return x.l >= (s.level || 0) && x.n > 0; });
+  if (s.atWill && s.level) free = [{ l: s.level, n: 1 }]; if (held) free = held.slot ? [{ l: held.slot, n: 1 }] : [];
   if (s.level && !kept && !free.length) { showToast(pc.name + ' has no slots left for ' + s.name, 'warn'); return; }
   var a = { area: s.aoeFt ? { shape: s.aoeShape || 'sphere', ft: s.aoeFt, range: s.me ? 0 : s.range, self: !!s.me, solid: s.solid } : null }, aims = s.aoeFt ? areaAims(c, a) : [], on = {}, kind = s.kind === 'heal' || s.kind === 'buff';
   if (aims.length) aims[0].hit.forEach(function(t) { on[t] = 1; }); else if (!s.range && !s.aoeFt && s.kind !== 'attack' && s.kind !== 'save') on[c.id] = 1;
@@ -187,7 +209,7 @@ function castForTick(id, on, most) {
 function castForGo(sure) {
   var F = _castFor, ids = combatants.filter(function(t) { return F.on[t.id]; }).map(function(t) { return t.id; }), val = function(k) { var el = document.getElementById(k); return el && el.value !== '' ? parseInt(el.value, 10) : null; }, pc = heroOf(combatants.find(function(x) { return x.id === F.id; }));
   if (!ids.length && !F.s.free && !F.s.friends && !F.s.go && !F.s.aoeFt) { showToast('Pick someone first', 'info'); return; }
-  if (sure !== true) { var cc = byId(F.id); return askFair(cc, brokenRules(cc, { name: F.s.name, kind: 'spell', spell: true, level: F.s.itemId ? 0 : F.s.level || 0, again: !!(F.kept || F.s.itemId), cost: F.kept ? F.s.again : spellCost(F.s) }), function() { castForGo(true); }); }
+  if (sure !== true) { var cc = byId(F.id); return askFair(cc, brokenRules(cc, { name: F.s.name, kind: 'spell', spell: true, level: F.s.itemId ? 0 : F.s.level || 0, again: !!(F.kept || F.s.itemId || heldSpell(cc, F.s.name)), cost: heldSpell(cc, F.s.name) ? 'reaction' : F.kept ? F.s.again : spellCost(F.s) }), function() { castForGo(true); }); }
   var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name, itemId: F.s.itemId }, choice: F.s.choice, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice') };
   shut('dm-act-modal'); processCastSpell(req);
 }

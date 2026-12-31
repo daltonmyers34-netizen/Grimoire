@@ -237,7 +237,7 @@ function startTurnFor(c) {
     c.conditions = c.conditions.filter(function(x) { return expiring.indexOf(x) < 0; });
   }
   // An unused readied action is lost at the start of your next turn
-  if (c.readied) { logCombat(c.name + ' never got to use what they readied', 'info'); c.readied = null; }
+  if (c.readied) { logCombat(c.name + ' never got to use what they readied', 'info'); letHeldGo(c); }
   tooClose(c); zoneTurn(c, 'start');
 }
 
@@ -2573,23 +2573,25 @@ function processCastSpell(req) {
   });
   spell = castReady(pc, spell); if (spell.choose) { spell = wayOf(spell, String(req.choice || '')); if (!spell.choice) spell = wayOf(spell, spell.choose[0].id); }
   if (!req.dm && !req.answered && !req.fair && !req.waited && dmHolds === caster.id) { rejectPlayer(caster, 'Your DM is still deciding on the last one'); return; }
-  if (!req.dm && spellCost(spell) !== 'reaction' && !requireTurn(caster)) return;
+  var held = combatActive && !spell.itemId ? heldSpell(caster, spell.name) : null; if (held && !held.now && !req.dm) held = null;
+  if (!req.dm && !held && spellCost(spell) !== 'reaction' && !requireTurn(caster)) return;
   var can = combatantCanAct(caster);
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }
 
   if (!req.dm && !breath && !spell.itemId && silenced(caster)) { rejectPlayer(caster, 'Not a sound comes out. Step out of the Silence first'); return; }
 
   // Validate the slot BEFORE mutating anything (so we can snapshot cleanly)
-  var slotLevel = (spell.level || 0) > 0 ? Math.max(spell.level, Math.min(9, parseInt(req.slotLevel) || spell.level)) : 0;
+  var slotLevel = (spell.level || 0) > 0 ? Math.max(spell.level, Math.min(9, parseInt(req.slotLevel) || spell.level)) : 0; if (held) slotLevel = held.slot;
   // The second and third ray of a spell already paid for
   var rays = caster.turnUsed && caster.turnUsed.rays, more = !!(combatActive && rays && rays.left > 0 && low(rays.name) === low(spell.name)); if (more) slotLevel = rays.slot;
   // Swinging a Spiritual Weapon again, moving a Moonbeam, a new target for Hex: no slot
-  var kept = combatActive && spell.again && !more ? keptSpell(caster, spell.name) : null, onceMore = !!kept; if (kept) { slotLevel = kept.slot; if (spell.sureAgain) spell.sure = true; }
+  var kept = combatActive && spell.again && !more && !held ? keptSpell(caster, spell.name) : null, onceMore = !!kept; if (kept) { slotLevel = kept.slot; if (spell.sureAgain) spell.sure = true; }
   if (kept && spell.mark && !req.dm) { var marked = (caster.buffs || []).map(function(b) { return b.effects && b.effects.onlyVs && b.name.indexOf(spell.name) === 0 ? combatants.find(function(x) { return x.id === b.effects.onlyVs; }) : null; }).filter(Boolean)[0]; if (marked && marked.hp > 0) { rejectPlayer(caster, marked.name + ' is still up. You can move it when they drop'); return; } }
   if (pc.shape && !kept && !req.dm) { rejectPlayer(caster, 'You can\'t cast spells as ' + anA(pc.shape.name)); return; }
   if (kept && spell.again === 'free' && ensureTurnUsed(caster)['did ' + spell.name]) { rejectPlayer(caster, 'You already did that this turn'); return; }
   var slot = null;
-  if (spell.atWill && !more && !kept) slotLevel = spell.castAt || spell.level || 0;
+  if (held) { /* paid when they got it ready */ }
+  else if (spell.atWill && !more && !kept) slotLevel = spell.castAt || spell.level || 0;
   else if (req.ritual && !combatActive && asRitual(pc, spell)) spell.slow = true;
   else if ((spell.level || 0) > 0 && !more && !kept) {
     slot = (pc.spellSlots || [])[slotLevel - 1];
@@ -2599,9 +2601,9 @@ function processCastSpell(req) {
       return;
     }
   }
-  var castCost = kept ? spell.again : spellCost(spell);
+  var castCost = held ? 'reaction' : kept ? spell.again : spellCost(spell);
   // Metamagic: the points are checked here and spent with the slot
-  var bend = !more && !kept && !spell.itemId && bendsKnown(pc).indexOf(req.bend) >= 0 && BENDS[req.bend].fits(spell) ? req.bend : '', points = bend === 'twinned' ? Math.max(1, slotLevel) : bend ? BENDS[bend].n : 0;
+  var bend = !more && !kept && !held && !spell.itemId && bendsKnown(pc).indexOf(req.bend) >= 0 && BENDS[req.bend].fits(spell) ? req.bend : '', points = bend === 'twinned' ? Math.max(1, slotLevel) : bend ? BENDS[bend].n : 0;
   if (points > usesLeft(pc, 'sorcery')) { rejectPlayer(caster, 'That takes ' + points + ' sorcery points and you have ' + usesLeft(pc, 'sorcery')); return; }
   if (bend === 'quickened') castCost = 'bonus';
   var twin = bend === 'twinned', twoShots = twin && spell.kind === 'attack' && combatActive; // each target gets its own attack roll
@@ -2612,7 +2614,7 @@ function processCastSpell(req) {
   }
 
   // Two spells in one turn: the DM may allow it
-  var fresh = !kept && !more && !breath && !spell.itemId, both = fresh && !req.dm && !req.fair && twoSpells(caster, spell.level || 0, castCost);
+  var fresh = !kept && !more && !held && !breath && !spell.itemId, both = fresh && !req.dm && !req.fair && twoSpells(caster, spell.level || 0, castCost);
   if (both) return askFair(caster, [caster.name + ' wants to cast ' + spell.name + '. ' + both], function() { req.fair = true; processCastSpell(req); }, function() { rejectPlayer(caster, castCost === 'bonus' ? 'A bonus action spell only goes with a cantrip, and you cast ' + caster.turnUsed.bigSpell : 'After a bonus action spell only a cantrip fits this turn'); if (window.cloudSaveNow) window.cloudSaveNow(); }, true);
 
   if (spell.go && req.center) { var bad = spell.spot ? cantSpot(caster, spell, req.center) : cantLand(caster, spell, req.center); if (bad) { rejectPlayer(caster, bad); return; } }
@@ -2627,11 +2629,11 @@ function processCastSpell(req) {
 
   // Snapshot the pre-cast world, THEN spend resources
   snapshotBeforeAction(caster.name + "'s " + spell.name, !!(spell.spot || spell.prop)); // those change the map itself
-  showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
+  if (held) { letHeldGo(caster); shut('oa-modal'); } showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
   if (more) rays.left--;
   else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = { name: spell.name, left: shots - 1, slot: slotLevel }; }
   if (breath) spendUse(pc, 'breath');
-  if (spell.atWill && spell.paidBy !== 'free' && !more && !kept) spendUse(pc, spell.paidBy);
+  if (spell.atWill && spell.paidBy !== 'free' && !more && !kept && !held) spendUse(pc, spell.paidBy);
   if (spell.itemId && !more && !kept) spendItemCharge(caster, { sourceItemId: spell.itemId });
   if (bend) { spendUse(pc, 'sorcery', points); logCombat(caster.name + ' ' + BENDS[bend].did + ' ' + spell.name, 'info', points + (points > 1 ? ' sorcery points' : ' sorcery point')); }
   if (slot) {
@@ -3392,12 +3394,15 @@ function processPlayerHelp(req) {
 // ─── Ready: declare a held action + trigger (DM resolves it) ─
 function processPlayerReady(req) {
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
-  if (!c || !requireTurn(c)) return;
+  if (!c) return;
+  if (req.wait) { if (c.readied && c.readied.now) { delete c.readied.now; shut('oa-modal'); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); } return; } // not yet, they keep holding it
+  if (!requireTurn(c)) return;
   if (combatActive && !actionAvailable(c, 'action')) { rejectPlayer(c, 'Already used your action this turn'); return; }
-  if (combatActive) spendActionFor(c, 'action');
+  if (req.spell) { if (!combatActive || !readySpell(c, req)) return; }
+  else { if (combatActive) spendActionFor(c, 'action');
   c.readied = { action: String(req.action || 'an action').slice(0, 60), trigger: String(req.trigger || '').slice(0, 120) };
-  var atk = req.attack && trustedAction(c, req.attack); if (atk) c.readied.attack = atk.name;
-  logCombat(c.name + ' is ready to ' + low(c.readied.action) + (c.readied.trigger ? ', when ' + low(c.readied.trigger) : ''), 'info');
+  var atk = req.attack && trustedAction(c, req.attack); if (atk) c.readied.attack = atk.name; }
+  logCombat(c.name + ' is ready to ' + readyTo(c.readied) + (c.readied.trigger ? ', when ' + low(c.readied.trigger) : ''), 'info');
   showToast(c.name + ' is waiting for the right moment', 'info');
   renderCombatants();
   if (window.cloudSave) window.cloudSave();
@@ -3406,10 +3411,17 @@ function processPlayerReady(req) {
 function readyWindow(c) {
   popup('oa-modal', 420, 2680, '<h3>Now, ' + esc(c.name) + '</h3><p class="note" style="margin-bottom:14px;">' + esc(c.readied.action) + '. ' + esc(c.owner || c.name) + ' can answer on the phone.</p><div class="modal-btns"><button class="btn btn-ghost" onclick="leaving=null;shut(\'oa-modal\');dmOpenActMenu(' + c.id + ')">Attack for them</button><button class="btn btn-ghost" onclick="letThemGo()">Not yet</button></div>', letThemGo);
 }
+function castHeld(id) { var c = byId(id), pc = heroOf(c); shut('oa-modal'); if (!c || !c.readied) return; var i = heroSpells(pc).findIndex(function(s) { return !s.itemId && low(s.name) === low(c.readied.spell); }); if (i >= 0) dmCastFor(id, i); }
 // DM (or trigger) resolves / clears a readied action
 function clearReadied(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });
   if (!c || !c.readied) return;
+  // A spell they're holding: their phone casts it, or the DM does
+  if (c.readied.spell && !c.reactionUsed && combatantCanAct(c).ok) {
+    c.readied.now = uniqueId(); renderCombatants();
+    popup('oa-modal', 420, 2680, '<h3>Now, ' + esc(c.name) + '</h3><p class="note" style="margin-bottom:14px;">' + esc(c.readied.action) + '. ' + esc(c.name) + ' can do it on the phone.</p><div class="modal-btns"><button class="btn btn-ghost" onclick="castHeld(' + c.id + ')">Cast it for them</button><button class="btn btn-ghost" onclick="processPlayerReady({combatantId:' + c.id + ',wait:true})">Not yet</button></div>');
+    if (window.cloudSaveNow) window.cloudSaveNow(); return;
+  }
   // A hero with an attack ready: their phone asks at whom, and they roll it
   if (c.readied.attack && c.type === 'ally' && !c.reactionUsed && combatantCanAct(c).ok) {
     leaving = { id: uniqueId(), ready: c.readied.attack, when: c.readied.trigger || '', heroes: [{ id: c.id, name: c.name }] };
@@ -3418,7 +3430,7 @@ function clearReadied(combatantId) {
   }
   logCombat(c.name + ' is done waiting', 'info');
   if (c.type !== 'ally') setTimeout(function() { dmOpenActMenu(combatantId); }, 0);
-  c.readied = null;
+  letHeldGo(c);
   c.reactionUsed = true; // a readied action uses your reaction
   renderCombatants();
   if (window.cloudSave) window.cloudSave();

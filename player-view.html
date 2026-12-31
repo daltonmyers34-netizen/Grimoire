@@ -746,6 +746,7 @@ window._pvEndTurn = () => { const d = latestData; if (!d || !isMyTurn(d)) return
 // ── Casting ──────────────────────────────────────────────────
 const raysLeft = me => { const r = me && (me.turnUsed || {}).rays; return r && r.left > 0 ? r : null; }; // a spell like Scorching Ray, partly fired
 const keptSpell = (me, s) => s.again && latestData.combatActive ? (me.ongoing || []).find(k => low(k.name) === low(s.name) && (!k.conc || low(me.concentrating || '') === low(s.name))) : null;
+const heldNow = me => me && me.readied && me.readied.spell && me.readied.now ? me.readied : null; // the moment they waited for is here
 const marked = (d, me, s) => { const b = (me.buffs || []).find(x => x.effects && x.effects.onlyVs && x.name.startsWith(s.name)); return b && (d.combatants || []).find(c => c.id === b.effects.onlyVs && c.hp > 0); };
 let pendingCast = null; // { spell, slotLevel } while you pick a spot on the map
 let bending = null;     // the metamagic on the spell being cast: { id, again, hard }
@@ -757,7 +758,8 @@ function bendSheet(p, w) {
 const moreCome = (s, a, b) => s.choose.some(w => (w.by || {})[a] !== (w.by || {})[b]);
 function castSpell(i, target, bend) {
   bending = bend || null;
-  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (s && quiet(d)) { quietCast(s, pc); return; } if (!s || !isMyTurn(d) && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
+  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (s && quiet(d)) { quietCast(s, pc); return; } const held = heldNow(myCombatant(d)), ready = held && s && !s.itemId && low(held.spell) === low(s.name) && held; if (!s || !isMyTurn(d) && !ready && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
+  if (ready) { aimSpell(s, ready.slot, target); return; }
   const more = raysLeft(myCombatant(d)); if (more && low(more.name) === low(s.name)) { aimSpell(s, more.slot, target); return; }
   const kept = keptSpell(myCombatant(d), s); if (kept) { aimSpell(s.sureAgain ? Object.assign({}, s, { sure: true }) : s, kept.slot, target); return; }
   const lvl = s.level || 0; if (!lvl || s.atWill) { aimSpell(s, s.castAt || lvl, target); return; }
@@ -1024,10 +1026,25 @@ function wrestle(what) {
 }
 function readyReq() {
   const me = myCombatant(latestData); if (!me || !isMyTurn(latestData)) return;
-  const acts = pvActions(myPC(latestData)).filter(a => a.kind !== 'heal' && a.kind !== 'other' && a.dice && !a.forcesSave);
+  const pc = myPC(latestData), acts = pvActions(pc).filter(a => a.kind !== 'heal' && a.kind !== 'other' && a.dice && !a.forcesSave);
+  const spells = pc.shape ? [] : (pc.spells || []).filter(s => (s.cost || 'action') === 'action' && !s.itemId && !s.summon && /attack|save|heal|buff/.test(s.kind || '') && (!s.level || s.atWill || slotFor(pc, s)));
   showOverlay(head('Ready something', 'You wait for the right moment. What will you do?') +
-    acts.map((a, i) => pick('data-wait="' + i + '"', 'Attack with ' + esc(low(a.name)), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice))).join('') + pick('data-wait="else"', 'Something else', 'Say it in your own words') + btn('Cancel', CLOSE, 'wide'));
+    acts.map((a, i) => pick('data-wait="' + i + '"', 'Attack with ' + esc(low(a.name)), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice))).join('') + (spells.length ? pick('data-wait="spell"', 'Cast a spell', 'You spend the slot now and concentrate on it until it happens') : '') + pick('data-wait="else"', 'Something else', 'Say it in your own words') + btn('Cancel', CLOSE, 'wide'));
+  const when = (title, sub, send) => {
+    showOverlay(head(title, sub) + '<label class="fld">When<input id="pv-ready-trigger" placeholder="Someone comes through the door" maxlength="120"></label>' + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-ready-go">Ready it</button>'), false, true);
+    el('pv-ready-go').addEventListener('click', () => { const trigger = el('pv-ready-trigger').value.trim(); closeOverlay(); ask('ready', Object.assign({ combatantId: me.id, trigger }, send)); note('Ready'); });
+  };
   onPick('wait', k => {
+    if (k === 'spell') {
+      showOverlay(head('Hold which spell?', me.concentrating ? 'You\'d let go of ' + esc(me.concentrating) + '.' : '') + '<div class="long">' + spells.map((s, i) => pick('data-hold="' + i + '"', esc(s.name), (s.level ? 'Level ' + s.level : 'Cantrip') + '. ' + spellText(s))).join('') + '</div>' + btn('Cancel', CLOSE, 'wide'));
+      onPick('hold', i => {
+        const s = spells[+i], lvl = s.level || 0, last = slot => when('Hold ' + esc(s.name), 'What are you waiting for? When it happens, your phone lets you cast it. If you\'re hurt first, you may lose it.', { spell: s.name, slotLevel: slot });
+        const free = (pc.spellSlots || []).map((sl, n) => ({ l: n + 1, n: sl.max - sl.used, max: sl.max })).filter(o => o.l >= lvl && o.n > 0);
+        if (!lvl || s.atWill || free.length < 2 || !s.grows) { last(lvl && free[0] && !s.atWill ? free[0].l : lvl); return; }
+        showOverlay(head('Hold ' + esc(s.name), 'Which slot do you spend?') + free.map(o => pick('data-slot="' + o.l + '"', 'Level ' + o.l, o.l > lvl && s.upcastDice ? 'Adds ' + addDice(s.upcastDice, o.l - lvl) : '', o.n + ' of ' + o.max + ' left')).join('') + btn('Cancel', CLOSE, 'wide')); onPick('slot', l => last(+l));
+      });
+      return;
+    }
     const a = acts[+k];
     showOverlay(head(a ? 'Attack with ' + esc(low(a.name)) : 'Ready something', a ? 'What are you waiting for? When it happens, your phone asks you to roll.' : 'Your DM makes it happen.') +
       (a ? '' : '<label class="fld">What you\'ll do<input id="pv-ready-action" placeholder="Pull the lever" maxlength="60"></label>') + '<label class="fld">When<input id="pv-ready-trigger" placeholder="Someone comes through the door" maxlength="120"></label>' +
@@ -1074,6 +1091,7 @@ function owedPrompts(d) {
   // "Roll initiative!" The hero may not be in the turn order yet, so this one goes by character
   const pk = d.pendingCounter; if (pk) (pk.heroes || []).forEach(h => add('counter', { id: pk.id, caster: pk.caster, spell: pk.spell, who: h.id }, 'who', showCounterPrompt));
   const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, ready: lv.ready, when: lv.when, back: lv.back, who: h.id }, 'who', showLeavePrompt));
+  const now = heldNow(mine); if (now && heldSeen !== now.now && !pendingCast) add('held', { id: now.now, spell: now.spell, when: now.trigger, who: mine.id }, 'who', showHeldPrompt);
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
   if (mine && isMyTurn(d) && mine.hp <= 0 && !mine.isDead && !(mine.conditions || []).includes('Stable')) add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, who: mine.id }, 'who', showDeathPrompt);
@@ -1128,6 +1146,13 @@ function showReadyPrompt(lv, who) {
     openPrompt = asked;
   });
   el('pv-pass').addEventListener('click', () => answer('swing', it => ({ askId: it.id })));
+}
+let heldSeen = 0; // they said cast it: don't ask again while they aim
+window._pvHeld = () => { const pc = myPC(latestData), h = heldNow(myCombatant(latestData)), i = h ? (pc.spells || []).findIndex(s => !s.itemId && low(s.name) === low(h.spell)) : -1; if (i >= 0) castSpell(i); };
+function showHeldPrompt(h, who) {
+  showOverlay(head('Now!', (h.when ? 'This is it: ' + esc(low(h.when)) + '. ' : '') + 'Cast ' + esc(h.spell) + '? It takes your reaction.') + btns('<button type="button" class="b" id="pv-pass">Keep waiting</button>', '<button type="button" class="b go" id="pv-held-go">Cast it</button>'), true);
+  el('pv-held-go').addEventListener('click', () => { heldSeen = h.id; closeOverlay(); _pvHeld(); renderRoot(latestData); });
+  el('pv-pass').addEventListener('click', () => answer('ready', () => ({ wait: true })));
 }
 function showCounterPrompt(pk, who) {
   const pc = (latestData.party || []).find(p => p.name === who.name) || {}, slots = (pc.spellSlots || []).map((s, i) => i > 1 && s.max > s.used ? { l: i + 1, n: s.max - s.used, max: s.max } : null).filter(Boolean);
@@ -1214,7 +1239,7 @@ function bindMapInteraction() {
     const d = latestData; if (!d || !d.mapState) return;
     const { x, y } = cell(e), on = c => { const p = whereIs(d, c); return !!p && p.x === x && p.y === y; };
     const here = (d.combatants || []).filter(c => !(c.hidden && c.type !== 'ally') && on(c)), foe = here.find(c => c.type !== 'ally' && c.hp > 0), body = here.find(c => c.type !== 'ally' && c.hp <= 0);
-    if (pendingCast && pendingCast.spell.go) { landSpot({ x, y }); return; } if (pendingCast && isMyTurn(d)) { placeAoECast({ x, y }); return; }
+    if (pendingCast && pendingCast.spell.go) { landSpot({ x, y }); return; } if (pendingCast && (isMyTurn(d) || heldNow(myCombatant(d)))) { placeAoECast({ x, y }); return; }
     const thing = (d.mapState.props || []).find(p => p.x === x && p.y === y && (thingKind(p) === 'chest' || thingKind(p) === 'trap' && !p.done)); if (thing && !foe && !body && (!here.length || thingKind(thing) === 'chest' && !moveSelecting) && (thing.opened || canWalk(d))) { openThing(d, thing); return; }
     const door = (d.mapState.props || []).find(p => thingKind(p) === 'door' && p.x === x && p.y === y); if (door && !here.length && canWalk(d) && (door.shut || !moveSelecting)) { openDoor(d, door); return; }
     if (moveSelecting && canWalk(d)) { moveTo(d, x, y, here); return; }
@@ -1425,7 +1450,7 @@ function renderYou(d, pc) {
   if (downed(me)) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dying</h3><p>' + deathDots(me) + '</p><p class="dim" style="margin-top:8px;">You roll a death save at the start of each of your turns. Only you and your DM see it.</p></div>';
   if (parseInt(pc.inspiration) > 0) h += '<button type="button" class="strip" onclick="_pvInspiration()"><span class="grow"><b>You have inspiration' + (pc.inspiration > 1 ? ', ' + parseInt(pc.inspiration) + ' of them' : '') + '</b><small>Trade it for advantage on one roll</small></span><span class="gold">Use it</span></button>';
   if (n.xpNext && n.xp >= n.xpNext) h += d.combatActive ? '' : '<button type="button" class="strip" onclick="_pvLevelUp()"><span class="grow"><b>Level ' + (lv + 1) + ' is yours</b><small>Roll for HP and see what you get</small></span><span class="gold">Level up</span></button>';
-  if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span></div>';
+  if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';
   if (store.get('lv' + pc.id) == null) store.set('lv' + pc.id, lv); else if (store.get('lv' + pc.id) < lv) h += '<button type="button" class="strip" onclick="_pvLevel()"><span class="grow"><b>You\'re level ' + lv + '</b><small>See what\'s new</small></span><span class="gold">Look</span></button>';
   const open = limits(pc).flatMap(p => p.ways.filter(w => w.ask === 'pick' && w.picked.length < w.count).map(w => ({ p, w })))[0]; // a choice their class still owes them
   if (open) h += '<button type="button" class="strip" onclick="_pvChoose(\'' + open.p.key + '\', \'' + open.w.id + '\')"><span class="grow"><b>' + esc(open.w.name) + '</b><small>' + esc(open.w.text) + '</small></span><span class="gold">Pick</span></button>';
@@ -1491,7 +1516,7 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
   const stroll = quiet(d) && canWalk(d);
-  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.spot ? { eye: 'Tap the place you want to see.', fly: 'Tap where the eye should fly.', wall: 'Tap the wall you want to open.', door: 'Tap the door or chest to lock.' }[s.spot] : s && s.go ? 'Tap where you want to be.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  const tip = stroll && moveSelecting ? 'Tap where you go.' : s && s.spot ? { eye: 'Tap the place you want to see.', fly: 'Tap where the eye should fly.', wall: 'Tap the wall you want to open.', door: 'Tap the door or chest to lock.' }[s.spot] : s && s.go ? 'Tap where you want to be.' : !mine && !s ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (isWall(s) ? ' should stand.' : s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
   return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll && !s ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + btn('Search', '_pvSearch()', 'grow') + '</div>' : '') + '</div>';
