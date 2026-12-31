@@ -303,7 +303,7 @@ function mapTokenList(forPlayers) {
     if (!pos) {
       // First sighting: on open ground the two sides face each other, about 40 ft apart.
       // Anywhere with walls, allies enter bottom-left and enemies top-right.
-      var open = !(mapState.walls || []).length && !mapState.place && !mapState.gorge && !mapState.bgImage && mapState.cols >= 14 && mapState.rows >= 8;
+      var open = !mapState.start && !(mapState.walls || []).length && !mapState.place && !mapState.gorge && !mapState.bgImage && mapState.cols >= 14 && mapState.rows >= 8;
       if (open) {
         var mine = c.type === 'ally', n = mine ? placedAllies : placedEnemies, side = Math.floor(n / 5), row = n % 5, gap = mapState.rows >= 12 ? 2 : 1; // every other square, so names have room
         var mid = Math.floor(mapState.cols / 2), down = Math.floor(mapState.rows / 2) + (row % 2 ? -1 : 1) * Math.ceil(row / 2) * gap;
@@ -507,6 +507,11 @@ function mapNewMap() {
   syncMapState();
 }
 
+// Where the heroes come in, from now on and whenever this map is used again
+function mapStartHere() {
+  var c = combatants.find(function(o) { return o.type === 'ally' && mapState.tokens[o.id]; }); if (!c) { showToast('Put the heroes on the map first', 'info'); return; }
+  mapState.start = { x: mapState.tokens[c.id].x, y: mapState.tokens[c.id].y }; syncMapState(); showToast('The heroes start here on this map', 'success');
+}
 function mapResetTokens() {
   mapState.tokens = {};
   renderMap();

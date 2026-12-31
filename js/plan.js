@@ -25,6 +25,13 @@ function readPlan(text) {
   var mine = savedMaps.find(function(sm) { return sm.name.length > 3 && low1.indexOf(sm.name.toLowerCase()) >= 0; }), draw = /\b(dungeon|maze|labyrinth)\b/i.test(rest) ? 'dungeon' : /\b(road|highway|trail)\b/i.test(rest) ? 'road' : /\b(fields?|plains?|meadows?|hills?|farm|grassland|open ground)\b/i.test(rest) ? 'field' : '';
   var s = { id: uniqueId(), name: m ? m[1].trim() : '', text: rest, map: mine ? 'saved:' + mine.id : draw === 'dungeon' || draw && !d.template ? 'draw:' + draw : d.template ? 'place:' + d.template : 'stay',
     time: d.time, weather: d.weather, fog: d.fog, step: d.step, lurker: d.lurker, torches: d.torches, dark: draw === 'dungeon', foes: d.foes, hide: /\b(hidden|hiding|ambush\w*|lurk\w*|sneak\w*)\b/i.test(rest), say: '', notes: '', hand: 0 };
+  // Your own people, by their whole name or just the first: an evil one is an enemy, anybody else simply stands there
+  npcs.forEach(function(n) {
+    var first = n.name.split(' ')[0], says = function(w) { return w.length > 2 && (' ' + rest.replace(/[^\w' -]|'s\b/g, ' ') + ' ').indexOf(' ' + w + ' ') >= 0; };
+    if (!(says(n.name) || !/^(the|old|big|captain|lord|lady|sir|king|queen|brother|sister|father|mother|young|little)$/i.test(first) && says(first)) || s.foes.some(function(f) { return low(f.name) === low(n.name); })) return;
+    var c = { type: /evil/i.test(n.alignment || '') ? 'enemy' : 'neutral', hp: parseInt(n.hp) || 10, maxHp: parseInt(n.hp) || 10, ac: parseInt(n.ac) || 10 }; if (/^[\d/]+$/.test(n.cr)) c.cr = n.cr;
+    s.foes.push({ name: n.name, count: 1, c: c });
+  });
   // A ready-made place has its own light. Anywhere else it's a plain day unless the line says so
   if (!scenePlace(s)) { if (!/night|moon|dark|day|noon|morning|sunny|dusk|sunset|dawn|evening|twilight/i.test(rest)) s.time = 'day'; if (!/fog|mist|haze/i.test(rest)) s.fog = 0; s.step = 0; }
   return s;
