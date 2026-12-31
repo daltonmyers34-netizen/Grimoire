@@ -43,7 +43,7 @@ var STAGE_WORDS = [
   ['bridge', /\b(bridge|gorge|chasm|ravine|canyon|crevasse)\b/i], ['lurker', /something (moving|moves|stirs?|stirring|swims?|lurks?|lurking|waits|waiting)|underneath|(moving|lurking|waiting|swimming) (below|beneath)|serpent|eyes in the/i],
   ['torches', /torch|brazier|lantern|firelight/i]
 ];
-var STAGE_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, pair: 2, couple: 2 };
+var STAGE_NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, pair: 2, couple: 2 };
 var PLACE_ORDER = ['lair', 'ship', 'tavern', 'crypt', 'swamp', 'town', 'forest'];
 function placeLabel(k) { return k === 'rope-bridge' ? 'Rope bridge' : PLACES[k] ? PLACES[k].label : ''; }
 function readScene(text) {
@@ -59,11 +59,11 @@ function readScene(text) {
   // Creatures the monster list knows, longest names first so "goblin boss" isn't "goblin"
   var rest = ' ' + t.toLowerCase().replace(/[^a-z0-9' ]/g, ' ') + ' ';
   MONSTER_DB.slice().sort(function(a, b) { return b.name.length - a.name.length; }).forEach(function(m) {
-    var n = m.name.toLowerCase(), re = new RegExp("\\b(?:(\\d+|an?|one|two|three|four|five|six|pair of|couple of)\\s+)?(?:\\w+\\s)?(" + n.replace(/[^a-z' ]/g, '.').replace(/(l|r)f$/, '$1(?:f|ve)') + ")(e?s)?\\b");
+    var n = m.name.toLowerCase(), re = new RegExp("\\b(?:(\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|pair of|couple of)\\s+)?(?:\\w+\\s)?(" + n.replace(/[^a-z' ]/g, '.').replace(/(l|r)f$/, '$1(?:f|ve)') + ")(e?s)?\\b");
     var hit = rest.match(re); if (!hit) return;
     if (m.extra && !hit[3] && !(hit[1] && hit[0].trim() === hit[1].trim() + ' ' + hit[2])) return; // "a cat" yes, "the Red Lion" no
     var w = (hit[1] || '').split(' ')[0], count = parseInt(w, 10) || STAGE_NUM[w] || (hit[3] ? 2 : 1);
-    out.foes.push({ name: m.name, count: Math.min(8, count) }); rest = rest.replace(hit[0], ' ');
+    out.foes.push({ name: m.name, count: Math.min(12, count) }); rest = rest.replace(hit[0], ' ');
   });
   // "a red dragon" or just "a dragon": pick a grown one
   var hue = rest.match(/\b(ancient|adult|young)?\s*(red|blue|green|black|white|brass|copper|gold|silver)\s+dragons?\b/) || (/\bdragons?\b/.test(rest) ? ['', '', 'red'] : null);

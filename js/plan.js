@@ -59,10 +59,10 @@ function renderTonight() {
   box.innerHTML = n ? tonight.list.map(function(s, i) {
     var here = s.id === tonight.at;
     return '<li class="panel scene' + (here ? ' here' : '') + '"><div class="grow"><h3' + (s.name ? ' class="name"' : '') + '>' + esc(sceneTitle(s)) + '</h3><p>' + sceneLine(s) + '</p>' + (s.say ? '<p class="note scene-say">' + esc(s.say) + '</p>' : '') + '</div>' +
-      '<div class="chips">' + (here ? '<span class="ally">You are here</span>' : '<button class="btn ' + (s === next ? 'btn-gold' : 'btn-ghost') + ' btn-sm" onclick="sceneGo(' + s.id + ')">' + (s.map === 'stay' ? 'Bring them in' : s.been ? 'Go back' : 'Go') + '</button>') +
+      '<div class="chips">' + (here ? '<span class="ally">You are here</span>' : '<button class="btn ' + (s === next ? 'btn-gold' : 'btn-ghost') + ' btn-sm" onclick="sceneGo(' + s.id + ')">' + (s.map === 'stay' ? 'Bring them in' : 'Go') + '</button>') +
       '<button class="btn btn-ghost btn-sm" onclick="sceneEdit(' + s.id + ')">Edit</button>' +
       (n > 1 ? '<button class="btn btn-ghost btn-sm" ' + (i ? '' : 'disabled ') + 'onclick="sceneMove(' + s.id + ',-1)">Up</button><button class="btn btn-ghost btn-sm" ' + (i < n - 1 ? '' : 'disabled ') + 'onclick="sceneMove(' + s.id + ',1)">Down</button>' : '') + '</div></li>';
-  }).join('') : '<li class="empty-state">Type one line for each thing that could happen tonight. When you get there, one press puts the map and the creatures on the table.</li>';
+  }).join('') : '<li class="empty-state">Type one line for each thing that could happen tonight, or paste a list from your notes. When you get there, one press puts the map and the creatures on the table.</li>';
   document.getElementById('tonight-clear').hidden = !tonight.list.some(function(s) { return s.been && s.id !== tonight.at; });
 }
 function scenePeek() {
@@ -72,6 +72,11 @@ function scenePeek() {
 function sceneAdd(e) {
   e.preventDefault(); var i = document.getElementById('tonight-new'), v = i.value.trim(); if (!v) { i.focus(); return; }
   tonight.list.push(readPlan(v)); i.value = ''; scenePeek(); scenesSaved(); i.focus(); i.scrollIntoView({ block: 'nearest' });
+}
+// A whole list from somebody's notes: every line is a scene
+function scenePaste(e) {
+  var l = ((e.clipboardData || {}).getData ? e.clipboardData.getData('text') : '').split(/\r?\n/).map(function(t) { return t.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s+/, '').trim(); }).filter(Boolean); if (l.length < 2) return;
+  e.preventDefault(); l.slice(0, 30).forEach(function(t) { tonight.list.push(readPlan(t.slice(0, 200))); }); scenesSaved(); showToast(Math.min(30, l.length) + ' scenes added', 'success');
 }
 function sceneMove(id, by) {
   var l = tonight.list, i = l.findIndex(function(s) { return s.id === id; }), to = i + by; if (i < 0 || to < 0 || to >= l.length) return;
@@ -179,6 +184,7 @@ function sceneUnmark(m) {
   tonight.at = m.at; var had = m.list.map(function(t) { return JSON.parse(t); });
   tonight.list = tonight.list.filter(function(s) { return !s.stray || had.some(function(h) { return h.id === s.id; }); });
   had.forEach(function(h) { var s = sceneById(h.id); if (s) ['kept', 'foes', 'first', 'been', 'stageId', 'left'].forEach(function(k) { if (h[k] === undefined) delete s[k]; else s[k] = h[k]; }); });
+  if (!sceneById(tonight.at)) tonight.at = 0; if (mapState.sceneId && !sceneById(mapState.sceneId)) delete mapState.sceneId; // deleted since
   renderTonight(); renderSceneBar();
 }
 // The table being left is kept as it is. One that was never planned gets a line of its own, so nothing is lost

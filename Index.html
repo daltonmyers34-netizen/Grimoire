@@ -420,7 +420,7 @@
   <ol id="tonight-list"></ol>
   <form class="panel" onsubmit="sceneAdd(event)">
     <label for="tonight-new">Add a scene</label>
-    <div class="fold-row mt-2"><input id="tonight-new" autocomplete="off" placeholder="Old mill: forest at night, 6 wolves" oninput="scenePeek()" style="flex:1 1 260px;"><button class="btn btn-gold">Add</button></div>
+    <div class="fold-row mt-2"><input id="tonight-new" autocomplete="off" placeholder="Old mill: forest at night, 6 wolves" maxlength="200" oninput="scenePeek()" onpaste="scenePaste(event)" style="flex:1 1 260px;"><button class="btn btn-gold">Add</button></div>
     <p class="note mt-2" id="tonight-peek" aria-live="polite"></p>
   </form>
 </div>
