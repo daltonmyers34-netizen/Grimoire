@@ -112,6 +112,7 @@ const store = {
 let selectedPcId = tableMode ? null : store.get('hero');
 let latestData = null;
 let activeTab = 'character'; // character | map | inventory | shop | journal
+let bringAll = false;          // between fights: the others come along
 let moveSelecting = false;   // picking the square to move to
 let lastFeedId = sessionStorage.getItem('pv_last_feed') || null;
 let wasMyTurn = false;
@@ -687,6 +688,7 @@ function startMove() {
   pendingCast = null; moveSelecting = true; pvMapAuto = true; openTab('map');
 }
 window._pvWalk = () => { moveSelecting = true; renderRoot(latestData); };
+window._pvBring = () => { bringAll = !bringAll; renderRoot(latestData); };
 window._pvCancelMove = () => { moveSelecting = false; renderRoot(latestData); };
 window._pvStandUp = () => { const me = activeUnit(latestData) || myCombatant(latestData), pc = myPC(latestData); closeOverlay(); if (me) ask('standUp', { combatantId: me.id, baseSpeed: (pc && pc.speed) || 30 }); };
 window._pvEndTurn = () => { const d = latestData; if (!d || !isMyTurn(d)) return; ask('endTurn', { combatantId: myCombatant(d).id }); moveSelecting = false; pendingCast = null; note('Turn over'); };
@@ -1103,7 +1105,7 @@ function moveTo(d, x, y, here) {
   if (quiet(d) && (d.mapState.fog || []).includes(x + ',' + y)) { note('You can\'t see what\'s there yet'); return; }
   const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note('There\'s no way through to there'); return; } if (ft > left) { note('That\'s ' + ft + ' ft. You have ' + left + ' left.'); return; }
   const pc = myPC(d);
-  ask('move', { combatantId: me.id, x, y, baseSpeed: me.owner ? 30 : parseInt(pc && pc.speed, 10) || 30 });
+  ask('move', { combatantId: me.id, x, y, together: bringAll && quiet(d) || undefined, baseSpeed: me.owner ? 30 : parseInt(pc && pc.speed, 10) || 30 });
   // Move the token right away so it feels instant. The DM's app confirms or corrects it.
   d.mapState.tokens[me.id] = { x, y }; moveSelecting = quiet(d); // between fights you can keep walking
   renderRoot(d);
@@ -1337,7 +1339,7 @@ function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
   const stroll = quiet(d) && canWalk(d);
   const tip = stroll && moveSelecting ? 'Tap where you go.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
-  return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
+  return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + '</div>' : '') + '</div>';
 }

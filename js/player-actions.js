@@ -1401,6 +1401,14 @@ function heroBaseSpeed(c) {
   var pc = party.find(function(p) { return p.name === c.name; });
   return parseInt((pc && pc.shape && pc.shape.speed) || (pc && pc.speed) || c.speed, 10) || 30;
 }
+// One of them leads and the rest come along, stepping where the leader stepped
+function gatherRound(c) {
+  var W = walkFrom(mapState, mapState.tokens[c.id], 1e9), spots = Object.keys(W).filter(function(k) { return k !== 'back' && W[k]; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; }).sort(function(a, b) { return a.ft - b.ft; });
+  combatants.forEach(function(o) {
+    var at = mapState.tokens[o.id]; if (o === c || o.type !== 'ally' || o.hp <= 0 || !at || !combatantCanAct(o).ok || !(W[at.x + ',' + at.y] > 10)) return;
+    var s = spots.find(function(q) { return openSquare(q.x, q.y, o) && !doorAt(q.x, q.y) && !trapAt(q) && !fogHides(mapState, c.id) && mapState.fog.indexOf(q.x + ',' + q.y) < 0; }); if (s && s.ft < W[at.x + ',' + at.y]) mapState.tokens[o.id] = { x: s.x, y: s.y };
+  });
+}
 function processPlayerMove(req, sure) { // sure: the app itself is walking them up to something
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   if (!c || c.type !== 'ally') return;
@@ -1462,7 +1470,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   if (combatActive) ensureTurnUsed(c).movedFt += ways[goal.x + ',' + goal.y] || 0;
   mapState.tokens[c.id] = { x: goal.x, y: goal.y };
   if (from) checkOpportunityAttacks(c, from, goal);
-  dragAlong(c, from);
+  dragAlong(c, from); if (req.together && !combatActive) gatherRound(c);
   if (combatActive) carveFogAroundParty(c, walked);
   var saw = sayNames(met.map(function(o) { return o.name; }).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
   if (saw) { rejectPlayer(c, cap(saw) + (found.length ? '. Tap it to take it apart.' : ''), 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
