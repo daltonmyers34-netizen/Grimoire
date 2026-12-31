@@ -24,6 +24,7 @@ var ITEM_PRICE_DB = {
   'torch': 1, 'lantern': 5, 'hooded lantern': 5, 'candle': 1, 'rope': 1, 'rations': 1, 'bedroll': 1, 'tent': 2,
   'healer\'s kit': 5, 'thieves\' tools': 25, 'spyglass': 1000, 'holy water': 25, 'antitoxin': 50, 'alchemist\'s fire': 50, 'acid': 25, 'oil': 1,
   'spellbook': 50, 'arcane focus': 10, 'component pouch': 25, 'holy symbol': 5, 'druidic focus': 5, 'lute': 35, 'signet ring': 5, 'silvered dagger': 102, 'pelt': 2, 'waterskin': 1, 'shovel': 2, 'crowbar': 2, 'grappling hook': 2, 'chalk': 1, 'backpack': 2, 'blanket': 1, 'ale': 1, 'hot meal': 1, 'bottle of wine': 10, 'bed for the night': 1, 'room for the night': 2, 'news from the road': 1,
+  'someone else\'s boot': 1, 'crude knife': 1, 'shiny button': 1, 'rusted key': 1, 'burial coin': 1, 'scrap of a shroud': 1, 'venom gland': 10, 'spider silk': 10, 'dragon tooth': 10, 'dragon scale': 50, 'perfect hide': 25,
   'arrows': 1, 'crossbow bolts': 1, 'sling bullets': 1, 'blowgun needles': 1
 };
 var RARITY_VALUE = { common: 75, uncommon: 400, rare: 4000, 'very rare': 40000, legendary: 100000 };
@@ -34,6 +35,10 @@ function itemValue(item) {
   var name = String(item.name || '').toLowerCase().trim();
   // exact mundane price (wins even over rarity cues, e.g. "potion of healing")
   if (ITEM_PRICE_DB[name] !== undefined) return ITEM_PRICE_DB[name];
+  // One from the library is worth more the rarer it is
+  var known = item.slot !== 'potion' && item.slot !== 'ammo' && ITEM_LIBRARY.find(function(t) { return t.name.toLowerCase() === name && t.slot !== 'potion' && t.slot !== 'ammo'; });
+  if (known) return RARITY_VALUE[['', 'uncommon', 'rare', 'very rare', 'legendary'][cvItemTier(known)]];
+  var worth = name.match(/worth (\d+) gold/); if (worth) return parseInt(worth[1]);
   // magic-item estimate by rarity cues — checked BEFORE the mundane substring
   // fallback so "+1 Longsword" isn't priced as a plain longsword. (5e: +1 = uncommon,
   // +2 = rare, +3 = very rare.)
@@ -41,14 +46,14 @@ function itemValue(item) {
   if (/legendary|artifact|vorpal|holy avenger/i.test(name)) rarity = 'legendary';
   else if (/\+3\b|very rare/i.test(name)) rarity = 'very rare';
   else if (/\+2\b|\brare\b|flame ?tongue|frost brand|dragon slayer/i.test(name)) rarity = 'rare';
-  else if (/\+1\b|\bof \b|uncommon|bag of holding|cloak of|boots of|gauntlets of|amulet of|ring of/i.test(name)) rarity = 'uncommon';
+  else if (/\+1\b|uncommon|^(wand|rod|staff|bag|robe|helm|eyes|gem|stone|horn|pearl|decanter|dust|oil|scroll|instrument|figurine|ioun)\b.* of |bag of holding|cloak of|boots of|gauntlets of|amulet of|ring of/i.test(name) || / of /.test(name) && item.slot && item.slot !== 'gear') rarity = 'uncommon'; // "Scrap of a shroud" is just a scrap
   if (rarity) {
     var v = RARITY_VALUE[rarity];
     if (item.slot === 'potion' || /potion|scroll|oil|dust|elixir/i.test(name)) v = Math.round(v / 2); // consumables ~half
     return v;
   }
   // mundane substring match (only after ruling out magic cues)
-  for (var key in ITEM_PRICE_DB) { if (name.indexOf(key) >= 0) return ITEM_PRICE_DB[key]; }
+  for (var key in ITEM_PRICE_DB) { if ((' ' + name.replace(/[^a-z']+/g, ' ') + ' ').replace(/(ch)es /g, '$1 ').indexOf(' ' + key + ' ') >= 0) return ITEM_PRICE_DB[key]; } // whole words: dragon scale isn't ale
   // plain unknown → by category (mundane defaults)
   return { weapon: 10, armor: 50, shield: 10, wearable: 25, potion: 50, light: 2, ammo: 1, gear: 5 }[item.slot] || 5;
 }
@@ -141,7 +146,7 @@ function renderShopsPanel() {
       '<details' + (_shelfOpen[s.id] || s.items.length < 6 ? ' open' : '') + ' ontoggle="_shelfOpen[' + s.id + ']=this.open"><summary>' + (s.items.length ? s.items.length + ' thing' + (s.items.length > 1 ? 's' : '') + ' on the shelf' : 'Nothing on the shelf') + '</summary>' + s.items.map(function(it) { return '<div class="item-row"><span class="grow">' + esc(it.name) + (it.qty > 1 ? '<span class="dim">, ' + it.qty + ' left</span>' : '') + '</span><span class="val">' + it.price + ' gold' + (it.per > 1 ? ' for ' + it.per : '') + '</span><button class="x" aria-label="Take ' + esc(it.name) + ' off the shelf" onclick="removeShopItem(' + s.id + ',' + it.id + ')">✕</button></div>'; }).join('') +
       '</details><div class="fold-row mt-2"><input style="flex:3 1 160px;" id="shop-item-name-' + s.id + '" list="all-items-datalist" autocomplete="off" aria-label="Item to sell" placeholder="Put something on the shelf" onkeydown="if(event.key===\'Enter\')addShopItem(' + s.id + ')">' +
         '<input style="flex:0 1 96px;" id="shop-item-price-' + s.id + '" type="number" aria-label="Price in gold" placeholder="Price"><input style="flex:0 1 112px;" id="shop-item-qty-' + s.id + '" type="number" aria-label="How many" placeholder="How many"><button class="btn btn-ghost" onclick="addShopItem(' + s.id + ')">Add</button></div>' +
-      '<label class="st-check note" style="margin-top:10px;"><input type="checkbox"' + (s.quick ? ' checked' : '') + ' onchange="setShopQuick(' + s.id + ',this.checked)">Sell at the asking price without checking with me</label>' +
+      '<label class="st-check note" style="margin-top:10px;"><input type="checkbox"' + (s.quick ? ' checked' : '') + ' onchange="setShopQuick(' + s.id + ',this.checked)">Trade at the asking price without checking with me. If they hand in more than 100 gold worth, you still decide.</label>' +
       '<label class="note" style="display:flex;gap:8px;align-items:center;margin-top:8px;">Pays <input type="number" min="0" max="100" value="' + Math.round((s.buyback || 0) * 100) + '" onchange="setShopBuyback(' + s.id + ',this.value)" style="width:72px;"> % of what an item is worth. Leave a price empty and the book price is used.</label></div>';
   }).join('') || '<div class="note">Open a shop and players can browse it, buy, and trade things in from their phones. You decide on anything below the asking price.</div>';
 }
@@ -367,7 +372,8 @@ function processTradeOffer(req) {
     shopId: shop.id, shopName: shop.name, get: get, payGold: Math.max(Math.min(0, asked - credit), parseInt(req.payGold) || 0), payItems: payItems, ts: Date.now() };
   trades.push(t);
   // The asking price at an open shop: no need to bother the DM
-  if (shop.quick && t.payGold >= asked - credit) { acceptTrade(t.id); if (t.status === 'accepted') return; }
+  if (shop.quick && credit <= 100 && t.payGold >= asked - credit) { // handing in something precious is the DM's call
+    acceptTrade(t.id); if (t.status === 'accepted') return; }
   showToast(pc.name + ' sent a trade offer', 'info');
   renderTradeInbox();
   if (window.cloudSaveNow) window.cloudSaveNow();

@@ -37,6 +37,10 @@ var CV_LOOT_THEMES = [
   { match: /bandit|thug|guard|soldier|mercenary|captain|knight|veteran|gladiator|scout/i,
     items: ['Whetstone', 'Loaded dice', 'Rations', 'Rope', 'Stolen locket', 'Wanted poster'],
     rare: ['Potion of Greater Healing', '+1 Shield'] },
+  // These four carry nothing: what you get is what they're made of, or what they were buried with
+  { match: /spider|ettercap/i, items: ['Spider silk', 'Venom gland'], rare: ['Venom gland'], noCoins: true },
+  { match: /dragon(?!born)|drake|wyvern/i, items: ['Dragon scale', 'Dragon tooth'], rare: ['Garnet worth 100 gold'], noPockets: true },
+  { match: /skeleton|zombie|ghoul|ghast|wight|mummy|wraith|vampire/i, items: ['Burial coin', 'Tarnished ring', 'Scrap of a shroud', 'Rusted key'], rare: ['Garnet worth 100 gold'], noPockets: true },
   { match: /goblin|kobold|orc|gnoll|bugbear|ogre|troll|giant/i,
     items: ['Shiny button', 'Crude knife', 'Teeth on a string', 'Half-eaten rations', 'Someone else\'s boot', 'Map with no names on it'],
     rare: ['Stolen silver ring', '+1 Dagger'] },
@@ -88,17 +92,20 @@ var CV_MUNDANE_DROPS = ['Dagger','Shortsword','Longsword','Handaxe','Mace','Spea
 
 function generateDropLoot(c) {
   var cr = cvCrNum(c), theme = CV_LOOT_THEMES.find(function(t) { return t.match.test(c.name || ''); });
-  var pick = function(arr) { return arr[Math.floor(Math.random() * arr.length)]; }, items = [];
+  var pick = function(arr) { return arr[Math.floor(Math.random() * arr.length)]; }, items = [], kind = c.creatureType || (statsFor(c) || {}).type || inferCreatureType(c.name) || '';
+  if (theme && !theme.noCoins && /beast|swarm/i.test(kind)) theme = null; // a giant rat is no giant
   // Animals, slimes and walking statues have no pockets
-  var bare = theme ? !!theme.noCoins : /beast|ooze|plant|elemental|construct|swarm/i.test(c.creatureType || inferCreatureType(c.name) || '') || /swarm/i.test(c.name);
+  var bare = theme ? !!theme.noCoins : /beast|ooze|plant|elemental|construct|swarm/i.test(kind) || /swarm/i.test(c.name);
   // Their weapon, but only one you could pick up: a bite isn't an item
-  var weapon = (c.actions || []).find(function(a) { return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || ''); });
+  var weapon = (c.actions || []).find(function(a) { return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || '') && (itemPresetFor(a.name) || {}).slot === 'weapon'; });
   if (weapon && !bare && Math.random() < 0.4) items.push(weapon.name);
   if (theme && Math.random() < 0.6) items.push(pick(theme.items));
   if (theme && cr >= 4 && Math.random() < 0.35 + cr * 0.04) items.push(pick(theme.rare));
-  if (!bare && Math.random() < 0.12 + cr * 0.06) items.push('Potion of Healing');
+  var pockets = !bare && !(theme && theme.noPockets);
+  if (pockets && Math.random() < Math.min(0.5, 0.12 + cr * 0.04)) items.push('Potion of Healing');
   if (!bare && cr >= 3 && Math.random() < 0.25) items.push('Gem worth 10 gold');
-  if (!bare && Math.random() < 0.12) items.push(pick(CV_MUNDANE_DROPS));
+  if (pockets && Math.random() < 0.12) items.push(pick(CV_MUNDANE_DROPS));
+  items = items.filter(function(n, i) { return items.indexOf(n) === i; });
   // Very rarely a real magic item, scaled to how dangerous this foe was
   var magic = bare ? null : cvMaybeMagicDrop(cr); if (magic) items.unshift(magic);
   var gp = bare ? 0 : Math.round((Math.random() * 6 + 2) * (cr * 2.5 + 1));
