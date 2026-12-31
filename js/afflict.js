@@ -26,6 +26,8 @@ function hitExtras(c, t, a, result) {
   burnsToTouch(c, t, a, result); flamesBite(c, t, a, result);
   var inside = c.condMeta && c.condMeta.Swallowed; if (inside && String(inside.by) === String(t.id)) inside.dealt = (inside.dealt || 0) + result.amount;
   if (a.swallow && t.hp > 0) swallow(c, t, a, result);
+  if (/takes hold of anyone/.test(actText(c, a)) && t.hp > 0 && !hasCond(t, 'Grappled') && sizeRank(t) <= sizeRank(c) && sufferCondition(t, 'Grappled')) { holdOn(c, t, escapeDC(c, a)); result.notes.push(t.name + ' is in its grip'); }
+  if (a.name === 'Extract Brain' && t.hp <= 0 && !t.isDead) { dieNow(t); result.notes.push('their brain is gone'); }
 }
 function leavesBehind(c, t, a, result) {
   if (a.spell || c.type === 'ally' && heroOf(c) && !shapeOf(c)) return;

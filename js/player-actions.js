@@ -344,6 +344,7 @@ function applyHpDamage(target, taken, opts) {
   if (taken > 0 && (target.conditions || []).indexOf('Turned') >= 0) { target.conditions = target.conditions.filter(function(x) { return x !== 'Turned'; }); if (target.condMeta) delete target.condMeta.Turned; }
   if (taken > 0 && hasCond(target, 'Calmed')) { dropCond(target, 'Calmed'); notes.push(target.name + ' isn\'t calm any more'); }
   if (taken > 0 && (hasCond(target, 'Asleep') || hasCond(target, 'Entranced'))) { comeRound(target); if (target.hp > taken) notes.push(target.name + ' wakes up'); }
+  if (taken > 0 && !opts.riderDamage && target.hp > taken) charmStirs(target, opts.by, notes);
   var dyingAlly = target.hp <= 0 && target.type === 'ally' && !target.isDead &&
                   (target.conditions || []).indexOf('Stable') < 0;
 
@@ -594,21 +595,21 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       var d2 = applyDamageWithDefenses(c, share(x.amount), x.type);
       hd.taken += d2.taken; hd.notes = hd.notes.concat(d2.notes);
     });
-    var hdd = applyHpDamage(c, hd.taken, {}); if (slip) hdd.notes.push(slip);
+    var hdd = applyHpDamage(c, hd.taken, { by: byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }) }); if (slip) hdd.notes.push(slip);
     learnDefense(c, meta.half.type, hd.notes);
     if (hd.taken > 0) checkConcentration(c, hd.taken);
     logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
     showToast(c.name + (passed ? ' saved' : ' failed') + (hd.taken > 0 ? ' and took ' + hd.taken : ''), passed ? 'info' : 'warn');
     window.lastActionResult = { id: uniqueId(), kind: 'spell', after: !!meta.half.after, caster: meta.half.caster || meta.source, spellName: meta.source, slotLevel: 0, damageType: meta.half.type,
       targets: [{ name: c.name, type: c.type, save: { ability: ability.toUpperCase(), dc: dc, total: total, saved: passed }, taken: hd.taken, defNotes: hd.notes.concat(hdd.notes) }], notes: [], ts: new Date().toISOString() };
-    if (!passed && meta.condition && c.hp > 0 && sufferCondition(c, meta.condition, { ability: ability, dc: dc, duration: meta.duration, link: meta.link, spell: meta.source })) logCombat(c.name + ' is ' + low(meta.condition), 'damage');
+    if (!passed && meta.condition && c.hp > 0 && sufferCondition(c, meta.condition, { ability: ability, dc: dc, duration: meta.duration, link: meta.link, spell: meta.source, by: meta.by })) logCombat(c.name + ' is ' + low(meta.condition), 'damage');
   } else {
     // Save-or-suffer (apply the condition on a failure)
     if (passed) {
       logCombat(c.name + ' made the save' + (meta.condition ? ' and isn\'t ' + low(meta.condition) : ''), 'info', total + ' against DC ' + dc);
       showToast(c.name + ' made the save', 'info');
     } else if (meta.condition) {
-      if (sufferCondition(c, meta.condition, { ability: ability, dc: dc, duration: meta.duration, link: meta.link, spell: meta.source })) {
+      if (sufferCondition(c, meta.condition, { ability: ability, dc: dc, duration: meta.duration, link: meta.link, spell: meta.source, by: meta.by })) {
         logCombat(c.name + ' failed the save and is ' + low(meta.condition) + (meta.duration > 1 ? ' for ' + meta.duration + ' rounds' : ''), 'damage', total + ' against DC ' + dc);
         showToast(c.name + ' is ' + low(meta.condition), 'danger');
       } else showToast(c.name + ' can\'t be ' + low(meta.condition), 'info');
@@ -1116,7 +1117,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       result.damageType = dmgType || '';
       result.notes = result.notes.concat(def.notes);
       var prevHp = target.hp, prevTemp = target.tempHp || 0, prevFails = target.deathFail || 0;
-      var dd = applyHpDamage(target, def.taken, { crit: result.crit, attack: true });
+      var dd = applyHpDamage(target, def.taken, { crit: result.crit, attack: true, by: attacker });
       result.hpBefore = prevHp; result.tempBefore = prevTemp; result.failsBefore = prevFails;
       result.notes = result.notes.concat(dd.notes);
       if (typeof checkConcentration === 'function' && def.taken > 0) checkConcentration(target, def.taken);
@@ -1237,7 +1238,7 @@ function payFor(attacker, a, source) {
   }
   if (a.cost === 'reaction' && combatActive) attacker.reactionUsed = true;
   if (a.cost === 'legendary' && attacker.legendary) {
-    attacker.legendary.used = (attacker.legendary.used || 0) + (a.legCost || 1);
+    attacker.legendary.used = (attacker.legendary.used || 0) + (a.legCost || 1); attacker.legendary.at = turnStamp();
   }
   if (a.oneUse && !takeOne(heroOf(attacker), a.sourceItemId)) { undoLastSilently(); if (player) rejectPlayer(attacker, 'You have no ' + a.name + ' left'); return false; }
   // Wands and staves: spend a charge
@@ -1261,10 +1262,11 @@ function sufferCondition(c, cond, o) {
   var shrug = shrugsOff(c, cond, o.spell); if (shrug) { logCombat(c.name + ' isn\'t ' + low(cond) + ', ' + shrug, 'info'); return false; }
   c.conditions = c.conditions || []; if (c.conditions.indexOf(cond) < 0) c.conditions.push(cond);
   if (c.concentrating && !o.keep && (CONDITION_EFFECTS[cond] || {}).cantAct) { var lost = c.concentrating; c.concentrating = null; dropLinkedConditions(c.name, lost); logCombat(c.name + ' lost concentration on ' + lost, 'info'); }
-  var m = {}, n = parseInt(o.duration) || 0, W = workOf(o.spell || (o.link && o.link.spell) || ''); if (W.brief) n = 1; if (W.lasts) o = Object.assign({}, o, { ability: '' });
+  var m = {}, n = parseInt(o.duration) || 0, W = workOf(o.spell || (o.link && o.link.spell) || ''); if (W.brief) n = 1; if (W.lasts) o = Object.assign({}, o, { ability: '', was: o.ability });
   if (n) m.rounds = n;
   if (o.ability && o.dc && n !== 1 && SHAKE_OFF.indexOf(cond) >= 0) { m.saveAbility = o.ability; m.saveDC = o.dc; }
   if (o.link) { m.linkedCaster = o.link.caster; m.linkedSpell = o.link.spell; }
+  if (cond === 'Charmed') charmMeta(m, o);
   c.condMeta = c.condMeta || {}; if (Object.keys(m).length) c.condMeta[cond] = m; else delete c.condMeta[cond];
   return true;
 }
@@ -1603,6 +1605,7 @@ function processPlayerCombatAction(req) {
   // Never trust the numbers a phone sends: use the DM's own copy of that attack
   var a = trustedAction(attacker, (req.action || {}).name);
   if (!a) { rejectPlayer(attacker, "That isn't on your character sheet any more"); return; }
+  if (target && charmedBy(attacker, target)) { rejectPlayer(attacker, 'You\'re charmed, and ' + target.name + ' is the last one you\'d hurt'); return; }
   var apart = target && bellyBetween(attacker, target, combatants); if (apart) { rejectPlayer(attacker, 'You can\'t reach ' + target.name + ': ' + apart); return; }
   strikeWith(attacker, target, a, req);
 }
@@ -1688,6 +1691,7 @@ function dmExecuteAction(attackerId, targetId, actionIdx) {
   var p = (mapState.tokens || {})[attackerId], q = t && (mapState.tokens || {})[targetId], reach = Math.max(a.thrown || parseInt(a.range) || 5, farReach(a)), far = p && q && t !== c ? gapFt(p, q) : 0, broken = [];
   if (combatActive && far > reach) broken.push(t.name + ' is ' + far + ' ft away and ' + a.name + ' reaches ' + reach + ' ft.');
   else if (combatActive && far && wallIn(p, q)) broken.push('There\'s a wall between ' + c.name + ' and ' + t.name + '.');
+  if (combatActive && whyNotThem(c, a, t)) broken.push(whyNotThem(c, a, t));
   askFair(c, broken, function() { shut('dm-act-modal'); dmDoAction(attackerId, targetId, a, actionIdx); });
 }
 
@@ -1779,7 +1783,7 @@ function dmShowDamageStep(attackerId, targetId, actionIdx, roll, crit, auto) {
   body.innerHTML = '<div>Roll <b>' + esc(dice) + '</b>' + (crit ? ', dice doubled' : '') + '</div>' + (more ? '<div class="note">The app adds ' + esc(more) + '</div>' : '') +
     '<div class="fold-row mt-2" style="justify-content:center;align-items:center;"><input id="dm-dmg-input" type="number" min="0" aria-label="Damage" style="flex:0 0 110px;font-size:28px;text-align:center;">' +
     '<button class="btn btn-ghost" onclick="dmDamageAuto(\'' + dice.replace(/[^\dd+\- ]/gi, '') + '\')">Roll for me</button></div>' +
-    '<button class="btn btn-gold mt-3" onclick="dmDamageApply(' + attackerId + ',' + targetId + ',' + actionIdx + ',' + roll + ')">Deal the damage</button>';
+    '<button class="btn btn-gold mt-3" onclick="dmDamageApply(' + attackerId + ',' + targetId + ',' + actionIdx + ',' + roll + ')">Deal the damage</button>' + (grabDC(byId(attackerId), a, byId(targetId)) ? '<button class="btn btn-ghost mt-3" style="margin-left:8px;" onclick="dmGrabInstead(' + attackerId + ',' + targetId + ',' + actionIdx + ',' + roll + ')">Grab instead</button>' : '');
   var inp = document.getElementById('dm-dmg-input');
   inp.focus(); inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') dmDamageApply(attackerId, targetId, actionIdx, roll); });
   if (auto) dmDamageAuto(dice.replace(/[^\dd+\- ]/gi, ''));
@@ -2652,6 +2656,8 @@ function processCastSpell(req) {
 
   if (spell.go && req.center) { var bad = spell.spot ? cantSpot(caster, spell, req.center) : cantLand(caster, spell, req.center); if (bad) { rejectPlayer(caster, bad); return; } }
 
+  var dear = combatActive && !req.dm && !spell.aoeFt && (spell.kind === 'attack' || spell.kind === 'save') && combatants.find(function(x) { return charmedBy(caster, x) && (x.id === req.targetId || (req.targetIds || []).indexOf(x.id) >= 0); });
+  if (dear) { rejectPlayer(caster, 'You\'re charmed, and ' + dear.name + ' is the last one you\'d hurt'); return; }
   // An enemy mage may have something to say about it
   if (!req.dm && !req.waited && !kept && !more && !breath && !spell.itemId) { var again = function(by) { req.waited = true; req.countered = by; processCastSpell(req); }; if (mayBeCountered(caster, spell.name, slotLevel, again, again)) return; }
 
@@ -2774,7 +2780,7 @@ function processCastSpell(req) {
       else if (hit) {
         var amt = roll === 20 && !typed ? baseDamage + rollDiceExpr(dice.replace(/[+-]\s*\d+$/, '')).total : baseDamage;
         var def = applyDamageWithDefenses(t, amt, spell.damageType, pc);
-        var ddSA = applyHpDamage(t, def.taken, { crit: roll === 20, attack: true });
+        var ddSA = applyHpDamage(t, def.taken, { crit: roll === 20, attack: true, by: caster });
         entry.taken = def.taken;
         entry.defNotes = def.notes.concat(ddSA.notes);
         var extra = { crit: roll === 20, notes: [], sum: [def.taken + (spell.damageType ? ' ' + low(spell.damageType) : '')] }; if (!spell.sure) applyRiderDamage(t, rolledRiders(ridersFor(caster, t, { spell: true, damageType: spell.damageType }, extra.crit), req.riders), extra); entry.defNotes = entry.defNotes.concat(extra.notes); // Hex
@@ -2839,7 +2845,7 @@ function processCastSpell(req) {
         var amt2 = part(sp.baseDamage); if (low(spell.name) === 'harm') amt2 = Math.min(amt2, Math.max(0, t.hp - 1)); // it never kills
         var def2 = applyDamageWithDefenses(t, amt2, spell.damageType, pc), first = def2.taken;
         if (mix) { var more2 = applyDamageWithDefenses(t, part(mix.amount), mix.type, pc); learnDefense(t, mix.type, more2.notes); def2.taken += more2.taken; def2.notes = def2.notes.concat(more2.notes); if (more2.taken) entry.mixed = true; }
-        var dd2 = applyHpDamage(t, def2.taken, {});
+        var dd2 = applyHpDamage(t, def2.taken, { by: caster });
         entry.taken = def2.taken;
         if (slip) dd2.notes.push(slip); entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
         learnDefense(t, spell.damageType, def2.notes);

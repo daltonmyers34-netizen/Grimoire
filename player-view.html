@@ -430,10 +430,11 @@ const withCond = c => state(c) + ((c.conditions || []).length ? ', ' + esc(c.con
 const inCover = (a, c, from, at, range, spell) => { const d = latestData, k = !d.noCover && !knack(a, spell ? 'farSpell' : 'clear') && from && at && (range || 5) > 5 && coverFrom(d.mapState, from, at, a, c, d.combatants); return k ? k.why : ''; };
 const aimedAt = (me, t, a) => { const d = latestData, why = me && inCover(me, t, whereIs(d, me), whereIs(d, t), a.thrown || a.range, a.spell); return why ? ', ' + esc(why) + '. That makes it harder to hit' : ''; };
 const blocked = (a, c, from, at) => wallIn(from, at) ? 'behind a wall' : a ? bellyBetween(a, c, latestData.combatants) : ''; // why they can't be reached, or ''
+const charmer = c => c && (c.conditions || []).includes('Charmed') && ((c.condMeta || {}).Charmed || {}).by ? String(c.condMeta.Charmed.by) : ''; // nobody hurts the one who charmed them
 function chooseTarget(o) { // title, sub, who[], from, range (most: how far at a pinch), shot ('spell' or true), then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
-  const rows = o.who.map(c => {
-    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > (o.most || o.range), cov = o.shot && c.type !== 'ally' ? inCover(o.from, c, from, at, o.range, o.shot === 'spell') : '';
+  const dear = o.shot || /attack|save/.test(o.harm || '') ? charmer(o.from) : '', rows = o.who.map(c => {
+    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = dear && dear === String(c.id) && ft !== null ? 'you\'re charmed' : ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > (o.most || o.range), cov = o.shot && c.type !== 'ally' ? inCover(o.from, c, from, at, o.range, o.shot === 'spell') : '';
     return { far, ft: ft || 0, foe: c.type === 'neutral' ? 0.5 : c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft' + (o.most && ft > o.range ? ',<br>a long shot' : '') + (cov ? ',<br>' + esc(cov) : ''), far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
@@ -727,7 +728,7 @@ window._pvFeature = toggleFeature;
 
 // ── Powers that run out: Rage, Ki, Lay on Hands, Hit Dice ────
 const limits = pc => ((pc && pc.sheet) || {}).powers || [];
-const backWhen = p => p.per === 'short' ? 'Back after any rest' : p.per === 'half' ? 'Half come back after a long rest' : 'Back after a long rest';
+const backWhen = p => p.max === 99 ? 'As often as you like' : p.per === 'short' ? 'Back after any rest' : p.per === 'half' ? 'Half come back after a long rest' : 'Back after a long rest';
 function secondWind() {
   const pc = myPC(latestData), me = myCombatant(latestData), lv = parseInt(pc.level) || 1; if (!me) return;
   amountSheet({ title: 'Second Wind', sub: 'Roll <b>1d10</b> and type it. Your level (+' + lv + ') is added for you.', go: 'Heal', auto: inp => { inp.value = rollDice('1d10'); }, send: roll => { closeOverlay(); ask('toggleFeature', { combatantId: me.id, feature: 'Second Wind', roll }); } });
@@ -867,7 +868,7 @@ function aimSpell(s, slot, target) {
   // Bless goes on friends and Hex on a foe, so those spells offer everyone, friends first
   const who = s.foe ? foesOf(d, me).filter(c => c.type !== 'ally') : s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me);
   if (crowd > 1) { chooseMany({ title: esc(s.name), sub: s.aoeFt ? 'Who does it catch?' : 'Pick up to ' + reach + '.', who, from: me, range: s.aoeFt ? undefined : s.range || 60, max: crowd, picked: target, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id) }, null, ts.length) }); return; }
-  chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, shot: s.kind === 'attack' && !s.sure && 'spell', then: t => finishCast(s, slot, { targetId: t.id }, t) });
+  chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, shot: s.kind === 'attack' && !s.sure && 'spell', harm: s.kind, then: t => finishCast(s, slot, { targetId: t.id }, t) });
 }
 window._pvCancelCast = () => { pendingCast = null; pvCastHover = null; closeOverlay(); if (latestData) renderRoot(latestData); };
 // A wall lies across the way to where they tapped. They can turn it and make it shorter or longer
@@ -1188,7 +1189,7 @@ const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
 function showSavePrompt(ps, who) {
   const blink = ps.kind === 'blink';
   rollSheet({ title: forWho(who) + (ps.again ? 'Not enough. Roll again?' : blink ? 'Blink' : (ABILITY[low(ps.ability)] || ps.ability) + ' save'), sub: ps.again ? 'You got ' + ps.again.had + ' and need ' + ps.dc + '. Indomitable gives you one more try, and then that\'s the one that counts.' : blink ? 'On 11 or more you\'re gone until your next turn.' : (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ', or you start turning to stone' : ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.' + (ps.behind ? ' You\'re ' + esc(ps.behind) + ', and that helps.' : ''),
-    bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total),
+    bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total + (blink || !ps.dc ? '' : total >= ps.dc ? '. You made it' : ps.condition ? '. You\'re ' + low(ps.condition) : '. Not enough')),
     other: ps.again ? { name: 'Leave it', says: 'Leave it and you keep Indomitable for later.', run: () => answer('saveRoll', it => ({ saveId: it.id, keep: true })) } : ps.away && { name: 'Look away', says: 'Look away and you don\'t have to roll. Until your next turn it\'s harder to hit it, and easier for it to hit you.', run: () => answer('saveRoll', it => ({ saveId: it.id, away: true }), 'You look away') } });
 }
 // Someone walks away from you: hit them on the way out, or let them go
@@ -1281,7 +1282,7 @@ function showActionResult(r) {
   if (spell) {
     html = '<div class="dim">' + esc(by) + casts + '</div><div class="verdict">' + esc(name) + '</div>' + extra((r.targets || []).map(t => {
       const dmg = t.taken !== undefined ? ', ' + t.taken + ' damage' : '';
-      return '<b class="' + sideOf(t) + '">' + esc(t.name) + '</b> ' + (t.healed !== undefined ? 'gets ' + t.healed + ' HP back' : t.save ? (t.save.saved ? 'saves' : 'fails the save') + dmg : t.hit !== undefined ? (t.hit ? 'is hit' + dmg : 'gets missed') : t.buffed ? 'is ' + esc(low(t.buffed)) : 'is the target') + (t.defNotes && t.defNotes.length ? ' (' + esc(low(t.defNotes.join(', '))) + ')' : '');
+      return '<b class="' + sideOf(t) + '">' + esc(t.name) + '</b> ' + (t.healed !== undefined ? 'gets ' + t.healed + ' HP back' : t.save ? (t.save.saved ? 'saves' : 'fails the save') + dmg + (t.buffed ? ', and is ' + esc(low(t.buffed)) : '') : t.hit !== undefined ? (t.hit ? 'is hit' + dmg + (t.buffed ? ', and is ' + esc(low(t.buffed)) : '') : 'gets missed') : t.buffed ? 'is ' + esc(low(t.buffed)) : 'is the target') + (t.defNotes && t.defNotes.length ? ' (' + esc(low(t.defNotes.join(', '))) + ')' : '');
     }).concat((r.notes || []).map(esc))) + ((r.targets || []).length || (r.notes || []).length || !r.aoeFt || r.shape === 'wall' || r.shape === 'ring' || r.buff ? '' : '<p class="sub">It hits nobody.</p>');
   } else if (r.kind === 'heal') {
     html = '<div class="dim">' + esc(name) + '</div><div class="sum"><span class="big">+' + r.amount + '</span></div><div class="verdict"><small>' + esc(r.target) + ' feels better</small></div>' + extra((r.notes || []).map(esc));

@@ -48,7 +48,7 @@ var legMoment = null;
 function legendaryStrip() {
   var up = combatants[currentTurn], m = legMoment; if (!combatActive || !up || !m || m.turn !== round + ':' + up.id) return '';
   var tu = up.turnUsed || {}; if (tu.actions || tu.bonus || tu.movedFt || tu.attacksMade) return '';
-  var who = combatants.filter(function(c) { return c.type === 'enemy' && c.id !== m.id && c !== up && c.hp > 0 && !c.hidden && !lurks(c) && c.legendary && c.legendary.max > (c.legendary.used || 0) && (c.actions || []).some(function(a) { return a.cost === 'legendary'; }) && combatantCanAct(c).ok; });
+  var who = combatants.filter(function(c) { return c.type === 'enemy' && c.id !== m.id && c !== up && c.hp > 0 && !c.hidden && !lurks(c) && c.legendary && !tookLegendary(c) && c.legendary.max > (c.legendary.used || 0) && (c.actions || []).some(function(a) { return a.cost === 'legendary'; }) && combatantCanAct(c).ok; });
   return who.map(function(c) { var n = c.legendary.max - (c.legendary.used || 0); return '<li class="leg-ask"><span class="grow">Before that, <b class="foe">' + esc(c.name) + '</b> may act: ' + n + ' legendary ' + (n === 1 ? 'action' : 'actions') + ' left</span><button class="btn btn-ghost btn-sm" onclick="dmOpenActMenu(' + c.id + ')">Use one</button><button class="btn btn-ghost btn-sm" onclick="legMoment=null;renderCombatants()">No</button></li>'; }).join('');
 }
 

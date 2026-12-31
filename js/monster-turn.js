@@ -133,7 +133,7 @@ function actRow(c, a, i) {
 // The nearest few on the other side this can hit from here
 function inReach(c, a) {
   var tok = mapState.tokens || {}, from = tok[c.id], reach = a.thrown || parseInt(a.range) || 5; if (!from) return [];
-  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id] && (!a.only || a.only === t.id); }).map(function(t) { return { t: t, ft: gapFt(from, tok[t.id]) }; })
+  return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id] && (!a.only || a.only === t.id) && !whyNotThem(c, a, t); }).map(function(t) { return { t: t, ft: gapFt(from, tok[t.id]) }; })
     .filter(function(x) { return x.ft <= reach && !wallIn(from, tok[x.t.id]) && !bellyBetween(c, x.t, combatants); }).sort(function(x, y) { return x.ft - y.ft; }).slice(0, 4).map(function(x) { return x.t; });
 }
 function dmOpenActMenu(combatantId) {
@@ -151,6 +151,7 @@ function dmOpenActMenu(combatantId) {
   }
   var rows = function(test) { return all.map(function(a, i) { return test(a) ? actRow(c, a, i) : ''; }).join(''); };
   var leg = c.legendary && all.some(function(a) { return a.cost === 'legendary'; }) ? '<div class="act-head">Legendary actions, ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' of ' + c.legendary.max + ' left</div>' + rows(function(a) { return a.cost === 'legendary'; }) : '';
+  var waits = !!leg && combatActive && !mine; // somebody else's turn: only the legendary ones count now
   var levels = spells.map(function(a) { return a.level; }).filter(function(l, i, z) { return z.indexOf(l) === i; }).sort(), cast = s && s.cast;
   var book = !spells.length ? '' : '<details class="act-spells"' + (own.length < 3 ? ' open' : '') + '><summary>Spells, save DC ' + cast.dc + ', ' + signed(cast.hit) + ' to hit</summary>' + levels.map(function(l) {
     return '<div class="act-head">' + (l ? 'Level ' + l + (cast.slots && cast.slots[l] ? ', ' + slotsLeft(c, l) + ' of ' + cast.slots[l] + ' slots left' : '') : 'Any time') + '</div>' + rows(function(a) { return a.spell && a.level === l && (a.kind !== 'other' || a.applyCondition); }) +
@@ -160,13 +161,13 @@ function dmOpenActMenu(combatantId) {
   popup('dm-act-modal', 540, 2600, '<div class="fold-row" style="align-items:center;margin-bottom:10px;"><h3 class="grow" style="margin:0;">' + esc(c.name) + '</h3>' +
     (pc ? '' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'dm-act-modal\');dmEditActions(' + combatantId + ')">Edit</button>') + '</div>' +
     (combatActive && theirTurn(c) ? turnChips(c, true) + '<div class="note" style="margin:-4px 0 10px;">Tap one of these to mark it used, or to give it back.</div>' : '') + (info.length || s && s.multiText && mine ? '<div class="note" style="margin-bottom:10px;">' + esc(info.concat(s && s.multiText && mine ? s.multiText : []).join('. ')) + '</div>' : '') +
-    '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary' && !(eyes && / Ray$/.test(a.name)); }) + (eyes ? '<details class="act-spells"><summary>One ray by hand</summary>' + rows(function(a) { return / Ray$/.test(a.name) && a.cost !== 'legendary'; }) + '</details>' : '') + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') + natureNotes(c) +
+    '<div id="dm-tactics-box"></div>' + (waits ? leg + rows(function(a) { return !a.spell && a.cost === 'reaction'; }) + '<details class="act-spells"><summary>What it does on its own turn</summary>' : '') + rows(function(a) { return !a.spell && a.cost !== 'legendary' && !(waits && a.cost === 'reaction') && !(eyes && / Ray$/.test(a.name)); }) + (eyes ? '<details class="act-spells"><summary>One ray by hand</summary>' + rows(function(a) { return / Ray$/.test(a.name) && a.cost !== 'legendary'; }) + '</details>' : '') + book + (pc ? heroSpellRows(c, pc) : '') + (waits ? '</details>' : leg) + natureNotes(c) +
     (combatActive ? '<div class="chips mt-3">' + sleepersBy(c).map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmWake(' + combatantId + ',' + t.id + ')">Wake ' + esc(t.name) + '</button>'; }).join('') + ((c.conditions || []).indexOf('Grappled') >= 0 ? '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'escape\')">Break free</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'grapple\')">Grab</button><button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'shove\')">Shove</button>' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
       : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].concat(natural(c, 'Reckless') ? [['Reckless', 'Advantage on its attacks this turn, and on attacks against it']] : []).map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
     '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" id="suggest-btn" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
     (combatActive ? '<button class="btn btn-ghost" onclick="dmGrantAction(' + combatantId + ')">One more action</button><button class="btn btn-ghost" onclick="dmResetEconomy(' + combatantId + ')">Start turn over</button>' : '') +
     '<span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'dm-act-modal\')">Close</button></div>');
-  if (c.type === 'enemy' && combatActive && combatants[currentTurn] === c && !dmSuggestTactics(combatantId, true)) document.getElementById('dm-tactics-box').innerHTML = '';
+  if (c.type === 'enemy' && combatActive && (mine || waits && !tookLegendary(c) && c.legendary.max > (c.legendary.used || 0)) && !dmSuggestTactics(combatantId, true)) document.getElementById('dm-tactics-box').innerHTML = '';
 }
 function dmRunAction(id, i, targetId) {
   var a = (window.__dmActActions || [])[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
@@ -279,10 +280,13 @@ function dmFireArea() {
   if (!who.length && !stays) { showToast('Tick who gets caught in it', 'info'); return; }
   var amount = !a.dice ? 0 : box && box.value !== '' ? Math.max(0, parseInt(box.value, 10) || 0) : rollDiceExpr(a.dice).total;
   if (foeCastWaits(c, a, dmFireArea)) return;
-  snapshotBeforeAction(c.name + "'s " + a.name);
-  if (payFor(c, a, 'dm') === false) return;
-  shut('dm-act-modal');
-  letLoose(c, a, who, amount, A.at);
+  var loose = combatActive ? who.map(function(t) { return whyNotThem(c, a, t); }).filter(Boolean).slice(0, 1) : [];
+  askFair(c, loose, function() {
+    snapshotBeforeAction(c.name + "'s " + a.name);
+    if (payFor(c, a, 'dm') === false) return;
+    shut('dm-act-modal');
+    letLoose(c, a, who, amount, A.at);
+  });
 }
 // Paid for and aimed: what it looks like, then the saves
 function letLoose(c, a, who, amount, at) {
@@ -427,20 +431,24 @@ function dmSuggestTactics(combatantId, quiet) {
     }
     var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgDiceExpr(a.dice) || 8) * (melee ? mult : 1);
     foes.forEach(function(t) {
-      if (a.only && a.only !== t.id || !a.dice && hasCond(t, a.applyCondition)) return;
+      if (whyNotThem(c, a, t) || a.only && a.only !== t.id || !a.dice && hasCond(t, a.applyCondition)) return;
       var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);
-      var go = near || a.spell ? null : walkUp(c, t, a);
+      var go = near || a.spell || combatActive && !theirTurn(c) ? null : walkUp(c, t, a);
       var bonus = a.forcesSave ? saveBonusFor(t, a.saveAbility || 'dex', c) : 0, odds = Math.max(0.05, Math.min(0.95, a.auto ? 0.95 : a.forcesSave ? ((a.saveDC || 13) - 1 - bonus) / 20 : (21 - (acNow(t) || 13) + (a.bonus || 0)) / 20)); // how likely it is to work on them
       var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + ((t.hp <= exp ? 40 : 0) + (a.dice ? exp : 0) + (a.applyCondition && !hasCond(t, a.applyCondition) && !shrugsOff(t, a.applyCondition, c) ? 14 : 0)) * odds * 1.6 + (ctx.net || 0) * 4;
       if (best && s <= best.score) return;
       var low1 = foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).sort(function(x, y) { return x.hp - y.hp; })[0];
-      best = { score: s, i: i, a: a, t: t, go: go, far: !near && !go, why: [go ? (go.charge ? (go.charge.leap ? 'pounces from ' : 'charges ') + go.ft + ' ft' + (go.charge.leap ? ' away' : '') + (go.charge.dice ? ' for ' + go.charge.dice + ' more' : '') + (go.charge.save ? ', and they save or fall' : '') : 'walks ' + go.ft + ' ft to get there') + (go.free.length ? '. ' + sayNames(go.free.map(function(f) { return f.name; })) + (go.free.length > 1 ? ' get' : ' gets') + ' a free swing at it' : '') : near ? (low1 === t && foes.length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp && odds >= 0.4 ? 'could drop them' : '', a.forcesSave && odds >= 0.6 ? 'they\'ll probably fail the save' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
+      best = { score: s, i: i, a: a, t: t, go: go, far: !near && !go, why: [go ? (go.charge ? (go.charge.leap ? 'pounces from ' : 'charges ') + go.ft + ' ft' + (go.charge.leap ? ' away' : '') + (go.charge.dice ? ' for ' + go.charge.dice + ' more' : '') + (go.charge.save ? ', and they save or fall' : '') : 'walks ' + go.ft + ' ft to get there') + (go.free.length ? '. ' + sayNames(go.free.map(function(f) { return f.name; })) + (go.free.length > 1 ? ' get' : ' gets') + ' a free swing at it' : '') : near ? (low1 === t && foes.filter(function(f) { var fd = dist(f); return fd === null || fd <= (a.range || 5); }).length > 1 ? 'the weakest one in reach' : 'in reach') : 'too far for now, so move first', t.hp <= exp && odds >= 0.4 ? 'could drop them' : '', a.forcesSave && odds >= 0.6 ? 'they\'ll probably fail the save' : '', ctx.net > 0 ? 'with advantage' : ctx.net < 0 ? 'at a disadvantage, still the best shot' : ''].filter(Boolean) };
     });
   });
   if (!best) acts.forEach(function(a, i) {
     var hurt = a.kind === 'heal' && !spentWhy(c, a) && combatants.filter(function(t) { return t.type === c.type && t.hp > 0 && t.hp < t.maxHp * 0.5; }).sort(function(x, y) { return x.hp / x.maxHp - y.hp / y.maxHp; })[0];
     if (hurt && !best) best = { i: i, a: a, t: hurt, why: ['badly hurt, ' + hurt.hp + ' of ' + hurt.maxHp + ' HP'] };
   });
+  if ((!best || best.far) && combatActive && !theirTurn(c)) { // nobody in reach of a legendary action: some can walk with one
+    var step = acts.findIndex(function(a) { return a.name === 'Move' && a.cost === 'legendary' && !spentWhy(c, a) && !tookLegendary(c); });
+    best = null; if (step >= 0 && foes.length) { box.innerHTML = '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>Move</b><small>Nobody is in reach. It can come closer, or get away</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',' + step + ')">Do it</button></div>'; if (quiet) document.getElementById('suggest-btn').hidden = true; return true; }
+  }
   if (best && best.far && pos) { // nobody it can get to this turn: close in, or run
     var nearer = walkNearer(c, foes), dash = !nearer && theirTurn(c) && actionAvailable(c, 'action') && feetLeft(c) < 5 && dashFactor(c) < 2;
     if (nearer || dash) { box.innerHTML = '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>' + (nearer ? 'Walk ' + nearer.ft + ' ft closer' : 'Dash') + '</b><small>Nobody is in reach this turn</small></div><button class="btn btn-gold btn-sm" onclick="' + (nearer ? 'dmGoAndDo(' + [combatantId, 0, 0, nearer.x, nearer.y, nearer.ft].join() + ')' : 'dmMonsterAction(' + combatantId + ',\'Dash\')') + '">Do it</button></div>'; if (quiet) document.getElementById('suggest-btn').hidden = true; return true; }

@@ -33,6 +33,7 @@ function refreshStrictBtn() {
 }
 
 // Their turn, or the turn of whoever they obey
+function tookLegendary(c) { return !!c.legendary && !!c.legendary.at && c.legendary.at === turnStamp() && c.legendary.used > 0; } // one after each turn, no more
 function theirTurn(c) { var up = combatants[currentTurn]; return !!up && (up === c || !!c.owner && up.name === c.owner); }
 
 // ── What its multiattack is made of ──────────────────────────
@@ -69,7 +70,7 @@ function brokenRules(c, a) {
   if (!combatActive || !up) return out;
   if (!can.ok) out.push(c.name + ' is ' + low(can.reason) + ' and can\'t act.');
   if (letsGo(c) && cost === 'action') return out;
-  if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); return out; }
+  if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); else if (tookLegendary(c)) out.push(c.name + ' took a legendary action just now. The next can come after ' + up.name + '\'s turn.'); return out; }
   if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
   if (!theirTurn(c)) { out.push('It\'s ' + up.name + '\'s turn, not ' + c.name + '\'s.'); return out; }
   if (fx(c, 'order') && cost !== 'reaction') out.push(c.name + ' was told to ' + low(ORDERS[fx(c, 'order').effects.order].name) + ' and has to do just that.');
@@ -141,8 +142,8 @@ function dragReach(id, from) { var c = byId(id); if (c && combatActive && slipNo
 function fairDrag(c, from, to, go, back) {
   if (!combatActive || !combatants[currentTurn] || c.hp <= 0 || c.willBlink) return go();
   if (slipNow(c)) { if (walkFrom(mapState, from, slipNow(c), whoWalks(c), combatants)[to.x + ',' + to.y] !== undefined) { c.slip.used = true; return go(); } }
-  var mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
-  var broken = !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft' + (slowOnWay(mapState, from, to, whoWalks(c), combatants) ? ' with the slow ground' : '') + ' and ' + c.name + ' has ' + left + ' ft left.'] : [];
+  var slip = slipNow(c), mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
+  var broken = slip ? ['That\'s further than the ' + slip + ' ft ' + c.name + ' may go now.'] : !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft' + (slowOnWay(mapState, from, to, whoWalks(c), combatants) ? ' with the slow ground' : '') + ' and ' + c.name + ' has ' + left + ' ft left.'] : [];
   askFair(c, broken, function() {
     if (mine && !(combatants[currentTurn] === c || c.owner)) c.early = { r: round, ft: earlyFeet(c) + ft }; else if (mine) { var tu = ensureTurnUsed(c); tu.movedFt = (tu.movedFt || 0) + ft; }
     renderCombatants(); go();

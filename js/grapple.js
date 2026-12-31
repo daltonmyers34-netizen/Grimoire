@@ -141,3 +141,26 @@ function dmWrestleRoll(id, on, what) {
     payWrestle(c, what, 'dm'); contest(c, t, what, (parseInt(r.r, 10) || 1) + checkBonusFor(c, key));
   });
 }
+
+// ── Attacks that need a good grip first ──────────────────────
+// A vampire's bite, a succubus' kiss: only on somebody it holds, or who can't or won't fight it off. By creature and action
+var NEEDS_GRIP = [
+  [/^Vampire( Spawn)?$/, /^Bite$/, 'held charmed weak', 'only bites somebody it holds, somebody restrained or helpless, or somebody it has charmed'],
+  [/^(Succubus|Incubus)$/, /^Draining Kiss$/, 'charmed', 'can only kiss somebody who\'s charmed or lets it happen'],
+  [/^Chuul$/, /^Tentacles$/, 'held', 'only does this to somebody in its pincers'], [/^Otyugh$/, /^Tentacle Slam$/, 'held', 'only slams people it holds'],
+  [/^Kraken$/, /^Fling$/, 'held', 'only throws people it holds'], [/^Shambling Mound$/, /^Engulf$/, 'held', 'only swallows up somebody it holds'],
+  [/^Mind Flayer/, /^Extract Brain$/, 'both', 'needs somebody it holds who can\'t fight back']
+];
+// '' when it can, or why it can't
+function whyNotThem(c, a, t) {
+  if (a.kind !== 'heal' && charmedBy(c, t)) return c.name + ' is charmed and won\'t hurt ' + t.name + '.';
+  if (!c || !t || c.type === t.type || shapeOf(c)) return ''; var who = statsName(c) || baseCreatureName(c.name), rule = NEEDS_GRIP.find(function(r) { return r[0].test(who) && r[1].test(a.name); }); if (!rule) return '';
+  var held = !!gripOn(t) && String(gripOn(t).by) === String(c.id), weak = hasCond(t, 'Restrained') || !combatantCanAct(t).ok, w = rule[2];
+  return (w === 'both' ? held && !combatantCanAct(t).ok : held && /held/.test(w) || hasCond(t, 'Charmed') && /charmed/.test(w) || weak && /weak/.test(w)) ? '' : c.name + ' ' + rule[3] + '.';
+}
+// "Instead of dealing damage, it can grapple the target": what's the number to break free, or 0
+function grabDC(c, a, t) { return a.kind === 'attack' && /nstead of dealing damage[^.]*grapple/.test(actText(c, a)) && !hasCond(t, 'Grappled') ? escapeDC(c, a) : 0; }
+function dmGrabInstead(id, tid, i, roll) {
+  var a = (window.__dmActActions || [])[i]; if (!a) return; shut('dm-hit-modal');
+  resolveCombatAction(id, tid, Object.assign({}, a, { noDamage: true, applyCondition: 'Grappled' }), { roll: roll, source: 'dm', damageRoll: 0 }); dmNextAttack(id);
+}
