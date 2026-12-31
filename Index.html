@@ -63,7 +63,6 @@
       <button class="item" id="strict-combat-btn" onclick="toggleStrictCombat()"></button>
       <button class="item" onclick="openAoEModal()">Damage or heal several</button>
       <button class="item" id="turn-timer-btn" onclick="toggleTurnTimer()">Time each turn</button>
-      <button class="item" onclick="calcEncounterDifficulty()">How hard is this fight?</button>
       <hr>
       <button class="item" onclick="shortRest()">Short rest</button>
       <button class="item" onclick="longRest()">Long rest</button>
@@ -161,7 +160,7 @@
 
   <div class="side-body" id="side-order"><ul class="combatant-list" id="combatant-list"></ul></div>
 
-  <div class="side-body" id="side-add" hidden>
+  <div class="side-body" id="side-add" hidden oninput="renderOdds()">
     <button class="btn btn-gold" id="add-party-btn" style="width:100%;" onclick="addPartyToInitiative()">Add the party</button>
     <h3>Add a creature</h3>
     <div class="field-group autocomplete-wrap" style="margin-bottom:8px;">
@@ -179,6 +178,7 @@
       <div class="field-group"><label for="new-count">How many</label><input id="new-count" type="number" min="1" max="12" value="1"></div>
       <button class="btn btn-gold" onclick="addCombatant()">Add</button>
     </div>
+    <p class="note" id="fight-odds" style="margin:10px 0 0;" aria-live="polite"></p>
     <h3>Fights you saved</h3>
     <div id="preset-grid" style="display:grid;gap:8px;"></div>
     <div id="saved-encounters-grid" style="display:grid;gap:8px;margin-top:8px;"></div>

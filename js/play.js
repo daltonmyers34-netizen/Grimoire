@@ -16,7 +16,7 @@ function playSide(name) {
     // Once everyone is in, the same button is only for rolling again
     var b = document.getElementById('add-party-btn'), all = party.length && party.every(function(p) { return combatants.some(function(c) { return c.pcId === p.id || c.name === p.name; }); });
     b.className = 'btn ' + (all ? 'btn-ghost' : 'btn-gold'); b.textContent = all ? 'Roll initiative again' : 'Add the party';
-    renderPresets(); document.getElementById('new-name').focus(); }
+    renderPresets(); renderOdds(); document.getElementById('new-name').focus(); }
 }
 function lootWaiting() {
   return battlefieldLoot.reduce(function(n, e) {
@@ -333,7 +333,7 @@ function cvGiveGold(lootId) {
     cvCheckEnemyDrops();
     checkBossPhases();
     if (typeof watchStory === 'function') watchStory();
-    cvUpdateHeader();
+    cvUpdateHeader(); renderOdds();
     var a = document.activeElement;
     if (sideShown === 'loot' && !(a && a.tagName === 'INPUT' && a.closest('#cv-slot-loot'))) renderCvLoot();
   };

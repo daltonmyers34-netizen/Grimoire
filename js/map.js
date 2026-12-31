@@ -32,11 +32,11 @@ var mapSelectedAoE = { r: 4, color: '255,120,30' }; // radius in cells (20ft fir
 
 var MAP_GROUNDS = {
   stone: 'Stone',
-  grass: 'Grass Field',
-  wood: 'Wood Floor',
+  grass: 'Grass',
+  wood: 'Wood floor',
   cave: 'Cave',
-  sand: 'Sand / Desert',
-  water: 'Water / Coast',
+  sand: 'Sand',
+  water: 'Water',
   snow: 'Snow'
 };
 

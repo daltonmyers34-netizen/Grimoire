@@ -113,6 +113,7 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 - Starting a fight clears away the last one's bodies. On open ground the two sides start about 40 ft apart. `combatLog` (last 60) is saved.
 - `pc.acAuto`: AC follows Dexterity and the armor worn. Without it (older characters) `pc.ac` is what the DM typed. Always read `effectiveAC(pc)`.
 - A hero's concentration check goes to their phone (`promptSave` with `kind: 'focus'`), and ends by itself at 0 HP or when they can't act.
+- How hard a fight is: `fightRank(foes)` (0 to 4, `FIGHT_SAYS`), shown live under the Add form by `renderOdds`.
 - `payFor(attacker, action, source)` is the one place an action is paid for (action, swing, legendary, charge, slot). `sufferCondition(c, cond, {ability, dc, duration, link})` is the one way to put a condition on someone: immunity, repeat saves, rounds, and ending with the caster's concentration all follow from it. Blast shapes: `markBlast`, gone next turn or when concentration ends.
 - `FEATURE_TOGGLES` (Rage/Reckless/Dodge/Action Surge/Second Wind/Disengage) — stances add a condition; costs go through `actionAvailable`/`spendActionFor` (never set `turnUsed` flags directly).
 - Phone turn buttons: `pvTurnOptions(d, 'action'|'bonus'|'move')` in player-view.html lists what is possible now and why the rest isn't. Dash is a real action (`turnUsed.dashed` count, `dashFactor(c)`); rogues get Dash/Disengage/Hide as a bonus (`featureCost`, `req.asBonus`); bonus-action spells cost the bonus (`spellCost`).

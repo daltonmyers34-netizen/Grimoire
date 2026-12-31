@@ -21,7 +21,7 @@ function monsterAutocomplete(val) {
 
 function selectMonster(m) {
   document.getElementById('new-name').value = m.name;
-  document.getElementById('new-hp').value = m.hp;
+  document.getElementById('new-hp').value = m.hp; setTimeout(renderOdds);
   document.getElementById('new-ac').value = m.ac;
   document.getElementById('new-init').value = Math.floor(Math.random()*20)+1+(m.init||0);
   document.getElementById('new-type').value = 'enemy';

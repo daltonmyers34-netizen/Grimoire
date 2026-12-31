@@ -917,40 +917,29 @@ function renderCombatLog() {
 
 // openEncounterModal and closeEncounterModal defined in ai.js
 
-// ─── Encounter Difficulty Calculator ──────────────────────────
-function calcEncounterDifficulty() {
-  var THRESHOLDS = {1:[25,50,75,100],2:[50,100,150,200],3:[75,150,225,400],4:[125,250,375,500],5:[250,500,750,1100],6:[300,600,900,1400],7:[350,750,1100,1700],8:[450,900,1400,2100],9:[550,1100,1600,2400],10:[600,1200,1900,2800],11:[800,1600,2400,3600],12:[1000,2000,3000,4500],13:[1100,2200,3400,5100],14:[1250,2500,3800,5700],15:[1400,2800,4300,6400],16:[1600,3200,4800,7200],17:[2000,3900,5900,8800],18:[2100,4200,6300,9500],19:[2400,4900,7300,10900],20:[2800,5700,8500,12700]};
-  var CR_XP = {0:10,'1/8':25,'1/4':50,'1/2':100,1:200,2:450,3:700,4:1100,5:1800,6:2300,7:2900,8:3900,9:5000,10:5900,11:7200,12:8400,13:10000,14:11500,15:13000,16:15000,17:18000,18:20000,19:22000,20:25000,21:33000,22:41000,23:50000,24:62000,25:75000,26:90000,27:105000,28:120000,29:135000,30:155000};
-  var MULT = [1,1,1.5,2,2,2,2.5,2.5,3,3,4,4,5,5];
-
-  var partyLevels = party.map(function(pc) { return pc.level || 1; });
-  if (!partyLevels.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
-
-  var enemies = combatants.filter(function(c) { return c.type === 'enemy'; });
-  if (!enemies.length) { showToast('Add some enemies first', 'info'); return; }
-
-  var calcTotalXP = 0;
-  enemies.forEach(function(e) {
-    var known = (MONSTER_DB).find(function(m) { return m.name.toLowerCase() === baseCreatureName(e.name).toLowerCase(); });
-    if (known) {
-      calcTotalXP += CR_XP[known.cr] || 0;
-    } else {
-      var estCR = e.maxHp <= 6 ? 0 : e.maxHp <= 14 ? '1/8' : e.maxHp <= 28 ? '1/4' : e.maxHp <= 56 ? '1/2' : e.maxHp <= 84 ? 1 : e.maxHp <= 114 ? 2 : e.maxHp <= 149 ? 3 : e.maxHp <= 189 ? 4 : e.maxHp <= 224 ? 5 : Math.ceil((e.maxHp - 200) / 60) + 5;
-      calcTotalXP += CR_XP[estCR] || (e.maxHp * 10);
-    }
-  });
-
-  var mIdx = Math.min(enemies.length, MULT.length - 1);
-  var adjusted = Math.round(calcTotalXP * MULT[mIdx]);
-
-  var thresholds = [0, 0, 0, 0];
-  partyLevels.forEach(function(lvl) {
-    var t = THRESHOLDS[Math.min(lvl, 20)];
-    thresholds.forEach(function(v, i) { thresholds[i] += t[i]; });
-  });
-
-  var diff = adjusted < thresholds[0] ? 'Trivial' : adjusted < thresholds[1] ? 'Easy' : adjusted < thresholds[2] ? 'Medium' : adjusted < thresholds[3] ? 'Hard' : 'Deadly';
-  showToast(diff + ' for ' + partyLevels.length + (partyLevels.length === 1 ? ' hero: ' : ' heroes: ') + adjusted.toLocaleString() + ' XP once the number of enemies is counted. Deadly starts at ' + thresholds[3].toLocaleString() + '.', 'info');
+// ─── How hard is this fight ──────────────────────────────────
+// XP per hero and level where a fight stops being trivial: easy, fair, hard, deadly
+var FIGHT_XP = {1:[25,50,75,100],2:[50,100,150,200],3:[75,150,225,400],4:[125,250,375,500],5:[250,500,750,1100],6:[300,600,900,1400],7:[350,750,1100,1700],8:[450,900,1400,2100],9:[550,1100,1600,2400],10:[600,1200,1900,2800],11:[800,1600,2400,3600],12:[1000,2000,3000,4500],13:[1100,2200,3400,5100],14:[1250,2500,3800,5700],15:[1400,2800,4300,6400],16:[1600,3200,4800,7200],17:[2000,3900,5900,8800],18:[2100,4200,6300,9500],19:[2400,4900,7300,10900],20:[2800,5700,8500,12700]};
+var FIGHT_SAYS = [['no trouble', 'They won\'t notice it.'], ['easy', 'They should win without much harm.'], ['fair', 'It costs them some HP and spells.'], ['hard', 'Somebody could go down.'], ['deadly', 'Somebody could die.']];
+function fightRank(foes) { // foes: [{ name, hp, cr }]
+  var heroes = party.filter(function(p) { return combatants.some(function(c) { return c.type === 'ally' && c.name === p.name; }); }); if (!heroes.length) heroes = party;
+  if (!heroes.length || !foes.length) return -1;
+  var xp = foes.reduce(function(n, e) { var m = knownMonster(e.name); return n + xpForCR(e.cr !== undefined && e.cr !== '' ? crNumber(e.cr) : m ? crNumber(m.cr) : guessCR(e.hp)); }, 0), n = foes.length;
+  // Many weak ones are worse than they look, and a small party feels it more
+  var step = (n > 14 ? 5 : n > 10 ? 4 : n > 6 ? 3 : n > 2 ? 2 : n > 1 ? 1 : 0) + (heroes.length < 3 ? 1 : heroes.length > 5 ? -1 : 0);
+  xp *= step < 0 ? 0.5 : [1, 1.5, 2, 2.5, 3, 4, 5][step];
+  return [0, 1, 2, 3].filter(function(k) { return xp >= heroes.reduce(function(t, p) { return t + FIGHT_XP[Math.max(1, Math.min(20, parseInt(p.level) || 1))][k]; }, 0); }).length;
+}
+function crNumber(cr) { var f = String(cr).split('/'); return f[1] ? f[0] / f[1] : parseFloat(cr) || 0; }
+function guessCR(hp) { hp = parseInt(hp) || 10; var at = [[6, 0], [14, 0.125], [28, 0.25], [56, 0.5], [84, 1], [114, 2], [149, 3], [189, 4], [224, 5]].find(function(x) { return hp <= x[0]; }); return at ? at[1] : Math.min(30, 5 + Math.ceil((hp - 224) / 20)); }
+// Under the Add form: the fight as it stands, and with what's being typed
+function renderOdds() {
+  var box = document.getElementById('fight-odds'); if (!box || document.getElementById('side-add').hidden) return;
+  var val = function(id) { return document.getElementById(id).value.trim(); }, foes = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0; }).map(function(c) { return { name: c.name, hp: c.maxHp, cr: c.cr }; }), now = fightRank(foes);
+  var name = val('new-name'), kind = knownMonster(name) ? low(name) : name, n = Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), next = -1;
+  if (name && val('new-type') === 'enemy' && (knownMonster(name) || val('new-hp'))) next = fightRank(foes.concat(Array.from({ length: n }, function() { return { name: name, hp: val('new-hp') }; })));
+  var say = function(k) { return '<b' + (k > 3 ? ' class="foe"' : '') + '>' + FIGHT_SAYS[k][0] + '</b>'; };
+  box.innerHTML = next >= 0 ? 'With ' + esc(n > 1 ? n + ' ' + (foes.some(function(f) { return low(baseCreatureName(f.name)) === low(name); }) ? 'more ' : '') + manyOf(kind) : knownMonster(name) ? anA(kind) : name) + ': ' + say(next) + '. ' + FIGHT_SAYS[next][1] : now >= 0 ? 'This fight is ' + say(now) + '. ' + FIGHT_SAYS[now][1] : '';
 }
 
 
