@@ -32,7 +32,7 @@ function stageForPlayers() {
   var s = liveScene();
   var e = entrance && combatants.find(function(c) { return c.id === entrance.id; });
   return { camera: stage.camera, place: sceneSign(), enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
-    id: s.id, template: s.template, name: s.name, fog: s.fog, time: s.time, weather: s.weather,
+    id: s.id, template: s.template, name: s.name === 'This Place' ? '' : s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
     step: s.step || 0, settled: !s.fallen || !!s.fallen.done
   } : null };
@@ -68,8 +68,8 @@ function readScene(text) {
   // "a red dragon" or just "a dragon": pick a grown one
   var hue = rest.match(/\b(ancient|adult|young)?\s*(red|blue|green|black|white|brass|copper|gold|silver)\s+dragons?\b/) || (/\bdragons?\b/.test(rest) ? ['', '', 'red'] : null);
   if (hue && !out.foes.some(function(f) { return /dragon/i.test(f.name); })) { var cap = function(w) { return w.charAt(0).toUpperCase() + w.slice(1); }, dn = [hue[1] || 'adult', 'adult', 'young', 'ancient'].map(function(a) { return cap(a) + ' ' + cap(hue[2]) + ' Dragon'; }).find(function(n) { return MONSTER_DB.some(function(m) { return m.name === n; }); }); if (dn) out.foes.push({ name: dn, count: 1 }); }
-  var first = t.split(/[,.;\n]/)[0].trim().replace(/^(an?|the)\s+/i, '');
-  out.name = first ? first.charAt(0).toUpperCase() + first.slice(1, 40) : '';
+  // Players see a place's name on the TV, so it is only ever what stands before a colon: "Old mill: forest at night"
+  var named = t.match(/^\s*([^:,.;]{2,40}):\s*\S/); out.name = named ? named[1].trim() : '';
   return out;
 }
 function sceneDraft() { return Object.assign(readScene(stageDraft), { clear: !combatActive }, stageOverride); }
@@ -384,7 +384,7 @@ function renderDraft() {
     d.foes.map(function(f, i) { return chip(true, 'Add ' + f.count + ' ' + esc(f.name), 'draftFoe(' + i + ')'); }).join('') +
     (oldFoes(d).length && d.template ? chip(d.clear, d.clear ? 'Old enemies removed (' + oldFoes(d).length + ')' : 'Old enemies come along (' + oldFoes(d).length + ')', "draftFlip('clear'," + !d.clear + ')') : '') +
     (newHeroes ? chip(d.heroes, 'Bring the party (' + newHeroes + ')', "draftFlip('heroes'," + !d.heroes + ')') : '') + '</div>' +
-    '<p class="st-hint">' + (d.template ? 'Tap anything to change it. Your current battle map is put away and comes back when you leave.' : 'No ready-made place in that, so this puts the weather and light over your current battle map. Pick a place above to build one.') + '</p>';
+    '<p class="st-hint">' + (d.template ? 'Tap anything to change it. Your current battle map is put away and comes back when you leave.' : 'No ready-made place in that, so this puts the weather and light over your current battle map. Pick a place above to build one.') + (d.name ? ' Players see its name on the TV: ' + esc(d.name) + '.' : ' To name it for the players, start with the name and a colon.') + '</p>';
 }
 function bridgeSVG(s) {
   var cuts = s.bridge.cuts, down = gorgeBroken(cuts), g = mapState.gorge, P = { nw: [92, 34], sw: [92, 106], ne: [508, 34], se: [508, 106] };
