@@ -1,0 +1,209 @@
+// What a monster leaves behind: drained life, curses, wounds that keep bleeding, a stomach to cut
+// your way out of, a charge that knocks you over, and what happens to those who come too close.
+// Like nature.js it reads the numbers out of the texts in monster-stats.js.
+
+// Swallowing is a bite on somebody it already holds; the damage inside comes at the start of its turns
+Object.keys(MONSTER_STATS).forEach(function(k) {
+  var acts = MONSTER_STATS[k].actions || [], bite = acts.find(function(a) { return a.name === 'Bite' && a.text; }) || acts.find(function(a) { return a.name === 'Bite'; });
+  acts.forEach(function(a) {
+    var m = String(a.text || '').match(/swallowed[\s\S]*?takes \d+ \((\d+d\d+)\) (\w+) damage at the start/); if (!m) return;
+    if (a !== bite && bite) ['bonus', 'range', 'melee', 'dice', 'damageType'].forEach(function(f) { a[f] = bite[f]; });
+    a.kind = 'attack'; a.swallow = { dice: m[1], type: m[2] };
+  });
+});
+function actText(c, a) {
+  var all = ((statsFor(c) || {}).actions || []).filter(function(x) { return x.name === a.name && x.text; });
+  return a.text || (all[0] && all[0].text) || '';
+}
+function escapeDC(c, a) { return parseInt((actText(c, a).match(/escape DC (\d+)/) || [])[1], 10) || 0; }
+function hasCond(c, k) { return (c.conditions || []).indexOf(k) >= 0; }
+function dropCond(c, k) { c.conditions = (c.conditions || []).filter(function(x) { return x !== k; }); if (c.condMeta) delete c.condMeta[k]; }
+function living(c) { return !/undead|construct/i.test(c.creatureType || (statsFor(c) || {}).type || ''); }
+
+// ── After a hit ──────────────────────────────────────────────
+// What the hit itself says: burned fingers, swallowed
+function hitExtras(c, t, a, result) {
+  burnsToTouch(c, t, a, result);
+  var inside = c.condMeta && c.condMeta.Swallowed; if (inside && String(inside.by) === String(t.id)) inside.dealt = (inside.dealt || 0) + result.amount;
+  if (a.swallow && t.hp > 0) swallow(c, t, a, result);
+}
+function leavesBehind(c, t, a, result) {
+  if (a.spell || c.type === 'ally' && heroOf(c) && !shapeOf(c)) return;
+  if (t.hp > 0) knocksDown(c, t, a);
+  var text = actText(c, a), save = text.match(/DC (\d+) (\w+) saving throw/), o = null;
+  var dark = low(a.damageType) === 'necrotic' ? result.hitFor : (result.byType || {}).necrotic || 0;
+  if (/hit point maximum (is )?reduced by an amount/.test(text)) { o = { kind: 'drain', n: dark || (/necrotic/.test(text) ? 0 : result.hitFor), feeds: /regains hit points equal/.test(text) ? c.id : 0 }; if (!o.n) return; }
+  else if (t.hp <= 0) return;
+  else if (/mummy rot/.test(text)) o = { kind: 'rot' };
+  else if (/lycanthropy/.test(text)) { if (t.type !== 'ally' && !/humanoid/i.test(t.creatureType || '')) return; o = { kind: 'curse', why: (text.match(/with (\w+ lycanthropy)/) || [])[1] }; }
+  else if (/become diseased/.test(text)) o = { kind: 'disease' };
+  else if (/infernal wound/.test(text)) { if (!living(t)) return; o = { kind: 'bleed', dice: (text.match(/lose \d+ \((\d+d\d+)\)/) || [])[1] || '1d10' }; }
+  else if (/hit points or fewer[\s\S]*or die/.test(text)) { if (t.hp > (parseInt((text.match(/has (\d+) hit points or fewer/) || [])[1], 10) || 0)) return; o = { kind: 'die' }; }
+  else if (/be pulled up to/.test(text)) o = { kind: 'pull', by: c.id, ft: parseInt((text.match(/pulled up to (\d+)/) || [])[1], 10) || 25 };
+  if (!o) return;
+  if (!save) return leave(t, o);
+  promptSave(t, low(save[2]).slice(0, 3), parseInt(save[1], 10), { source: c.name + '\'s ' + low(a.name), leave: o, prompt: { drain: 'It drinks your life.', rot: 'Something foul creeps into the wound.', curse: 'The bite burns.', disease: 'Slime gets into your skin.', bleed: 'The wound won\'t close.', die: 'The arrow looks for your heart.', pull: 'It drags you in.' }[o.kind] + ' Roll a d20.' });
+}
+// The save is in (from resolveSaveOutcome)
+function leaveAfter(c, o, passed, total, dc) {
+  if (o.kind === 'calm') { if (passed) { c.calm = c.calm || []; c.calm.push(o.id); } return; }
+  if (o.kind === 'spit') { var who = byId(o.id); if (!passed && who) letOut(who, c.name + ' spits ' + who.name + ' out'); return; }
+  if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: 'con', saveDC: dc, stone: true, wait: 1 }; } return; }
+  if (!passed) leave(c, o);
+}
+function leave(t, o) {
+  var say = function(text, detail) { logCombat(text, 'damage', detail); showToast(text, 'danger'); };
+  if (o.kind === 'drain') {
+    var n = Math.min(o.n, t.maxHp); t.maxHp -= n; t.hpCut = (t.hpCut || 0) + n; t.hp = Math.min(t.hp, t.maxHp);
+    var fed = o.feeds && byId(o.feeds), got = fed && fed.hp > 0 ? healCreature(fed, n) : 0;
+    if (t.maxHp <= 0) { t.maxHp = 1; t.hpCut--; dieNow(t); return say(t.name + ' was drained of all life'); }
+    say(t.name + ' was drained: ' + t.maxHp + ' HP at most, until a long rest' + (got ? '. ' + fed.name + ' feeds on it' : ''), n + ' less' + (got ? ', ' + fed.name + ' +' + got : ''));
+  } else if (o.kind === 'rot') { if (sufferCondition(t, 'Rotting')) say(t.name + ' has mummy rot and can\'t heal until the curse is lifted'); }
+  else if (o.kind === 'curse') { if (sufferCondition(t, 'Cursed')) { t.condMeta.Cursed = { why: o.why || '' }; say(t.name + ' is cursed' + (o.why ? ' with ' + o.why : '')); } }
+  else if (o.kind === 'disease') { if (sufferCondition(t, 'Diseased')) say(t.name + ' caught something'); }
+  else if (o.kind === 'bleed') {
+    var was = hasCond(t, 'Bleeding') && t.condMeta && t.condMeta.Bleeding, d = o.dice.match(/(\d+)d(\d+)/), m = was && String(was.dice).match(/(\d+)d(\d+)/);
+    if (sufferCondition(t, 'Bleeding')) { t.condMeta.Bleeding = { dice: (+d[1] + (m && m[2] === d[2] ? +m[1] : 0)) + 'd' + d[2] }; say(t.name + ' is bleeding badly', t.condMeta.Bleeding.dice + ' at the start of each turn'); }
+  } else if (o.kind === 'die') { dieNow(t); say(t.name + ' was struck dead'); }
+  else if (o.kind === 'pull') { var by = byId(o.by); if (by && dragIn(by, t, o.ft)) say(t.name + ' was pulled towards ' + by.name); }
+}
+function dieNow(t) { t.hp = 0; t.tempHp = 0; if (t.type === 'ally') { t.isDead = true; t.conditions = t.conditions.filter(function(x) { return x !== 'Unconscious' && x !== 'Stable'; }); } }
+function dragIn(c, t, ft) {
+  var A = mapState.tokens[c.id], B = mapState.tokens[t.id]; if (!A || !B) return false; var moved = false;
+  for (var i = 0; i < Math.round(ft / 5); i++) {
+    if (gapFt(A, B) <= 5) break; var x = B.x + Math.sign(A.x - B.x), y = B.y + Math.sign(A.y - B.y); if (!openSquare(x, y, t)) break;
+    B = mapState.tokens[t.id] = { x: x, y: y }; moved = true;
+  }
+  if (moved) { t.flung = (t.flung || 0) + 1; renderMap(); syncMapState(); }
+  return moved;
+}
+
+// ── A run-up ─────────────────────────────────────────────────
+// Charge, Pounce, Trampling Charge: straight at them this turn, then the right attack
+function chargeOf(c, t, a) {
+  var tr = natural(c, 'Charge') || natural(c, 'Pounce') || natural(c, 'Trampling Charge'), from = c.turnUsed && c.turnUsed.from, tok = mapState.tokens || {}, A = tok[c.id], B = tok[t.id];
+  if (!tr || !from || !A || !B || a.spell) return null;
+  var m = tr.text.match(/at least (\d+) (?:ft|feet)[\s\S]*?hits it with (?:an? |its )?(\w+)/); if (!m || low(a.name).indexOf(low(m[2]).replace(/s$/, '')) < 0) return null;
+  return gapFt(from, B) - gapFt(A, B) >= +m[1] - 5 && gapFt(from, A) >= +m[1] ? tr : null;
+}
+function knocksDown(c, t, a) {
+  var tr = chargeOf(c, t, a), m = tr && tr.text.match(/DC (\d+) Strength/), tu = c.turnUsed; if (!m || tu.bowled) return; tu.bowled = true;
+  if (hasCond(t, 'Prone')) return;
+  promptSave(t, 'str', +m[1], { source: c.name + '\'s charge', condition: 'Prone', push: /pushed up to 10/.test(tr.text) ? { by: c.id, ft: 10 } : null, prompt: 'It slams into you. Roll a d20.' });
+}
+
+// ── Too hot to touch ─────────────────────────────────────────
+function burnsToTouch(c, t, a, result) {
+  var tr = natural(t, 'Heated Body') || natural(t, 'Fire Aura') || natural(t, 'Corrosive Form'), A = (mapState.tokens || {})[c.id], B = (mapState.tokens || {})[t.id];
+  if (!tr || !isMeleeAttack(c, t, a) || A && B && gapFt(A, B) > 5 || c.hp <= 0) return;
+  var m = tr.text.match(/touches[\s\S]*?takes \d+ \((\d+d\d+)\) (\w+) damage/); if (!m) return;
+  var n = applyDamageWithDefenses(c, rollDiceExpr(m[1]).total, m[2]).taken; if (!n) return;
+  applyHpDamage(c, n, {}); checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + m[2] + ' from touching it');
+}
+// Golems that drink lightning, or fire
+function drinksIn(c, amount, type) {
+  var tr = type && natural(c, cap(low(type)) + ' Absorption'); if (!tr || amount <= 0) return null;
+  var got = c.hp > 0 ? healCreature(c, amount) : 0; return { taken: 0, notes: [c.name + ' drinks it in' + (got ? ' and heals' : '')] };
+}
+
+// ── Swallowed ────────────────────────────────────────────────
+function swallow(c, t, a, result) {
+  if (hasCond(t, 'Swallowed')) return;
+  var size = (actText(c, a).match(/(Small|Medium|Large) or smaller/) || [])[1], g = gripOn(t);
+  if (!(g && String(g.by) === String(c.id)) && !hasCond(t, 'Restrained')) { if (a.name === 'Swallow') result.notes.push(t.name + ' isn\'t in its grip, so it only bites'); return; }
+  if (size && sizeRank(t) > SIZE_ORDER.indexOf(size)) { result.notes.push(t.name + ' is too big to swallow'); return; }
+  letGo(t); dropCond(t, 'Restrained'); if (!sufferCondition(t, 'Swallowed')) return;
+  t.condMeta.Swallowed = { by: c.id, dice: a.swallow.dice, type: a.swallow.type }; result.notes.push(t.name + ' is swallowed whole');
+}
+function letOut(t, line) {
+  var w = t.condMeta && t.condMeta.Swallowed, at = (w && mapState.tokens[w.by]) || mapState.tokens[t.id]; dropCond(t, 'Swallowed'); if (!at) return;
+  for (var r = 1, spot = null; r < 5 && !spot; r++) for (var dx = -r; dx <= r && !spot; dx++) for (var dy = -r; dy <= r && !spot; dy++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && openSquare(at.x + dx, at.y + dy, t)) spot = { x: at.x + dx, y: at.y + dy };
+  if (spot) mapState.tokens[t.id] = spot;
+  if (t.hp > 0) sufferCondition(t, 'Prone'); if (line) { logCombat(line, 'round'); showToast(line, 'info'); }
+}
+// Before every redraw: whoever is inside goes where the monster goes, and falls out when it dies
+function tidyBellies() {
+  combatants.forEach(function(t) {
+    if (!hasCond(t, 'Swallowed')) return; var w = t.condMeta && t.condMeta.Swallowed, c = w && byId(w.by);
+    if (!w) return; if (!c || c.hp <= 0) return letOut(t, t.name + ' crawls out');
+    var at = mapState.tokens[c.id]; if (at) mapState.tokens[t.id] = { x: at.x, y: at.y };
+  });
+}
+// ── Damage that comes with a turn ────────────────────────────
+// Asked one after the other. The DM types what the dice say, or lets them roll.
+var hurtLine = [];
+function turnHurts(c) {
+  var b = hasCond(c, 'Bleeding') && c.condMeta && c.condMeta.Bleeding; if (b && c.hp > 0) hurtLine.push({ title: c.name + ' is bleeding', note: b.dice + ' at the start of their turn. Any healing closes the wound.', dice: b.dice, type: '', ids: [c.id], say: 'lost blood', stop: 'Bleeding', stopSays: 'It has stopped' });
+  var held = c.hp > 0 ? combatants.filter(function(t) { var w = hasCond(t, 'Swallowed') && t.condMeta && t.condMeta.Swallowed; return w && String(w.by) === String(c.id) && !t.isDead; }) : [];
+  if (held.length) { var w = held[0].condMeta.Swallowed; hurtLine.push({ title: 'Inside ' + c.name, note: held.map(function(t) { return t.name; }).join(' and ') + ': ' + w.dice + ' ' + w.type + '.', dice: w.dice, type: w.type, ids: held.map(function(t) { return t.id; }), say: 'was burned by the acid inside ' + c.name }); }
+  var hot = c.hp > 0 && natural(c, 'Fire Aura'), at = (mapState.tokens || {})[c.id];
+  var near = hot && at ? combatants.filter(function(t) { var p = mapState.tokens[t.id]; return t !== c && t.type !== c.type && t.hp > 0 && p && gapFt(at, p) <= 5; }) : [];
+  if (near.length) { var d = (hot.text.match(/\((\d+d\d+)\)/) || [])[1] || '3d6'; hurtLine.push({ title: c.name + '\'s flames', note: 'Too close: ' + near.map(function(t) { return t.name; }).join(', ') + '. ' + d + ' fire.', dice: d, type: 'fire', ids: near.map(function(t) { return t.id; }), say: 'was burned by the flames around ' + c.name }); }
+  nextHurt();
+}
+function nextHurt() {
+  var h = hurtLine[0]; if (!h || document.getElementById('hurt-modal')) return;
+  popup('hurt-modal', 400, 2640, '<h3>' + esc(h.title) + '</h3><p>' + esc(h.note) + '</p><div class="fold-row mt-3" style="align-items:center;"><input id="hurt-dmg" type="number" min="0" inputmode="numeric" aria-label="Damage" placeholder="' + h.dice + '" style="flex:0 0 92px;font-size:22px;text-align:center;">' +
+    '<button class="btn btn-ghost" onclick="document.getElementById(\'hurt-dmg\').value=rollDiceExpr(\'' + h.dice + '\').total">Roll</button><span class="grow"></span><button class="btn btn-gold" onclick="hurtNow()">Deal it</button></div>' +
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="hurtSkip()">' + (h.stopSays || 'Not this time') + '</button></div>', function() {});
+  document.getElementById('hurt-dmg').focus();
+}
+function hurtNow() {
+  var h = hurtLine.shift(), v = document.getElementById('hurt-dmg').value, n = v === '' ? rollDiceExpr(h.dice).total : Math.max(0, parseInt(v, 10) || 0); shut('hurt-modal');
+  snapshotBeforeAction(h.title);
+  h.ids.forEach(function(id) {
+    var c = byId(id); if (!c) return; var def = applyDamageWithDefenses(c, n, h.type), was = c.hp, r = applyHpDamage(c, def.taken, {});
+    logCombat(c.name + ' ' + h.say + also(r.notes), 'damage', def.taken + (h.type ? ' ' + h.type : '') + ', ' + was + ' to ' + c.hp + ' HP'); if (def.taken) checkConcentration(c, def.taken);
+  });
+  renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); nextHurt();
+}
+function hurtSkip() {
+  var h = hurtLine.shift(); shut('hurt-modal'); if (h.stop) { var c = byId(h.ids[0]); if (c) { dropCond(c, h.stop); logCombat(c.name + ' is no longer ' + low(h.stop), 'info'); renderCombatants(); if (window.cloudSave) window.cloudSave(); } }
+  nextHurt();
+}
+
+// ── Starting a turn too close ────────────────────────────────
+function tooClose(c) {
+  var tok = mapState.tokens || {}, me = tok[c.id]; if (!me || c.hp <= 0 || hasCond(c, 'Swallowed')) return;
+  combatants.forEach(function(x) {
+    var at = tok[x.id]; if (x === c || x.type === c.type || x.type === 'neutral' || c.type === 'neutral' || x.hp <= 0 || x.hidden || !at || lurks(x)) return;
+    var able = combatantCanAct(x).ok, calm = (c.calm || []).indexOf(x.id) >= 0, ft = gapFt(at, me), near = function(tr) { return ft <= parseInt((tr.text.match(/within (\d+)/) || [])[1], 10); }, dc = function(tr) { return parseInt((tr.text.match(/DC (\d+)/) || [])[1], 10); };
+    var no = function(k) { return (c.conditionImmune || []).indexOf(k) >= 0 || shrugsOff(c, k); };
+    var smell = natural(x, 'Stench'), fear = natural(x, 'Fear Aura'), gaze = natural(x, 'Petrifying Gaze');
+    if (smell && !calm && near(smell) && !no('Poisoned')) promptSave(c, 'con', dc(smell), { source: x.name + '\'s stench', condition: 'Poisoned', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'The smell is unbearable. Roll a d20.' });
+    if (fear && !calm && able && near(fear) && !no('Frightened')) promptSave(c, 'wis', dc(fear), { source: x.name, condition: 'Frightened', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'Terror rolls off it. Roll a d20.' });
+    if (gaze && able && near(gaze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(c, 'Petrified') && !hasCond(x, 'Blinded') && !(c.condMeta && c.condMeta.Restrained && c.condMeta.Restrained.stone))
+      promptSave(c, 'con', dc(gaze), { source: x.name + '\'s gaze', condition: 'Restrained', away: true, leave: { kind: 'stone', deep: /by 5 or more/.test(gaze.text) }, prompt: 'Your eyes meet, and your skin goes hard. Roll a d20.' });
+  });
+}
+function turnToStone(c) { dropCond(c, 'Restrained'); if (sufferCondition(c, 'Petrified')) { logCombat(c.name + ' turned to stone', 'death'); showToast(c.name + ' turned to stone', 'danger'); } }
+// Not looking at it: no save, but it's hard to fight something you can't see
+function lookAway(c, ps) { sufferCondition(c, 'Looking away'); logCombat(c.name + ' looks away', 'info', ps.source); renderCombatants(); if (window.cloudSave) window.cloudSave(); }
+function eyesShut(c, t) { // 1: easier to hit, -1: harder
+  return hasCond(c, 'Looking away') && natural(t, 'Petrifying Gaze') ? -1 : hasCond(t, 'Looking away') && natural(c, 'Petrifying Gaze') ? 1 : 0;
+}
+
+// ── What a hero carries home ─────────────────────────────────
+var LASTING = ['Cursed', 'Rotting', 'Diseased', 'Petrified'];
+function keepMarks(pc, c) {
+  var l = LASTING.filter(function(k) { return hasCond(c, k); });
+  if (!c.hpCut && !l.length) { delete pc.marks; return; }
+  pc.marks = { cut: c.hpCut || 0, conds: l, why: (c.condMeta && c.condMeta.Cursed && c.condMeta.Cursed.why) || '' };
+}
+function wearMarks(pc, c) {
+  var m = pc.marks; if (!m) return;
+  if (m.cut) { c.hpCut = m.cut; c.maxHp = Math.max(1, c.maxHp - m.cut); c.hp = Math.min(c.hp, c.maxHp); }
+  c.conditions = c.conditions.concat(m.conds || []); if (m.why) c.condMeta = Object.assign({}, c.condMeta, { Cursed: { why: m.why } });
+}
+// A long night: drained life comes back, mummy rot eats on
+function sleepItOff() {
+  combatants.forEach(function(c) { if (c.type !== 'ally') return; c.calm = []; dropCond(c, 'Bleeding'); if (c.hpCut && !hasCond(c, 'Rotting')) { c.maxHp += c.hpCut; delete c.hpCut; } });
+  party.forEach(function(pc) { var m = pc.marks; if (m && m.cut && m.conds.indexOf('Rotting') < 0) { m.cut = 0; if (!m.conds.length) delete pc.marks; } });
+  combatants.forEach(function(c) { if (c.type === 'ally' && hasCond(c, 'Rotting') && !c.isDead) { leave(c, { kind: 'drain', n: rollDiceExpr('3d6').total }); if (c.hpCut) logCombat('Mummy rot eats away at ' + c.name, 'damage'); } });
+}
+// End of a turn: somebody inside may have hurt it enough to be spat out
+function digest(c) {
+  var w = hasCond(c, 'Swallowed') && c.condMeta && c.condMeta.Swallowed, by = w && byId(w.by), got = w && w.dealt || 0; if (!w) return; w.dealt = 0; if (!by || by.hp <= 0) return;
+  var t = ((statsFor(by) || {}).actions || []).map(function(a) { return String(a.text || '').match(/takes (\d+) damage or more[\s\S]*?DC (\d+) Constitution/); }).filter(Boolean)[0];
+  if (t && got >= +t[1]) promptSave(by, 'con', +t[2], { source: 'Hurt from the inside', leave: { kind: 'spit', id: c.id } });
+}

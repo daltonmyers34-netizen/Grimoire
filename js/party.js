@@ -573,7 +573,7 @@ function savePlayer() {
     var live = combatants.find(function(c) { return c.type === 'ally' && c.name === pc.name; });
     if (live && existingPC.maxhp !== pc.maxhp) {
       live.hp = Math.max(0, Math.min(pc.maxhp, live.hp + pc.maxhp - existingPC.maxhp));
-      live.maxHp = pc.maxhp;
+      live.maxHp = Math.max(1, pc.maxhp - (live.hpCut || 0));
     }
     pc = Object.assign({}, existingPC, pc);
   }

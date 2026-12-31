@@ -72,3 +72,11 @@ function seenFrom(m, from, ft, lamps) {
   homes.forEach(function(h) { var hit = false, all = []; for (var y = h.y; y < h.y + h.h; y++) for (var x = h.x; x < h.x + h.w; x++) { all.push(x + ',' + y); hit = hit || !!out[x + ',' + y]; } if (hit) all.forEach(function(k) { out[k] = 1; }); }); // half a roof looks silly
   return out;
 }
+
+// Someone swallowed only reaches what swallowed them, and nobody outside reaches them. Says why, or ''
+function bellyBetween(c, t, folk) {
+  var inside = function(x) { var w = x && (x.conditions || []).indexOf('Swallowed') >= 0 && x.condMeta && x.condMeta.Swallowed; return w ? String(w.by) : ''; }, A = inside(c), B = inside(t);
+  var name = function(id) { return ((folk || []).find(function(x) { return String(x.id) === id; }) || {}).name || 'it'; };
+  if (!A && !B || c === t || c.id === t.id || A === B || A === String(t.id) || B === String(c.id)) return '';
+  return A ? 'you\'re inside ' + name(A) : 'inside ' + name(B);
+}

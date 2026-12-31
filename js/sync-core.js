@@ -144,6 +144,7 @@ function publicCharacter(pc) {
   }
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
+  if (pc.marks && pc.marks.cut) out.maxhp = Math.max(1, (pc.maxhp || 1) - pc.marks.cut);
   if (typeof spellCost === 'function') {
     out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; if (asRitual(pc, s)) s.ritual = true; return s; });
     if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs

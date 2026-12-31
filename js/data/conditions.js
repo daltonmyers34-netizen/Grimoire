@@ -22,6 +22,11 @@ const CONDITION_INFO = {
   'Concentration':'Keeping a spell going. When they take damage: Constitution save, DC 10 or half the damage if that\'s higher, or the spell ends.',
   'Rage':         'Advantage on Strength checks and saves, more damage with Strength attacks, and half damage from weapons.',
   'Hasted':       'Double speed, +2 AC, advantage on Dexterity saves and one more action.',
-  'Cursed':       'Whatever the curse says. Often disadvantage on some rolls.',
+  'Cursed':       'Whatever the curse says. Remove Curse ends it.',
+  'Bleeding':     'Loses HP at the start of each turn. Any healing closes the wound.',
+  'Rotting':      'Mummy rot. Can\'t regain HP, and loses more of their maximum every night. Remove Curse ends it.',
+  'Diseased':     'Lesser Restoration or Lay on Hands cures it.',
+  'Swallowed':    'Inside a monster. Can\'t see or move, can only fight what\'s around them, and takes damage every turn. Free when it dies.',
+  'Looking away': 'Not meeting its eyes. Harder to hit it, easier to be hit by it, until their next turn.',
   'Marked':       'Someone has their eye on them.',
 };

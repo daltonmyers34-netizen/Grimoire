@@ -79,6 +79,7 @@ function holdOn(c, t, dc) {
   if (c.type === 'ally' && (c.conditions = c.conditions || []).indexOf('Grappling') < 0) c.conditions.push('Grappling');
 }
 function letGo(t, line, detail) {
+  var g = gripOn(t); if (g && g.tight) dropCond(t, 'Restrained');
   t.conditions = (t.conditions || []).filter(function(x) { return x !== 'Grappled'; }); if (t.condMeta) delete t.condMeta.Grappled;
   if (line) { logCombat(line, 'info', detail); showToast(line, 'info'); }
 }

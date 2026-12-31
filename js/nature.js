@@ -1,6 +1,6 @@
 // What monsters do by nature: the traits in their stat block that change a fight and are easy to forget.
 // The text in monster-stats.js is the truth; numbers are read out of it. The rest is listed in the Act menu.
-var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance)/;
+var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption)/;
 function natural(c, name) {
   var s = c && c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null;
   return (s && (s.traits || []).find(function(t) { return t.name.indexOf(name) === 0; })) || null;
@@ -24,6 +24,7 @@ function natureRiders(c, t, a, once) {
   if (natural(c, 'Martial Advantage') && friendBeside(c, t)) add('Martial Advantage');
   if (natural(c, 'Sneak Attack')) { var net = computeAttackContext(c, t, a).net; if (net > 0 || net === 0 && friendBeside(c, t)) add('Sneak Attack'); }
   if (round === 1 && t.surprised) add('Surprise Attack');
+  var run = chargeOf(c, t, a), rd = run && numIn(run, /extra \d+ \((\d+d\d+)\)/); if (rd) once('Charge', { dice: rd, type: a.damageType || '', label: 'the charge' });
 }
 
 // ── Not dead yet ─────────────────────────────────────────────

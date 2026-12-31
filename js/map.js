@@ -340,6 +340,7 @@ function mapTokenList(forPlayers) {
       mapNeedsSync = true;
     }
     if (c.type === 'ally') placedAllies++; else placedEnemies++;
+    if (hasCond(c, 'Swallowed')) return;
     list.push({ id: c.id, x: pos.x, y: pos.y, name: c.name, type: c.type, hp: c.hp, maxHp: c.maxHp, hidden: !!c.hidden, dead: c.hp <= 0, tempHp: c.tempHp || 0, concentrating: !!c.concentrating, size: c.size });
   });
   return list;

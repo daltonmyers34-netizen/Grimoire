@@ -28,7 +28,8 @@ var CONDITION_EFFECTS = {
   'Deafened':     {},
   'Exhaustion':   { selfDis: true },
   'Stable':       {},
-  'Burning':      {},
+  'Burning':      {}, 'Bleeding': {}, 'Cursed': {}, 'Diseased': {}, 'Rotting': { noHeal: true }, 'Looking away': {},
+  'Swallowed':    { selfDis: true, speedZero: true },
   // Class-feature stances (toggled, not afflictions)
   'Raging':       { resistPhysical: true, bonusMeleeDamage: 2 },
   'Reckless':     { selfAdv: true, attackersAdv: true },
@@ -216,10 +217,10 @@ function tickBuffs(c) {
 // last "until the start of your next turn" fall off.
 function startTurnFor(c) {
   if (!c) return;
-  c.turnUsed = { actions: 0, bonus: false, movedFt: 0 };
+  var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: 0 }; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
   c.reactionUsed = false;
-  askBurn(c); knit(c);
+  askBurn(c); knit(c); turnHurts(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -228,22 +229,24 @@ function startTurnFor(c) {
   combatants.forEach(function(u) {
     if (u.owner && u.owner === c.name) { u.turnUsed = { actions: 0, bonus: false, movedFt: 0 }; u.reactionUsed = false; }
   });
-  var expiring = ['Reckless', 'Dodging', 'Disengaged', 'Shielded'];
+  var expiring = ['Reckless', 'Dodging', 'Disengaged', 'Shielded', 'Looking away'];
   if (c.conditions && c.conditions.some(function(x) { return expiring.indexOf(x) >= 0; })) {
     c.conditions = c.conditions.filter(function(x) { return expiring.indexOf(x) < 0; });
   }
   // An unused readied action is lost at the start of your next turn
   if (c.readied) { logCombat(c.name + ' never got to use what they readied', 'info'); c.readied = null; }
+  tooClose(c);
 }
 
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  tickKept(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  digest(c); tickKept(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
     var m = meta[cond]; if (!m) return;
+    if (m.wait) { m.wait--; return; } // turning to stone: the second save is a turn later
     if (m.rounds > 0 && --m.rounds <= 0) {
       c.conditions = c.conditions.filter(function(x) { return x !== cond; }); delete meta[cond];
       logCombat(c.name + ' is no longer ' + low(cond), 'info'); showToast(c.name + ' is no longer ' + low(cond), 'info');
@@ -291,6 +294,7 @@ function rollD20WithAdvState(advState) {
 // ─── Defenses: resistance / immunity / vulnerability ─────────
 // Returns {taken, notes[]} applying 5e order: immune → resist → vulnerable.
 function applyDamageWithDefenses(target, amount, dmgType) {
+  var drunk = drinksIn(target, amount, dmgType); if (drunk) return drunk;
   if (amount > 0) hurtWith(target, dmgType);
   var notes = [];
   var taken = amount;
@@ -397,7 +401,7 @@ function applyRiderDamage(target, riders, result) {
     var rdef = applyDamageWithDefenses(target, rt, rtype);
     var rdd = applyHpDamage(target, rdef.taken, { riderDamage: true, crit: result.crit });
     if (typeof checkConcentration === 'function' && rdef.taken > 0) checkConcentration(target, rdef.taken);
-    result.riderTotal = (result.riderTotal || 0) + rdef.taken;
+    result.riderTotal = (result.riderTotal || 0) + rdef.taken; result.byType = result.byType || {}; result.byType[low(rtype)] = (result.byType[low(rtype)] || 0) + rdef.taken;
     (result.sum || result.notes).push((result.sum ? '' : '+') + rdef.taken + (rtype ? ' ' + rtype : '') + (rd.label ? ' (' + rd.label + ')' : ''));
     if (rdef.notes && rdef.notes.length) result.notes = result.notes.concat(rdef.notes);
     if (rdd.notes && rdd.notes.length) result.notes = result.notes.concat(rdd.notes);
@@ -486,6 +490,7 @@ function computeAttackContext(attacker, target, action) {
     if (eff.selfDis) { dis = true; notes.push('you are ' + cn.toLowerCase() + ' (disadvantage)'); }
     if (eff.selfAdv) { adv = true; notes.push('you are ' + cn.toLowerCase() + ' (advantage)'); }
   });
+  var eyes = eyesShut(attacker, target); if (eyes > 0) { adv = true; notes.push('target is looking away (advantage)'); } else if (eyes < 0) { dis = true; notes.push('you are looking away (disadvantage)'); }
   var hunt = hunts(attacker, target, isMelee); if (hunt) { adv = true; notes.push(hunt + ' (advantage)'); }
   if (buffMods(attacker).advAttack) { adv = true; notes.push('buffed (advantage)'); }
   if (exhaustionLevel(attacker) >= 3) { dis = true; notes.push('exhaustion ' + exhaustionLevel(attacker) + ' (disadvantage)'); }
@@ -556,7 +561,8 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       logCombat(c.name + ' shook it off: no longer ' + low(meta.condition), 'heal', total + ' against DC ' + dc);
       showToast(c.name + ' is no longer ' + low(meta.condition), 'success');
     } else {
-      logCombat(c.name + ' is still ' + low(meta.condition), 'info', total + ' against DC ' + dc);
+      if (meta.condition === 'Restrained' && c.condMeta && c.condMeta.Restrained && c.condMeta.Restrained.stone) turnToStone(c);
+      else logCombat(c.name + ' is still ' + low(meta.condition), 'info', total + ' against DC ' + dc);
     }
   } else if (meta.half) {
     // Damage with a save: full on a failure, half (or none) on a success
@@ -591,6 +597,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       if (low(meta.source) === 'polymorph') askPolymorph(c, meta.link);
     }
   }
+  if (meta.leave) leaveAfter(c, meta.leave, passed, total, dc);
   if (!passed && meta.push) { var by = combatants.find(function(x) { return x.id === meta.push.by; }); if (by) { blastBack(by, c, meta.push.ft); renderMap(); syncMapState(); } }
   if (meta.tag && typeof stageSaveOutcome === 'function') stageSaveOutcome(meta.tag, c, passed);
   renderCombatants();
@@ -776,7 +783,7 @@ function promptSave(target, ability, dc, meta) {
     window.saveQueue.push({
       id: uniqueId(), combatantId: target.id, pcName: target.name, ability: ability, dc: dc,
       bonus: sb, adv: adv, why: edge.why, kind: meta.kind || 'apply', condition: meta.condition || '',
-      duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, push: meta.push || null, tag: meta.tag || '',
+      duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, push: meta.push || null, tag: meta.tag || '', leave: meta.leave || null, away: !!meta.away,
       source: meta.source || '', prompt: meta.prompt || ''
     });
     logCombat(target.name + ' has to make a ' + (ABILITY[ability] || ability) + ' save', 'info', 'DC ' + dc);
@@ -833,6 +840,7 @@ function processPlayerSaveRoll(req) {
   var ps = takeSave(function(s) { return s.combatantId === req.combatantId && (!req.saveId || String(s.id) === String(req.saveId)); });
   if (!ps) return;
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
+  if (req.away && ps.away && c) { lookAway(c, ps); saveQueueChanged(); return; }
   finishSave(Object.assign({}, ps, { rolled: addTableDice(c, 'save', req.extra) }), c, req.roll);
 }
 
@@ -958,7 +966,8 @@ function undoLastAction() {
 
 // Healing, done one way everywhere: getting up clears death saves and "Stable".
 function healCreature(c, amount) {
-  if (c.isDead) return 0;
+  if (c.isDead || hasCond(c, 'Rotting')) return 0;
+  if (amount > 0 && hasCond(c, 'Bleeding')) dropCond(c, 'Bleeding');
   var s = shapeOf(c); if (s) { var had = s.hp; s.hp = Math.min(s.maxHp, s.hp + Math.max(0, amount)); return s.hp - had; }
   var prev = c.hp;
   c.hp = Math.min(typeof effectiveMaxHp === 'function' ? effectiveMaxHp(c) : c.maxHp, c.hp + Math.max(0, amount));
@@ -1055,7 +1064,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       var dmgType = a.damageType || inferDamageType(a.name);
       var def = a.onlyHurts && a.onlyHurts.indexOf(low(target.creatureType || '')) < 0 ? { taken: 0, notes: ['it does nothing to ' + target.name] } : applyDamageWithDefenses(target, amount, dmgType);
       result.rawAmount = amount;
-      result.amount = def.taken;
+      result.amount = def.taken; result.hitFor = def.taken;
       learnDefense(target, dmgType, def.notes);
       result.damageType = dmgType || '';
       result.notes = result.notes.concat(def.notes);
@@ -1082,7 +1091,9 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
           promptSave(target, a.saveAbility, a.saveDC, { kind: 'apply', condition: a.applyCondition, source: a.name, duration: a.saveDuration });
         } else if (sufferCondition(target, a.applyCondition, { duration: a.saveDuration })) {
           result.appliedCondition = a.applyCondition;
-          if (a.applyCondition === 'Grappled') holdOn(attacker, target, parseInt((String(a.text || '').match(/escape DC (\d+)/) || [])[1], 10) || 0);
+          var dcOut = escapeDC(attacker, a);
+          if (a.applyCondition === 'Grappled') holdOn(attacker, target, dcOut);
+          else if (a.applyCondition === 'Restrained' && dcOut && sufferCondition(target, 'Grappled')) { holdOn(attacker, target, dcOut); target.condMeta.Grappled.tight = true; } // wrapped up: free of one is free of both
           result.notes.push(target.name + ' is ' + low(a.applyCondition));
         }
       }
@@ -1093,8 +1104,10 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
         promptSave(target, ven.ability, ven.dc, { source: a.name, half: { amount: venAmt, type: ven.type, onSave: ven.half ? 'half' : 'none', caster: attacker.name, after: true }, condition: ven.condition || '', prompt: 'The ' + ven.type + ' is in your blood. Roll a d20.' });
       }
 
+      hitExtras(attacker, target, a, result);
       logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + saidFor(result.amount, result.mixed ? '' : a.damageType) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
       showToast(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' for ' + result.amount, 'success');
+      leavesBehind(attacker, target, a, result);
     } else {
       result.amount = 0;
       logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name, 'info', total + ' against AC ' + result.targetAC);
@@ -1518,6 +1531,7 @@ function processPlayerCombatAction(req) {
   // Never trust the numbers a phone sends: use the DM's own copy of that attack
   var a = trustedAction(attacker, (req.action || {}).name);
   if (!a) { rejectPlayer(attacker, "That isn't on your character sheet any more"); return; }
+  var apart = target && bellyBetween(attacker, target, combatants); if (apart) { rejectPlayer(attacker, 'You can\'t reach ' + target.name + ': ' + apart); return; }
   // Attacks: confirm the hit automatically, then the PLAYER rolls their own
   // damage on their phone. Heals and misses resolve straight away.
   if (a.kind !== 'heal' && !a.forcesSave && target) {
@@ -1888,7 +1902,7 @@ function processToggleFeature(req, costs) { // costs: a monk pays Dodge or Dash 
     var swPc = party.find(function(p) { return p.name === c.name; });
     var heal = (parseInt(req.roll) > 0 ? Math.min(10, parseInt(req.roll)) : rollDiceExpr('1d10').total) + ((swPc && swPc.level) || 1);
     var prevSW = c.hp;
-    c.hp = Math.min(c.maxHp, c.hp + heal);
+    healCreature(c, heal);
     spendUse(swPc, 'wind');
     if (combatActive) spendActionFor(c, 'bonus');
     logCombat(c.name + ' used Second Wind and healed ' + (c.hp - prevSW), 'heal', prevSW + ' to ' + c.hp + ' HP');
@@ -3006,7 +3020,7 @@ function aoeTargetsFor(spell, origin, aim, allCombatants) {
   var shape = spell.aoeShape || 'sphere';
   var hits = [];
   (allCombatants || combatants).forEach(function(c) {
-    if (c.hp <= 0 && c.type === 'enemy') return;
+    if (c.hp <= 0 && c.type === 'enemy' || hasCond(c, 'Swallowed')) return;
     var pos = (typeof mapState !== 'undefined' && mapState.tokens) ? mapState.tokens[c.id] : null;
     if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return; // a wall stops it
     if (shape === 'sphere') {

@@ -72,7 +72,7 @@ function addHero(pc, init) {
   var hero = { id: uniqueId(), pcId: pc.id, name: pc.name, init: init, hp: hp, maxHp: max, ac: effectiveAC(pc), size: pc.shape ? pc.shape.size : undefined,
     type: 'ally', conditions: [], exhaustion: pc.exhaustion || 0,
     resist: (pc.resist || []).slice(), immune: (pc.immune || []).slice(), vuln: (pc.vuln || []).slice() };
-  combatants.push(hero);
+  wearMarks(pc, hero); combatants.push(hero);
   recomputePcCombat(pc);
   return { hero: hero, added: true };
 }
@@ -81,7 +81,7 @@ function rememberHeroHp() {
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
     var pc = party.find(function(p) { return p.name === c.name; });
-    if (pc) pc.currentHp = c.hp;
+    if (pc) { pc.currentHp = c.hp; keepMarks(pc, c); }
   });
 }
 

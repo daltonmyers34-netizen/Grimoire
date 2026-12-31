@@ -167,6 +167,7 @@ function longRest() {
     pc.currentHp = pc.maxhp;
     if (pc.spellSlots) pc.spellSlots.forEach(function(sl) { sl.used = 0; });
   });
+  sleepItOff();
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
     if (c.isDead) { var dead = party.find(function(p) { return p.name === c.name; }); if (dead) dead.currentHp = 0; return; }
@@ -587,7 +588,7 @@ function closeHPModal() {
   closeModal('hp-modal');
 }
 
-var COND_LIST = ['Blinded', 'Burning', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
+var COND_LIST = ['Bleeding', 'Blinded', 'Burning', 'Charmed', 'Cursed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
 function openCondModal(id) {
   condTargetId = id;
   var c = combatants.find(function(x) { return x.id === id; }); if (!c) return;

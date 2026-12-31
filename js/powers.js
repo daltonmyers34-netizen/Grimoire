@@ -64,7 +64,7 @@ function limitedPowers(pc) {
     add('channel', 'Channel Divinity', pal ? (lv >= 3 ? 1 : 0) : step([[2, 1], [6, 2], [18, 3]]), 'short', ways);
   }
   if (cls === 'Paladin') {
-    add('hands', 'Lay on Hands', lv * 5, 'long', [{ id: 'heal', cost: 'action', ask: 'friend', amount: true, name: 'Heal with a touch', text: 'As many HP as you like, from what\'s left.' }, { id: 'cure', cost: 'action', ask: 'friend', n: 5, name: 'Cure poison', text: 'Takes 5.' }]);
+    add('hands', 'Lay on Hands', lv * 5, 'long', [{ id: 'heal', cost: 'action', ask: 'friend', amount: true, name: 'Heal with a touch', text: 'As many HP as you like, from what\'s left.' }, { id: 'cure', cost: 'action', ask: 'friend', n: 5, name: 'Cure poison or disease', text: 'Takes 5.' }]);
     add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'note', cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft. Ask your DM.' }]);
   }
   if (cls === 'Druid') add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
@@ -141,7 +141,7 @@ function processUsePower(req) {
   if (combatActive && c && w.cost !== 'free') spendActionFor(c, w.cost);
   var say = function(t, detail) { logCombat(t, 'heal', detail || ''); showToast(t, 'success'); };
   if (w.id === 'heal') { var got = healHero(friend, n); if (!got) { undoLastSilently(); no(friend.name + ' isn\'t hurt'); return; } n = got; say(pc.name + ' laid hands on ' + (friend === pc ? 'their own wounds' : friend.name) + ' and healed ' + got); }
-  else if (w.id === 'cure') { if (fc) { fc.conditions = (fc.conditions || []).filter(function(x) { return x !== 'Poisoned'; }); if (fc.condMeta) delete fc.condMeta.Poisoned; } say(pc.name + ' cured ' + (friend === pc ? 'their own' : friend.name + '\'s') + ' poison'); }
+  else if (w.id === 'cure') { if (fc) { fc.conditions = (fc.conditions || []).filter(function(x) { return x !== 'Poisoned' && x !== 'Diseased'; }); if (fc.condMeta) delete fc.condMeta.Poisoned; } say(pc.name + ' cured ' + (friend === pc ? 'themselves' : friend.name)); }
   else if (w.id === 'hd') { var each = Math.max(0, Math.min(n * w.die, parseInt(req.roll, 10) || 0)) + n * w.con, up = healHero(pc, Math.max(0, each)); say(pc.name + ' rested and healed ' + up, n + ' Hit ' + (n > 1 ? 'Dice' : 'Die')); }
   else if (w.id === 'slot') { var s = (pc.spellSlots || [])[level - 1]; if (!s || !s.used) { undoLastSilently(); no('You have no spent level ' + level + ' slot'); return; } s.used--; say(pc.name + ' turned sorcery points into a level ' + level + ' slot'); }
   else if (w.id === 'recover') { var left = Math.ceil((parseInt(pc.level, 10) || 1) / 2), any = 0; for (var l = Math.min(5, left); l > 0; l--) { var sl = (pc.spellSlots || [])[l - 1]; while (sl && sl.used > 0 && left >= l) { sl.used--; left -= l; any++; } } if (!any) { undoLastSilently(); no('You haven\'t spent any slots yet'); return; } say(pc.name + ' got ' + any + ' spell slot' + (any > 1 ? 's' : '') + ' back'); }

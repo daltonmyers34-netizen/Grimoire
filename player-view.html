@@ -321,7 +321,8 @@ function rollSheet(o) {
     '<div class="pad">' + Array.from({ length: 20 }, (_, i) => '<button type="button" data-n="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>' +
     dice.map(x => '<p class="sub plus">' + esc(x.name) + (x.once ? ', if you want it' : '') + ': roll a d' + x.die + (x.minus ? ' and take it off' : '') + '</p><div class="pad plus" style="grid-template-columns:repeat(' + ({ 4: 4, 8: 4, 10: 5 }[x.die] || 6) + ',1fr)" data-k="' + esc(x.key) + '">' + Array.from({ length: x.die }, (_, i) => '<button type="button" data-d="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>').join('') +
     '<p class="total" id="pv-total"></p><button type="button" class="b go wide" id="pv-roll-go" disabled>' + o.go + '</button>' +
-    btns(...['<button type="button" class="b" id="pv-roll-auto">Roll it for me</button>', o.sticky ? '' : btn('Cancel', CLOSE)].filter(Boolean)), o.sticky);
+    btns(...['<button type="button" class="b" id="pv-roll-auto">Roll it for me</button>', o.other ? '<button type="button" class="b" id="pv-roll-other">' + o.other.name + '</button>' : '', o.sticky ? '' : btn('Cancel', CLOSE)].filter(Boolean)) + (o.other ? '<p class="sub" style="margin-top:10px">' + o.other.says + '</p>' : ''), o.sticky);
+  if (o.other) el('pv-roll-other').addEventListener('click', o.other.run);
   const pad = [...document.querySelectorAll('.pad:not(.plus) button')], go = el('pv-roll-go'), b = o.bonus || 0;
   const mark = v => pad.forEach(x => x.setAttribute('aria-pressed', +x.dataset.n === v));
   const plus = () => dice.reduce((s, x) => s + (extra[x.key] ? (x.minus ? -extra[x.key] : extra[x.key]) - (o.counted ? x.flat || 0 : 0) : o.counted ? 0 : x.flat || 0), 0);
@@ -378,18 +379,19 @@ function looks(c) {
 }
 const state = c => c.type === 'ally' || c.allKnown ? c.hp + ' of ' + c.maxHp + ' HP' : looks(c)[0];
 const withCond = c => state(c) + ((c.conditions || []).length ? ', ' + esc(c.conditions.slice(0, 2).map(low).join(' and ')) : ''); // "Healthy, asleep"
+const blocked = (a, c, from, at) => wallIn(from, at) ? 'behind a wall' : a ? bellyBetween(a, c, latestData.combatants) : ''; // why they can't be reached, or ''
 function chooseTarget(o) { // title, sub, who[], from, range, then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
   const rows = o.who.map(c => {
-    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && wallIn(from, at), far = wall || ft !== null && o.range !== undefined && ft > o.range;
-    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? 'behind a wall' : far ? ft + ' ft, too far' : ft + ' ft', far) };
+    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range;
+    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
   onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
 }
 function chooseMany(o) { // the same list, but tap up to o.max of them
   const d = latestData, from = o.from && whereIs(d, o.from), on = new Set(o.picked ? [String(o.picked.id)] : []);
-  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && wallIn(from, at), far = wall || ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? 'behind a wall' : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
+  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-many-go"></button>'));
   const go = el('pv-many-go'), show = () => { go.disabled = !on.size; go.textContent = on.size > 1 ? 'Cast it on ' + on.size : on.size ? 'Cast it' : 'Pick someone'; };
   onPick('many', id => { const b = document.querySelector('.pv-overlay [data-many="' + id + '"]'); if (on.has(id)) on.delete(id); else if (on.size < o.max) on.add(id); else return; b.classList.toggle('on', on.has(id)); b.setAttribute('aria-pressed', on.has(id)); show(); });
@@ -428,6 +430,12 @@ const PV_COND_INFO = {
   'Prone': 'You can only crawl, at half speed. Attacks from up close have advantage against you, attacks from afar have disadvantage, and so do yours. Standing up costs half your movement.',
   'Poisoned': 'Disadvantage on attacks and ability checks.',
   'Burning': 'You\'re on fire. 1d4 damage at the start of each of your turns until you put it out: an action, and a Dexterity check of 10 or more.',
+  'Bleeding': 'You lose HP at the start of each of your turns. Any healing closes the wound.',
+  'Cursed': 'Ask your DM what it does. Remove Curse ends it.',
+  'Rotting': 'Mummy rot. You can\'t regain HP until someone lifts the curse.',
+  'Diseased': 'Lesser Restoration or Lay on Hands cures it.',
+  'Swallowed': 'You\'re inside it. You can\'t see or walk away, but you can cut your way out: hurt it.',
+  'Looking away': 'You don\'t meet its eyes. Your attacks on it have disadvantage and it hits you more easily, until your next turn.',
   'Blinded': 'You can\'t see. Your attacks have disadvantage and attacks against you have advantage.',
   'Restrained': 'You can\'t move. Your attacks and Dexterity saves have disadvantage, and attacks against you have advantage.',
   'Grappled': 'Someone is holding you, so you can\'t move. Use your action to break free.',
@@ -520,7 +528,7 @@ function showMonsterInfo(c) {
 // Tap an enemy on the map: what do you hit it with?
 function openMapAttack(target) {
   const d = latestData, pc = myPC(d), me = activeUnit(d) || myCombatant(d); if (stopped(me)) return;
-  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && wallIn(from, at), no = wall ? 'behind a wall' : 'too far';
+  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && blocked(me, target, from, at), no = wall ? esc(wall) : 'too far';
   const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > (a.range || 5); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? no : '', far); });
   if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s)) return; const far = !s.aoeFt && (wall || ft !== null && ft > (s.range || 60)); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? no : '', far)); });
   showOverlay(head('<span class="foe name">' + esc(target.name) + '</span>', looks(target)[0] + (ft !== null ? ', ' + ft + ' ft away' : '')) + (rows.join('') || '<p class="sub">You have no attacks yet. Ask your DM to add some.</p>') +
@@ -755,7 +763,7 @@ function pvShapeHits(spell, origin, aim, d) {
   const lenFt = spell.aoeFt || 0;
   const shape = spell.aoeShape || 'sphere';
   return (d.combatants || []).filter(c => {
-    if ((c.hidden || c.hp <= 0) && c.type !== 'ally') return false;
+    if ((c.hidden || c.hp <= 0) && c.type !== 'ally' || (c.conditions || []).includes('Swallowed')) return false;
     const pos = (d.mapState.tokens || {})[c.id];
     if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return false; // a wall stops it
     if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally')) return false; // the caster, or everyone on their side
@@ -985,8 +993,9 @@ setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { 
 const forWho = who => tableMode ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
-  rollSheet({ title: forWho(who) + (ABILITY[low(ps.ability)] || ps.ability) + ' save', sub: (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.',
-    bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total) });
+  rollSheet({ title: forWho(who) + (ABILITY[low(ps.ability)] || ps.ability) + ' save', sub: (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ', or you start turning to stone' : ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.',
+    bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total),
+    other: ps.away && { name: 'Look away', says: 'Look away and you don\'t have to roll. Until your next turn it\'s harder to hit it, and easier for it to hit you.', run: () => answer('saveRoll', it => ({ saveId: it.id, away: true }), 'You look away') } });
 }
 function showInitPrompt(pi, who) {
   rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
@@ -1616,7 +1625,7 @@ function drawPlayerMap(d) {
   const names = [];
   // Small ones on top of big ones
   (d.combatants || []).slice().sort((a, b) => tokenRadius(m, b) - tokenRadius(m, a)).forEach(c => {
-    if (c.hidden) return;
+    if (c.hidden || (c.conditions || []).includes('Swallowed')) return;
     const pos = (m.tokens || {})[c.id];
     if (!pos) return;
     const cx = (pos.x + 0.5) * m.cell, cy = (pos.y + 0.5) * m.cell, r = tokenRadius(m, c);

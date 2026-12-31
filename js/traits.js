@@ -65,6 +65,7 @@ function shrugsOff(c, cond) {
   if (cond === 'Frightened' && auraFrom(c, 'Aura of Courage').length) return 'the paladin is close';
   if (cond === 'Charmed' && auraFrom(c, 'Aura of Devotion').length) return 'the paladin is close';
   if (/Frightened|Charmed/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
+  if (cond === 'Bleeding' && !living(c)) return 'there\'s nothing to bleed';
   if (cond === 'Burning' && (c.immune || []).indexOf('fire') >= 0) return 'fire does nothing';
   return cond === 'Poisoned' && knows(pc, 'Purity of Body') ? 'poison does nothing' : '';
 }
