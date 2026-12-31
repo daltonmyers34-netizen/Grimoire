@@ -54,8 +54,9 @@ export class World {
   async drain() {
     while (this.next) {
       const s = this.next; this.next = null; const sc = s.scene || null, map = s.map, solid = map && (map.props || []).filter(p => p.kind !== 'aoe'); // a spell on the ground is not a new map
-      const key = same(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, solid, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.walls, solid, map.buildings, map.roads, map.bgImage && map.bgImage.length, map.fog] : ['none']);
+      const key = same(sc && sc.template === 'rope-bridge' && map && map.gorge ? ['gorge', sc.id, map.gorge, map.seed, sc.weather === 'snow', sc.torches !== false] : map && map.place && window.PLACES && PLACES[map.place.k] ? ['place', sc && sc.id, map.place, map.walls, solid, map.buildings, !!sc && sc.weather === 'snow'] : map ? ['board', map.cols, map.rows, map.ground, map.seed, map.buildings, map.roads, map.bgImage && map.bgImage.length] : ['none']);
       const fresh = key !== this.key; if (fresh) { this.key = key; await this.build(sc, map); }
+      if (this.place.sync && map) { const k2 = same([map.walls, solid, map.fog]); if (k2 !== this.key2 && !fresh) await this.place.sync(map); this.key2 = k2; }
       this.snap = s; this.map = map; this.mood(sc, fresh);
       if (this.bridge) this.syncBridge(sc, fresh); if (this.place.setStep && fresh) { this.step3 = (sc && sc.step) || 0; this.place.setStep(this.step3, false); }
       await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
@@ -155,6 +156,10 @@ export class World {
   }
   path(a, b) {
     const out = [], p = this.place; if (p && p.gorge && this.bridge && !this.bridge.broken) { const side = x => Math.abs(x) < p.half ? 0 : Math.sign(x), sa = side(a.x), sb = side(b.x), lane = z => clamp(z, p.zc - p.width / 2 * LANE, p.zc + p.width / 2 * LANE); const mouth = (s, z) => new T.Vector3(s * (p.half + 0.8), 0, lane(z)); if (sa !== sb) { if (sa) out.push(mouth(sa, sb ? b.z : b.z)); if (sb && sb !== sa) out.push(mouth(sb, b.z)); } }
+    const m = this.map; if (m && (m.walls || []).length && !m.gorge) { // around the walls, not through them
+      const sq = q => ({ x: clamp(Math.floor((q.x + m.cols) / CELL), 0, m.cols - 1), y: clamp(Math.floor((q.z + m.rows) / CELL), 0, m.rows - 1) }), A = sq(a), B = sq(b), way = window.wallBetween(m, A, B) && window.walkSteps(m, A, B);
+      if (way) way.slice(0, -1).forEach((q, i) => { const o = way[i - 1] || A, n = way[i + 1]; if (n.x - q.x !== q.x - o.x || n.y - q.y !== q.y - o.y) out.push(new T.Vector3((q.x + 0.5) * CELL - m.cols, 0, (q.y + 0.5) * CELL - m.rows)); });
+    }
     out.push(b.clone()); return out;
   }
   async syncFigures(s, fresh) {
@@ -278,7 +283,7 @@ export class World {
       if (f.downT > 0) { if (!this.snap.scene || this.snap.scene.settled !== false || f.downT > 1) f.downT -= dt; if (f.mode === 'floor' && !f.isDown() && !f.has('Prone')) { f.setBase('Lie_Idle', 0.1); if (f.downT <= 0) f.play('Lie_StandUp'); } }
       if (f.mode === 'fall' && f.body) { f.fallT += dt; const p = f.body.translation(), lv = f.body.linvel(); if (!f.hit && p.y < -DEPTH + 1.3 * f.look.scale) { f.hit = true; f.flashT = 1; v.set(p.x, -DEPTH + 0.2, p.z); this.fx.puff(v, 22, 4.5 * f.look.scale, 1.8, 0x97907f, 0.55); this.fx.splinter(v, 10); this.dir.bump(f.big ? 1.2 : 0.7); if (Math.abs(p.x) < 3) this.fx.burst(v, 0xa8dcee, 30, 6, 0.24, { g: 12 }); } if ((f.hit && (f.fallT > 3.4 || Math.hypot(lv.x, lv.y, lv.z) < 0.5)) || f.fallT > 7) this.land(f); }
     }
-    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; if (this.place.gorge) this.seeBelow(); this.sky.update(dt, t, this.dir.focus, this.dir.dist); this.place.update(t, dt); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
+    this.deep = damp(this.deep || 0, this.place.gorge ? smooth((-4 - this.dir.focus.y) / 6) : 0, 2.6, raw); this.mist.deep = this.sky.deep = this.deep; if (this.place.gorge) this.seeBelow(); this.sky.update(dt, t, this.dir.focus, this.dir.dist); this.place.update(t, dt); if (this.place.peek) this.place.peek(this.camera, this.figures, raw); this.mist.update(dt, t, this.scene.fog.color); if (this.weather) this.weather.update(dt, t, this.dir.focus); if (this.lurker) this.lurker.update(dt, t);
     if (this.storm && Math.random() < dt * 0.12) { this.sky.flash = 1; if (Math.random() < 0.5) this.after(0.13, () => { this.sky.flash = 0.7; }); }
     for (const o of this.torches) { const fl = 0.8 + Math.sin(t * 11 + o.x) * 0.07 + Math.sin(t * 23.7 + o.x) * 0.08; o.l.intensity = 34 * fl * this.sky.mood.torch; for (let i = 0; i < 2; i++) if (Math.random() < dt * 34) this.fx.glow.add({ x: o.x + (Math.random() - 0.5) * 0.22, y: 2.65, z: o.z + (Math.random() - 0.5) * 0.22, vx: (Math.random() - 0.3) * 0.5, vy: 1.5 + Math.random(), life: 0.5 + Math.random() * 0.35, s0: 0.62, s1: 0.08, r: 1.7, gr: 0.62, b: 0.14, a: 0.7 }); if (Math.random() < dt * 5) this.fx.glow.add({ x: o.x, y: 2.8, z: o.z, vx: Math.random() * 1.6, vy: 1.5 + Math.random() * 1.6, vz: (Math.random() - 0.5), life: 2.4, s0: 0.08, s1: 0.02, r: 2, gr: 0.8, b: 0.2, drag: 0.4 }); }
     this.fx.update(dt); this.zones.update(dt); this.dir.update(dt, raw); const g = this.grade.uniforms; g.t.value = t % 10; g.exp.value = damp(g.exp.value, this.sky.mood.exposure, 2, raw); g.focus.value = damp(g.focus.value, this.held ? 1 : 0, 2.5, raw);

@@ -1435,7 +1435,10 @@ function processPlayerMove(req) {
   }
   // Movement budget: distance walked accumulates across the whole turn
   var from = mapState.tokens[c.id];
-  var dist = from ? dmDistFt(from, { x: x, y: y }) : 0;
+  var way = from ? walkFrom(mapState, from, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); }))[x + ',' + y] : 0;
+  if (way === undefined) { rejectPlayer(c, 'There\'s no way through to there'); return; }
+  if (!combatActive && (mapState.fog || []).indexOf(x + ',' + y) >= 0) { rejectPlayer(c, 'You can\'t see what\'s there yet'); return; }
+  var dist = way;
   if (combatActive) {
     var tu = ensureTurnUsed(c);
     if (tu.movedFt + dist > speed) {
@@ -1444,7 +1447,7 @@ function processPlayerMove(req) {
       return;
     }
   }
-  snapshotBeforeAction(c.name + "'s move");
+  if (combatActive) snapshotBeforeAction(c.name + "'s move"); // strolling about between fights would only push real things off the undo list
   if (combatActive) ensureTurnUsed(c).movedFt += dist;
   mapState.tokens[c.id] = { x: x, y: y };
   if (from) checkOpportunityAttacks(c, from, { x: x, y: y });
@@ -1790,6 +1793,8 @@ function dmDistFt(a, b) {
 
 // How far apart two creatures are, the drop into the gorge included
 function gapFt(a, b) { return Math.max(dmDistFt(a, b), gorgeDrop(mapState, liveScene(), a, b)); }
+function wallIn(a, b) { return wallBetween(mapState, a, b, (liveScene() || {}).step); }
+function whoWalks(c) { return Object.assign({}, c, { nimble: raceTraits(heroOf(c) || {}).indexOf('Halfling Nimbleness') >= 0 }); }
 
 // ─── Player-entered death saves (private: that player + DM) ──
 function applyDeathSaveRoll(c, roll) {
@@ -2950,7 +2955,7 @@ function aoeTargetsFor(spell, origin, aim, allCombatants) {
   (allCombatants || combatants).forEach(function(c) {
     if (c.hp <= 0 && c.type === 'enemy') return;
     var pos = (typeof mapState !== 'undefined' && mapState.tokens) ? mapState.tokens[c.id] : null;
-    if (!pos) return;
+    if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return; // a wall stops it
     if (shape === 'sphere') {
       if (dmDistFt(pos, aim) <= lenFt) hits.push(c);
       return;

@@ -65,7 +65,7 @@ export class Sky {
   }
 }
 
-const cGrass = new T.Color(0x5d7338), cGrass2 = new T.Color(0x86874a), cDirt = new T.Color(0x7c6040), cRock = new T.Color(0x6e6663), cRock2 = new T.Color(0x92806c), cDark = new T.Color(0x3a3a44), cMoss = new T.Color(0x4a5c38), cSnow = new T.Color(0xdfe6ee), tmp = new T.Color();
+const cGrass = new T.Color(0x5d7338), cGrass2 = new T.Color(0x86874a), cDirt = new T.Color(0x7c6040), cRock = new T.Color(0x6e6663), cRock2 = new T.Color(0x92806c), cDark = new T.Color(0x3a3a44), cMoss = new T.Color(0x4a5c38), cTimber = new T.Color(0x6a4a33), cSnow = new T.Color(0xdfe6ee), tmp = new T.Color();
 
 export async function buildGorge(scene, map, opt) {
   const g = new T.Group(), half = (map.gorge.x1 - map.gorge.x0 + 1) * CELL / 2;
@@ -155,21 +155,54 @@ const GROUND = { stone: 0x77716a, grass: 0x5f7a3e, wood: 0x80583a, cave: 0x4c464
 export const PROP = { 'tree': ['tree_a', 4.2], 'pine': ['tree_b', 4.6], 'house': ['home_a', 4.6], 'church': ['church', 4.6], 'crate': ['crates', 0.75], 'barrel': ['barrel', 0.85], 'chest': ['chest', 0.9], 'table': ['table', 0.8], 'candle': ['torch', 1.4], 'fire': ['torch', 1.8], 'urn': ['keg', 1] };
 export const HOUSE = { inn: 'tavern', tavern: 'tavern', temple: 'church', church: 'church', smith: 'smith', blacksmith: 'smith', smithy: 'smith', tower: 'tower', keep: 'tower' };
 export async function buildBoard(scene, map) {
-  const g = new T.Group(), W = map.cols * CELL, H = map.rows * CELL, r = rng(map.seed || 3), base = new T.Color(GROUND[map.ground] || GROUND.stone);
-  const at = (x, y) => [(x + 0.5) * CELL - map.cols, (y + 0.5) * CELL - map.rows];
-  const roads = new Set(map.roads || []), fogged = new Set(map.fog || []);
+  const g = new T.Group(), W = map.cols * CELL, H = map.rows * CELL, base = new T.Color(GROUND[map.ground] || GROUND.stone), seed = map.seed || 3, some = i => { const h = Math.sin(i * 12.9898 + seed * 7.1) * 43758.5; return h - Math.floor(h); };
+  const at = (x, y) => [(x + 0.5) * CELL - map.cols, (y + 0.5) * CELL - map.rows], r = rng(seed), roads = new Set(map.roads || []), N = map.cols * map.rows, M = new T.Matrix4();
   const tile = new T.BoxGeometry(CELL * 0.985, 0.5, CELL * 0.985); tile.translate(0, -0.25, 0);
-  const tiles = new T.InstancedMesh(tile, new T.MeshStandardMaterial({ roughness: 0.95 }), map.cols * map.rows); tiles.receiveShadow = true; const M = new T.Matrix4(); let i = 0;
-  for (let y = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++) { const [wx, wz] = at(x, y); M.makeTranslation(wx, noise(x * 3.1, y * 2.7) * 0.05, wz); tiles.setMatrixAt(i, M); tmp.copy(roads.has(x + ',' + y) ? cDirt : base).offsetHSL(0, 0, (r() - 0.5) * 0.06); if (fogged.has(x + ',' + y)) tmp.setHex(0x0b0a10); tiles.setColorAt(i++, tmp); }
+  const tiles = new T.InstancedMesh(tile, new T.MeshStandardMaterial({ roughness: 0.95 }), N); tiles.receiveShadow = true;
+  for (let y = 0, i = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++, i++) { const [wx, wz] = at(x, y); tiles.setMatrixAt(i, M.makeTranslation(wx, noise(x * 3.1, y * 2.7) * 0.05, wz)); tiles.setColorAt(i, base); }
   g.add(tiles);
   if (map.bgImage) { const tex = await new T.TextureLoader().loadAsync(map.bgImage).catch(() => null); if (tex) { tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8; const p = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshStandardMaterial({ map: tex, roughness: 1 })); p.rotation.x = -Math.PI / 2; p.position.y = 0.09; p.receiveShadow = true; g.add(p); } }
   const slab = colorMesh(new T.BoxGeometry(W + 1.6, 1.6, H + 1.6), new T.MeshStandardMaterial({ color: 0x3a2a20, roughness: 0.9 })); slab.position.y = -1.32; g.add(slab);
-  const walls = (map.walls || []).filter(k => !fogged.has(k));
-  if (walls.length) { const wg = new T.BoxGeometry(CELL, 2.6, CELL); wg.translate(0, 1.3, 0); const wm = new T.InstancedMesh(wg, new T.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), walls.length); wm.castShadow = wm.receiveShadow = true; walls.forEach((k, n) => { const [x, y] = k.split(',').map(Number), [wx, wz] = at(x, y), h = 0.85 + r() * 0.3; M.makeScale(1, h, 1).setPosition(wx, 0, wz); wm.setMatrixAt(n, M); tmp.copy(cRock).lerp(cRock2, r() * 0.6); wm.setColorAt(n, tmp); }); g.add(wm); }
-  const put = async (name, x, z, s, a = 0) => { const gl = await load(name).catch(() => null); if (!gl) return; const o = gl.scene.clone(); o.position.set(x, 0, z); o.scale.setScalar(s); o.rotation.y = a; g.add(o); };
-  const rockG = new T.IcosahedronGeometry(0.8, 0);
-  await Promise.all((map.props || []).filter(p => p.kind !== 'aoe').slice(0, 90).map(p => { const [wx, wz] = at(p.x, p.y), k = p.cells || 1; const d = PROP[thingKind(p)]; if (d) return put(d[0], wx, wz, d[1] * k, r() * 6); if (thingKind(p) === 'rock' || thingKind(p) === 'rock') { const m = colorMesh(rockG, new T.MeshStandardMaterial({ color: 0x7b736c, flatShading: true, roughness: 1 })); m.position.set(wx, 0.3 * k, wz); m.scale.setScalar(k); m.rotation.set(r(), r() * 6, r()); g.add(m); } }));
-  await Promise.all((map.buildings || []).slice(0, 40).map((b, n) => { const w = b.w || 3, h = b.h || 3; const [wx, wz] = at((b.x || 0) + (w - 1) / 2, (b.y || 0) + (h - 1) / 2); return put(HOUSE[String(b.type || '').toLowerCase()] || (n % 2 ? 'home_a' : 'home_b'), wx, wz, Math.min(w, h) * CELL * 0.95); }));
-  scene.add(g);
-  return { group: g, ground: () => 0, update() {} };
+  // Walls are cut away like a doll's house: tall behind the room, low in front of it, and solid rock is just dark
+  const box = new T.BoxGeometry(CELL, 1, CELL); box.translate(0, 0.5, 0); const side = new T.MeshStandardMaterial({ roughness: 0.95 }), top = new T.MeshStandardMaterial({ roughness: 1, color: 0x55504e });
+  const wm = new T.InstancedMesh(box, [side, side, top, side, side, side], N); wm.castShadow = wm.receiveShadow = true; wm.frustumCulled = false; wm.count = 0; g.add(wm);
+  const tallOnes = [], things = new Map(), lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight(0xff9a48, 0, 18, 1.5); l.position.y = 2; g.add(l); return l; }), rockG = new T.IcosahedronGeometry(0.8, 0), boneG = T.mergeGeometries([[0, 0], [0.5, 1.1], [-0.35, 2.3]].map(([x, a]) => new T.CapsuleGeometry(0.06, 0.6, 3, 6).rotateZ(Math.PI / 2).rotateY(a).translate(x * 0.6, 0.08, x * 0.5)).concat(new T.SphereGeometry(0.17, 9, 7).translate(-0.1, 0.16, 0.36)));
+  const make = async (p, o) => { // one prop
+    const kind = thingKind(p), k = p.cells || 1, d = PROP[kind], turn = some(p.x * 9 + p.y) * 6; let m = null;
+    if (d) { const gl = await load(d[0]).catch(() => null); if (gl) { m = gl.scene.clone(); m.scale.setScalar(d[1] * k); } }
+    else if (kind === 'rock') { m = colorMesh(rockG, new T.MeshStandardMaterial({ color: 0x7b736c, flatShading: true, roughness: 1 })); m.position.y = 0.3 * k; m.scale.setScalar(k); }
+    else if (kind === 'bones' || kind === 'skull') { m = colorMesh(boneG, new T.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.9 })); m.scale.setScalar(k * 1.2); }
+    if (!m || o.gone) return; if (/^(tree|pine|house|church)$/.test(kind)) { o.userData = { r: 1.1 * k, h: 5 * k }; tallOnes.push(o); } m.rotation.y = turn; const [wx, wz] = at(p.x, p.y); o.add(m); o.position.set(wx, 0, wz);
+  };
+  const soft = new T.HemisphereLight(0xc4cbe0, 0x4a3a30, 0); g.add(soft);
+  const place = { group: g, ground: () => 0, mood: '', steep: 0,
+    // The parts a DM changes while the table watches: fog, walls, props. No need to build the room again
+    async sync(map) {
+      const fogged = new Set(map.fog || []), walls = new Set(map.walls || []), open = (x, y) => x >= 0 && y >= 0 && x < map.cols && y < map.rows && !walls.has(x + ',' + y) && !fogged.has(x + ',' + y); let n = 0;
+      for (let y = 0, i = 0; y < map.rows; y++) for (let x = 0; x < map.cols; x++, i++) {
+        const k = x + ',' + y, wall = walls.has(k); tmp.copy(roads.has(k) ? cDirt : base).offsetHSL(0, 0, (some(i) - 0.5) * 0.06); if (fogged.has(k)) tmp.setHex(0x0b0a10); else if (wall) tmp.setHex(0x17151a); tiles.setColorAt(i, tmp);
+        if (!wall || fogged.has(k)) continue; let near = false; for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) near = near || open(x + dx, y + dy); if (!near) continue;
+        const back = open(x, y + 1), corner = !back && !open(x - 1, y) && !open(x + 1, y) && (open(x - 1, y + 1) || open(x + 1, y + 1)), hides = open(x, y - 1) || open(x, y - 2) || open(x - 1, y - 1) || open(x + 1, y - 1), h = ((back || corner) && !hides ? 2.5 : back || !hides ? 0.95 : 0.5) * (0.97 + some(i + 7) * 0.06), [wx, wz] = at(x, y);
+        wm.setMatrixAt(n, M.makeScale(1, h, 1).setPosition(wx, 0, wz)); tmp.copy(map.ground === 'wood' ? cTimber : cRock).lerp(cRock2, some(i + 3) * 0.35); wm.setColorAt(n++, tmp);
+      }
+      wm.count = n; wm.instanceMatrix.needsUpdate = tiles.instanceColor.needsUpdate = true; if (wm.instanceColor) wm.instanceColor.needsUpdate = true;
+      const inn = map.ground === 'wood' && walls.size > 20, tall = (map.props || []).filter(p => /^(tree|pine|house|church)$/.test(thingKind(p))).length + (map.buildings || []).length * 2;
+      place.steep = walls.size ? 0.74 : tall > 5 ? 0.66 : 0; place.mood = walls.size > N * 0.3 || map.ground === 'cave' || inn ? 'under' : '';
+      soft.intensity = place.mood ? 1.1 : 0; const want = new Set(), wait = [], lit = [];
+      (map.props || []).filter(p => p.kind !== 'aoe').slice(0, 90).forEach(p => { const k = [thingKind(p), p.x, p.y, p.cells || 1].join(); want.add(k); if ((inn ? /^(candle|fire|table)$/ : /^(candle|fire)$/).test(thingKind(p))) lit.push(at(p.x, p.y)); if (things.has(k)) return; const o = new T.Group(); things.set(k, o); g.add(o); wait.push(make(p, o)); });
+      things.forEach((o, k) => { if (want.has(k)) return; o.gone = true; g.remove(o); things.delete(k); });
+      lamps.forEach((l, i) => { l.userData.p = lit[i] ? place.mood ? 34 : 8 : 0; if (lit[i]) { l.position.x = lit[i][0]; l.position.z = lit[i][1]; } }); await Promise.all(wait);
+    },
+    // A roof or a tree between the camera and somebody turns to glass
+    peek(cam, figs, dt) {
+      tallOnes.forEach(o => { if (o.gone) return; const p = o.position, C = cam.position; let hide = false;
+        figs.forEach(f => { if (hide || !f.model || !f.root.visible) return; const q = f.root.position, dx = q.x - C.x, dz = q.z - C.z, L = dx * dx + dz * dz || 1, k = ((p.x - C.x) * dx + (p.z - C.z) * dz) / L; if (k < 0.05 || k > 1.02) return; const off = Math.hypot(C.x + dx * k - p.x, C.z + dz * k - p.z), y = lerp(C.y, q.y + f.height * 0.5, Math.min(1, k)); hide = off < o.userData.r + 0.4 && y < o.userData.h; });
+        const was = o.userData.see === undefined ? 1 : o.userData.see, now = was + ((hide ? 0.22 : 1) - was) * Math.min(1, dt * 5); if (Math.abs(now - was) < 0.002) return; o.userData.see = now;
+        o.traverse(m => { if (!m.isMesh) return; if (!m.userData.own) { m.material = m.material.clone(); m.userData.own = true; } m.material.transparent = now < 0.98; m.material.opacity = now; m.material.depthWrite = now > 0.6; }); });
+    },
+    update(t) { lamps.forEach((l, i) => { l.intensity = l.userData.p * (0.9 + Math.sin(t * 11 + i * 2) * 0.06 + Math.sin(t * 23.7 + i) * 0.06); }); }
+  };
+  const put = async (name, x, z, s) => { const gl = await load(name).catch(() => null); if (!gl) return; const o = gl.scene.clone(); o.position.set(x, 0, z); o.scale.setScalar(s); o.userData = { r: s * 0.55, h: s * 1.05 }; tallOnes.push(o); g.add(o); };
+  await Promise.all((map.buildings || []).slice(0, 40).map((b, n) => { const w = b.w || 3, h = b.h || 3; const [wx, wz] = at((b.x || 0) + (w - 1) / 2, (b.y || 0) + (h - 1) / 2); return put(HOUSE[String(b.type || '').toLowerCase()] || (n % 2 ? 'home_a' : 'home_b'), wx, wz, Math.min(w, h) * CELL * 0.95); }).concat(place.sync(map)));
+  scene.add(g); return place;
 }

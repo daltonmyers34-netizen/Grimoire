@@ -31,6 +31,7 @@
 <script src="js/data/classes.js"></script>
 <script src="js/newhero.js"></script>
 <script src="js/gorge2d.js"></script>
+<script src="js/walls.js"></script>
 <script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
 <script src="js/board2d.js"></script>
@@ -151,6 +152,10 @@ function isMyTurn(d) {
 }
 // How far apart two creatures are, the drop into the gorge included
 function gapFt(a, b) { return Math.max(distFt(a, b), gorgeDrop(latestData.mapState, latestData.stage && latestData.stage.scene, a, b)); }
+const wallIn = (a, b) => wallBetween(latestData.mapState, a, b, ((latestData.stage || {}).scene || {}).step);
+// Every square you can walk to, and how many feet it takes
+const reachable = (d, me) => walkFrom(d.mapState, whereIs(d, me), quiet(d) ? 1e9 : pvMoveLeft(d, me), me, d.combatants || []);
+const canWalk = d => isMyTurn(d) || quiet(d) && !!activeUnit(d) && activeUnit(d).hp > 0 && !!whereIs(d, activeUnit(d)) && pvCanAct(activeUnit(d)).ok;
 function distFt(a, b) {
   // 5-10-5 rule, same math as the DM's measure tool
   const dx = Math.abs(a.x - b.x), dy = Math.abs(a.y - b.y);
@@ -375,15 +380,15 @@ const withCond = c => state(c) + ((c.conditions || []).length ? ', ' + esc(c.con
 function chooseTarget(o) { // title, sub, who[], from, range, then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
   const rows = o.who.map(c => {
-    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, far = ft !== null && o.range !== undefined && ft > o.range;
-    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : far ? ft + ' ft, too far' : ft + ' ft', far) };
+    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && wallIn(from, at), far = wall || ft !== null && o.range !== undefined && ft > o.range;
+    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? 'behind a wall' : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
   onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
 }
 function chooseMany(o) { // the same list, but tap up to o.max of them
   const d = latestData, from = o.from && whereIs(d, o.from), on = new Set(o.picked ? [String(o.picked.id)] : []);
-  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, far = ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
+  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && wallIn(from, at), far = wall || ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? 'behind a wall' : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-many-go"></button>'));
   const go = el('pv-many-go'), show = () => { go.disabled = !on.size; go.textContent = on.size > 1 ? 'Cast it on ' + on.size : on.size ? 'Cast it' : 'Pick someone'; };
   onPick('many', id => { const b = document.querySelector('.pv-overlay [data-many="' + id + '"]'); if (on.has(id)) on.delete(id); else if (on.size < o.max) on.add(id); else return; b.classList.toggle('on', on.has(id)); b.setAttribute('aria-pressed', on.has(id)); show(); });
@@ -514,9 +519,9 @@ function showMonsterInfo(c) {
 // Tap an enemy on the map: what do you hit it with?
 function openMapAttack(target) {
   const d = latestData, pc = myPC(d), me = activeUnit(d) || myCombatant(d); if (stopped(me)) return;
-  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null;
-  const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = ft !== null && ft > (a.range || 5); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? 'too far' : '', far); });
-  if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s)) return; const far = ft !== null && !s.aoeFt && ft > (s.range || 60); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? 'too far' : '', far)); });
+  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && wallIn(from, at), no = wall ? 'behind a wall' : 'too far';
+  const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > (a.range || 5); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? no : '', far); });
+  if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s)) return; const far = !s.aoeFt && (wall || ft !== null && ft > (s.range || 60)); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? no : '', far)); });
   showOverlay(head('<span class="foe name">' + esc(target.name) + '</span>', looks(target)[0] + (ft !== null ? ', ' + ft + ' ft away' : '')) + (rows.join('') || '<p class="sub">You have no attacks yet. Ask your DM to add some.</p>') +
     btns('<button type="button" class="b" id="pv-info-btn">What we know</button>', btn('Cancel', CLOSE)));
   onPick('act', i => attackRoll(all[i], me, target));
@@ -681,6 +686,7 @@ function startMove() {
   if (!m || !m.cols || !(m.tokens || {})[me.id]) { tell('You can move up to ' + left + ' ft. There\'s no map up right now, so tell your DM where you\'re going.', stand); return; }
   pendingCast = null; moveSelecting = true; pvMapAuto = true; openTab('map');
 }
+window._pvWalk = () => { moveSelecting = true; renderRoot(latestData); };
 window._pvCancelMove = () => { moveSelecting = false; renderRoot(latestData); };
 window._pvStandUp = () => { const me = activeUnit(latestData) || myCombatant(latestData), pc = myPC(latestData); closeOverlay(); if (me) ask('standUp', { combatantId: me.id, baseSpeed: (pc && pc.speed) || 30 }); };
 window._pvEndTurn = () => { const d = latestData; if (!d || !isMyTurn(d)) return; ask('endTurn', { combatantId: myCombatant(d).id }); moveSelecting = false; pendingCast = null; note('Turn over'); };
@@ -749,7 +755,7 @@ function pvShapeHits(spell, origin, aim, d) {
   return (d.combatants || []).filter(c => {
     if ((c.hidden || c.hp <= 0) && c.type !== 'ally') return false;
     const pos = (d.mapState.tokens || {})[c.id];
-    if (!pos) return false;
+    if (!pos || wallIn(shape === 'sphere' ? aim : origin, pos)) return false; // a wall stops it
     if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally')) return false; // the caster, or everyone on their side
     if (shape === 'sphere') return distFt(pos, aim) <= lenFt;
     if (!origin) return false;
@@ -795,7 +801,7 @@ function fitPvMap(d) {
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
   const add = (x, y, r, w = r) => { x0 = Math.min(x0, x - w); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + 1 + w); y1 = Math.max(y1, y + 1 + r); };
   (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, 1.5, Math.max(1.5, o.name.length * 0.19 - 0.4)); }); // room for the name too
-  if (moveSelecting) { const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id]; if (p) add(p.x, p.y, pvMoveLeft(d, me) / 5 + 0.5); }
+  if (moveSelecting) { const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id]; if (p) add(p.x, p.y, quiet(d) ? 7 : pvMoveLeft(d, me) / 5 + 0.5); }
   if (x1 < 0) { x0 = 0; y0 = 0; x1 = m.cols; y1 = m.rows; }
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(m.cols, x1); y1 = Math.min(m.rows, y1);
   const W = box.clientWidth, H = (parseFloat(getComputedStyle(box).maxHeight) || window.innerHeight * 0.7) - 4;
@@ -1055,15 +1061,15 @@ function bindMapInteraction() {
     const { x, y } = cell(e), on = c => { const p = whereIs(d, c); return !!p && p.x === x && p.y === y; };
     const here = (d.combatants || []).filter(c => !(c.hidden && c.type !== 'ally') && on(c)), foe = here.find(c => c.type !== 'ally' && c.hp > 0), body = here.find(c => c.type !== 'ally' && c.hp <= 0);
     if (pendingCast && isMyTurn(d)) { placeAoECast({ x, y }); return; }
-    if (moveSelecting && isMyTurn(d)) { moveTo(d, x, y, here); return; }
+    if (moveSelecting && canWalk(d)) { moveTo(d, x, y, here); return; }
     if (foe) { if (isMyTurn(d)) openMapAttack(foe); else showMonsterInfo(foe); return; }
     if (body) {
       const loot = (d.battlefieldLoot || []).find(l => l.from === body.name && ((l.items || []).some((it, i) => !(l.given || {})[i]) || (l.gp && !l.gpGiven)));
       if (loot) showCorpseLoot(body, loot); else showMonsterInfo(body);
       return;
     }
-    const unit = isMyTurn(d) && myUnits(d).find(on);
-    if (unit) { activeUnitId = unit.id; startMove(); }
+    const unit = canWalk(d) && myUnits(d).find(on);
+    if (unit) { activeUnitId = unit.id; if (quiet(d)) window._pvWalk(); else startMove(); }
   });
 }
 function moveTo(d, x, y, here) {
@@ -1071,11 +1077,13 @@ function moveTo(d, x, y, here) {
   if (x === from.x && y === from.y) { window._pvCancelMove(); return; }
   if (here.some(c => c.id !== me.id && c.hp > 0)) { note('Someone is standing there'); return; }
   const drop = gorgeBlocks(d.mapState, pvCuts(d), from, x, y); if (drop) { note(drop); return; }
-  const ft = distFt(from, { x, y }), left = pvMoveLeft(d, me); if (ft > left) { note('That\'s ' + ft + ' ft. You have ' + left + ' left.'); return; }
+  if (quiet(d) && (d.mapState.fog || []).includes(x + ',' + y)) { note('You can\'t see what\'s there yet'); return; }
+  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note('There\'s no way through to there'); return; } if (ft > left) { note('That\'s ' + ft + ' ft. You have ' + left + ' left.'); return; }
   const pc = myPC(d);
   ask('move', { combatantId: me.id, x, y, baseSpeed: me.owner ? 30 : parseInt(pc && pc.speed, 10) || 30 });
   // Move the token right away so it feels instant. The DM's app confirms or corrects it.
-  d.mapState.tokens[me.id] = { x, y }; moveSelecting = false; renderRoot(d);
+  d.mapState.tokens[me.id] = { x, y }; moveSelecting = quiet(d); // between fights you can keep walking
+  renderRoot(d);
 }
 
 // ── Your 3D look ─────────────────────────────────────────────
@@ -1304,14 +1312,15 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 // ── The fight: map, turn order, what happened ────────────────
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
-  const tip = !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
-  return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + btn('Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
+  const stroll = quiet(d) && canWalk(d);
+  const tip = stroll && moveSelecting ? 'Tap where you go.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
-    '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div></div>';
+    '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + '</div>' : '') + '</div>';
 }
 function orderHTML(d) {
   if (!(d.combatants || []).length) return '';
-  return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : 'About to fight') + '</h3>' + d.combatants.map((c, i) => {
+  return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : d.combatants.some(c => c.type === 'enemy' && c.hp > 0) ? 'About to fight' : 'Who\'s here') + '</h3>' + d.combatants.map((c, i) => {
     if (c.hidden) return ''; const ally = c.type === 'ally', on = d.combatActive && i === d.currentTurn, open = ally || c.allKnown;
     return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined ? '' : c.init) + '</span><span class="grow"><span class="name ' + (ally ? 'ally' : 'foe') + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
       (open ? '<span>' + c.hp + ' of ' + c.maxHp + '</span>' : '<span class="' + looks(c)[1] + '">' + looks(c)[0] + '</span>') + '</' + (ally ? 'div' : 'button') + '>';
@@ -1635,14 +1644,14 @@ function drawPlayerMap(d) {
   drawTokenNames(ctx, names.filter(n => !n.gone));
 
   // Movement mode: highlight reachable squares + ring your token
-  if (moveSelecting && isMyTurn(d)) {
+  if (moveSelecting && canWalk(d) && !quiet(d)) {
     const me = activeUnit(d) || myCombatant(d);
     const myPos = me ? (m.tokens || {})[me.id] : null;
-    const pcSpd = pvMoveLeft(d, me);
     if (myPos) {
+      const W = reachable(d, me);
       for (let yy = 0; yy < m.rows; yy++) {
         for (let xx = 0; xx < m.cols; xx++) {
-          if (distFt(myPos, { x: xx, y: yy }) <= pcSpd) {
+          if (W[xx + ',' + yy] !== undefined) {
             ctx.fillStyle = 'rgba(212,175,55,0.12)';
             ctx.fillRect(xx * m.cell, yy * m.cell, m.cell, m.cell);
           }

@@ -678,7 +678,7 @@ function mapMouseUp() {
         if (mv && np2) {
           var drag = { id: mapDrag.id, fromX: mapDrag.fromX, fromY: mapDrag.fromY };
           var isTheirTurn = cur && (cur.id === mv.id || (mv.owner && cur.name === mv.owner));
-          var dist = (typeof dmDistFt === 'function') ? dmDistFt({ x: drag.fromX, y: drag.fromY }, np2) : 0;
+          var dist = walkFrom(mapState, { x: drag.fromX, y: drag.fromY }, 1e9)[np2.x + ',' + np2.y]; if (dist === undefined) dist = dmDistFt({ x: drag.fromX, y: drag.fromY }, np2);
           var base = combatantSpeedFt(mv, heroBaseSpeed(mv));
           var tu = mv.turnUsed || (mv.turnUsed = { actions: 0, bonus: false, movedFt: 0 });
           base *= dashFactor(mv); // Dash action doubles movement this turn

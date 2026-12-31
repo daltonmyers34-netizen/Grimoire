@@ -45,7 +45,8 @@ export class Director {
     else if (s && s.type === 'look') { const q = (s.dist || 20) * 0.2; to.az = s.az || 0.1; to.el = Math.max(to.el, s.el || 0.3); to.all.push(s.at.x - q, s.at.y, s.at.z, s.at.x + q, s.at.y, s.at.z, s.at.x, s.at.y + q, s.at.z); to.k = 1.8; }
     else if (s && s.type === 'arrive') { const p = s.t / s.secs; to.az = lerp(-0.75, 0.12, smooth(p)); to.out = lerp(1.5, 1, smooth(p)); to.k = 2.5; }
     if (this.mode === 'wide' && W.map) { const c = W.map.cols, d = W.map.rows; to.all.push(-c, 0, -d, c, 0, -d, -c, 0, d, c, 0, d); to.el = Math.max(to.el, 0.5); if (!s) to.az = drift * 0.25; }
-    if (this.mode === 'low') to.el = 0.12;
+    if (pl && pl.steep) to.el = Math.max(to.el, pl.steep); // look over the walls
+    if (this.mode === 'low') to.el = pl && pl.steep ? 0.5 : 0.12;
     if (this.mode === 'top') { to.el = 1.25; to.az = 0; }
     if (deep) { to.az = clamp(to.az, -0.22, 0.22); if (high) to.el = Math.max(to.el, 0.74); else to.el = Math.max(to.el, 0.4); }
   }
@@ -73,6 +74,7 @@ export class Director {
       if (near) { near.center(w); const k = bd < 16 ? 0.38 : 0.2; to.f.lerp(w, k); to.az = clamp((v.x - w.x) * 0.045, -0.55, 0.55) + drift * 0.12; to.dist = clamp(bd * 1.05 + 8, 11.5, 25); if (up) { /* stand behind them, so both fit a tall screen */ to.az = clamp(Math.atan2(v.x - w.x, v.z - w.z), -1, 1); to.f.copy(v).lerp(w, bd < 16 ? 0.34 : 0.22); to.dist = clamp(bd * 0.7 + 8, 11, 20); } } else { to.az = drift * 0.25; to.dist = 13; }
       to.el = 0.27 + Math.sin(this.t * 0.11) * 0.025; to.f.y += 0.2;
     }
+    if (pl && pl.steep && !(s && s.type === 'boss')) to.el = Math.max(to.el, 0.6);
     if (this.mode === 'low') { to.el = 0.08; to.dist *= 0.8; }
     if (this.mode === 'top') { to.el = 1.25; to.az = 0; to.dist = Math.max(26, to.dist * 1.4); }
     if (gorge && to.f.y < -6) { to.az = clamp(to.az, -0.3, 0.3); to.f.x *= 0.75; to.dist = Math.min(to.dist, 19); to.el = Math.max(to.el, 0.3); }

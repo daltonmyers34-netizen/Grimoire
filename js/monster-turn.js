@@ -126,7 +126,7 @@ function actRow(c, a, i) {
 function inReach(c, a) {
   var tok = mapState.tokens || {}, from = tok[c.id], reach = a.thrown || parseInt(a.range) || 5; if (!from) return [];
   return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && tok[t.id]; }).map(function(t) { return { t: t, ft: gapFt(from, tok[t.id]) }; })
-    .filter(function(x) { return x.ft <= reach; }).sort(function(x, y) { return x.ft - y.ft; }).slice(0, 4).map(function(x) { return x.t; });
+    .filter(function(x) { return x.ft <= reach && !wallIn(from, tok[x.t.id]); }).sort(function(x, y) { return x.ft - y.ft; }).slice(0, 4).map(function(x) { return x.t; });
 }
 function dmOpenActMenu(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });
@@ -199,11 +199,11 @@ function dmPickTarget(attackerId, actionIdx) {
   // Whoever they'd most likely pick comes first: the other side, in reach, nearest
   var list = combatants.filter(function(t) { return heal ? t.type === attacker.type || t.type === 'ally' : t.id !== attackerId && t.hp > 0; }).map(function(t) {
     var to = (mapState.tokens || {})[t.id], ft = from && to ? gapFt(from, to) : null;
-    return { t: t, ft: ft, far: ft !== null && ft > reach, same: t.type === attacker.type };
+    var wall = ft !== null && wallIn(from, to); return { t: t, ft: ft, wall: wall, far: wall || ft !== null && ft > reach, same: t.type === attacker.type };
   }).sort(function(x, y) { return (heal ? y.same - x.same : x.same - y.same) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
   popup('dm-act-modal', 440, 2600, '<h3>' + esc(a.name) + ' on whom?</h3>' + list.map(function(x) {
     return '<button class="pick-row' + (x.far ? ' far' : '') + '" onclick="dmExecuteAction(' + attackerId + ',' + x.t.id + ',' + actionIdx + ')"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
-      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + x.t.ac, x.ft === null ? '' : x.ft + ' ft' + (x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></button>';
+      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + x.t.ac, x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', behind a wall' : x.far ? ', too far' : '')].filter(Boolean).join(', ') + '</span></button>';
   }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + attackerId + ')">Back</button></div>');
 }
 
@@ -328,7 +328,7 @@ function dmSuggestTactics(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; }), box = document.getElementById('dm-tactics-box'); if (!c || !box) return;
   var acts = window.__dmActActions || [], pos = (mapState.tokens || {})[combatantId], mult = Math.max(1, c.multiattack || 1), best = null;
   var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
-  var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? gapFt(pos, p) : null; };
+  var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? gapFt(pos, p) + (wallIn(pos, p) ? 500 : 0) : null; }; // behind a wall is as good as miles away
   acts.forEach(function(a, i) {
     if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || spentWhy(c, a)) return;
     if (a.area) {
