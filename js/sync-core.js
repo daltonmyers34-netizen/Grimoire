@@ -76,13 +76,13 @@ function publicCombatant(c) {
     if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
     var sh = shapeOf(c); if (sh) { ally.own = { hp: c.hp, maxHp: c.maxHp }; ally.hp = sh.hp; ally.maxHp = sh.maxHp; ally.look = sh.name; }
     // How far they can really go this turn (boots, haste, exhaustion, Dash), so the phone never guesses
-    if (whoWalks(c).nimble) ally.nimble = true;
+    if (whoWalks(c).nimble) ally.nimble = true; if (c.owner && natural(c, 'Pack Tactics')) ally.pack = true;
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return ally;
   }
   var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
-    flung: c.flung || 0,
+    flung: c.flung || 0, blinked: c.blinked || 0,
     id: c.id, name: c.name, type: c.type, init: c.init,
     hp: full ? c.hp : hpBandPct(c), maxHp: full ? c.maxHp : 100,
     conditions: (c.conditions || []).slice(),
@@ -148,7 +148,7 @@ function publicCharacter(pc) {
   if (typeof spellCost === 'function') {
     out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; if (asRitual(pc, s)) s.ritual = true; return s; });
     if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs
-    out.cunning = hasCunningAction(pc);
+    out.cunning = hasCunningAction(pc); out.quick = combatants.some(function(x) { return x.type === 'ally' && x.name === pc.name && !!fx(x, 'quick'); });
   }
   if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
   if (typeof itemLine === 'function') out.inventory = (pc.inventory || []).map(function(i) {

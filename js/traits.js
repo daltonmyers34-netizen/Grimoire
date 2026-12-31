@@ -39,6 +39,7 @@ function edgeOn(c, key, o) {
     if (is('Poisoned')) bad.push('you\'re poisoned'); if (is('Frightened')) bad.push('you\'re frightened');
     if (key === 'initiative' && knows(pc, 'Feral Instinct')) good.push('Feral Instinct');
   }
+  magicEdgeOn(c, save, ab).forEach(function(w) { if (w[0] === '-') bad.push(w.slice(1)); else good.push(w); });
   return { n: (good.length ? 1 : 0) - (bad.length ? 1 : 0), why: sayNames(good.concat(bad)) };
 }
 // Stunned, paralysed or asleep: Strength and Dexterity saves fail by themselves. The roll that stands for it, or 0

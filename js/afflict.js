@@ -23,7 +23,7 @@ function living(c) { return !/undead|construct/i.test(c.creatureType || (statsFo
 // ── After a hit ──────────────────────────────────────────────
 // What the hit itself says: burned fingers, swallowed
 function hitExtras(c, t, a, result) {
-  burnsToTouch(c, t, a, result);
+  burnsToTouch(c, t, a, result); flamesBite(c, t, a, result);
   var inside = c.condMeta && c.condMeta.Swallowed; if (inside && String(inside.by) === String(t.id)) inside.dealt = (inside.dealt || 0) + result.amount;
   if (a.swallow && t.hp > 0) swallow(c, t, a, result);
 }

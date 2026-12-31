@@ -47,6 +47,7 @@ var CONDITION_EFFECTS = {
   'Turned':       { cantAct: true }, // Turn Undead: it can only run. Damage ends it
   'Asleep':       { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true }, // any damage wakes them
   'Blurred':      { attackersDis: true },
+  'Dancing':      { attackersAdv: true, selfDis: true, speedZero: true }, // Irresistible Dance
   'Outlined':     { attackersAdv: true },                // Faerie Fire: everyone sees them clearly
   'Helped':       { selfAdv: true }                      // Help action granted you advantage on your next attack
 };
@@ -374,7 +375,9 @@ function applyHpDamage(target, taken, opts) {
   }
   target.hp = Math.max(0, prevHp - taken);
   if (prevHp > 0 && target.hp === 0 && usesLeft(heroOf(target), 'endure')) { target.hp = 1; spendUse(heroOf(target), 'endure'); notes.push(target.name + ' refuses to go down'); }
+  if (prevHp > 0 && target.hp === 0) cheatsDeath(target, notes);
   if (prevHp > 0 && target.hp === 0) notes.push(target.name + ' goes down');
+  shareWound(target, taken);
   return { realTaken: soaked + prevHp - target.hp, absorbed: absorbed, notes: notes };
 }
 
@@ -486,16 +489,17 @@ function computeAttackContext(attacker, target, action) {
     }
   }
   (attacker.conditions || []).forEach(function(cn) {
-    var eff = CONDITION_EFFECTS[cn]; if (!eff) return;
+    var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(target, 'sees')) return;
     if (eff.selfDis) { dis = true; notes.push('you are ' + cn.toLowerCase() + ' (disadvantage)'); }
     if (eff.selfAdv) { adv = true; notes.push('you are ' + cn.toLowerCase() + ' (advantage)'); }
   });
   var eyes = eyesShut(attacker, target); if (eyes > 0) { adv = true; notes.push('target is looking away (advantage)'); } else if (eyes < 0) { dis = true; notes.push('you are looking away (disadvantage)'); }
   var hunt = hunts(attacker, target, isMelee); if (hunt) { adv = true; notes.push(hunt + ' (advantage)'); }
   if (buffMods(attacker).advAttack) { adv = true; notes.push('buffed (advantage)'); }
+  magicEdges(attacker, target).forEach(function(m) { if (m.n > 0) adv = true; else dis = true; notes.push(m.why + (m.n > 0 ? ' (advantage)' : ' (disadvantage)')); });
   if (exhaustionLevel(attacker) >= 3) { dis = true; notes.push('exhaustion ' + exhaustionLevel(attacker) + ' (disadvantage)'); }
   (target.conditions || []).forEach(function(cn) {
-    var eff = CONDITION_EFFECTS[cn]; if (!eff) return;
+    var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(attacker, 'sees')) return;
     if (eff.attackersAdv) { adv = true; notes.push('target is ' + cn.toLowerCase() + ' (advantage)'); }
     if (eff.attackersDis) { dis = true; notes.push('target is ' + cn.toLowerCase() + ' (disadvantage)'); }
     if (eff.meleeAttackersAdv && isMelee) { adv = true; notes.push('target is ' + cn.toLowerCase() + ', melee (advantage)'); }
@@ -629,6 +633,7 @@ function checkBonusFor(combatant, checkKey) {
   var score = typeof effectiveAbility === 'function' ? effectiveAbility(pc, ability) : (pc[ability] || 10);
   var bonus = Math.floor((score - 10) / 2), rank = isSkill ? skillRank(pc, checkKey) : 0;
   if (!rank) bonus += halfProf(pc, ability);
+  (combatant.buffs || []).forEach(function(b) { bonus += (b.effects && b.effects.skill || {})[checkKey] || 0; }); // Pass Without Trace
   if (isSkill) {
     bonus += (typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2) * rank;
     var mods = typeof equipmentMods === 'function' ? equipmentMods(pc) : { skills: {} };
@@ -1013,6 +1018,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
   if (a.forcesSave) return resolveForcedSave(attacker, target, a, opts);
 
   if (result.kind === 'attack') {
+    endSanctuary(attacker);
     var ctx = computeAttackContext(attacker, target, a);
     result.advState = ctx.net;
     result.advNotes = ctx.notes;
@@ -1036,6 +1042,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       result.notes.push('used the Help (advantage)');
     }
 
+    if (hit && !imageChecked(attacker, target) && hitsAnImage(target, result.notes)) { hit = crit = false; result.hit = result.crit = false; }
     if (hit) {
       var amount;
       if (opts.damageRoll !== null && opts.damageRoll !== undefined) {
@@ -1054,6 +1061,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       // Timed-buff flat damage (Giant Strength, Rage buff, etc.)
       var bDmg = buffMods(attacker).damage;
       if (bDmg) { amount += bDmg; result.notes.push(bDmg + ' of it from a spell'); }
+      var weak = !a.spell && fx(attacker, 'lessOnHit'); if (weak) { var less = Math.min(amount - 1, rollDiceExpr(weak.effects.lessOnHit).total); if (less > 0) { amount -= less; result.notes.push(less + ' less, it\'s small'); } }
       // Sneak Attack. A player who typed their damage was told to roll these dice with it
       var sneak = opts.sneak || sneakDice(attacker, target, a, ctx);
       if (sneak) {
@@ -1107,10 +1115,10 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       hitExtras(attacker, target, a, result);
       logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + saidFor(result.amount, result.mixed ? '' : a.damageType) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
       showToast(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' for ' + result.amount, 'success');
-      leavesBehind(attacker, target, a, result);
+      leavesBehind(attacker, target, a, result); usedUp(attacker, a);
     } else {
       result.amount = 0;
-      logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name, 'info', total + ' against AC ' + result.targetAC);
+      logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name + also(result.notes.filter(function(x) { return /a copy of/.test(x); })), 'info', total + ' against AC ' + result.targetAC);
       showToast(attacker.name + ' missed ' + target.name, 'info');
     }
   } else {
@@ -1650,6 +1658,7 @@ function dmExecuteAction(attackerId, targetId, actionIdx) {
 // The actual attack/heal kickoff (after any Rules Assist overrule).
 function dmDoAction(attackerId, targetId, a, actionIdx) {
   if (a.forcesSave) return dmAimArea(attackerId, actionIdx, targetId);
+  if (a.kind !== 'heal' && sanctuaryAsks(byId(attackerId), byId(targetId), function() { dmDoAction(attackerId, targetId, a, actionIdx); })) return;
   if (a.kind === 'heal') {
     resolveCombatAction(attackerId, targetId, a, { roll: null, source: 'dm' });
     return;
@@ -1659,8 +1668,9 @@ function dmDoAction(attackerId, targetId, a, actionIdx) {
   if (a.auto) return dmShowHitReveal(attackerId, targetId, actionIdx, 10); // Magic Missile never misses
   var ctx = (attacker && target) ? computeAttackContext(attacker, target, a) : { net: 0, notes: [] };
   requestRolls((attacker ? attacker.name : '?') + ', ' + a.name + ' on ' + (target ? target.name : '?'),
-    [{ id: 'r', label: 'To hit', sub: [signed(a.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }],
+    [{ id: 'r', label: 'To hit', sub: [signed(a.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }].concat(imageRow(target)),
     function(results, auto) {
+      if (imageSettles(attacker, target, a, results)) return;
       dmShowHitReveal(attackerId, targetId, actionIdx, results.r, auto);
     });
 }
@@ -1889,6 +1899,7 @@ function processPlayerDeathSave(req) {
 
 // ─── Toggleable class features (Rage / Reckless / Dodge) ────
 function featureCost(c, req) {
+  if (req.asBonus && req.feature === 'Dash' && fx(c, 'quick')) return 'bonus';
   return req.asBonus && CUNNING[req.feature] && hasCunningAction(party.find(function(p) { return p.name === c.name; })) ? 'bonus' : FEATURE_TOGGLES[req.feature].cost;
 }
 function processToggleFeature(req, costs) { // costs: a monk pays Dodge or Dash with ki and the bonus action; true when it worked
@@ -2282,7 +2293,7 @@ function effectiveActions(pc) {
       if (!acts.some(function(a) { return a.name.toLowerCase() === ga.name.toLowerCase(); })) acts.push(ga);
     });
   });
-  return acts.concat(throwables(pc));
+  return acts.concat(magicBlades(pc), throwables(pc));
 }
 
 // Build the usable action(s) an item grants (grantAction + grantSpell), tagged with
@@ -2501,6 +2512,8 @@ function castReady(pc, s) {
   var w = workOf(s.name);
   if (w.many || w.more) { o.many = w.many || 1; o.more = w.more || 0; }
   ['again', 'spare', 'me', 'mark', 'pool', 'sureAgain', 'push'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
+  ['go', 'see', 'choose', 'summon', 'friends', 'prop'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
+  if (w.own || w.friends || w.go) o.range = 0;
   if (w.shape) { o.aoeShape = w.shape; o.range = 0; }
   if (w.does && !o.applyCondition) o.applyCondition = w.does;
   if (w.pool) { o.applyCondition = ''; o.damageType = ''; if (w.dice) { o.kind = 'save'; o.dice = w.dice; o.upcastDice = w.up; } }
@@ -2526,10 +2539,12 @@ function processCastSpell(req) {
   Object.keys(onSheet).forEach(function(k) {
     if (onSheet[k] !== undefined && onSheet[k] !== null && onSheet[k] !== '') spell[k] = onSheet[k];
   });
-  spell = castReady(pc, spell);
+  spell = castReady(pc, spell); if (spell.choose) { spell = wayOf(spell, String(req.choice || '')); if (!spell.choice) spell = wayOf(spell, spell.choose[0].id); }
   if (!req.dm && spellCost(spell) !== 'reaction' && !requireTurn(caster)) return;
   var can = combatantCanAct(caster);
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }
+
+  if (!req.dm && !breath && !spell.itemId && silenced(caster)) { rejectPlayer(caster, 'Not a sound comes out. Step out of the Silence first'); return; }
 
   // Validate the slot BEFORE mutating anything (so we can snapshot cleanly)
   var slotLevel = (spell.level || 0) > 0 ? Math.max(spell.level, Math.min(9, parseInt(req.slotLevel) || spell.level)) : 0;
@@ -2563,9 +2578,11 @@ function processCastSpell(req) {
     return;
   }
 
+  if (spell.go && req.center) { var bad = cantLand(caster, spell, req.center); if (bad) { rejectPlayer(caster, bad); return; } }
+
   // Snapshot the pre-cast world, THEN spend resources
   snapshotBeforeAction(caster.name + "'s " + spell.name);
-  showYourself(caster);
+  showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
   if (more) rays.left--;
   else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = { name: spell.name, left: shots - 1, slot: slotLevel }; }
   if (breath) spendUse(pc, 'breath');
@@ -2602,7 +2619,10 @@ function processCastSpell(req) {
     var most = spell.aoeFt ? 99 : spellReach(spell, slotLevel - (spell.level || 0)) + (twin && !twoShots ? 1 : 0);
     byHand.forEach(function(id) { var t = combatants.find(function(x) { return x.id === id; }); if (t && targets.indexOf(t) < 0 && targets.length < most) targets.push(t); });
   }
+  if (spell.friends) targets = combatants.filter(function(x) { var p = mapState.tokens[caster.id], q = mapState.tokens[x.id]; return x.type === caster.type && !x.isDead && (!p || !q || gapFt(p, q) <= spell.friends); });
   if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
+
+  if (spell.go && req.center) landAt(caster, req.center, spell.see ? null : byId(req.takes)); if (spell.summon) callThem(caster, pc, spell, slotLevel, spell.choice); if (spell.prop) knockOpen(caster);
 
   // Upcast: +upcastDice per level above base
   var dice = spell.dice || '';
@@ -2625,29 +2645,29 @@ function processCastSpell(req) {
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
   var link = spell.concentration ? { caster: caster.name, spell: spell.name } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
   if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds, caster); targets = []; feed.at = null; }
-  var diceMod = null; // Bless and the like, once for the whole spell
+  var diceMod = null, shared = {}; // Bless and the like, once for the whole spell
   targets.forEach(function(t) {
     var entry = { name: t.name, type: t.type }, baseDamage = oneRoll;
     t.conditions = t.conditions || [];
     var had = (t.buffs || []).map(function(b) { return b.id; });
-    var got = gives && gives(t, { caster: caster, pc: pc, spell: spell, up: extraLevels, amount: oneRoll, link: link, mod: hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int')) });
+    var got = gives && gives(t, { caster: caster, pc: pc, spell: spell, choice: spell.choice, dc: spellSaveDC(pc, spell), all: shared, up: extraLevels, amount: oneRoll, link: link, mod: hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int')) });
     if (bend === 'extended') (t.buffs || []).forEach(function(b) { if (had.indexOf(b.id) < 0 && b.rounds) b.rounds *= 2; });
     if (got) {
       if (got.no) { feed.notes.push(got.no); logCombat(caster.name + ' cast ' + spell.name + '. ' + got.no, 'info'); return; }
       entry.buffed = got; feed.targets.push(entry);
-      logCombat(caster.name + ' cast ' + spell.name + ', and ' + t.name + ' is ' + got, 'heal'); return;
+      logCombat(caster.name + ' cast ' + spell.name + (t === caster ? ' and is ' : ', and ' + t.name + ' is ') + got, 'heal'); return;
     }
 
     if (spell.kind === 'buff') {
       if (spell.applyCondition && CONDITION_EFFECTS[spell.applyCondition] !== undefined) {
         if (!sufferCondition(t, spell.applyCondition, { link: link })) return;
         entry.buffed = spell.applyCondition;
-        logCombat(caster.name + ' cast ' + spell.name + ', and ' + t.name + ' is ' + low(spell.applyCondition), 'heal');
+        logCombat(caster.name + ' cast ' + spell.name + (t === caster ? ' and is ' : ', and ' + t.name + ' is ') + low(spell.applyCondition), 'heal');
       } else {
         logCombat(caster.name + ' cast ' + spell.name + ' on ' + t.name, 'info');
       }
     } else if (spell.kind === 'heal') {
-      var prev = t.hp;
+      var prev = t.hp; if (fx(t, 'maxHeal')) baseDamage = Math.max(baseDamage, diceMax(dice) + extraLevels * diceMax(spell.upcastDice || ''));
       healCreature(t, baseDamage);
       entry.healed = t.hp - prev;
       if (prev === 0 && t.hp > 0) {
@@ -2733,6 +2753,7 @@ function processCastSpell(req) {
             sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;
         if (def2.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def2.taken);
         if (!saved && low(spell.name) === 'polymorph') askPolymorph(t, link);
+        if (!saved && SPELL_FAILS[low(spell.name)]) entry.buffed = SPELL_FAILS[low(spell.name)](t, { caster: caster, pc: pc, choice: spell.choice, link: link });
         logCombat(caster.name + '\'s ' + spell.name + (def2.taken ? ' hit ' + t.name + ' for ' + def2.taken + (spell.damageType ? ' ' + spell.damageType.toLowerCase() : '') + (saved ? ', after a good save' : '') : saved ? ' did nothing to ' + t.name + ', who saved' : ' worked on ' + t.name) + (entry.appliedCondition ? '. ' + t.name + ' is ' + low(entry.appliedCondition) : '') + also(def2.notes), saved ? 'info' : 'damage', (ABILITY[ability.toLowerCase()] || ability) + ' save ' + sTotal + ' against DC ' + dc);
         feed.targets.push(entry);
       });
@@ -2795,6 +2816,7 @@ function sightOf(c) {
   (pc.inventory || []).forEach(function(it) { if (it.equipped && it.lightFt > best) best = it.lightFt; if (it.equipped && /goggles of night/i.test(it.name)) best = Math.max(best, 60); });
   if (knows(pc, 'Darkvision') || /elf|dwarf|gnome|orc|tiefling/i.test(pc.race || '')) best = Math.max(best, 60);
   if (/drow|dark elf/i.test(pc.race || '') || hasPact(pc, 'devil')) best = 120;
+  (c.buffs || []).forEach(function(b) { best = Math.max(best, b.effects && b.effects.sight || 0); });
   return best;
 }
 // `way`: the squares one hero just walked, so they see what they passed. Tells you who came into view

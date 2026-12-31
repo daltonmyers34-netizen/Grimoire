@@ -164,12 +164,14 @@ function dmCastFor(id, i) {
   drawCastFor();
 }
 function drawCastFor() {
-  var F = _castFor, s = F.s, c = combatants.find(function(x) { return x.id === F.id; }), tok = mapState.tokens || {}, from = tok[c.id], keep = {};
+  var F = _castFor; if (F.s.choose && !F.s.choice) F.s = wayOf(F.s, F.s.choose[0].id); var s = F.s, c = combatants.find(function(x) { return x.id === F.id; }), tok = mapState.tokens || {}, from = tok[c.id], keep = {};
   ['cf-roll', 'cf-dice'].forEach(function(k) { var el = document.getElementById(k); keep[k] = el ? el.value : ''; });
-  var most = s.aoeFt ? 0 : spellReach(s, F.slot - (s.level || 0)), list = s.free ? [] : combatants.filter(function(t) { return t.hp > 0 || t.type === 'ally'; }).sort(function(x, y) { return (!!F.on[y.id] - !!F.on[x.id]) || ((x.type === 'ally') - (y.type === 'ally')) * (F.friendly ? -1 : 1); });
+  var most = s.aoeFt ? 0 : spellReach(s, F.slot - (s.level || 0)), list = s.free || s.friends || s.go ? [] : combatants.filter(function(t) { return t.hp > 0 || t.type === 'ally'; }).sort(function(x, y) { return (!!F.on[y.id] - !!F.on[x.id]) || ((x.type === 'ally') - (y.type === 'ally')) * (F.friendly ? -1 : 1); });
   var up = Math.max(0, F.slot - (s.level || 0)), dice = s.dice ? s.dice + (up && s.upcastDice ? ' plus ' + up + ' × ' + s.upcastDice : '') : '', num = function(k, label) { return '<div class="fold-row mt-3" style="align-items:center;"><label for="' + k + '" class="grow">' + label + '</label><input id="' + k + '" type="number" min="1" style="flex:0 0 92px;font-size:22px;text-align:center;" placeholder="Roll" value="' + esc(keep[k]) + '"></div>'; };
   popup('dm-act-modal', 460, 2600, '<h3>' + esc(s.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(c.name) + ' casts it. ' + esc(SPELL_SAYS[s.name] || '') + '</p>' +
     (F.kept || F.free.length < 2 || !s.level ? '' : '<div class="chips" style="margin-bottom:12px;">' + F.free.map(function(x) { return '<button class="btn btn-sm ' + (x.l === F.slot ? 'btn-on' : 'btn-ghost') + '" onclick="_castFor.slot=' + x.l + ';drawCastFor()">Level ' + x.l + ' slot</button>'; }).join('') + '</div>') +
+    (s.choose ? '<div class="chips" style="margin-bottom:8px;">' + s.choose.map(function(w, n) { return '<button class="btn btn-sm ' + (w.id === s.choice ? 'btn-on' : 'btn-ghost') + '" onclick="_castFor.s=wayOf(_castFor.s,_castFor.s.choose[' + n + '].id);drawCastFor()">' + esc(w.name) + '</button>'; }).join('') + '</div><p class="note" style="margin-bottom:12px;">' + s.choose.filter(function(w) { return w.id === s.choice; }).map(function(w) { return esc([(w.by || {})[F.slot], w.text].filter(Boolean).join('. ')); }).join('') + '</p>' : '') +
+    (s.go ? '<p class="note" style="margin-bottom:12px;">Cast it, then drag them to where they appear.</p>' : '') +
     (F.aims.length > 1 ? '<div class="chips" style="margin-bottom:12px;">' + F.aims.map(function(m, n) { return '<button class="btn btn-sm ' + (m.at === F.at ? 'btn-on' : 'btn-ghost') + '" onclick="castForAt(' + n + ')">' + esc(m.name) + (m.far ? ', too far' : '') + '</button>'; }).join('') + '</div>' : '') +
     (list.length ? '<div class="act-head">' + (most > 1 ? 'Up to ' + most : most ? 'On whom' : 'Who it catches') + '</div><div class="aim-list">' + list.map(function(t) {
       return '<label class="aim-row' + (F.on[t.id] ? ' on' : '') + '"><input type="' + (most === 1 ? 'radio' : 'checkbox') + '" name="cf-who"' + (F.on[t.id] ? ' checked' : '') + ' onchange="castForTick(' + t.id + ',this.checked,' + most + ')"><b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><span>' + [t.hp + ' of ' + t.maxHp + ' HP', from && tok[t.id] ? gapFt(from, tok[t.id]) + ' ft' : ''].filter(Boolean).join(', ') + '</span></label>';
@@ -184,8 +186,8 @@ function castForTick(id, on, most) {
 }
 function castForGo() {
   var F = _castFor, ids = combatants.filter(function(t) { return F.on[t.id]; }).map(function(t) { return t.id; }), val = function(k) { var el = document.getElementById(k); return el && el.value !== '' ? parseInt(el.value, 10) : null; }, pc = heroOf(combatants.find(function(x) { return x.id === F.id; }));
-  if (!ids.length && !F.s.free && !F.s.aoeFt) { showToast('Pick someone first', 'info'); return; }
-  var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name, itemId: F.s.itemId }, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice') };
+  if (!ids.length && !F.s.free && !F.s.friends && !F.s.go && !F.s.aoeFt) { showToast('Pick someone first', 'info'); return; }
+  var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name, itemId: F.s.itemId }, choice: F.s.choice, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice') };
   shut('dm-act-modal'); processCastSpell(req);
 }
 

@@ -271,6 +271,7 @@ function lurks(c) { return !!mapState.autoReveal && c.type === 'enemy' && !c.hid
 function skipInTurnOrder(c) {
   if (!c) return false;
   if (c.hidden || lurks(c)) return true;
+  if (runBy(c)) return true; // a summon or pet acts on its owner's turn
   // Surprised creatures lose their whole first turn (round 1 only)
   if (round === 1 && c.surprised) {
     c.surprised = false;
@@ -292,7 +293,7 @@ function nextTurn() {
   snapshotBeforeAction('ending ' + ((combatants[currentTurn] || {}).name || 'the') + (combatants[currentTurn] ? "'s" : '') + ' turn');
   // Outgoing combatant: repeat condition saves, tick durations (all auto)
   if (typeof endTurnProcessing === 'function' && combatants[currentTurn]) {
-    endTurnProcessing(combatants[currentTurn]);
+    endTurnProcessing(combatants[currentTurn]); combatants.filter(function(x) { return x.hp > 0 && runBy(x) === combatants[currentTurn]; }).forEach(endTurnProcessing);
   }
   if (typeof clearPendingReaction === 'function') clearPendingReaction(); // reaction window closes
 

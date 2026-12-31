@@ -8,7 +8,7 @@
 // ============================================================
 function shapeOf(c) { var h = heroOf(c); return (h ? h.shape : c && c.shape) || null; }
 function shapeStats(s) { return (s && MONSTER_STATS[s.name]) || {}; }
-function anA(name) { return (/^[aeiou]/i.test(name) ? 'an ' : 'a ') + low(name); }
+function anA(name) { return (/^(?!uni)[aeiou]/i.test(name) ? 'an ' : 'a ') + low(name); }
 
 // ── Which beasts ─────────────────────────────────────────────
 // Swarms aren't a beast, and nobody becomes a fish on dry land by accident: the DM can still pick those

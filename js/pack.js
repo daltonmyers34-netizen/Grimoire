@@ -99,6 +99,7 @@ function packStep() {
     var more = inReach(c, g.a); packSay('<p class="mt-2">' + esc(t ? t.name : 'They') + ' is down. ' + esc(c.name) + ' rolled ' + (g.roll + g.hr.bonus) + ' to hit. Now what?</p><div class="chips mt-2">' + more.map(function(o) { return '<button class="btn btn-ghost btn-sm" onclick="_pack.go[_pack.n].t=' + o.id + ';packStep()">Go for ' + esc(o.name) + '</button>'; }).join('') +
       '<button class="btn btn-ghost btn-sm" onclick="_pack.n++;packStep()">Hold back</button>' + (t && !t.isDead ? '<button class="btn btn-ghost btn-sm" onclick="_pack.go[_pack.n].sure=1;packStep()">Attack them anyway</button>' : '') + '</div>'); return;
   }
+  if (sanctuaryAsks(c, t, packStep, function() { P.n++; packStep(); })) return;
   var was = combatLog.length && combatLog[0], o = { roll: g.roll, source: 'dm' }; if (g.dmg !== undefined) o.damageRoll = g.dmg; resolveCombatAction(c.id, t.id, g.a, o); P.n++;
   var said = combatLog.slice(0, Math.max(0, combatLog.indexOf(was) < 0 ? 1 : combatLog.indexOf(was))).reverse(); P.said = P.said.concat(said.map(function(l) { return l.text; }));
   packSay(null); P.wait = setTimeout(packStep, 750);

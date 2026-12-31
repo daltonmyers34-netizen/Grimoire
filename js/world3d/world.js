@@ -172,12 +172,17 @@ export class World {
       if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
       else {
         if (inG && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (edge && f.mode === 'stand') this.pushedOff(f, w.clone()); else if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
-        if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else if (c.flung && c.flung !== was.flung && f.mode === 'stand') f.fling(w); else f.goTo(w); }
+        if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else if (c.blinked && c.blinked !== was.blinked) { this.blink(f, w); } else if (c.flung && c.flung !== was.flung && f.mode === 'stand') f.fling(w); else f.goTo(w); }
         this.changes(f, was, c);
       }
     }
     this.figures.forEach((f, id) => { if (!seen.has(id)) { this.fx.puff(f.center(v), 12, 1.6, 1); this.fx.drop(f); f.dispose(); this.figures.delete(id); } });
     if (fresh) await Promise.all(wait);
+  }
+  // Misty Step: gone in a puff of silver, back in another
+  blink(f, to) {
+    const out = at => { this.fx.flash(at, 0xbcd4ff, 40, 0.5); this.fx.burst(at, 0xcfe0ff, 30, 3.2, 0.18, { g: -1 }); };
+    out(f.center(new T.Vector3())); this.fx.puff(f.root.position, 12, 1.5, 1); f.goTo(to, true); this.fx.puff(to, 12, 1.5, 1); out(f.center(new T.Vector3()));
   }
   // A druid drops to all fours, an ogre turns into a frog: a flash of light where they stood
   morph(f, c) {
