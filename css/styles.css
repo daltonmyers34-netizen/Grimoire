@@ -144,11 +144,15 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; } 
   #tab-initiative.active { border: 0; } #map-scroll { height: 70vh; flex: none; }
 }
 @media (min-width: 961px) { .only-narrow { display: none !important; } }
+@media (max-width: 900px) {
+  #top-bar { height: auto; flex-wrap: wrap; padding: 6px 10px; } .nav-tabs { order: 3; flex-basis: 100%; height: 42px; } .nav-tab { padding: 0 11px; } .top-tools { flex: 1; min-width: 0; justify-content: flex-end; } .undo-top { flex: 0 1 auto; min-width: 60px; }
+}
 @media (max-width: 700px) {
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  #top-bar { height: auto; flex-wrap: wrap; padding: 6px 10px; } .nav-tabs { order: 3; flex-basis: 100%; height: 42px; } .nav-tab { padding: 0 11px; } #top-title { flex: 1; } .undo-top { max-width: 120px; }
   #sub-bar { position: static; } .sub-tab { padding: 7px 10px; } #fight-bar { flex-basis: 100%; }
 }
+@media (max-width: 430px) { #fight-now { flex-basis: 100%; } #fight-go { flex: 1; } #top-title { display: none; } .top-tools .undo-top { flex: 1; max-width: none; text-align: left; } .nav-tab { padding: 0 9px; } }
+@media (max-width: 350px) { .nav-tab { padding: 0 6px; font-size: 15px; } }
 
 /* ===== Dialogs ===== */
 .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(8,6,4,.78); z-index: 1000; align-items: center; justify-content: center; padding: 12px; }

@@ -25,17 +25,27 @@ function theirTurn(c) { var up = combatants[currentTurn]; return !!up && (up ===
 // a choice, or when the DM changed the number: then only the number of attacks counts.
 function plainName(s) { return low(String(s).trim()).replace(/s$/, ''); }
 function multiOf(c) {
-  var s = c.type === 'ally' && heroOf(c) || shapeOf(c) ? null : statsFor(c), t = s && low(s.multiText || ''), N = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }, out = {}, m, re;
+  var s = c.type === 'ally' && heroOf(c) || shapeOf(c) ? null : statsFor(c), t = s && low(s.multiText || ''), out = {}, m;
   if (!t || (c.multiattack || 1) !== s.multi) return null;
   if ((m = /only one of which can be (?:an? |with its )(\w+)/.exec(t))) { out[plainName(m[1])] = 1; return { most: out }; }
-  if (/ or |place|instead|alternativ|form|while|replace|can also|if /.test(t.replace(/^.*?frightful presence\. /, ''))) return null;
+  if (/makes \w+ melee attacks\.?$/.test(t)) return { most: {}, melee: true }; // a knight's crossbow isn't part of it
+  t = t.replace(/^.*?(frightful presence|horror nimbus if it can)\. /, '').replace(/ it can't make both attacks.*$/, '');
+  // "Or the captain makes two ranged attacks with its daggers": a second way to spend the same action
+  var ways = t.split(/\. (?:or|alternatively,?) /).map(readSwings); if (ways.some(function(w) { return !w; })) return null;
+  var names = Object.keys(ways[0]), have = (c.actions || []).map(function(a) { return plainName(a.name); }), other = ways[1] && Object.keys(ways[1]) || [];
+  if (!names.length || !names.concat(other).every(function(n) { return have.indexOf(n) >= 0; })) return null;
+  names.concat(other).forEach(function(n) { out[n] = Math.max(ways[0][n] || 0, ways[1] && ways[1][n] || 0); });
+  return { most: out, only: true };
+}
+function readSwings(t) {
+  var N = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }, out = {}, m, re = /(one|two|three|four|five|six) (?:ranged attacks |attacks |attack )?with its ([a-z ]+?)(?=,| and |\.|$)|(one) to (\w+)/g;
+  if (/ or |place|instead|form|while|replace|can also|if |casts|uses/.test(t)) return null;
   if ((m = /makes (\w+) ([a-z ]+) attacks?\.?$/.exec(t)) && N[m[1]] && !/melee|ranged/.test(m[2])) out[plainName(m[2])] = N[m[1]];
-  else { re = /(one|two|three|four|five|six) with its ([a-z ]+?)(?=,| and |\.|$)/g; while ((m = re.exec(t))) out[plainName(m[2])] = N[m[1]]; }
-  var names = Object.keys(out), have = (c.actions || []).map(function(a) { return plainName(a.name); });
-  return names.length && names.every(function(n) { return have.indexOf(n) >= 0; }) ? { most: out, only: true } : null;
+  else while ((m = re.exec(t))) out[plainName(m[2] || m[4])] = N[m[1] || m[3]];
+  return out;
 }
 // How many swings this attack shares its action with
-function swingsWith(c, a) { var per = attacksPerActionFor(c), M = per > 1 ? multiOf(c) : null; return M && M.only && !M.most[plainName(a.name)] && a.name !== 'Grapple' ? 1 : per; }
+function swingsWith(c, a) { var per = attacksPerActionFor(c), M = per > 1 ? multiOf(c) : null; return M && a.name !== 'Grapple' && (M.only && !M.most[plainName(a.name)] || M.melee && !a.melee && (parseInt(a.range, 10) || 5) > 15) ? 1 : per; }
 
 // ── What the rules say about it ──────────────────────────────
 function brokenRules(c, a) {
