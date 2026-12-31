@@ -198,7 +198,6 @@ function asRitual(pc, s) { return /^(Bard|Cleric|Druid|Wizard)$/.test(pc.cls) &&
 // Nobody has to be in the turn order for a healing word. The phone names heroes as 'pc:<id>'
 function processQuietCast(req) {
   withHeroes(function() {
-    var idOf = function(id) { var pc = party.find(function(p) { return 'pc:' + p.id === String(id); }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c ? c.id : id; };
     req.combatantId = idOf('pc:' + req.pcId); if (req.targetId) req.targetId = idOf(req.targetId); if (Array.isArray(req.targetIds)) req.targetIds = req.targetIds.map(idOf);
     processCastSpell(req);
   });

@@ -399,6 +399,8 @@ function updateRoundDisplay() {
   document.getElementById('fight-end').hidden = !combatActive;
 }
 function fightGo() {
+  if (!combatActive && party.length && !combatants.some(function(c) { return c.type === 'enemy' && c.hp > 0 && !lurks(c); }) &&
+    !isSure((combatants.some(lurks) ? 'Start a fight with nobody in sight? The enemies here are still in the dark. The fight can start when the party finds them.' : 'Start a fight with no enemies? You can put some in on the Add page first.'), 'Start anyway', fightGo)) return;
   if (!combatActive) return combatants.length && party.length && !combatants.some(function(c) { return c.type === 'ally' && c.init; }) || combatants.some(function(c) { return c.pcId && c.hp > 0 && !c.init; }) ? addPartyToInitiative(true) : startCombat();
   var foes = combatants.filter(function(c) { return c.type === 'enemy' && !lurks(c); });
   if (foes.length && foes.every(function(c) { return c.hp <= 0; })) return endCombat();

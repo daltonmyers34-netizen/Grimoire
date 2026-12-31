@@ -689,7 +689,7 @@ window._pvChoose = startPower;
 window._pvPowerUse = key => {
   const pc = myPC(latestData), d = latestData, p = limits(pc).find(x => x.key === key), turn = isMyTurn(d), fight = d.combatActive && myCombatant(d); if (!p) return;
   const own = { rage: ['Rage', PV_DO.Rage, () => toggleFeature('Rage')], wind: ['Second Wind', PV_DO['Second Wind'], secondWind], surge: ['Action Surge', PV_DO['Action Surge'], () => toggleFeature('Action Surge')], bardic: ['Inspire a friend', PV_DO['Bardic Inspiration'], inspireReq] }[key];
-  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
+  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight || key === 'bardic' ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
   showOverlay(head(esc(p.name), (p.max === 99 ? p.line ? esc(p.line) : 'As often as you like' : p.left + ' of ' + p.max + ' left. ' + backWhen(p)) + '.') + (list.length ? list.map((x, i) => pick('data-do="' + i + '"', esc(x.name), esc(x.why || (fight && !turn ? 'On your turn' : x.text)), '', x.why || !p.left || fight && !turn)).join('') : key === 'endure' ? '<p class="sub">When a hit would drop you, you stay up with 1 HP instead. It happens by itself.</p>' : '') +
     (p.left < p.max && p.max !== 99 ? btn('Give one back', '_pvBack(\'' + key + '\')', 'wide') : '') + btn('Close', CLOSE, 'wide'));
   onPick('do', i => { closeOverlay(); list[i].run(); });
@@ -942,8 +942,8 @@ function helpReq() {
   chooseTarget({ title: 'Help who?', sub: 'They get advantage on their next attack.', who: mates(d), from: me, then: t => ask('help', { combatantId: me.id, targetId: t.id }) });
 }
 function inspireReq() {
-  const d = latestData, me = myCombatant(d); if (!me || !isMyTurn(d)) return;
-  chooseTarget({ title: 'Inspire who?', sub: 'They get a bonus die to add to one roll.', who: mates(d), from: me, range: 60, then: t => ask('inspire', { combatantId: me.id, targetId: t.id }) });
+  const d = latestData, pc = myPC(d), me = quiet(d) ? partyFolk(d).find(c => c.name === pc.name) : myCombatant(d); if (!me || !quiet(d) && !isMyTurn(d)) return;
+  chooseTarget({ title: 'Inspire who?', sub: 'They get a bonus die to add to one roll.', who: quiet(d) ? partyFolk(d).filter(c => c.name !== pc.name && !c.owner && c.hp > 0) : mates(d), from: me, range: quiet(d) ? undefined : 60, then: t => { ask('inspire', { combatantId: me.id, pcId: pc.id, targetId: t.id }); note(t.name + ' has your die'); } });
 }
 // Grab, shove, break free: your Athletics against theirs. The DM rolls for the other side.
 function wrestle(what) {

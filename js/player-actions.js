@@ -1395,7 +1395,7 @@ function processPlayerAction(req) {
     else if (req.type === 'counter') processCounter(req);
     else if (req.type === 'swing') processSwing(req);
     else if (req.type === 'smite') processPlayerSmite(req);
-    else if (req.type === 'inspire') processPlayerInspire(req);
+    else if (req.type === 'inspire') withHeroes(function() { if (req.pcId) req.combatantId = idOf('pc:' + req.pcId); req.targetId = idOf(req.targetId); processPlayerInspire(req); });
     else if (req.type === 'useInspiration') processUseInspiration(req);
     else if (req.type === 'standUp') processPlayerStandUp(req);
     else if (req.type === 'help') processPlayerHelp(req);

@@ -88,6 +88,7 @@ function processDouse(req) {
 // ── Between fights ───────────────────────────────────────────
 // HP lives in the turn order. When a hero isn't in it, a potion or a healing hand still has to land somewhere:
 // everyone steps in for a moment, and steps out again unless something is still working on them
+function idOf(id) { var pc = party.find(function(p) { return 'pc:' + p.id === String(id); }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c ? c.id : id; }
 function withHeroes(run) {
   if (combatActive) return run();
   var here = party.map(function(p) { return addHero(p, 0); }).filter(function(x) { return x.added; }).map(function(x) { x.hero.passing = true; return x.hero.id; });

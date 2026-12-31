@@ -770,7 +770,8 @@ function mapFinalizeTokenDrop(drag) {
     var moved = combatants.find(function(c) { return c.id === drag.id; });
     var newPos = mapState.tokens[drag.id];
     if (moved && newPos && (newPos.x !== drag.fromX || newPos.y !== drag.fromY)) {
-      checkOpportunityAttacks(moved, { x: drag.fromX, y: drag.fromY }, newPos);
+      if (moved.willBlink) { delete moved.willBlink; moved.blinked = (moved.blinked || 0) + 1; renderCombatants(); } // it teleported: gone in a puff, and nobody gets a swing at it
+      else checkOpportunityAttacks(moved, { x: drag.fromX, y: drag.fromY }, newPos);
       if (moved.type === 'ally' && moved.hp > 0) { var tr = trapAt(newPos); if (tr) fireTrap(tr, moved); else spotTraps(moved, newPos); }
     }
   }

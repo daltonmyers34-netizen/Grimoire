@@ -310,19 +310,39 @@ function startConcentrating(c, name) {
   if (c.concentrating) { dropLinkedConditions(c.name, c.concentrating); logCombat(c.name + ' let go of ' + c.concentrating, 'info'); }
   c.concentrating = name;
 }
+// A blessing, a shield, a healing hand: whom does it cast it on?
+var _onWhom = null;
+function dmOnWhom(c, a, S, max) {
+  var tok = mapState.tokens || {}, from = tok[c.id], foes = SPELL_AIMS[a.name] === 2, side = function(t) { return t === c ? 0 : (t.type === c.type) !== foes ? 1 : 2; };
+  var list = combatants.filter(function(t) { return t.hp > 0 && (!foes || t !== c) && (side(t) < 2 || foes || /^Dispel/.test(a.name)) && (!from || !tok[t.id] || gapFt(from, tok[t.id]) <= Math.max(5, S.range || 5)); }).sort(function(x, y) { return side(x) - side(y); });
+  _onWhom = { c: c, a: a };
+  popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(c.name) + ' casts it. ' + esc(SPELL_SAYS[a.name] || '') + '.</p>' + list.map(function(t, i) {
+    var sub = t.hp + ' of ' + t.maxHp + ' HP' + (from && tok[t.id] && t !== c ? ', ' + gapFt(from, tok[t.id]) + ' ft' : ''), nm = '<b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b>';
+    return max > 1 ? '<label class="check-row item-row"><input type="checkbox" class="on-whom" value="' + t.id + '"' + (i < max ? ' checked' : '') + ' style="width:22px;height:22px;"><span class="grow">' + nm + '</span><span class="note">' + sub + '</span></label>' : '<button class="pick-row" onclick="dmOnWhomGo([' + t.id + '])">' + nm + '<span>' + sub + '</span></button>';
+  }).join('') + '<div class="modal-btns">' + (max > 1 ? '<button class="btn btn-gold" onclick="dmOnWhomGo([].slice.call(document.querySelectorAll(\'.on-whom:checked\'),0,' + max + ').map(function(x) { return x.value; }))">Cast it</button>' : '') + '<button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
+}
+function dmOnWhomGo(ids) { var who = ids.map(byId).filter(Boolean); if (!who.length) { showToast('Pick someone', 'info'); return; } dmUseOther(_onWhom.c, _onWhom.a, who); }
 // Buffs, moves and everything else with no dice in it
-function dmUseOther(c, a) {
-  if (foeCastWaits(c, a, function() { dmUseOther(c, a); })) return;
+function dmUseOther(c, a, who) {
+  var S = a.spell && findSpell(a.name), W = S ? workOf(a.name) : {}, cond = a.applyCondition || W.does || '', gives = S && a.name !== 'Shield' && (SPELL_GIVES[low(a.name)] || cond);
+  if (gives && !who && SPELL_AIMS[a.name] && !W.own) return dmOnWhom(c, a, S, W.many || 1);
+  if (foeCastWaits(c, a, function() { dmUseOther(c, a, who); })) return;
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
   shut('dm-act-modal');
   if (a.concentration) startConcentrating(c, a.name);
-  if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition]) sufferCondition(c, a.applyCondition, { link: a.concentration ? { caster: c.name, spell: a.name } : null });
+  var link = a.concentration ? { caster: c.name, spell: a.name } : null, notes = [], cast = (statsFor(c) || {}).cast || {}, list = who || [c];
+  if (S && SPELL_GIVES[low(a.name)]) list.forEach(function(t) {
+    var way = W.choose && W.choose[0], got = SPELL_GIVES[low(a.name)](t, { caster: c, spell: S, choice: way && way.id, dc: cast.dc || 13, up: 0, amount: a.dice ? rollDiceExpr(a.dice).total : 0, link: link, mod: Math.max(0, (cast.hit || 5) - 3), all: {} });
+    if (got) notes.push(got.no || t.name + ' is ' + got);
+  });
+  else if (cond && CONDITION_EFFECTS[cond]) list.forEach(function(t) { if (sufferCondition(t, cond, { link: link, duration: W.rounds || 0 }) && who) notes.push(t.name + ' is ' + low(cond)); });
+  if (W.go) { c.willBlink = true; notes.push('Drag ' + c.name + ' to where it appears'); }
   if (a.name === 'Shield') sufferCondition(c, 'Shielded', {});
   var sp = a.spell && MURK.test(a.name) && findSpell(a.name), here = mapState.tokens[c.id]; if (sp && here) markBlast('sphere', here, here, sp.aoeFt || 15, '', c.name + '|' + a.name);
-  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info');
+  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who ? ' on ' + sayNames(who.map(function(t) { return t === c ? 'itself' : t.name; })) : ''), 'info');
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
-  showToast(full && full.text ? full.text : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);
+  showToast(full && full.text ? full.text : notes.length ? cap(notes.join('. ')) : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);
   if (a.spell) window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, spell: true, slotLevel: a.level || 0, damageType: '', targets: [], notes: [], ts: new Date().toISOString() };
   renderCombatants(); if (window.cloudSave) window.cloudSave();
 }
