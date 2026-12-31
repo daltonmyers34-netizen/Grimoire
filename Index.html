@@ -56,6 +56,8 @@
   <div id="fight-bar">
     <div id="fight-now"></div>
     <span id="turn-timer-display" class="note" hidden>This turn: <span id="turn-timer-value">0s</span></span>
+    <button class="btn btn-ghost btn-sm" id="clock-btn" onclick="openClock()" title="Let time pass, rest, change the weather" hidden></button>
+    <div class="pop" id="clock-pop" hidden></div>
     <button class="btn btn-ghost btn-sm" id="fight-back" onclick="prevTurn()">Back a turn</button>
     <button class="btn btn-gold" id="fight-go" onclick="fightGo()">Start the fight</button>
     <button class="btn btn-ghost btn-sm" id="fight-more" onclick="togglePop('fight-pop')" aria-expanded="false">More</button>
@@ -66,9 +68,6 @@
       <button class="item" id="cover-btn" onclick="toggleCover()"></button>
       <button class="item" onclick="openAoEModal()">Damage or heal several</button>
       <button class="item" id="turn-timer-btn" onclick="toggleTurnTimer()">Time each turn</button>
-      <hr>
-      <button class="item" onclick="shortRest()">Short rest</button>
-      <button class="item" onclick="longRest()">Long rest</button>
       <hr>
       <button class="item" onclick="resetCombat()">Clear everyone out</button>
     </div>
@@ -575,7 +574,7 @@
       <div class="big-line" id="world-time-display"></div>
       <div class="dim" id="world-date-display"></div>
       <div class="chips mt-3">
-        <button class="btn btn-ghost" onclick="advanceTime(1)">1 hour later</button><button class="btn btn-ghost" onclick="advanceTime(4)">4 hours</button><button class="btn btn-ghost" onclick="advanceTime(8)">A night's rest</button><button class="btn btn-ghost" onclick="advanceTime(24)">A day</button><button class="btn btn-ghost" onclick="advanceTime(168)">A week</button><button class="btn btn-ghost" onclick="advanceTime(-1)">1 hour back</button>
+        <button class="btn btn-ghost" onclick="passTime(10)">10 minutes later</button><button class="btn btn-ghost" onclick="passTime(60)">An hour</button><button class="btn btn-ghost" onclick="untilHour(18)">Until evening</button><button class="btn btn-ghost" onclick="untilHour(7)">Until morning</button><button class="btn btn-ghost" onclick="passTime(1440)">A day</button><button class="btn btn-ghost" onclick="passTime(10080)">A week</button><button class="btn btn-ghost" onclick="passTime(-60)">An hour back</button>
       </div>
       <div class="fold-row mt-3">
         <div class="field-group"><label for="world-season">Season</label><select id="world-season" onchange="updateWorldDisplay()"><option value="0">Spring</option><option value="1">Summer</option><option value="2">Autumn</option><option value="3">Winter</option></select></div>
@@ -588,7 +587,7 @@
       <p id="weather-effects" class="mt-2"></p>
       <div class="fold-row mt-3">
         <div class="field-group"><label for="weather-climate">Where they are</label><select id="weather-climate"><option value="temperate">Mild country</option><option value="coast">By the sea</option><option value="mountain">Mountains</option><option value="arctic">Frozen north</option><option value="desert">Desert</option><option value="tropical">Jungle</option></select></div>
-        <button class="btn btn-gold" onclick="generateWeather()">New weather</button>
+        <button class="btn btn-gold" onclick="newWeather()">New weather</button>
       </div>
     </div>
   </div>
@@ -708,6 +707,7 @@
 <script src="js/boss.js"></script>
 <script src="js/stage.js"></script>
 <script src="js/story.js"></script>
+<script src="js/time.js"></script>
 <script src="js/handouts.js"></script>
 <script src="js/plan.js"></script>
 

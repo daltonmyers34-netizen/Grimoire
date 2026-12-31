@@ -1,54 +1,46 @@
-// worldTotalHours, worldSeason declared in app.js
-
-const TIME_OF_DAY = [
-  { label:'Deep Night', hours:[0,4] },
-  { label:'Pre-Dawn',   hours:[4,6] },
-  { label:'Dawn',       hours:[6,8] },
-  { label:'Morning',    hours:[8,12] },
-  { label:'Midday',     hours:[12,14] },
-  { label:'Afternoon',  hours:[14,18] },
-  { label:'Evening',    hours:[18,20] },
-  { label:'Dusk',       hours:[20,22] },
-  { label:'Night',      hours:[22,24] },
-];
-
-const MOON_NAMES  = ['New Moon','Waxing Crescent','First Quarter','Waxing Gibbous','Full Moon','Waning Gibbous','Last Quarter','Waning Crescent'];
-const SEASONS = ['Spring','Summer','Autumn','Winter'];
-
-// Weather tables
-const WEATHER_TABLES = window.WEATHER_TABLES = {
+// What the sky can do, by where they are. `say` is what anyone would notice, `rule` what it does to them.
+// sky: what the TV shows (rain, storm, snow). not: seasons it never comes in (0 spring, 1 summer, 2 autumn, 3 winter)
+var MOON_NAMES = ['New moon', 'Thin new moon', 'Half moon', 'Nearly full moon', 'Full moon', 'Just past full moon', 'Half moon', 'Thin old moon'];
+var SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+var WINDY = 'Shots, and listening for anything, have disadvantage. Flying creatures have to land at the end of their turn.', WET = 'Perception by sight has disadvantage, and open flames go out.',
+  FREEZING = 'Without warm clothes: a Constitution save every hour, DC 10, or one level of exhaustion.', BAKING = 'Without water: a Constitution save every hour, DC 5 and 1 more each time, or one level of exhaustion.';
+var WEATHER_TABLES = {
   temperate: [
-    { desc:'Clear and Sunny',       temp:[60,80],  wind:'Calm',                visibility:'Crystal clear skies, perfect for travel and navigation.',                  effects:'' },
-    { desc:'Partly Cloudy',          temp:[55,75],  wind:'Light breeze',         visibility:'Good visibility with comfortable travelling conditions.',                   effects:'' },
-    { desc:'Overcast',               temp:[50,65],  wind:'Moderate wind',        visibility:'Grey skies. No rain yet, but feels heavy.',                               effects:'' },
-    { desc:'Light Rain',             temp:[45,60],  wind:'Steady wind',          visibility:'Drizzle reduces visibility to 300ft. Roads become muddy.',                effects:'Disadvantage on Perception (sight). Torches extinguish in wind.' },
-    { desc:'Thunderstorm',           temp:[45,60],  wind:'Strong gusts',         visibility:'Lightning illuminates the sky every 1d6 minutes.',                       effects:'Ranged attacks at disadvantage. Flying is dangerous (DC 12 Str save). Risk of lightning (rare).' },
-    { desc:'Snow Flurries',          temp:[25,35],  wind:'Biting wind',          visibility:'Light snow reduces visibility to 150ft.',                                 effects:'Difficult terrain on paths. Constitution saves vs cold if exposed without gear.' },
-  ],
-  arctic: [
-    { desc:'Heavy Snowfall',         temp:[-10,20], wind:'Howling blizzard',     visibility:'Visibility reduced to 30ft. All terrain is difficult.',                    effects:'DC 15 Con save each hour or gain 1 level of exhaustion. Fires require shelter.' },
-    { desc:'Frozen and Clear',       temp:[-20,0],  wind:'Bitter cold',          visibility:'Eerily clear, every sound carries.',                                      effects:'Unprotected creatures must save vs cold each hour. Ice terrain — difficult and dangerous.' },
-    { desc:'Whiteout Blizzard',      temp:[-30,-5], wind:'Violent storm',        visibility:'Zero visibility beyond 10ft. Navigation impossible without magic.',       effects:'DC 18 Con save each hour, heavy difficult terrain, ranged attacks impossible.' },
-  ],
-  desert: [
-    { desc:'Blazing and Arid',       temp:[95,120], wind:'Scorching wind',       visibility:'Heat shimmer causes mirages past 100ft.',                                 effects:'DC 13 Con save each hour in full sun or take 1d4 fire damage. Water consumption doubled.' },
-    { desc:'Sandstorm',              temp:[80,100], wind:'Howling sand',         visibility:'Reduced to 15ft. Exposed skin is abraded.',                              effects:'Disadvantage on all attacks, Perception. 1d4 slashing damage each minute unprotected.' },
-    { desc:'Cool Desert Morning',   temp:[55,75],  wind:'Light breeze',         visibility:'Perfect clarity before the heat builds.',                                 effects:'Best travel window before midday heat.' },
-  ],
-  tropical: [
-    { desc:'Tropical Shower',       temp:[75,90],  wind:'Warm breeze',          visibility:'Short intense rain, over in minutes.',                                    effects:'Briefly difficult terrain on stone or wood. Stealth checks improved in rain.' },
-    { desc:'Monsoon Rain',          temp:[70,85],  wind:'Gusting',              visibility:'Heavy rain to 100ft. Flash flood risk in valleys.',                      effects:'Disadvantage on fire attacks. Flying creatures grounded. Survival DC 14 to navigate.' },
-    { desc:'Humid and Sweltering', temp:[85,100], wind:'Oppressive stillness', visibility:'Clear but haze in the distance.',                                         effects:'Exhaustion saves after strenuous activity (DC 12 Con after 1hr combat/travel).' },
-  ],
-  mountain: [
-    { desc:'Bitter Mountain Wind', temp:[30,50],  wind:'Howling alpine gust',  visibility:'Gusts can knock creatures prone (DC 12 Str).',                            effects:'Ranged attacks have disadvantage. Flying creatures must succeed DC 14 Str saves.' },
-    { desc:'Mountain Thunderstorm',temp:[35,50],  wind:'Rolling thunder',      visibility:'Storm wraps around peaks, lightning strikes ridgelines.',                 effects:'Metal armor wearers attract lightning (DM discretion). DC 10 Athletics to climb.' },
-    { desc:'Snow Above the Pass',  temp:[20,35],  wind:'Cutting wind',         visibility:'Pass snow reduces visibility to 60ft.',                                   effects:'Mountain passage may be blocked. Snow bridges are treacherous.' },
-    { desc:'Crystal Alpine Day',  temp:[40,60],  wind:'Thin calm air',        visibility:'Extraordinary visibility — can see 20 miles on clear peaks.',             effects:'Bright sun on snow: unprotected eyes risk snow blindness (DC 12 save).' },
+    { desc: 'Clear and sunny', temp: [60, 80], say: 'Blue sky, and you can see for miles.', not: [3] },
+    { desc: 'Cold and clear', temp: [22, 38], say: 'Frost on the grass, breath in the air.', not: [0, 1, 2] },
+    { desc: 'A few clouds', temp: [52, 72], say: 'Good weather for walking.', not: [3] },
+    { desc: 'Grey sky', temp: [40, 58], say: 'It looks like rain, but it stays dry.' },
+    { desc: 'Light rain', temp: [42, 60], sky: 'rain', say: 'A steady drizzle. The road turns to mud.' },
+    { desc: 'Heavy rain', temp: [42, 58], sky: 'rain', say: 'It\'s pouring. You\'re soaked in a minute.', rule: WET },
+    { desc: 'Thunderstorm', temp: [50, 68], sky: 'storm', say: 'Lightning, and wind that bends the trees.', rule: WINDY, not: [3] },
+    { desc: 'Snow', temp: [18, 32], sky: 'snow', say: 'Thick flakes, and every step leaves a track.', rule: WET, not: [0, 1, 2] }
   ],
   coast: [
-    { desc:'Stormy Seas',           temp:[50,65],  wind:'Force 8 gale',         visibility:'Waves crash the shore, salt spray everywhere.',                           effects:'Sea travel impossible for small vessels. Coastal roads slippery — half speed.' },
-    { desc:'Thick Sea Fog',         temp:[50,65],  wind:'Near calm',            visibility:'Reduced to 20ft. Ships risk grounding. Very eerie.',                     effects:'Disadvantage on sight-based Perception. Navigation by sight impossible.' },
-    { desc:'Fair Sailing Wind',     temp:[60,75],  wind:'Fresh westerly',       visibility:'Good. Perfect for sailing travel.',                                       effects:'Sailing ships double speed downwind. A perfect day on the water.' },
+    { desc: 'A good wind', temp: [58, 74], say: 'Salt air and full sails.' },
+    { desc: 'Sea fog', temp: [48, 60], say: 'You can\'t see the end of the pier.', rule: 'Nobody sees further than 60 ft.' },
+    { desc: 'Rain off the sea', temp: [46, 60], sky: 'rain', say: 'It comes in sideways.', rule: WET },
+    { desc: 'Storm at sea', temp: [46, 62], sky: 'storm', say: 'Waves over the harbour wall. Nobody is sailing today.', rule: WINDY }
+  ],
+  mountain: [
+    { desc: 'Clear and cold', temp: [28, 48], say: 'You can see twenty miles of peaks.' },
+    { desc: 'Hard wind', temp: [24, 42], say: 'It pushes you around on the narrow parts.', rule: WINDY },
+    { desc: 'Clouds on the path', temp: [30, 45], say: 'You\'re walking inside them.', rule: 'Nobody sees further than 60 ft.' },
+    { desc: 'Snow on the pass', temp: [8, 28], sky: 'snow', say: 'Knee deep, and still coming down.', rule: 'Every step costs double. ' + WET },
+    { desc: 'Thunder in the peaks', temp: [32, 48], sky: 'storm', say: 'It rolls from one side of the valley to the other.', rule: WINDY }
+  ],
+  arctic: [
+    { desc: 'Clear and freezing', temp: [-20, 0], say: 'So quiet you hear the ice crack.', rule: FREEZING },
+    { desc: 'Snowfall', temp: [-10, 20], sky: 'snow', say: 'White above, white below.', rule: FREEZING + ' Every step costs double.' },
+    { desc: 'Blizzard', temp: [-30, -5], sky: 'snow', say: 'You can\'t see the hand in front of your face.', rule: FREEZING + ' ' + WINDY + ' Nobody sees further than 15 ft.' }
+  ],
+  desert: [
+    { desc: 'Burning hot', temp: [100, 118], say: 'The air shakes over the sand.', rule: BAKING },
+    { desc: 'Warm and still', temp: [75, 92], say: 'Not a cloud, not a sound.' },
+    { desc: 'Sandstorm', temp: [82, 98], say: 'A brown wall comes over the dunes.', rule: WINDY + ' Nobody sees further than 15 ft.' }
+  ],
+  tropical: [
+    { desc: 'Hot and damp', temp: [84, 98], say: 'Your shirt sticks to your back.' },
+    { desc: 'A warm shower', temp: [75, 88], sky: 'rain', say: 'It\'s over almost before it starts.' },
+    { desc: 'Monsoon', temp: [72, 85], sky: 'rain', say: 'The path is a stream now.', rule: 'Every step costs double. ' + WET }
   ]
 };

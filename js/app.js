@@ -73,6 +73,7 @@ let quests = [];
 let homebrewSpells = JSON.parse(localStorage.getItem('dm_homebrew_spells') || '[]');
 let worldMap = { image: null, name: '' };
 let worldTotalHours = 6;
+let weatherNow = null;
 let worldSeason = 0;
 let lastGeneratedLocation = null;
 let turnTimerActive = false;

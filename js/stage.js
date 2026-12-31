@@ -31,7 +31,7 @@ function stageCuts() { var s = liveScene(); return s && s.bridge ? s.bridge.cuts
 function stageForPlayers() {
   var s = liveScene();
   var e = entrance && combatants.find(function(c) { return c.id === entrance.id; });
-  return { camera: stage.camera, place: sceneSign(), enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
+  return { camera: stage.camera, place: sceneSign(), day: dayForPlayers(), enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
     id: s.id, template: s.template, name: s.name === 'This Place' ? '' : s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
     step: s.step || 0, settled: !s.fallen || !!s.fallen.done

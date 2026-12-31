@@ -949,7 +949,7 @@ function snapshotBeforeAction(label, withMap) {
     undoStack.push({ label: label || 'the last action', data: JSON.stringify({
       combatants: combatants, tokens: mapState.tokens || {}, props: (mapState.props || []),
       party: party, round: round, currentTurn: currentTurn, combatActive: combatActive,
-      loot: battlefieldLoot, stash: partyInventory, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null, scenes: withMap && typeof sceneMarks === 'function' ? sceneMarks() : null
+      clock: worldTotalHours, weather: weatherNow, loot: battlefieldLoot, stash: partyInventory, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null, scenes: withMap && typeof sceneMarks === 'function' ? sceneMarks() : null
     }) });
     if (undoStack.length > 15) undoStack.shift();
     renderUndo();
@@ -983,6 +983,7 @@ function undoLastAction() {
   if (s.scenes) sceneUnmark(s.scenes); if (step.flag) sceneFlagBack(step.flag);
   // Journals may have been written since: keep the newer text
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
+  if (s.clock !== undefined) { worldTotalHours = s.clock; weatherNow = s.weather || null; updateWorldDisplay(); renderWeather(); }
   party = s.party; battlefieldLoot = s.loot; if (s.stash) { partyInventory = s.stash; renderPartyInventory(); } pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;
   if (typeof stage !== 'undefined' && s.stage) { stage = s.stage; if (typeof renderDirector === 'function') renderDirector(); }
   ['lastActionResult', 'pendingSave', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite'].forEach(function(k) { window[k] = null; }); dmHolds = 0; ['answer-modal', 'fair-modal'].forEach(shut);
@@ -2876,8 +2877,9 @@ function toggleReveal(key) {
 // EXPLORING — the fog lifts from what the heroes can really see
 // ============================================================
 function sightOf(c) {
-  if (!/^(stone|cave)$/.test(mapState.ground || 'stone')) return 120; // daylight, or a lit room
-  var pc = party.find(function(p) { return p.name === c.name; }), best = 10; if (!pc) return best;
+  var out = !/^(stone|cave)$/.test(mapState.ground || 'stone'), night = out && openSky() && (liveScene() ? liveScene().time : skyAt(hourNow())) === 'night';
+  if (out && !night) return 120; // daylight, or a lit room
+  var pc = party.find(function(p) { return p.name === c.name; }), best = night ? 30 : 10; if (!pc) return best; // the moon helps a little
   (pc.inventory || []).forEach(function(it) { if (it.equipped && it.lightFt > best) best = it.lightFt; if (it.equipped && /goggles of night/i.test(it.name)) best = Math.max(best, 60); });
   if (knows(pc, 'Darkvision') || /elf|dwarf|gnome|orc|tiefling/i.test(pc.race || '')) best = Math.max(best, 60);
   if (/drow|dark elf/i.test(pc.race || '') || hasPact(pc, 'devil')) best = 120;

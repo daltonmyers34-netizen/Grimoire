@@ -50,6 +50,7 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
 .pop .item { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 6px; padding: 9px 10px; font-size: 17px; }
 .pop .item:hover { background: var(--raise); }
 .pop .item small { display: block; font-size: 15px; color: var(--dim); }
+.pop-note { padding: 6px 10px; font-size: 15px; color: var(--dim); line-height: 1.5; } #clock-pop { max-height: 72vh; overflow: auto; }
 .pop hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
 #user-badge { padding: 6px 10px; font-size: 16px; color: var(--soft); }
 

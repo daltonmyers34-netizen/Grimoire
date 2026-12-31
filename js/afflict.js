@@ -189,18 +189,20 @@ function eyesShut(c, t) { // 1: easier to hit, -1: harder
 var LASTING = ['Cursed', 'Rotting', 'Diseased', 'Petrified'];
 function keepMarks(pc, c) {
   var l = LASTING.filter(function(k) { return hasCond(c, k); });
-  if (!c.hpCut && !l.length) { delete pc.marks; return; }
-  pc.marks = { cut: c.hpCut || 0, conds: l, why: (c.condMeta && c.condMeta.Cursed && c.condMeta.Cursed.why) || '' };
+  var long = (c.buffs || []).filter(function(b) { return b.rounds > 100 && !b.link; }); // Mage Armor and the like
+  if (!c.hpCut && !l.length && !long.length) { delete pc.marks; return; }
+  pc.marks = { cut: c.hpCut || 0, conds: l, why: (c.condMeta && c.condMeta.Cursed && c.condMeta.Cursed.why) || '' }; if (long.length) pc.marks.buffs = JSON.parse(JSON.stringify(long));
 }
 function wearMarks(pc, c) {
   var m = pc.marks; if (!m) return;
   if (m.cut) { c.hpCut = m.cut; c.maxHp = Math.max(1, c.maxHp - m.cut); c.hp = Math.min(c.hp, c.maxHp); }
   c.conditions = c.conditions.concat(m.conds || []); if (m.why) c.condMeta = Object.assign({}, c.condMeta, { Cursed: { why: m.why } });
+  if (m.buffs) { c.buffs = JSON.parse(JSON.stringify(m.buffs)); c.buffs.forEach(function(b) { if (b.effects && b.effects.maxHp) { c.maxHp += b.effects.maxHp; c.hp = Math.min(c.maxHp, Math.max(c.hp, pc.currentHp || 0)); } }); }
 }
 // A long night: drained life comes back, mummy rot eats on
 function sleepItOff() {
   combatants.forEach(function(c) { if (c.type !== 'ally') return; c.calm = []; dropCond(c, 'Bleeding'); if (c.hpCut && !hasCond(c, 'Rotting')) { c.maxHp += c.hpCut; delete c.hpCut; } });
-  party.forEach(function(pc) { var m = pc.marks; if (m && m.cut && m.conds.indexOf('Rotting') < 0) { m.cut = 0; if (!m.conds.length) delete pc.marks; } });
+  party.forEach(function(pc) { var m = pc.marks; if (!m) return; delete m.buffs; if (m.conds.indexOf('Rotting') < 0) m.cut = 0; if (!m.cut && !m.conds.length) delete pc.marks; });
   combatants.forEach(function(c) { if (c.type === 'ally' && hasCond(c, 'Rotting') && !c.isDead) { leave(c, { kind: 'drain', n: rollDiceExpr('3d6').total }); if (c.hpCut) logCombat('Mummy rot eats away at ' + c.name, 'damage'); } });
 }
 // End of a turn: somebody inside may have hurt it enough to be spat out

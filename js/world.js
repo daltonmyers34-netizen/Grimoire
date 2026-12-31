@@ -106,31 +106,6 @@ function renderXP() {
   }).join('') || '<div class="note">Add the heroes on the Party page and their XP shows here.</div>';
 }
 
-// ============================================================
-// WORLD TIME & WEATHER
-// ============================================================
-// worldTotalHours, worldSeason declared in app.js
-// TIME_OF_DAY, MOON_PHASES, MOON_NAMES, SEASONS declared in data/weather.js
-
-function updateWorldDisplay() {
-  const s = document.getElementById('world-season');
-  if (document.activeElement === s) { worldSeason = parseInt(s.value); if (window.cloudSave) window.cloudSave(); } else s.value = worldSeason;
-  const day = Math.floor(worldTotalHours / 24), hour = worldTotalHours % 24;
-  const tod = TIME_OF_DAY.find(t => hour >= t.hours[0] && hour < t.hours[1]) || TIME_OF_DAY[0];
-  document.getElementById('world-time-display').textContent = `${tod.label}, ${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`;
-  document.getElementById('world-date-display').textContent = `Day ${day + 1}, ${SEASONS[worldSeason].toLowerCase()}. ${MOON_NAMES[Math.floor((day % 30) / (30 / 8)) % 8].toLowerCase().replace(/^./, c => c.toUpperCase())} tonight.`;
-}
-
-function resetWorldTime() {
-  if (!isSure('Go back to the morning of day 1?', 'Go back', function() { resetWorldTime(); })) return;
-  worldTotalHours = 6;
-  document.getElementById('world-season').value = 0;
-  worldSeason = 0;
-  updateWorldDisplay();
-  if (window.cloudSave) window.cloudSave();
-}
-
-// WEATHER_TABLES declared in data/weather.js
 // CONDITION_INFO declared in data/conditions.js
 
 document.addEventListener('mousemove', e => {
@@ -143,35 +118,5 @@ document.addEventListener('mousemove', e => {
   } catch(err) {}
 });
 
-// ============================================================
-// TOP BAR SYNC
-// ============================================================
-
-// BUG FIX: Guard worldTotalHours from going negative
-function advanceTime(hours) {
-  worldTotalHours = Math.max(0, (worldTotalHours || 0) + hours);
-  updateWorldDisplay();
-  if (window.cloudSave) window.cloudSave();
-}
-
-
-let weatherNow = null; // saved with the campaign
-function generateWeather() {
-  const climate = document.getElementById('weather-climate').value, table = WEATHER_TABLES[climate], old = weatherNow && weatherNow.desc;
-  let w; do w = table[Math.floor(Math.random() * table.length)]; while (table.length > 1 && w.desc === old);
-  weatherNow = { climate, desc: w.desc, wind: w.wind, visibility: w.visibility, effects: w.effects || '', tempF: w.temp[0] + Math.floor(Math.random() * (w.temp[1] - w.temp[0] + 1)) };
-  renderWeather();
-  if (window.cloudSave) window.cloudSave();
-}
-function renderWeather() {
-  const w = weatherNow, low = t => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
-  document.getElementById('weather-desc').textContent = w ? low(w.desc) : 'No weather yet';
-  document.getElementById('weather-temp').textContent = w ? `${w.tempF}°F, ${Math.round((w.tempF - 32) * 5 / 9)}°C. ${low(w.wind)}.` : 'Pick where they are and roll some.';
-  document.getElementById('weather-effects').textContent = w ? [w.visibility, w.effects].filter(Boolean).join(' ') : '';
-  if (w) document.getElementById('weather-climate').value = w.climate;
-}
-
 // Initialize world
-try { updateWorldDisplay(); } catch(e) { console.warn("updateWorldDisplay();", e); }
 try { renderXP(); } catch(e) { console.warn("renderXP();", e); }
-try { renderWeather(); } catch(e) { console.warn(e); }

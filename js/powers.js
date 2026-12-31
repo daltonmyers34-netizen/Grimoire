@@ -192,7 +192,7 @@ function shortRest() {
   snapshotBeforeAction('the short rest');
   party.forEach(function(pc) { if (pc.cls === 'Warlock' && pc.spellSlots) pc.spellSlots.forEach(function(s) { s.used = 0; }); pc.lastRest = 'short'; });
   restPowers('short'); restoreItemCharges('short');
-  logCombat('The party took a short rest', 'round'); window.restAsk = { id: uniqueId() };
+  passTime(60, { inside: true, hush: true, why: 'The party took a short rest' }); window.restAsk = { id: uniqueId() };
   savePartyStorage(); renderParty(); renderCombatants(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow();
   showRest(true);
 }

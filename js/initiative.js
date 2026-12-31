@@ -161,8 +161,11 @@ function restoreItemCharges(restType) {
 }
 
 function longRest() {
-  if (!isSure('Take a long rest? Everyone gets their HP, spell slots and powers back.', 'Take the rest', function() { longRest(); })) return;
-  snapshotBeforeAction('the long rest');
+  if (!isSure((combatActive ? 'A fight is still going. ' : '') + 'Take a long rest? Everyone gets their HP, spell slots and powers back.', 'Take the rest', function() { longRest(); })) return;
+  snapshotBeforeAction('the long rest'); restUp(); passTime(toMorning(), { inside: true, hush: true, why: 'The party took a long rest' }); remember('rest', { text: 'You took a long rest' });
+  showToast('Long rest taken. HP, spell slots and powers are back. It\'s ' + clockSays(), 'success');
+}
+function restUp() {
   party.forEach(function(pc) {
     pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
     pc.lastRest = 'long';
@@ -181,10 +184,8 @@ function longRest() {
   savePartyStorage();
   renderParty();
   renderCombatants();
-  logCombat('The party took a long rest', 'round'); remember('rest', { text: 'You took a long rest' });
   renderCombatLog();
   syncCombatState();
-  showToast('Long rest taken. HP, spell slots and powers are back.', 'success');
 }
 
 // Edit initiative inline (second/correct definition — uses init-disp-{id})
@@ -402,7 +403,7 @@ function updateRoundDisplay() {
   go.textContent = won ? 'End the fight' : combatActive ? 'Next turn' : 'Start the fight';
   go.hidden = !combatants.length || (!cur && beaten); // nobody left to fight
   document.getElementById('fight-back').hidden = !combatActive;
-  document.getElementById('fight-end').hidden = !combatActive;
+  document.getElementById('fight-end').hidden = !combatActive; renderClock();
 }
 function fightGo() {
   if (!combatActive && party.length && !combatants.some(function(c) { return c.type === 'enemy' && c.hp > 0 && !lurks(c); }) &&

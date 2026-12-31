@@ -51,7 +51,7 @@ function pinById(id) { return (worldMap.pins || []).filter(function(p) { return 
 function moveParty(p) {
   var near = null; (worldMap.pins || []).forEach(function(q) { var d = Math.hypot((q.x - p.x) * 1.4, q.y - p.y); if (d < 4 && (!near || d < near.d)) near = { d: d, pin: q }; });
   var was = worldMap.at; worldMap.party = near ? { x: near.pin.x, y: near.pin.y } : p; worldMap.at = near ? near.pin.id : null;
-  if (near && worldMap.at !== was) { near.pin.hidden = false; remember('note', { text: 'You arrived at ' + near.pin.name }); showToast('The party is at ' + near.pin.name, 'success'); }
+  if (near && worldMap.at !== was) { near.pin.hidden = false; remember('note', { text: 'You arrived at ' + near.pin.name }); showToast('The party is at ' + near.pin.name, 'success'); if (was || worldTotalHours !== 6) askTrip(near.pin.name); }
   syncMapState(); renderWorldMapTab();
 }
 
