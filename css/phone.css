@@ -13,6 +13,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .name, h1, h2 { font-family: var(--display); font-weight: 600; }
 .dim { color: var(--dim); } .foe { color: var(--foe); } .ally { color: var(--ally); } .good { color: var(--good); } .bad { color: var(--foe); } .gold { color: var(--gold-light); }
 .grow { flex: 1; min-width: 0; }
+button.grow { min-height: 44px; }
 .face { border-radius: 50%; object-fit: cover; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; }
 
 /* ===== Buttons ===== */

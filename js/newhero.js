@@ -173,6 +173,17 @@ function openHeroMaker(o) {
     box.querySelector('.mk-body').scrollTop = y; keep();
   };
   var say = function(t) { box.querySelector('.mk-foot p').textContent = t; };
+  // What is missing is often off the screen: go there
+  var showMe = function(m) {
+    say(m); var q = /name|called/.test(m) ? '[data-in="name"]' : /class/.test(m) ? '[data-cls]' : /race/.test(m) ? '[data-race]' : '', el = q ? box.querySelector(q) : [].slice.call(box.querySelectorAll('[data-roll]')).filter(function(i) { return !i.value; })[0];
+    if (el) { el.scrollIntoView({ block: 'center' }); if (el.tagName === 'INPUT') el.focus({ preventScroll: true }); }
+  };
+  // Choices they may skip, but should know about: said once, the next tap goes on
+  var nudged = '', unpicked = function() {
+    var k = steps()[step], L = heroLimits(ch), n = k === 'skills' ? L.skills - Object.keys(ch.skills).length : 0, z = k === 'spells' ? Math.max(0, L.cantrips - count(true)) : 0, sp = k === 'spells' ? Math.max(0, L.spells - count(false)) : 0;
+    if (n > 0) return 'You can pick ' + n + ' more. Tap again to go on without.';
+    return z || sp ? 'You can pick ' + [z ? z + (z > 1 ? ' cantrips' : ' cantrip') : '', sp ? sp + (sp > 1 ? ' spells' : ' spell') : ''].filter(Boolean).join(' and ') + ' more. Tap again to go on without.' : '';
+  };
   box.addEventListener('input', function(e) {
     var d = e.target.dataset; if (d.in) ch[d.in] = e.target.value;
     if (d.roll) { ch.roll[d.roll] = e.target.value; var s = heroScores(ch); box.querySelector('[data-sum="' + d.roll + '"]').innerHTML = e.target.value ? s[d.roll] + ' <small>' + hSigned(hMod(s[d.roll])) + '</small>' : ''; }
@@ -182,7 +193,7 @@ function openHeroMaker(o) {
     var b = e.target.closest('button'), d = b && b.dataset, L; if (!b) return;
     if (d.close) return close();
     if (d.go) {
-      if (d.go < 0) { step--; return draw(true); } var m = missing(); if (m) return say(m); tidy();
+      if (d.go < 0) { step--; return draw(true); } var m = missing(); if (m) return showMe(m); tidy(); m = o.only ? '' : unpicked(); if (m && nudged !== m) { nudged = m; return say(m); }
       if (steps()[step] !== 'done' && !o.only) { step++; return draw(true); }
       b.disabled = true; Promise.resolve(o.onDone(JSON.parse(JSON.stringify(ch)))).then(function(ok) { if (ok === false) { b.disabled = false; return; } try { localStorage.removeItem(KEY); } catch (x) {} close(); }); return;
     }
