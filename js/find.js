@@ -6,6 +6,7 @@
 var RULES = [
   { name: 'How hard is it?', rows: [['Very easy', 'DC 5'], ['Easy', 'DC 10'], ['Medium', 'DC 15'], ['Hard', 'DC 20'], ['Very hard', 'DC 25'], ['Nearly impossible', 'DC 30']] },
   { name: 'Cover', rows: [['Half', '+2 to AC and Dexterity saves'], ['Three-quarters', '+5 to AC and Dexterity saves'], ['Total', "Can't be targeted"]] },
+  { name: 'Range', rows: [['Up to the first number', 'A normal shot, 150 ft for a longbow (150/600)'], ['Up to the second', 'Disadvantage'], ['Past that', 'Out of reach'], ['An enemy within 5 ft', 'Disadvantage on any shot']] },
   { name: 'Concentration', text: 'Constitution save when hurt: DC 10, or half the damage if that is higher. One spell at a time.' },
   { name: 'Death saves', text: 'At 0 HP, roll a d20 each turn. 10 or more is a success. Three of either ends it. A 20 puts you back up with 1 HP, a 1 counts as two failures. Damage while down is a failure, a critical hit is two.' },
   { name: 'Falling', text: '1d6 bludgeoning for every 10 feet, up to 20d6. You land prone.' },

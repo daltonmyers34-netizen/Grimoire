@@ -693,7 +693,7 @@ function itemLine(it) {
   (it.riderDamage || []).forEach(function(r) { out.push('+' + r.dice + (r.type ? ' ' + r.type : '')); });
   if (it.onHitSave && it.onHitSave.condition) out.push((ABILITY[it.onHitSave.ability] || '') + ' save ' + it.onHitSave.dc + ' or ' + it.onHitSave.condition.toLowerCase());
   if (it.critRange && it.critRange < 20) out.push('crits on ' + it.critRange);
-  if (it.range > 5 && it.slot === 'weapon') out.push(it.range + ' ft');
+  if (it.range > 5 && it.slot === 'weapon') out.push(rangeSays(it, it.range));
   if (it.acBonus) out.push('+' + it.acBonus + ' AC');
   if (it.saveBonus) out.push('+' + it.saveBonus + ' to saves');
   if (it.allAttackBonus) out.push('+' + it.allAttackBonus + ' to every attack');

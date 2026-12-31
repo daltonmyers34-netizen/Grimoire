@@ -113,7 +113,7 @@ function actionLine(a) {
     if (a.onHitSave) bits.push('plus ' + a.onHitSave.dice + ' ' + a.onHitSave.type + ' (' + ABILITY[a.onHitSave.ability] + ' save)');
     if (a.applyCondition) bits.push(low(a.applyCondition));
     if (a.swallow) bits.push('swallows someone in its grip');
-    bits.push(a.area ? areaText(a.area) : (a.range || 5) + ' ft' + (a.thrown ? ', or thrown ' + a.thrown + ' ft' : ''));
+    bits.push(a.area ? areaText(a.area) : (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : rangeSays(a, a.range || 5)));
   }
   return bits.filter(Boolean).join(', ');
 }
@@ -199,15 +199,15 @@ function dmReady(id) {
 function dmPickTarget(attackerId, actionIdx) {
   var a = (window.__dmActActions || [])[actionIdx], attacker = combatants.find(function(x) { return x.id === attackerId; });
   if (!a || !attacker) return;
-  var cov, from = (mapState.tokens || {})[attackerId], reach = a.thrown || parseInt(a.range) || 5, heal = a.kind === 'heal';
+  var cov, from = (mapState.tokens || {})[attackerId], reach = a.thrown || parseInt(a.range) || 5, most = Math.max(reach, farReach(a)), heal = a.kind === 'heal';
   // Whoever they'd most likely pick comes first: the other side, in reach, nearest
   var list = combatants.filter(function(t) { return heal ? t.type === attacker.type || t.type === 'ally' : t.id !== attackerId && t.hp > 0; }).map(function(t) {
     var to = (mapState.tokens || {})[t.id], ft = from && to ? gapFt(from, to) : null;
-    var wall = ft !== null && (wallIn(from, to) ? 'behind a wall' : bellyBetween(attacker, t, combatants)); return { t: t, ft: ft, wall: wall, far: !!wall || ft !== null && ft > reach, same: t.type === attacker.type };
+    var wall = ft !== null && (wallIn(from, to) ? 'behind a wall' : bellyBetween(attacker, t, combatants)); return { t: t, ft: ft, wall: wall, far: !!wall || ft !== null && ft > most, same: t.type === attacker.type };
   }).sort(function(x, y) { return (heal ? y.same - x.same : x.same - y.same) || x.far - y.far || (x.ft || 0) - (y.ft || 0); });
   popup('dm-act-modal', 440, 2600, '<h3>' + esc(a.name) + ' on whom?</h3>' + list.map(function(x) {
     return '<button class="pick-row' + (x.far ? ' far' : '') + '" onclick="dmExecuteAction(' + attackerId + ',' + x.t.id + ',' + actionIdx + ')"><b class="' + (x.t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(x.t.name) + '</b><span>' +
-      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + acNow(x.t), x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', ' + x.wall : x.far ? ', too far' : heal || !(cov = coverOf(attacker, x.t, a)) ? '' : ', ' + cov.why + ' (+' + cov.n + ' AC)')].filter(Boolean).join(', ') + '</span></button>';
+      [x.t.hp + ' of ' + x.t.maxHp + ' HP', 'AC ' + acNow(x.t), x.ft === null ? '' : x.ft + ' ft' + (x.wall ? ', ' + x.wall : x.far ? ', too far' : (x.ft > reach ? ', a long shot' : '') + (heal || !(cov = coverOf(attacker, x.t, a)) ? '' : ', ' + cov.why + ' (+' + cov.n + ' AC)'))].filter(Boolean).join(', ') + '</span></button>';
   }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + attackerId + ')">Back</button></div>');
 }
 

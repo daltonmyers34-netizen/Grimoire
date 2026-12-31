@@ -490,6 +490,7 @@ function computeAttackContext(attacker, target, action) {
       if (crowded && !hasGift(heroOf(attacker), 'closeShot')) { dis = true; notes.push('someone is too close to shoot well (disadvantage)'); }
     }
   }
+  if (!isMelee && farReach(action) && pA && pT && gapFt(pA, pT) > (parseInt(action.thrown || action.range, 10) || 5) && !hasGift(heroOf(attacker), 'clear')) { dis = true; notes.push('a long shot (disadvantage)'); }
   (attacker.conditions || []).forEach(function(cn) {
     var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(target, 'sees')) return;
     if (eff.selfDis) { dis = true; notes.push('you are ' + cn.toLowerCase() + ' (disadvantage)'); }
@@ -1671,7 +1672,7 @@ function processPlayerEndTurn(req) {
 
 function dmExecuteAction(attackerId, targetId, actionIdx) {
   var a = (window.__dmActActions || [])[actionIdx], c = byId(attackerId), t = byId(targetId); if (!a || !c) return;
-  var p = (mapState.tokens || {})[attackerId], q = t && (mapState.tokens || {})[targetId], reach = a.thrown || parseInt(a.range) || 5, far = p && q && t !== c ? gapFt(p, q) : 0, broken = [];
+  var p = (mapState.tokens || {})[attackerId], q = t && (mapState.tokens || {})[targetId], reach = Math.max(a.thrown || parseInt(a.range) || 5, farReach(a)), far = p && q && t !== c ? gapFt(p, q) : 0, broken = [];
   if (combatActive && far > reach) broken.push(t.name + ' is ' + far + ' ft away and ' + a.name + ' reaches ' + reach + ' ft.');
   else if (combatActive && far && wallIn(p, q)) broken.push('There\'s a wall between ' + c.name + ' and ' + t.name + '.');
   askFair(c, broken, function() { shut('dm-act-modal'); dmDoAction(attackerId, targetId, a, actionIdx); });
@@ -2735,7 +2736,7 @@ function processCastSpell(req) {
     } else if (spell.kind === 'attack') {
       var roll = spell.sure ? 10 : req.roll ? Math.max(1, Math.min(20, parseInt(req.roll))) : rollD20WithAdvState(0);
       if (diceMod === null) diceMod = conditionAttackMod(caster) + addTableDice(caster, 'attack', req.extra);
-      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + diceMod, cov = coverOf(caster, t, { range: spell.range || 60, sure: spell.sure }), tAC = (t.ac || 10) + conditionACMod(t) + (cov ? cov.n : 0);
+      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + diceMod, cov = coverOf(caster, t, { range: spell.range || 60, sure: spell.sure, spell: true }), tAC = (t.ac || 10) + conditionACMod(t) + (cov ? cov.n : 0);
       var total = roll + bonus;
       var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= tAC;
       if (spell.sure) entry.sure = true;

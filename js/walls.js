@@ -104,6 +104,14 @@ function coverFrom(m, a, b, who, t, folk) {
 
 // How far an attack reaches as a swing, in feet: 5, 10 for a glaive, 15 to 20 for a dragon's tail. 0: it is only ever shot or thrown
 var THROWN_WEAPON = /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet/i;
+// Bows and thrown weapons carry further than they aim well: the long number, at disadvantage. 0 for everything else
+function farReach(a) {
+  var r = a && parseInt(a.thrown || a.range, 10) || 5, n = a && a.name || ''; if (!a || a.kind === 'heal' || a.spell || a.area || a.forcesSave || r < 15) return 0;
+  if (/tail spike/i.test(n)) return r * 2; if (/\bnets?\b/i.test(n)) return 15;
+  if (!THROWN_WEAPON.test(n) && !/bow|\bslings?\b|\bdarts?\b|blowgun|harpoon|\brock\b/i.test(n) && !(a.fromItem && !a.melee && r > 20)) return 0;
+  return r === 20 ? 60 : r * 4;
+}
+function rangeSays(a, r) { var f = farReach(a); return r + (f > r ? '/' + f : '') + ' ft'; }
 function swingReach(a) {
   var r = parseInt(a.range, 10) || 5; if (r <= 5) return 5;
   if (THROWN_WEAPON.test(a.name || '')) return 5;

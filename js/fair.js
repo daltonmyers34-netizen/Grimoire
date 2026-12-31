@@ -20,7 +20,7 @@ function toggleCover() {
 }
 // The cover t has from c's shot: { n, why } or null. What the DM set by hand isn't added twice
 function coverOf(c, t, a) {
-  if (!coverRule || !c || !t || a && (a.sure || (parseInt(a.thrown || a.range, 10) || 5) <= 5)) return null; if (c.type === 'ally' && hasGift(heroOf(c), 'clear')) return null;
+  if (!coverRule || !c || !t || a && (a.sure || (parseInt(a.thrown || a.range, 10) || 5) <= 5)) return null; if (c.type === 'ally' && hasGift(heroOf(c), a && a.spell ? 'farSpell' : 'clear')) return null;
   var tok = mapState.tokens || {}, cov = coverFrom(mapState, tok[c.id], tok[t.id], c, t, combatants), on = t.conditions || [], n = cov ? cov.n - (on.indexOf('3/4 Cover') >= 0 ? 5 : on.indexOf('Half Cover') >= 0 ? 2 : 0) : 0;
   return n > 0 ? { n: n, why: cov.why } : null;
 }

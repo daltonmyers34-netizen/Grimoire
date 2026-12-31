@@ -245,6 +245,9 @@ function pvSpeedNow(d, me) {
 function pvMoveLeft(d, me) { return Math.max(0, pvSpeedNow(d, me) - ((me && me.turnUsed && me.turnUsed.movedFt) || 0)); }
 
 // Advantage/disadvantage preview so the player knows HOW to roll
+// What a feat lets a hero ignore
+const knack = (c, k) => { const pc = c && c.type === 'ally' && ((latestData || {}).party || []).find(p => p.name === c.name); return !!(pc && pc.sheet && pc.sheet[k]); };
+const mostFt = a => Math.max(a.thrown || a.range || 5, farReach(a));
 function pvAttackContext(attacker, target, action) {
   const toks = (latestData && latestData.mapState && latestData.mapState.tokens) || {};
   const near = toks[attacker.id] && toks[target.id] && gapFt(toks[attacker.id], toks[target.id]) <= 5;
@@ -265,7 +268,8 @@ function pvAttackContext(attacker, target, action) {
     if (eff.rangedAttackersDis && !close) { dis = true; notes.push('target is ' + cn.toLowerCase() + ', and you\'re far away'); }
   });
   const folk = (latestData && latestData.combatants) || [], up = c => c.hp > 0 && toks[c.id];
-  if (!isMelee && toks[attacker.id] && folk.some(c => c.type !== attacker.type && up(c) && gapFt(toks[attacker.id], toks[c.id]) <= 5)) { dis = true; notes.push('an enemy is right next to you'); }
+  if (!isMelee && toks[attacker.id] && folk.some(c => c.type !== attacker.type && up(c) && gapFt(toks[attacker.id], toks[c.id]) <= 5) && !knack(attacker, 'closeShot')) { dis = true; notes.push('an enemy is right next to you'); }
+  if (!isMelee && farReach(action) && toks[attacker.id] && toks[target.id] && gapFt(toks[attacker.id], toks[target.id]) > (action.thrown || action.range) && !knack(attacker, 'clear')) { dis = true; notes.push('a long shot'); }
   if (attacker.pack && toks[target.id] && folk.some(c => c.id !== attacker.id && c.type === attacker.type && up(c) && pvCanAct(c).ok && gapFt(toks[target.id], toks[c.id]) <= 5)) { adv = true; notes.push('the pack has it surrounded'); }
   murkEdges(latestData.mapState, toks[attacker.id], toks[target.id], attacker.keen, target.keen).forEach(e => { if (e.n > 0) adv = true; else dis = true; notes.push(e.why); });
   const lift = (attacker.buffs || []).find(b => b.effects && b.effects.advAttack); if (lift) { adv = true; notes.push(lift.name); }
@@ -395,14 +399,14 @@ function looks(c) {
 const state = c => c.type === 'ally' || c.allKnown ? c.hp + ' of ' + c.maxHp + ' HP' : looks(c)[0];
 const withCond = c => state(c) + ((c.conditions || []).length ? ', ' + esc(c.conditions.slice(0, 2).map(low).join(' and ')) : ''); // "Healthy, asleep"
 // The cover somebody has from my shot, in words
-const inCover = (a, c, from, at, range) => { const d = latestData, k = !d.noCover && from && at && (range || 5) > 5 && coverFrom(d.mapState, from, at, a, c, d.combatants); return k ? k.why : ''; };
-const aimedAt = (me, t, a) => { const d = latestData, why = me && inCover(me, t, whereIs(d, me), whereIs(d, t), a.thrown || a.range); return why ? ', ' + esc(why) + '. That makes it harder to hit' : ''; };
+const inCover = (a, c, from, at, range, spell) => { const d = latestData, k = !d.noCover && !knack(a, spell ? 'farSpell' : 'clear') && from && at && (range || 5) > 5 && coverFrom(d.mapState, from, at, a, c, d.combatants); return k ? k.why : ''; };
+const aimedAt = (me, t, a) => { const d = latestData, why = me && inCover(me, t, whereIs(d, me), whereIs(d, t), a.thrown || a.range, a.spell); return why ? ', ' + esc(why) + '. That makes it harder to hit' : ''; };
 const blocked = (a, c, from, at) => wallIn(from, at) ? 'behind a wall' : a ? bellyBetween(a, c, latestData.combatants) : ''; // why they can't be reached, or ''
-function chooseTarget(o) { // title, sub, who[], from, range, then(target)
+function chooseTarget(o) { // title, sub, who[], from, range (most: how far at a pinch), shot ('spell' or true), then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
   const rows = o.who.map(c => {
-    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range;
-    return { far, ft: ft || 0, foe: c.type === 'neutral' ? 0.5 : c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft' + (o.shot && c.type !== 'ally' && inCover(o.from, c, from, at, o.range) ? ',<br>' + esc(inCover(o.from, c, from, at, o.range)) : ''), far) };
+    const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > (o.most || o.range), cov = o.shot && c.type !== 'ally' ? inCover(o.from, c, from, at, o.range, o.shot === 'spell') : '';
+    return { far, ft: ft || 0, foe: c.type === 'neutral' ? 0.5 : c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft' + (o.most && ft > o.range ? ',<br>a long shot' : '') + (cov ? ',<br>' + esc(cov) : ''), far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
   forThisTurn(); onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
@@ -432,7 +436,7 @@ function useAction(i, only) {
   const d = latestData; if (!d || !isMyTurn(d)) return;
   const me = myCombatant(d), a = pvActions(myPC(d))[i]; if (!a || stopped(me)) return;
   const heal = a.kind === 'heal';
-  chooseTarget({ title: esc(a.name), sub: heal ? 'Who do you heal?' : 'Who do you attack?', who: heal ? friendsOf(d) : foesOf(d, me).filter(c => !only || only.includes(c.id)), from: me, range: a.range || 5, shot: !heal, then: t => {
+  chooseTarget({ title: esc(a.name), sub: heal ? 'Who do you heal?' : 'Who do you attack?', who: heal ? friendsOf(d) : foesOf(d, me).filter(c => !only || only.includes(c.id)), from: me, range: a.range || 5, most: heal ? 0 : mostFt(a), shot: !heal, then: t => {
     if (heal) { ask('action', { combatantId: me.id, targetId: t.id, action: a }); note(a.name + ' on ' + t.name); }
     else attackRoll(a, me, t);
   } });
@@ -571,7 +575,7 @@ function showMonsterInfo(c) {
 function openMapAttack(target) {
   const d = latestData, pc = myPC(d), me = activeUnit(d) || myCombatant(d); if (stopped(me)) return;
   const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && blocked(me, target, from, at), no = wall ? esc(wall) : 'too far';
-  const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > (a.range || 5); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? no : '', far); });
+  const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > mostFt(a); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? no : ft > (a.thrown || a.range || 5) ? 'a long shot' : '', far); });
   if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s)) return; const far = !s.aoeFt && (wall || ft !== null && ft > (s.range || 60)); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? no : '', far)); });
   showOverlay(head('<span class="foe name">' + esc(target.name) + '</span>', looks(target)[0] + (ft !== null ? ', ' + ft + ' ft away' : '')) + (rows.join('') || '<p class="sub">You have no attacks yet. Ask your DM to add some.</p>') +
     btns('<button type="button" class="b" id="pv-info-btn">What we know</button>', btn('Cancel', CLOSE)));
@@ -580,7 +584,7 @@ function openMapAttack(target) {
   el('pv-info-btn').addEventListener('click', () => showMonsterInfo(target));
 }
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
-const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.range || 5) + ' ft' + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
+const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
 const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
   !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
@@ -601,7 +605,7 @@ function pvTurnOptions(d, kind) {
   const add = (group, name, text, run, why) => out.push({ group, name, text, run, why: why || stop || (group === 'Attack' || name === 'Grab' || name === 'Shove' ? '' : mid) });
   const here = whereIs(d, me), near = (ft, kindOf) => !here || (d.combatants || []).some(c => c.id !== me.id && kindOf(c) && (!whereIs(d, c) || gapFt(here, whereIs(d, c)) <= ft));
   pvActions(pc).forEach((a, i) => {
-    if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = a.range || 5;
+    if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = mostFt(a);
     if (a.flurry && tu.flurry > 0) { out.unshift({ group: 'Keep going', name: 'Unarmed strike', text: tu.flurry + ' left from Flurry of Blows. ' + attackText(a), run: () => useAction(i), why: can.ok ? '' : stop }); return; }
     const x = tu.extra; if (x && a.fromItem && !!a.melee !== !!x.bow && !bonus && (!x.once || spent && !tu.attacksMade)) out.unshift({ group: 'Keep going', name: a.name, text: x.name + (x.once ? '. One more attack, on someone next to the first' : ', ' + x.ids.length + ' left') + '. ' + attackText(a), run: () => useAction(i, x.ids), why: can.ok ? '' : stop });
     add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
@@ -813,7 +817,7 @@ function aimSpell(s, slot, target) {
   // Bless goes on friends and Hex on a foe, so those spells offer everyone, friends first
   const who = s.foe ? foesOf(d, me).filter(c => c.type !== 'ally') : s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me);
   if (crowd > 1) { chooseMany({ title: esc(s.name), sub: s.aoeFt ? 'Who does it catch?' : 'Pick up to ' + reach + '.', who, from: me, range: s.aoeFt ? undefined : s.range || 60, max: crowd, picked: target, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id) }, null, ts.length) }); return; }
-  chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, shot: s.kind === 'attack' && !s.sure, then: t => finishCast(s, slot, { targetId: t.id }, t) });
+  chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, shot: s.kind === 'attack' && !s.sure && 'spell', then: t => finishCast(s, slot, { targetId: t.id }, t) });
 }
 window._pvCancelCast = () => { pendingCast = null; pvCastHover = null; closeOverlay(); if (latestData) renderRoot(latestData); };
 // A wall lies across the way to where they tapped. They can turn it and make it shorter or longer
@@ -996,7 +1000,7 @@ function finishCast(s, slotLevel, targeting, target, many) {
   };
   if (s.kind !== 'attack' || s.sure) { amount(null); return; }
   const ctx = target ? pvAttackContext(me, target, { name: s.name, range: s.range || 60 }) : { net: 0, notes: [] };
-  rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) + aimedAt(me, target, { range: s.range || 60 }) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice ? 'Now the damage' : 'Cast it', kind: 'attack', who: me, send: (roll, more) => { extra = more; amount(roll); } });
+  rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) + aimedAt(me, target, { range: s.range || 60, spell: true }) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice ? 'Now the damage' : 'Cast it', kind: 'attack', who: me, send: (roll, more) => { extra = more; amount(roll); } });
 }
 
 // Medicine to stop a friend dying, Dexterity to put yourself out. Both need a 10
@@ -1143,7 +1147,7 @@ function showReadyPrompt(lv, who) {
   const from = whereIs(latestData, who), foes = foesOf(latestData, who).filter(c => c.type !== 'ally').map(c => { const at = whereIs(latestData, c); return { c, ft: from && at ? gapFt(from, at) : 0, wall: from && at && blocked(who, c, from, at) }; }).sort((x, y) => x.ft - y.ft);
   if (!a) return;
   showOverlay(head(forWho(who) + 'Now!', (lv.when ? 'This is it: ' + esc(low(lv.when)) + '. ' : '') + 'Who do you attack with your ' + esc(low(a.name)) + '?') +
-    foes.map(f => { const far = f.wall || f.ft > (a.thrown || a.range || 5); return pick('data-moment="' + f.c.id + '"', '<span class="foe">' + esc(f.c.name) + '</span>', withCond(f.c), f.wall ? 'no clear line' : f.ft + ' ft', far); }).join('') + '<button type="button" class="b wide" id="pv-pass">Keep waiting</button>', true);
+    foes.map(f => { const far = f.wall || f.ft > mostFt(a); return pick('data-moment="' + f.c.id + '"', '<span class="foe">' + esc(f.c.name) + '</span>', withCond(f.c), f.wall ? 'no clear line' : f.ft + ' ft' + (!far && f.ft > (a.thrown || a.range || 5) ? ', a long shot' : ''), far); }).join('') + '<button type="button" class="b wide" id="pv-pass">Keep waiting</button>', true);
   onPick('moment', id => {
     const t = foes.find(f => String(f.c.id) === id).c, ctx = pvAttackContext(who, t, a), asked = openPrompt;
     rollSheet({ title: esc(a.name), sub: 'At ' + esc(t.name), bonus: a.bonus || 0, adv: ctx.net, why: ctx.notes.join(', '), go: 'Attack', kind: 'attack', who, sticky: true, send: (roll, extra) => answer('swing', it => ({ askId: it.id, name: a.name, targetId: t.id, roll, extra }), a.name + ' at ' + t.name + '…') });

@@ -2,7 +2,8 @@
 // FEATS AND GIFTS — what changes a hero for good: feats, blessings, curses, a boon from a god.
 // pc.gifts = [{ id, name, line, ...the same fields as a magic item, plus the ones below }].
 // Shared with the phones: a player can take a feat when they level up.
-//   clear            cover doesn't bother their shots
+//   clear            distance and cover don't bother their shots
+//   farSpell         attack spells reach twice as far, past cover
 //   raised {con: 1}  already added to the score    init  initiative      hpEach  HP per level
 //   saves ['wis']    good at that save             spells [{name, per}]  luck    rerolls a day
 //   bold 'heavy' or 'bow'  an extra line in the attacks: -5 to hit, +10 damage
@@ -54,16 +55,16 @@ var FEATS = {
   'Skilled': { train: 3, quiet: true, line: 'Three new skills.' },
   'Skulker': { line: 'Hide in dim light, and a missed shot doesn\'t give you away.' },
   'Slasher': { raise: ['str', 'dex'], line: 'Once a turn a slashing hit slows them by 10 ft.' },
-  'Spell Sniper': { learn: [0], clear: true, line: 'Your attack spells reach twice as far, and cover doesn\'t stop them.' },
+  'Spell Sniper': { learn: [0], farSpell: true, line: 'Your attack spells reach twice as far, and cover doesn\'t stop them.' },
   'Tavern Brawler': { raise: ['str', 'con'], line: 'Your fists do 1d4. Anything is a weapon, and you can grab someone as a bonus action after a hit.' },
   'Tough': { hpEach: 2, quiet: true, line: '2 more HP for every level, also the ones to come.' },
   'War Caster': { edge: 'focus', line: 'Hands full or not, you cast. A spell instead of a swing when someone leaves your reach.' },
   'Weapon Master': { raise: ['str', 'dex'], line: 'You\'re trained with four more weapons.' }
 };
-var GIFT_KEYS = ['clear', 'init', 'awake', 'nimble', 'closeShot', 'handbow', 'twin', 'bold', 'cleave', 'thick', 'speech', 'luck', 'limber', 'speedBonus', 'skirmish', 'notice', 'pole', 'holds', 'hpEach', 'edge'];
+var GIFT_KEYS = ['clear', 'farSpell', 'init', 'awake', 'nimble', 'closeShot', 'handbow', 'twin', 'bold', 'cleave', 'thick', 'speech', 'luck', 'limber', 'speedBonus', 'skirmish', 'notice', 'pole', 'holds', 'hpEach', 'edge'];
 function giftsOf(pc) { return pc && pc.gifts || []; }
 function giftSum(pc, key) { return giftsOf(pc).reduce(function(n, g) { return n + (Number(g[key]) || 0); }, 0); }
-function hasGift(pc, key) { return giftsOf(pc).some(function(g) { return !!g[key]; }); }
+function hasGift(pc, key) { return giftsOf(pc).some(function(g) { return !!g[key] || !!(FEATS[g.name] || {})[key]; }); }
 // Everything that counts right now: what they wear and what they are
 function onThem(pc) { return (pc.inventory || []).filter(function(i) { return i.equipped; }).concat(giftsOf(pc)); }
 function featName(n) { n = String(n || '').trim().toLowerCase(); return Object.keys(FEATS).find(function(k) { return k.toLowerCase() === n; }) || ''; }

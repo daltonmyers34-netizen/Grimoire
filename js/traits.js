@@ -187,6 +187,7 @@ function spellTraits(pc, o) {
     if (!CASTING_ABILITY[pc.cls]) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
   }
   if (n === 'eldritch blast') { if (hasPact(pc, 'agonizing') && cha > 0) o.dice = addFlat(o.dice, cha); if (hasPact(pc, 'spear')) o.range = 300; }
+  if (o.kind === 'attack' && o.range > 5 && hasGift(pc, 'farSpell')) o.range *= 2;
   if (o.kind === 'heal' && o.level > 0 && o.dice && knows(pc, 'Disciple of Life')) { o.dice = addFlat(o.dice, 2 + o.level); if (o.upcastDice) o.upcastDice = addFlat(o.upcastDice, 1); }
   if (hurts && !(o.level > 0) && o.kind === 'save' && knows(pc, 'Potent Cantrip')) o.halfOnSave = true;
   if (hurts && !o.rays && knows(pc, 'Empowered Evocation')) o.dice = addFlat(o.dice, Math.max(0, hMod(effectiveAbility(pc, 'int'))));
