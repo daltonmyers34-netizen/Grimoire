@@ -216,7 +216,7 @@
   <div class="map-ctx" data-for="fog reveal" hidden>
     <button class="btn btn-ghost btn-sm" onclick="mapFogAll()">Hide the whole map</button>
     <button class="btn btn-ghost btn-sm" onclick="mapClearFog()">Reveal the whole map</button>
-    <button class="btn btn-ghost btn-sm" id="auto-reveal-btn" onclick="toggleAutoReveal()">Party's lights reveal as they walk</button>
+    <button class="btn btn-ghost btn-sm" id="auto-reveal-btn" onclick="toggleAutoReveal()">Heroes reveal what they see</button>
   </div>
   <div class="map-ctx" data-for="aoe" id="map-aoe-palette" hidden>
     <span>Radius</span>
@@ -239,6 +239,7 @@
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenForest)">Forest</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTown)">Town</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapNewMap)">Empty</button>
+      <label class="st-check"><input type="checkbox" id="map-explore" onchange="setMapExplore(this.checked)"> Hidden until the heroes walk there</label>
     </div></div>
     <div class="set-row"><span>Your own picture</span><div>
       <label class="btn btn-ghost btn-sm">Upload<input type="file" accept="image/*" hidden onchange="if(this.files[0])uploadBattleMapImage(this.files[0]);this.value='';"></label>

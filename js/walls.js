@@ -45,3 +45,22 @@ function wallBetween(m, a, b, step) {
     return true;
   }); });
 }
+// Every square someone standing there can see: { 'x,y': 1 }. `ft` is how far their own light or dark eyes reach, `lamps` are lit torches in the room
+function seenFrom(m, from, ft, lamps) {
+  var S = wallSet(m), out = {}, homes = m.buildings || [], inside = function(h, x, y) { return x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h; };
+  homes.forEach(function(h) { if (inside(h, from.x, from.y)) return; for (var y = h.y; y < h.y + h.h; y++) for (var x = h.x; x < h.x + h.w; x++) S[x + ',' + y] = 1; });
+  var far = function(p, x, y) { var dx = Math.abs(p.x - x), dy = Math.abs(p.y - y); return (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2)) * 5; };
+  var clear = function(p, x, y) {
+    var n = Math.ceil(Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) * 5) || 1, me = p.x + ',' + p.y, it = x + ',' + y;
+    return [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]].some(function(q) {
+      for (var i = 1; i < n; i++) { var k = Math.floor(p.x + 0.5 + (x + q[0] - p.x) * i / n) + ',' + Math.floor(p.y + 0.5 + (y + q[1] - p.y) * i / n); if (S[k] && k !== me && k !== it) return false; }
+      return true;
+    });
+  };
+  for (var y = 0; y < m.rows; y++) for (var x = 0; x < m.cols; x++) {
+    if (far(from, x, y) > ft && !(lamps || []).some(function(l) { return far(l, x, y) <= 20 && clear(l, x, y); })) continue;
+    if (clear(from, x, y)) out[x + ',' + y] = 1;
+  }
+  homes.forEach(function(h) { var hit = false, all = []; for (var y = h.y; y < h.y + h.h; y++) for (var x = h.x; x < h.x + h.w; x++) { all.push(x + ',' + y); hit = hit || !!out[x + ',' + y]; } if (hit) all.forEach(function(k) { out[k] = 1; }); }); // half a roof looks silly
+  return out;
+}

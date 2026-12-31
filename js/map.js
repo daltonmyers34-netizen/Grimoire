@@ -819,12 +819,15 @@ function mapSyncControls() {
   var v = document.getElementById('map-vis-btn'), a = document.getElementById('auto-reveal-btn');
   if (v) { v.textContent = mapState.hiddenFromPlayers ? 'Hidden from players' : 'Players see this map'; v.setAttribute('aria-pressed', !!mapState.hiddenFromPlayers); }
   if (a) a.setAttribute('aria-pressed', !!mapState.autoReveal);
+  var ex = document.getElementById('map-explore'); if (ex) ex.checked = mapExplore;
 }
 
 function mapRandInt(min, max) { return min + Math.floor(Math.random() * (max - min + 1)); }
 
 // The buttons go through here, so Undo brings back the map you had
-function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); draw(); }
+var mapExplore = localStorage.getItem('dm_explore') === '1'; // new maps start hidden, kept per device
+function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); draw(); if (mapExplore) startExploring(); }
+function setMapExplore(on) { mapExplore = on; localStorage.setItem('dm_explore', on ? '1' : '0'); }
 function mapGenDungeon() {
   var m = mapState;
   m.ground = Math.random() < 0.5 ? 'stone' : 'cave';

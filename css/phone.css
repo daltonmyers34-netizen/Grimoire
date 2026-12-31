@@ -76,7 +76,7 @@ textarea { resize: vertical; line-height: 1.5; }
 
 .hero { display: flex; gap: 11px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); } .hero:first-of-type { border-top: 0; } .hero .name { font-size: 17px; } .hero .tags { margin-top: 5px; }
 .hero .line { display: flex; align-items: center; gap: 9px; font-size: 16px; }
-.ord { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; } .ord.now { border-color: var(--gold); background: #2a2114; } .ord .n { width: 26px; text-align: center; font-weight: 700; color: var(--dim); } .ord .name { font-size: 17px; } .ord .tags { margin-top: 4px; }
+.ord { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 7px 10px; border: 1px solid transparent; border-radius: 8px; } .ord.now { border-color: var(--gold); background: #2a2114; } .ord .n { width: 26px; text-align: center; font-weight: 700; color: var(--dim); } .ord .n:empty { display: none; } .ord .name { font-size: 17px; } .ord .tags { margin-top: 4px; }
 .ord .tag, .hero .tag { min-height: 0; font-size: 14px; padding: 1px 8px; }
 
 #pv-map-scroll { background: #0a0806; overflow: auto; max-height: calc(100dvh - 292px); min-height: 260px; -webkit-overflow-scrolling: touch; border-radius: 8px; }

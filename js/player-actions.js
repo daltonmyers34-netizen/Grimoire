@@ -860,8 +860,8 @@ function conditionAttackMod(c) {
 }
 
 // A player's request got refused — tell THEIR screen, not just the DM's
-function rejectPlayer(c, msg) {
-  window.lastRejection = { id: Date.now(), combatantId: (c && c.id) || c, name: (c && c.name) || '', msg: msg, ts: new Date().toISOString() };
+function rejectPlayer(c, msg, title) {
+  window.lastRejection = { id: Date.now(), combatantId: (c && c.id) || c, name: (c && c.name) || '', msg: msg, title: title || '', ts: new Date().toISOString() };
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -1449,13 +1449,17 @@ function processPlayerMove(req) {
   }
   if (combatActive) snapshotBeforeAction(c.name + "'s move"); // strolling about between fights would only push real things off the undo list
   if (combatActive) ensureTurnUsed(c).movedFt += dist;
-  mapState.tokens[c.id] = { x: x, y: y };
-  if (from) checkOpportunityAttacks(c, from, { x: x, y: y });
+  var goal = { x: x, y: y }, walked = from ? walkSteps(mapState, from, goal) || [goal] : [goal], met = null;
+  // Exploring: look around on the way, and stop where something comes into view
+  if (!combatActive) for (var st = 0; st < walked.length && !met; st++) { var peek = carveFogAroundParty(c, [walked[st]]); if (peek && peek.met.length && !combatants.some(function(o) { var p = o !== c && o.hp > 0 && mapState.tokens[o.id]; return p && p.x === walked[st].x && p.y === walked[st].y; })) { met = peek.met; goal = walked[st]; } }
+  mapState.tokens[c.id] = { x: goal.x, y: goal.y };
+  if (from) checkOpportunityAttacks(c, from, goal);
   dragAlong(c, from);
-  carveFogAroundParty();
+  if (combatActive) carveFogAroundParty(c, walked);
+  var saw = met && sayNames(met.map(function(o) { return o.name; }));
+  if (met) { rejectPlayer(c, saw, 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
   if (typeof renderMap === 'function') renderMap();
-  logCombat(c.name + ' moved', 'info');
-  showToast(c.name + ' moved', 'info');
+  if (combatActive) { logCombat(c.name + ' moved', 'info'); showToast(c.name + ' moved', 'info'); }
   if (window.cloudSave) window.cloudSave();
 }
 
@@ -2728,33 +2732,34 @@ function toggleReveal(key) {
 }
 
 // ============================================================
-// LIGHT-DRIVEN FOG REVEAL — party light sources melt the fog
+// EXPLORING — the fog lifts from what the heroes can really see
 // ============================================================
-function partyLightFor(c) {
-  var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
-  var best = 10; // everyone senses their immediate surroundings
-  if (pc) (pc.inventory || []).forEach(function(it) {
-    if (it.equipped && it.lightFt && it.lightFt > best) best = it.lightFt;
-  });
+function sightOf(c) {
+  if (!/^(stone|cave)$/.test(mapState.ground || 'stone')) return 120; // daylight, or a lit room
+  var pc = party.find(function(p) { return p.name === c.name; }), best = 10; if (!pc) return best;
+  (pc.inventory || []).forEach(function(it) { if (it.equipped && it.lightFt > best) best = it.lightFt; if (it.equipped && /goggles of night/i.test(it.name)) best = Math.max(best, 60); });
+  if (knows(pc, 'Darkvision') || /elf|dwarf|gnome|orc|tiefling/i.test(pc.race || '')) best = Math.max(best, 60);
+  if (/drow|dark elf/i.test(pc.race || '') || hasPact(pc, 'devil')) best = 120;
   return best;
 }
-
-function carveFogAroundParty() {
-  if (typeof mapState === 'undefined' || !mapState.autoReveal || !mapState.fog || !mapState.fog.length) return false;
-  var carved = false;
+// `way`: the squares one hero just walked, so they see what they passed. Tells you who came into view
+function carveFogAroundParty(who, way) {
+  if (!mapState.autoReveal || !(mapState.fog || []).length) return null;
+  var lamps = (mapState.props || []).filter(function(p) { return /^(candle|fire)$/.test(thingKind(p)); }), seen = {}, before = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && !c.hidden && fogHides(mapState, c.id); });
   combatants.forEach(function(c) {
-    if (c.type !== 'ally' || c.hp <= 0) return;
-    var pos = (mapState.tokens || {})[c.id];
-    if (!pos) return;
-    var ft = partyLightFor(c);
-    mapState.fog = mapState.fog.filter(function(key) {
-      var p = key.split(',');
-      var keep = dmDistFt(pos, { x: parseInt(p[0]), y: parseInt(p[1]) }) > ft;
-      if (!keep) carved = true;
-      return keep;
-    });
+    var at = mapState.tokens[c.id]; if (c.type !== 'ally' || c.hp <= 0 || !at || who && c !== who || (c.conditions || []).indexOf('Blinded') >= 0) return;
+    (way || [at]).forEach(function(p) { Object.assign(seen, seenFrom(mapState, p, sightOf(c), lamps)); });
   });
-  return carved;
+  var n = mapState.fog.length; mapState.fog = mapState.fog.filter(function(k) { return !seen[k]; }); if (mapState.fog.length === n) return null;
+  var met = before.filter(function(c) { return !fogHides(mapState, c.id); });
+  if (met.length) showToast((who ? who.name + ' sees ' : 'The party sees ') + sayNames(met.map(function(c) { return c.name; })), 'warn');
+  return { met: met };
+}
+// Hide the whole map and let the players find it
+function startExploring() {
+  if (!combatants.some(function(c) { return c.type === 'ally'; })) party.forEach(function(p) { addHero(p, 0); });
+  mapState.autoReveal = true; mapState.fog = []; for (var y = 0; y < mapState.rows; y++) for (var x = 0; x < mapState.cols; x++) mapState.fog.push(x + ',' + y);
+  mapTokenList(false); carveFogAroundParty(); mapSyncControls(); renderCombatants(); renderMap(); syncMapState();
 }
 
 function toggleAutoReveal() {

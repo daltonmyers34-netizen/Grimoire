@@ -1320,9 +1320,9 @@ function mapHTML(d) {
 }
 function orderHTML(d) {
   if (!(d.combatants || []).length) return '';
-  return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : d.combatants.some(c => c.type === 'enemy' && c.hp > 0) ? 'About to fight' : 'Who\'s here') + '</h3>' + d.combatants.map((c, i) => {
+  return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : 'Who\'s here') + '</h3>' + d.combatants.map((c, i) => {
     if (c.hidden) return ''; const ally = c.type === 'ally', on = d.combatActive && i === d.currentTurn, open = ally || c.allKnown;
-    return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined ? '' : c.init) + '</span><span class="grow"><span class="name ' + (ally ? 'ally' : 'foe') + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
+    return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined || !d.combatActive ? '' : c.init) + '</span><span class="grow"><span class="name ' + (ally ? 'ally' : 'foe') + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
       (open ? '<span>' + c.hp + ' of ' + c.maxHp + '</span>' : '<span class="' + looks(c)[1] + '">' + looks(c)[0] + '</span>') + '</' + (ally ? 'div' : 'button') + '>';
   }).join('') + '</div>';
 }
@@ -1722,7 +1722,7 @@ if (dmUid) {
     const rej = d.lastRejection;
     if (rej && selectedPcId && String(rej.id) !== String(window._shownRejId) && (rej.name === (myPC(d) || {}).name || myUnits(d).some(u => u.id === rej.combatantId))) {
       window._shownRejId = rej.id;
-      if (Date.now() - new Date(rej.ts || 0).getTime() < 15000) { refused = true; clearNote(); buzz('miss'); say('Not this time', esc(rej.msg)); }
+      if (Date.now() - new Date(rej.ts || 0).getTime() < 15000) { refused = true; clearNote(); buzz('miss'); say(esc(rej.title || 'Not this time'), esc(rej.msg)); }
     }
     if (d.actionFeed && String(d.actionFeed.id) !== String(lastFeedId)) {
       const fresh = Date.now() - new Date(d.actionFeed.ts || 0).getTime() < 30000;
