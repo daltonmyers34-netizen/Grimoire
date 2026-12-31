@@ -78,3 +78,30 @@ function leaveThings(id) {
   var gold = parseInt(pc.gold, 10) || 0, each = heirs.length ? Math.floor(gold / heirs.length) : 0; if (each) { heirs.forEach(function(p, i) { p.gold = (parseInt(p.gold, 10) || 0) + each + (i < gold % heirs.length ? 1 : 0); }); pc.gold = 0; }
   shut('back-modal'); recomputePcCombat(pc); savePartyStorage(); savePartyInventory(); renderParty(); renderPartyInventory(); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); showToast('It\'s all in the shared bag' + (each ? ', and the gold is split' : ''), 'success');
 }
+
+// ── Nobody left standing ─────────────────────────────────────
+// The hardest moment there is for a DM, so here are three ways the story can go on
+function partyDown() {
+  var us = combatants.filter(function(c) { return c.type === 'ally'; });
+  return combatActive && us.some(heroOf) && us.every(function(c) { return c.hp <= 0; }) && combatants.some(function(c) { return c.type === 'enemy' && c.hp > 0 && !lurks(c); });
+}
+function askWipe() {
+  var some = combatants.some(function(c) { return heroOf(c) && !c.isDead; }), way = function(k, name, small) { return '<div class="item-row"><div class="grow"><b>' + name + '</b><div class="dim">' + small + '</div></div><button class="btn btn-ghost btn-sm" onclick="wipeEnd(\'' + k + '\')">Do it</button></div>'; };
+  popup('wipe-modal', 500, 2500, some ? '<h3>Nobody is left standing</h3><p class="note">Next turn goes on with the death saves. Or the fight ends here, and everyone who isn\'t dead wakes up with 1 HP a few hours later.</p>' +
+    way('taken', 'They wake up as prisoners', 'Tied up, and the enemy wants something from them') + way('left', 'They\'re left for dead', 'Same spot, hours later. The enemy got what it came for') + way('found', 'Somebody found them', 'A stranger dragged them out. You get to say who') +
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'wipe-modal\')">Play on</button></div>' :
+    '<h3>Everyone is dead</h3><p class="note">If this isn\'t how it ends, any hero can be brought back from their card on the Party page.</p><div class="modal-btns"><button class="btn btn-gold" onclick="shut(\'wipe-modal\');endCombat()">End the fight</button><button class="btn btn-ghost" onclick="shut(\'wipe-modal\')">Not yet</button></div>');
+}
+function wipeEnd(k) {
+  shut('wipe-modal'); if (!partyDown()) return; snapshotBeforeAction('how the fight ended', true);
+  var foes = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && !lurks(c); }), who = sayWho(foes, true), hours = 1 + Math.floor(Math.random() * 4), gone = combatants.filter(function(c) { return c.type === 'enemy' && !lurks(c); });
+  forgetAsking(gone); closeFight(); renderCombatants(); // the recap has to see that this one was lost
+  combatants = combatants.filter(function(c) { return gone.indexOf(c) < 0; });
+  combatants.forEach(function(c) {
+    if (c.type !== 'ally' || c.isDead) return; c.conditions = c.conditions.filter(function(x) { return LASTING.indexOf(x) >= 0 || x === 'Stunned' && noMind(c); }); c.deathFail = 0; c.deathSuccess = 0; c.hp = 1;
+  });
+  passTime(hours * 60, { inside: true, hush: true, why: 'The party lay there for ' + nOf(hours, 'hour') });
+  remember('scene', { text: k === 'taken' ? 'You woke up as prisoners of ' + who : k === 'left' ? 'You woke up hours later where you fell. The enemy was gone' : 'You woke up hours later. Somebody had found you' });
+  logCombat('Everyone woke up ' + nOf(hours, 'hour') + ' later', 'info'); savePartyStorage(); renderCombatants(); renderParty(); renderMap(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow();
+  if (k === 'found') openSomebody('healer'); else showToast('It\'s ' + nOf(hours, 'hour') + ' later. Everyone who lived has 1 HP.' + (k === 'taken' ? ' Change map when you know where they\'re kept.' : ''), 'info', 9000);
+}

@@ -127,7 +127,7 @@ function actionLine(a) {
 function actRow(c, a, i) {
   var why = spentWhy(c, a), off = !why && combatActive && theirTurn(c) && combatantCanAct(c).ok && brokenRules(c, a).length > 0; // no action left for it
   var near = why || a.kind !== 'attack' || a.area || a.forcesSave ? [] : inReach(c, a);
-  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), firstWords(c, a), why].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
+  return '<div class="' + (near.length ? 'act-box' : '') + '"><button class="pick-row' + (why || off ? ' far' : '') + '" onclick="dmRunAction(' + c.id + ',' + i + ')"><b>' + esc(a.name) + '</b><span>' + esc([actionLine(a), firstWords(c, a), why || gripRule(c, a)].filter(Boolean).join('. ').replace(/^./, function(x) { return x.toUpperCase(); })) + '</span></button>' +
     (near.length ? '<div class="chips">' + near.map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmRunAction(' + c.id + ',' + i + ',' + t.id + ')">' + esc(t.name) + (coverOf(c, t, a) ? ', in cover' : '') + '</button>'; }).join('') + '</div>' : '') + '</div>';
 }
 // The nearest few on the other side this can hit from here

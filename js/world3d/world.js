@@ -68,6 +68,7 @@ export class World {
       await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
       if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); this.zones.sync(map, fresh); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
       const sign = (sc && sc.name) || s.place; if (fresh && sign && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sign, '', 4.2, 'scene'); }
+      const us = s.creatures.filter(c => c.hero), lost = !!s.active && us.length > 0 && us.every(c => c.hp <= 0); if (lost && !this.lost && !fresh) this.after(us.some(c => c.isDead) ? 7.8 : 3.4, () => { this.hud.grief(true); this.hud.title('Nobody is left standing', '', 6, 'gone wide'); }); this.lost = lost;
       const day = s.day && s.day.n + s.day.part; if (day && this.day && day !== this.day && !fresh && !s.active) this.hud.title(s.day.part[0].toUpperCase() + s.day.part.slice(1), 'Day ' + s.day.n, 3.6, 'scene'); this.day = day;
       this.hud.tell(s.tell); this.meet(s.tell); this.hud.rolls(s.rolls); this.syncEnter(s, fresh); this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
     }

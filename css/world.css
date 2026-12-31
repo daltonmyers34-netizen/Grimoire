@@ -87,3 +87,5 @@ body { font-size: clamp(12px, 1.06vw, 28px); color: var(--bone); font-family: 'A
 /* A hero dies: the colour leaves the world, and only the name is left */
 #stage { transition: filter 1.4s; } .grief #stage { filter: grayscale(1) brightness(.45); } .grief .w-labels, .grief .w-ribbon, .grief .w-turn, .grief .w-pain { opacity: 0 !important; transition: opacity 1s; }
 .w-card.gone, .w-card.back { display: flex; flex-direction: column-reverse; align-items: center; } .w-card.back { top: 13%; } .w-card.gone .big { font-size: 7em; } .w-card.gone .small { color: #d9a59a; font-size: 2.1em; }
+.w-card.wide .big { font-size: 4.6em !important; }
+@media (max-width: 600px) { .w-card.gone .big { font-size: 4.4em; } .w-card.wide .big { font-size: 2.6em !important; } }

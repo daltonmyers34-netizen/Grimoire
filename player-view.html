@@ -251,7 +251,7 @@ function pvSpeedNow(d, me) {
   if (!me.owner) ((pc && pc.inventory) || []).forEach(it => { if (it.equipped && it.speedBonus) base += it.speedBonus; });
   return pvSpeedFt(me, base) * (1 + (Number(me.turnUsed && me.turnUsed.dashed) || 0));
 }
-function pvMoveLeft(d, me) { return Math.max(0, pvSpeedNow(d, me) - ((me && me.turnUsed && me.turnUsed.movedFt) || 0)); }
+function pvMoveLeft(d, me) { return me && me.hp <= 0 ? 0 : Math.max(0, pvSpeedNow(d, me) - ((me && me.turnUsed && me.turnUsed.movedFt) || 0)); }
 
 // Advantage/disadvantage preview so the player knows HOW to roll
 // What a feat lets a hero ignore
@@ -1447,7 +1447,7 @@ function renderRoot(d) {
   lastXP = { id: pc.id, xp };
   // The DM called a short rest: anyone hurt can roll their Hit Dice
   const nap = d.pendingRest, hd = nap && (l => l.find(p => p.left) || l[0])(limits(pc).filter(p => /^hd/.test(p.key)));
-  if (hd && !tableMode && store.get('rest') !== String(nap.id) && !document.querySelector('.pv-overlay')) {
+  if (hd && !tableMode && !pc.dead && store.get('rest') !== String(nap.id) && !document.querySelector('.pv-overlay')) {
     store.set('rest', String(nap.id)); const me2 = myCombatant(d), hurt = me2 ? me2.hp < me2.maxHp : typeof pc.currentHp === 'number' && pc.currentHp < pc.maxhp;
     if (hurt && hd.left) startPower(hd.key, 'hd'); else note('You took a short rest');
   }
@@ -1681,7 +1681,7 @@ function renderTable(d, hasMap) {
 // ── The party ────────────────────────────────────────────────
 function heroesHTML(d) {
   return '<div class="sec"><h3>The party</h3>' + (d.party || []).map(p => { const { c, hp, max } = health(d, p);
-    return '<div class="hero">' + face(p, 42) + '<div class="grow"><div class="line"><span class="name grow">' + esc(p.name) + '</span><span>' + (hp <= 0 && max ? (c && c.isDead ? 'Dead' : 'Down') : hp + ' of ' + max) + '</span></div><div class="line"><small class="dim" style="font-size:15px;">' + esc(p.also ? classSays(p) : (p.cls || '') + ' ' + (p.level || 1)) + '</small>' + bar(hp, max) + '</div>' + tags(c, true) + '</div></div>'; }).join('') + '</div>';
+    return '<div class="hero">' + face(p, 42) + '<div class="grow"><div class="line"><span class="name grow">' + esc(p.name) + '</span><span>' + (hp <= 0 && max ? (p.dead || c && c.isDead ? 'Dead' : 'Down') : hp + ' of ' + max) + '</span></div><div class="line"><small class="dim" style="font-size:15px;">' + esc(p.also ? classSays(p) : (p.cls || '') + ' ' + (p.level || 1)) + '</small>' + bar(hp, max) + '</div>' + tags(c, true) + '</div></div>'; }).join('') + '</div>';
 }
 let stashQuery = '';
 const stashRows = d => (d.partyInventory || []).filter(e => low(e.name + ' ' + (e.desc || '')).includes(low(stashQuery))).map(e => '<div class="row"><span class="grow"><b>' + esc(e.name) + '</b>' + (e.desc ? '<small>' + esc(e.desc) + '</small>' : '') + '</span>' + (e.item && e.item.qty > 1 && e.item.slot !== 'ammo' ? btn('Take one', '_pvStashTake(\'' + esc(e.id) + '\')') + btn('All', '_pvStashTake(\'' + esc(e.id) + '\',1)') : btn('Take', '_pvStashTake(\'' + esc(e.id) + '\')')) + '</div>').join('') || '<p class="empty">Nothing by that name.</p>';

@@ -401,7 +401,7 @@ function updateRoundDisplay() {
   if (cur) {
     var next = null;
     for (var i = 1; i < combatants.length && !next; i++) { var n = combatants[(currentTurn + i) % combatants.length]; if (!n.hidden && !lurks(n) && (n.hp > 0 || (n.type === 'ally' && !n.isDead && n.conditions.indexOf('Stable') < 0))) next = n; }
-    el.innerHTML = 'Round ' + round + name(cur) + (won ? 'Every enemy is down.' : next ? 'then ' + esc(next.name) : '');
+    el.innerHTML = 'Round ' + round + name(cur) + (won ? 'Every enemy is down.' : partyDown() ? '<button class="btn btn-ghost btn-sm" onclick="askWipe()">Nobody is left standing. What now?</button>' : next ? 'then ' + esc(next.name) : '');
   } else el.textContent = combatants.length ? (beaten ? 'The fight is over' : 'No fight running') : '';
   go.textContent = won ? 'End the fight' : combatActive ? 'Next turn' : 'Start the fight';
   go.hidden = !combatants.length || (!cur && beaten); // nobody left to fight

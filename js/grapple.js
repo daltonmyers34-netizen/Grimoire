@@ -158,6 +158,11 @@ function whyNotThem(c, a, t) {
   var held = !!gripOn(t) && String(gripOn(t).by) === String(c.id), weak = hasCond(t, 'Restrained') || !combatantCanAct(t).ok, w = rule[2];
   return (w === 'both' ? held && !combatantCanAct(t).ok : held && /held/.test(w) || hasCond(t, 'Charmed') && /charmed/.test(w) || weak && /weak/.test(w)) ? '' : c.name + ' ' + rule[3] + '.';
 }
+// Why an action has nobody to choose, when it's not the distance: "Only bites somebody it holds…"
+function gripRule(c, a) {
+  if (shapeOf(c)) return ''; var who = statsName(c) || baseCreatureName(c.name), rule = NEEDS_GRIP.find(function(r) { return r[0].test(who) && r[1].test(a.name); }); if (!rule) return '';
+  var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0; }); return foes.length && foes.every(function(t) { return whyNotThem(c, a, t); }) ? cap(rule[3]) : '';
+}
 // "Instead of dealing damage, it can grapple the target": what's the number to break free, or 0
 function grabDC(c, a, t) { return a.kind === 'attack' && /nstead of dealing damage[^.]*grapple/.test(actText(c, a)) && !hasCond(t, 'Grappled') ? escapeDC(c, a) : 0; }
 function dmGrabInstead(id, tid, i, roll) {
