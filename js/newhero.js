@@ -31,7 +31,7 @@ function hSigned(n) { return (n < 0 ? '−' : '+') + Math.abs(n); }
 function hLevel(ch) { return Math.max(1, Math.min(20, parseInt(ch.level, 10) || 1)); }
 function raceUps(ch) { var r = HERO_RACES[ch.race], up = {}; if (!r || ch.counted) return up; Object.keys(r.up).forEach(function(k) { up[k] = r.up[k]; }); if (r.pick) (ch.picks || []).slice(0, r.pick).forEach(function(k) { if (HERO_AB[k] && !r.up[k]) up[k] = 1; }); return up; }
 function heroScores(ch) { var up = raceUps(ch), s = {}; Object.keys(HERO_AB).forEach(function(k) { var v = parseInt((ch.roll || {})[k], 10); s[k] = Math.max(1, Math.min(30, (v > 0 ? v : 10) + (up[k] || 0))); }); return s; }
-function heroHP(ch) { var c = CLASSES[ch.cls], lv = hLevel(ch), die = c ? c.die : 8, con = hMod(heroScores(ch).con); return Math.max(lv, die + con + (lv - 1) * Math.max(1, die / 2 + 1 + con) + (ch.race === 'Hill dwarf' ? lv : 0)); }
+function heroHP(ch) { var c = CLASSES[ch.cls], lv = hLevel(ch), die = c ? c.die : 8, con = hMod(heroScores(ch).con); return Math.max(lv, die + con + (lv - 1) * Math.max(1, die / 2 + 1 + con) + (ch.race === 'Hill dwarf' ? lv : 0) + (ch.cls === 'Sorcerer' && /draconic/i.test(ch.sub || '') ? lv : 0)); }
 function heroKit(ch) { var c = CLASSES[ch.cls], k = c && ch.kit !== 'none' && c.kits[ch.kit || 0]; return k ? k.slice(1) : []; }
 // AC with nothing worn. Barbarians and monks have their own way
 function bareAC(cls, s) { return 10 + hMod(s.dex) + (cls === 'Barbarian' ? Math.max(0, hMod(s.con)) : cls === 'Monk' ? Math.max(0, hMod(s.wis)) : 0); }

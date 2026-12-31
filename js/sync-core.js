@@ -140,7 +140,7 @@ function publicCharacter(pc) {
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
   if (typeof spellCost === 'function') {
-    out.spells = (pc.spells || []).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; return s; });
+    out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; return s; });
     if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs
     out.cunning = hasCunningAction(pc);
   }
@@ -153,13 +153,15 @@ function publicCharacter(pc) {
 // Every number on the character sheet, with gear and spells counted in. The phone only shows these.
 function heroNumbers(pc) {
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }) || { name: pc.name, conditions: [] };
-  var lv = parseInt(pc.level, 10) || 1, n = { score: {}, check: {}, save: {}, prof: getProfBonus(lv), saveProf: SAVE_PROFICIENCIES[pc.cls] || [] };
+  var lv = parseInt(pc.level, 10) || 1, n = { score: {}, check: {}, save: {}, prof: getProfBonus(lv), saveProf: saveProfs(pc), edge: {} };
   Object.keys(ABILITY).forEach(function(k) { n.score[k] = effectiveAbility(pc, k); n.check[k] = checkBonusFor(c, k); n.save[k] = saveBonusFor(c, k); });
   Object.keys(SKILL_ABILITY).forEach(function(k) { n.check[k] = checkBonusFor(c, k); });
+  Object.keys(n.check).concat(Object.keys(ABILITY).map(function(k) { return 'save:' + k; })).forEach(function(k) { var e = edgeOn(c, k); if (e.why) n.edge[k] = e; });
+  if (raceTraits(pc).indexOf('Lucky') >= 0) n.lucky = true; if (knows(pc, 'Reliable Talent')) n.sure = Object.keys(SKILL_ABILITY).filter(function(k) { return skillRank(pc, k); });
   n.ac = effectiveAC(pc) + (buffMods(c).ac || 0);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
   n.tired = exhaustionLevel(c);
-  if (pc.cls in CASTING_ABILITY && (pc.spells || []).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
+  if (pc.cls in CASTING_ABILITY && heroSpells(pc).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
   if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);
   n.xp = heroXP(pc); n.xpNext = LEVEL_XP[lv] || 0;
   return n;

@@ -443,10 +443,11 @@ function rowHTML(c, i) {
   var insp = parseInt(c.inspiration) || 0, ex = exhaustionLevel(c), dying = down && c.type === 'ally' && !c.isDead && c.conditions.indexOf('Stable') < 0;
   var tags = c.conditions.map(function(cond) {
     var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[cond];
-    return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
-  }).concat((c.buffs || []).map(function(b) { return '<span class="cond-badge good">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</span>'; }));
+    return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
+  }), held = c.concentrating && (c.buffs || []).find(function(b) { return b.name.indexOf(c.concentrating) === 0; }); // one chip says both
+  tags = tags.concat((c.buffs || []).filter(function(b) { return b !== held; }).map(function(b) { return '<span class="cond-badge good">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</span>'; }));
   if (sh) tags.push('<span class="cond-badge good">' + esc(sh.name) + ', ' + c.hp + ' of ' + c.maxHp + ' HP underneath</span>');
-  if (c.concentrating) tags.push('<span class="cond-badge magic">Concentrating: ' + esc(c.concentrating) + '</span>');
+  if (c.concentrating) tags.push('<span class="cond-badge magic">Concentrating: ' + esc(held ? held.name : c.concentrating) + '</span>');
   if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' (' + insp + ')' : '') + '</button>');
   if (ex) tags.push('<span class="cond-badge" title="' + esc(EXHAUSTION_TEXT[ex] || '') + '">Exhaustion ' + ex + '</span>');
   if (c.surprised) tags.push('<span class="cond-badge gold">Surprised</span>');

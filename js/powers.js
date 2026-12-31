@@ -21,7 +21,7 @@ function bendsKnown(pc) { return (pc.bends || []).filter(function(k) { return BE
 function bendWays(pc, lv) {
   var most = lv >= 17 ? 4 : lv >= 10 ? 3 : lv >= 3 ? 2 : 0, known = bendsKnown(pc), ready = (pc.spells || []).map(function(s) { return castReady(pc, s); });
   if (!most) return [];
-  var pick = { id: 'learn', cost: 'free', ask: 'pick', count: most, picked: known, name: known.length ? 'Change your metamagic' : 'Pick your metamagic', peace: known.length >= most, text: 'You know ' + most + ' ways to bend a spell.',
+  var pick = { id: 'learn', cost: 'free', ask: 'pick', count: most, picked: known, name: known.length >= most ? 'Change your metamagic' : 'Pick your metamagic', peace: known.length >= most, text: 'You know ' + most + ' ways to bend a spell.',
     picks: Object.keys(BENDS).map(function(k) { return { id: k, name: BENDS[k].name, line: BENDS[k].text }; }) };
   return known.map(function(k) {
     var b = BENDS[k], again = Math.max(1, hMod(effectiveAbility(pc, 'cha')));
@@ -44,7 +44,7 @@ function breathWays(pc) {
 function limitedPowers(pc) {
   var lv = parseInt(pc.level, 10) || 1, cls = pc.cls, out = [], f = pc.features || [], spent = pc.spent || {}, race = String(pc.race || '').toLowerCase();
   var mod = function(k) { return Math.floor((effectiveAbility(pc, k) - 10) / 2); }, step = function(list) { return list.reduce(function(n, x) { return lv >= x[0] ? x[1] : n; }, 0); };
-  var add = function(key, name, max, per, ways) { if (max > 0) out.push({ key: key, name: name, max: max, left: Math.max(0, max - (spent[key] || 0)), per: per, ways: ways }); };
+  var add = function(key, name, max, per, ways, line) { if (max > 0) out.push(Object.assign({ key: key, name: name, max: max, left: Math.max(0, max - (spent[key] || 0)), per: per, ways: ways }, line ? { line: line } : {})); }, given = givenSpells(pc), picked = function(list, keys) { return keys.map(function(k) { return list[k] && list[k].name; }).filter(Boolean).join(', '); };
   if (cls === 'Barbarian' || f.indexOf('Rage') >= 0) add('rage', 'Rage', step([[1, 2], [3, 3], [6, 4], [12, 5], [17, 6], [20, 99]]), 'long', []);
   if (f.indexOf('Second Wind') >= 0) add('wind', 'Second Wind', 1, 'short', []);
   if (f.indexOf('Action Surge') >= 0) add('surge', 'Action Surge', lv >= 17 ? 2 : 1, 'short', []);
@@ -71,6 +71,10 @@ function limitedPowers(pc) {
   if (cls === 'Sorcerer') add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat([{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]));
   if (cls === 'Wizard') add('recovery', 'Arcane Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
   if (/dragonborn/.test(race)) add('breath', 'Breath Weapon', 1, 'short', breathWays(pc));
+  if (cls === 'Sorcerer' && knows(pc, 'Dragon Ancestor') && !/dragonborn/.test(race)) add('ancestor', 'Dragon Ancestor', 99, 'long', breathWays(pc), dragonOf(pc) ? cap(dragonOf(pc)) + ' dragon' : 'Not picked yet');
+  if (cls === 'Warlock' && lv >= 2) add('pacts', 'Invocations', 99, 'long', pactWays(pc), picked(PACTS, pc.pacts || []) || 'Not picked yet');
+  if (knows(pc, 'Hunter\'s Prey')) add('prey', 'Hunter\'s Prey', 99, 'long', [pickWay('prey', PREY, 1, pc.prey ? [pc.prey] : [], pc.prey ? 'Change how you hunt' : 'Pick how you hunt', 'What you learned about fighting.')], picked(PREY, [pc.prey]) || 'Not picked yet');
+  Object.keys(given).forEach(function(n) { if (given[n] !== 'free') add(given[n], n, 1, 'long', [], 'Once a day without a slot'); });
   if (/half-?orc/.test(race)) add('endure', 'Relentless Endurance', 1, 'long', []);
   var die = HIT_DIE[cls] || 8, con = mod('con');
   add('hd', 'Hit Dice', lv, 'half', [{ id: 'hd', cost: 'free', ask: 'dice', peace: true, die: die, con: con, name: 'Rest and heal', text: 'Each is a d' + die + signedOrNot(con) + '. Roll them on a short rest.' }]);
@@ -110,7 +114,7 @@ function processUsePower(req) {
   if (w.bend || w.spell) return; // those arrive as castSpell
   if (w.ask === 'pick') {
     var chose = (Array.isArray(req.picks) ? req.picks : []).filter(function(k, i, all) { return w.picks.some(function(x) { return x.id === k; }) && all.indexOf(k) === i; }).slice(0, w.count); if (!chose.length) return;
-    if (w.id === 'learn') pc.bends = chose;
+    if (w.id === 'learn') pc.bends = chose; else if (w.id === 'pacts') pc.pacts = chose; else if (w.id === 'prey') pc.prey = chose[0]; else if (!breathSpell(Object.assign({}, pc, { dragon: chose[0] }))) pc.dragon = chose[0];
     else { var before = DRAGONS[dragonOf(pc)]; pc.resist = (pc.resist || []).filter(function(r) { return !before || r !== before[0]; }).concat([DRAGONS[chose[0]][0]]); pc.dragon = chose[0]; recomputePcCombat(pc); }
     showToast(pc.name + ' picked ' + sayNames(chose.map(function(k) { return low(w.picks.find(function(x) { return x.id === k; }).name); })), 'success'); done(); return;
   }
@@ -166,7 +170,7 @@ function turnable(pc, c) {
 function turnUnholy(pc, c) {
   var lv = parseInt(pc.level, 10) || 1, dc = spellSaveDC(pc, {}), crMax = pc.cls === 'Cleric' ? [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]].filter(function(x) { return lv >= x[0]; })[0] : null;
   var who = turnable(pc, c); logCombat(pc.name + ' held up a holy symbol', 'info');
-  requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: saveAdvFor(x, true) }; }), function(res) {
+  requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: saveAdvFor(x, true, 'wis') }; }), function(res) {
     who.forEach(function(x) {
       var r = res['t' + x.id]; if (r === undefined || r === null) return; var total = r + saveBonusFor(x, 'wis'), d = total + ' against DC ' + dc;
       if (total >= dc) { logCombat(x.name + ' stood its ground', 'info', d); return; }

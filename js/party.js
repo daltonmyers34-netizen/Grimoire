@@ -86,7 +86,7 @@ function getProfBonus(level) {
 function skillLine(pc) {
   var extra = equipmentMods(pc).skills || {}, prof = getProfBonus(pc.level || 1);
   return SKILL_LIST.map(function(s) {
-    var rank = (pc.skills || {})[s.key] || 0, item = (extra[s.key] || 0) + (extra.all || 0);
+    var rank = skillRank(pc, s.key), item = (extra[s.key] || 0) + (extra.all || 0);
     return rank || item ? { n: s.label, b: Math.floor((effectiveAbility(pc, s.ability) - 10) / 2) + prof * rank + item } : null;
   }).filter(Boolean).sort(function(a, b) { return b.b - a.b; }).map(function(s) { return '<span style="white-space:nowrap;">' + s.n + ' <b>' + (s.b >= 0 ? '+' : '−') + Math.abs(s.b) + '</b></span>'; }).join(', ');
 }
@@ -389,7 +389,7 @@ function applyLevel(pc, o) {
   pc.features = pc.features || []; if (o.style && pc.features.indexOf(o.style) < 0) pc.features.push(o.style);
   (o.twice || []).forEach(function(k) { pc.skills[k] = 2; });
   // A better Constitution counts for every level already gained
-  var gain = Math.max(1, o.roll + mod(pc.con)) + (mod(pc.con) - was) * (lv - 1);
+  var gain = Math.max(1, o.roll + mod(pc.con)) + (knows(pc, 'Dwarven Toughness') ? 1 : 0) + (knows(pc, 'Draconic Resilience') ? 1 : 0) + (mod(pc.con) - was) * (lv - 1);
   var news = heroPowers(Object.assign({}, pc, { level: lv })).filter(function(p) { return !heroPowers(pc).some(function(q) { return q.name === p.name; }); }).map(function(p) { return p.name; });
   engineFeatures(pc.cls, lv).forEach(function(f) { if (engineFeatures(pc.cls, lv - 1).indexOf(f) < 0 && pc.features.indexOf(f) < 0) pc.features.push(f); });
   if (pc.cls === 'Barbarian' && lv === 5 || pc.cls === 'Monk' && lv === 2) pc.speed = (parseInt(pc.speed) || 30) + 10; if (pc.cls === 'Monk' && lv > 2 && lv % 4 === 2) pc.speed = (parseInt(pc.speed) || 30) + 5;
@@ -602,7 +602,7 @@ function addPCToInitiative(id) {
 
 function addPartyToInitiative() {
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
-  window.initAsk = { id: uniqueId(), heroes: party.map(function(pc) { return { pcId: pc.id, bonus: heroInitBonus(pc) }; }), got: {} }; if (window.cloudSaveNow) cloudSaveNow(); // every phone says "Roll initiative"
+  window.initAsk = { id: uniqueId(), heroes: party.map(function(pc) { var e = edgeOn({ name: pc.name, conditions: [] }, 'initiative'); return { pcId: pc.id, bonus: heroInitBonus(pc), adv: e.n, why: e.why }; }), got: {} }; if (window.cloudSaveNow) cloudSaveNow(); // every phone says "Roll initiative"
   popup('init-roll-modal', 420, 2500, '<h3>Party initiative</h3><p class="note" style="margin-bottom:8px;">Every phone is asking for a roll now. You can also type what a d20 shows here. Bonuses are added for you.</p>' + party.map(function(pc) {
     return '<div class="item-row"><input type="checkbox" id="ichk-' + pc.id + '" checked aria-label="' + esc(pc.name) + ' is in this fight" style="width:22px;height:22px;"><div class="grow"><b>' + esc(pc.name) + '</b><small id="inote-' + pc.id + '">' + signed(heroInitBonus(pc)) + '</small></div>' +
       '<input type="number" id="ival-' + pc.id + '" class="dm-roll-input" placeholder="d20" aria-label="d20 for ' + esc(pc.name) + '" min="1" max="20" inputmode="numeric" onkeydown="if(event.key===\'Enter\')commitInitRolls()"><button class="btn btn-ghost btn-sm" onclick="rollPartyInit(' + pc.id + ')">Roll</button></div>';
@@ -611,7 +611,7 @@ function addPartyToInitiative() {
 }
 
 // The boxes hold the RAW d20. Bonuses are added once, when you confirm.
-function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0); }
+function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (pc.initBonus || 0) + halfProf(pc, 'dex'); }
 function rollPartyInit(id) {
   var el = document.getElementById('ival-' + id);
   if (el) el.value = Math.floor(Math.random() * 20) + 1;
