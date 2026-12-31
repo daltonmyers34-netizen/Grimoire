@@ -9,17 +9,19 @@
 // ============================================================
 var veilLoot = false; try { veilLoot = localStorage.getItem('dm_veil') === '1'; } catch (e) {}
 var MAGIC_KEYS = ['magicBonus', 'toHitBonus', 'damageBonus', 'critRange', 'riderDamage', 'onHitSave', 'vsType', 'acBonus', 'speedBonus', 'statBonuses', 'statSet', 'saveBonus', 'allAttackBonus', 'allDamageBonus', 'skillBonus', 'grantsExtraAttack', 'grantResist', 'grantImmune', 'grantVuln', 'conditionImmune', 'grantAction', 'grantSpell', 'charges', 'edge', 'spellBonus', 'lightFt', 'healDice', 'buff'];
+var PLAIN_THINGS = /^(ammunition|amulet|anklet|apparatus|arrows?|bag|ball|band|bead|beads|belt|boat|bolts?|book|boots|bottle|bowl|box|bracelet|bracers|brazier|brooch|broom|candle|cap|cape|carpet|chain|charm|chest|chime|circlet|claw|cloak|coin|collar|crown|crystal|cube|cup|decanter|deck|diadem|drum|dust|earring|elixir|eyes?|fan|feather|figurine|flask|flute|gauntlets?|gem|girdle|glass|gloves?|goblet|goggles|harp|hat|haversack|headband|helm|helmet|hood|horn|horseshoes|idol|instrument|iron|jug|key|lamp|lantern|lenses|locket|lute|lyre|mantle|manual|mask|medallion|mirror|necklace|oil|ointment|orb|pearl|pendant|periapt|philter|pin|pipes?|pouch|potion|quiver|relic|ring|robes?|rod|rope|sandals|sash|scarab|scepter|scroll|shield|shoes|skull|slippers|spellbook|sphere|staff|statuette|stone|talisman|tiara|token|tome|torc|totem|vest|vial|wand|whistle|wings)$/i;
 var PLAIN_ARMS = /greatsword|longsword|short ?sword|scimitar|rapier|dagger|greataxe|handaxe|battleaxe|hatchet|(light |heavy |hand )?crossbow|longbow|shortbow|warhammer|light hammer|maul|mace|morningstar|flail|halberd|glaive|pike|lance|trident|javelin|spear|whip|quarterstaff|greatclub|club|sickle|sling|sword|blade|axe|bow|hammer|staff|wand/i;
 
 var _library; function inLibrary(name) { if (!_library) { _library = {}; ITEM_LIBRARY.forEach(function(t) { _library[low(t.name)] = t; }); } return _library[low(name)]; }
-function isMagicName(n) { return !!inLibrary(n) || cvItemTier({ name: n }) > 1 || /\+[1-3]\b/.test(n); }
+function isMagicName(n) { return !/^dragon scale$/i.test(n) && (!!inLibrary(n) || cvItemTier({ name: n }) > 1 || /\+[1-3]\b/.test(n)); }
 function isMagicItem(it) { return !!(it.truly || it.asleep || it.attune || isMagicName(it.name)) || MAGIC_KEYS.some(function(k) { return it[k] && ['acBonus', 'lightFt', 'healDice', 'buff'].indexOf(k) < 0; }); }
 // "Flame Tongue Longsword" is a strange longsword to anyone who doesn't know it
 function strangeName(it) {
   var n = low(it.name).replace(/\([^)]*\)|[+-]\s*\d+/g, ' ').replace(/\s+/g, ' ').trim(), kind = '';
   if (it.slot === 'armor') { kind = Object.keys(ARMOR_AC).filter(function(k) { return low(it.name).indexOf(k) >= 0; })[0] || 'armor'; if (/^plate$|leather|hide|padded/.test(kind)) kind += ' armor'; }
+  else if (/\b(tongue|brand|avenger|defender|stealer|slayer|thrower)$/.test(n)) kind = /thrower$/.test(n) ? 'hammer' : 'sword'; // magic weapons that don't say what they are
   else if (it.slot === 'weapon') kind = (n.match(PLAIN_ARMS) || ['weapon'])[0];
-  else kind = n.split(/ of | against /)[0].split(' ').pop() || 'thing'; if (kind === 'eyes') kind = 'lenses';
+  else { kind = n.split(/ of | against /)[0].split(' ').pop(); if (!PLAIN_THINGS.test(kind)) kind = (n.match(PLAIN_ARMS) || ['thing'])[0]; } if (kind === 'eyes') kind = 'lenses';
   return 'Strange ' + kind;
 }
 function armorBase(name, had) { var k = Object.keys(ARMOR_AC).filter(function(a) { return low(name).indexOf(a) >= 0; })[0]; return k ? ARMOR_AC[k][0] - 10 : had || 0; }
@@ -121,7 +123,8 @@ function identifyThis(i) {
 
 // ── On the ground ────────────────────────────────────────────
 // Loot is a list of names. l.veil = { 0: the real name } where players see another one
-function veilAll(l) { if (veilLoot) l.items.forEach(function(n, i) { if (isMagicName(n) && !/^potion of (greater |superior |supreme )?healing$/i.test(n)) veilOne(l, i); }); return l; }
+function worthHiding(n) { return isMagicName(n) && !/^potion of (greater |superior |supreme )?healing$/i.test(n); } // everybody knows a healing potion
+function veilAll(l) { if (veilLoot) l.items.forEach(function(n, i) { if (worthHiding(n)) veilOne(l, i); }); return l; }
 function veilOne(l, i) { l.veil = l.veil || {}; if (l.veil[i]) { l.items[i] = l.veil[i]; delete l.veil[i]; } else { l.veil[i] = l.items[i]; l.items[i] = strangeName(resolveItemFromName(l.items[i])); } }
 function lootItem(l, i) { var real = (l.veil || {})[i], it = resolveItemFromName(real || l.items[i]); return real ? veil(it, l.items[i]) : it; }
 function toggleVeil(id, i) { var l = battlefieldLoot.find(function(x) { return String(x.id) === String(id); }); if (!l) return; veilOne(l, i); renderCvLoot(); if (window.cloudSaveNow) window.cloudSaveNow(); }
