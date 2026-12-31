@@ -47,7 +47,10 @@ function collectState() {
 }
 
 function applyState(s) {
+  // The table first, all of it: drawing the map before the stage is known would throw the place away
   if (s.combatants)  combatants = s.combatants;
+  if (s.mapState) mapState = s.mapState;
+  stage = migrateStage(s.stage);
   if (s.npcs)        { npcs = s.npcs; renderNPCs(); }
   if (s.locations) { locations = s.locations; if(typeof renderLocations==='function') renderLocations(); }
   if (s.party)       { party = s.party; if (typeof migratePartyWeapons === 'function') try { migratePartyWeapons(); party.forEach(fixWarlockSlots); } catch(e){}; try { localStorage.setItem('dm_party', JSON.stringify(party)); } catch(e){}; renderParty(); }
@@ -64,7 +67,7 @@ function applyState(s) {
   if (s.combatActive !== undefined) { combatActive = s.combatActive; }
   if (s.combatants) renderCombatants(); // whose turn it is only makes sense once the three lines above ran
   if (s.savedEncounters) { savedEncounters = s.savedEncounters; if(typeof renderSavedEncounters==='function') renderSavedEncounters(); }
-  if (s.mapState && typeof mapState !== 'undefined') { mapState = s.mapState; if(typeof renderMap==='function') renderMap(); }
+  if (s.mapState) renderMap();
   if (s.savedMaps && typeof savedMaps !== 'undefined') { savedMaps = s.savedMaps; if(typeof renderSavedMaps==='function') renderSavedMaps(); }
   if (s.worldMap && typeof worldMap !== 'undefined') { worldMap = s.worldMap; if (typeof renderWorldMapTab === 'function' && document.body.dataset.tab === 'worldmap') renderWorldMapTab(); }
   if (s.battlefieldLoot && typeof battlefieldLoot !== 'undefined') { battlefieldLoot = s.battlefieldLoot; }
@@ -77,7 +80,7 @@ function applyState(s) {
   tonight = s.tonight && Array.isArray(s.tonight.list) ? s.tonight : { at: 0, list: [] };
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
   if (s.pvPartyMessage !== undefined) { window.pvPartyMessage = s.pvPartyMessage; }
-  if (typeof stage !== 'undefined') { stage = migrateStage(s.stage); if (typeof renderMap === 'function') renderMap(); if (typeof renderDirector === 'function') renderDirector(); }
+  renderMap(); renderDirector();
   if (typeof story !== 'undefined') { story = Object.assign(defaultStory(), s.story); renderStory(); }
   if (s.partyInventory) { partyInventory = s.partyInventory; try { localStorage.setItem('dm-party-inventory', JSON.stringify(s.partyInventory)); } catch(e){}; if (typeof renderPartyInventory==='function') try { renderPartyInventory(); } catch(e){} }
   if (s.notes) {
