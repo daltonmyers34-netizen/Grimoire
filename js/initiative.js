@@ -270,7 +270,10 @@ function startCombat() {
 }
 
 // Exploring: whoever sits in a room nobody has looked into yet takes no turns. They join the moment they're seen
-function lurks(c) { return !!mapState.autoReveal && c.type === 'enemy' && !c.hidden && fogHides(mapState, c.id); }
+// (`awake`), and stay in the fight when they slip back into the dark
+function lurks(c) { return !c.awake && inTheDark(c); }
+function inTheDark(c) { return !!mapState.autoReveal && c.type === 'enemy' && !c.hidden && fogHides(mapState, c.id); }
+function wakeSeen() { if (combatActive && mapState.autoReveal) combatants.forEach(function(c) { if (c.type === 'enemy' && !c.awake && !c.hidden && !inTheDark(c)) c.awake = true; }); }
 function skipInTurnOrder(c) {
   if (!c) return false;
   if (c.hidden || lurks(c)) return true;
@@ -373,7 +376,7 @@ function endCombat() {
 }
 function closeFight() {
   combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null; hurtLine = []; shut('hurt-modal'); endShortZones();
-  combatants.forEach(function(c) { delete c.ongoing; (c.buffs || []).slice().forEach(function(b) { if (b.rounds <= 100) endEffect(c, b); }); }); // short effects end with the fight
+  combatants.forEach(function(c) { delete c.ongoing; delete c.awake; (c.buffs || []).slice().forEach(function(b) { if (b.rounds <= 100) endEffect(c, b); }); }); // short effects end with the fight
   combatants.forEach(function(c) { if (c.type === 'ally' && c.pcId) c.init = 0; }); // the next fight is a new roll
   stopTurnTimer();
 }
@@ -447,7 +450,7 @@ function rowHTML(c, i) {
   if (down && (c.type !== 'ally' || c.isDead)) tags = []; // nobody needs to know that a dead goblin is frightened
   var pips = function(kind, n) { return [0, 1, 2].map(function(k) { return '<button class="death-pip ' + kind + (k < n ? ' filled' : '') + '" aria-label="' + (kind === 'success' ? 'Saved ' : 'Failed ') + (k + 1) + '" onclick="toggleDeathSave(' + id + ',\'' + kind + '\',' + k + ')"></button>'; }).join(' '); };
   var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : now.hp + '<span class="max"> / ' + now.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
-  var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden || lurks(c) ? ' unseen' : '') + '" data-id="' + id + '">' +
+  var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden || inTheDark(c) ? ' unseen' : '') + '" data-id="' + id + '">' +
     '<div class="c-top" onclick="rowOpen(' + id + ')">' +
       '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.init || '–') + '</button>' +
       '<div class="c-name ' + c.type + '">' + esc(c.name) + '</div>' +

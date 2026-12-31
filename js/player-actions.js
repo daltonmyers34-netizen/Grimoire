@@ -2935,6 +2935,7 @@ function carveFogAroundParty(who, way) {
 }
 // Hide the whole map and let the players find it
 function startExploring() {
+  combatants.forEach(function(c) { delete c.awake; });
   if (!combatants.some(function(c) { return c.type === 'ally'; })) party.forEach(function(p) { addHero(p, 0); });
   mapState.autoReveal = true; mapState.fog = []; for (var y = 0; y < mapState.rows; y++) for (var x = 0; x < mapState.cols; x++) mapState.fog.push(x + ',' + y);
   mapTokenList(false); carveFogAroundParty(); mapSyncControls(); renderCombatants(); renderMap(); syncMapState();

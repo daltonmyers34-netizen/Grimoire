@@ -245,6 +245,7 @@ function dmAimArea(id, i, targetId) {
   else if (a.area) combatants.forEach(function(t) { if (t.type !== c.type && t.hp > 0) on[t.id] = 1; }); // no map: everyone, and the DM unticks
   else if (targetId) on[targetId] = 1;
   _aim = { id: id, i: i, a: a, aims: aims, at: aims[0] && aims[0].at, on: on };
+  if (targetId && !a.area && !a.dice && !a.spell) return dmFireArea(); // one creature picked already and nothing to type
   drawAim();
 }
 function drawAim() {
@@ -410,7 +411,7 @@ function dmSuggestTactics(combatantId, quiet) {
     }
     var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgDiceExpr(a.dice) || 8) * (melee ? mult : 1);
     foes.forEach(function(t) {
-      if (a.only && a.only !== t.id) return;
+      if (a.only && a.only !== t.id || !a.dice && hasCond(t, a.applyCondition)) return;
       var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);
       var go = near || a.spell ? null : walkUp(c, t, a);
       var s = (near ? 1000 : go ? 1000 - go.ft * 0.05 - go.free.length * 30 + (go.charge ? (avgDiceExpr(go.charge.dice) || 0) + 6 : 0) : -(d - (a.range || 5))) + (t.maxHp - t.hp) * 0.25 - t.hp * 0.2 + (t.hp <= exp ? 40 : 0) + exp + (ctx.net || 0) * 8;
