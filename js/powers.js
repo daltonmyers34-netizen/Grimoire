@@ -100,7 +100,7 @@ function restPowers(rest) {
       if (s) now[p.key] = s;
     });
     if (rest === 'short' && now.sorcery && knows(pc, 'Sorcerous Restoration')) now.sorcery = Math.max(0, now.sorcery - 4);
-    pc.spent = now;
+    pc.spent = now; delete pc.tended;
   });
 }
 function healHero(pc, n) {

@@ -288,7 +288,7 @@ function dmFireArea() {
 // Heroes roll on their phones, everyone else in the DM's roll box
 function askSaves(who, a, amount, c) {
   var meta = function() {
-    var m = { source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
+    var m = { source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, by: c.id, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
     if (a.spell && workOf(a.name).push) m.push = { by: c.id, ft: workOf(a.name).push };
     if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
     if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: (a.riderDamage || []).map(function(r) { return { amount: rollDiceExpr(r.dice).total, type: r.type }; }) };

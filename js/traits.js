@@ -27,7 +27,7 @@ function edgeOn(c, key, o) {
       if (knows(pc, 'Danger Sense') && !is('Blinded') && !is('Deafened') && combatantCanAct(c).ok) good.push('Danger Sense');
       if (is('Dodging')) good.push('you\'re dodging'); if (is('Hastened')) good.push('Haste'); if (is('Slowed') || is('Restrained')) bad.push('you\'re ' + (is('Restrained') ? 'restrained' : 'slowed'));
     }
-    if (o.magic && hasMagicResistance(c)) good.push('magic resistance');
+    if (o.magic && hasMagicResistance(c)) good.push('magic resistance'); if (o.magic && o.by && c && hasGift(pc, 'slayer') && byId(o.by) && mapState.tokens[c.id] && mapState.tokens[o.by] && gapFt(mapState.tokens[c.id], mapState.tokens[o.by]) <= 5) good.push('Mage Slayer');
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
     if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (o.condition === 'Charmed' && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
     if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave'); if (o.condition === 'Frightened' && pc && pc.guard === 'steel' && knows(pc, 'Defensive Tactics')) good.push('Steel Will');

@@ -76,6 +76,11 @@ function doDeed(pc, c, w, foe, req, say, no) {
     else if (w.id === 'shove') promptSave(foe, 'str', dc('wis'), { kind: 'thrown', push: { by: c.id, ft: 15 }, source: pc.name + '\'s open hand' });
     else { foe.reactionUsed = true; foe.dazedBy = { id: c.id, turns: 2 }; say(foe.name + ' is too rattled to react'); }
   } else if (w.id === 'lucky') logCombat(pc.name + ' pushed their luck', 'info');
+  else if (w.id === 'mend') {
+    var them = party.find(function(x) { return x.id === req.target; }), kit = medKit(pc); if (!them || !kit) return quit('You don\'t have a healer\'s kit any more'); if (them.tended) return quit(them.name + ' has been patched up already. Once per rest');
+    var n = Math.max(1, Math.min(6, parseInt(req.roll, 10) || 1)) + 4 + heroLv(them), up = healHero(them, n); if (!up) return quit(them.name + ' isn\'t hurt');
+    them.tended = true; useKit(pc, kit); say(pc.name + ' patched up ' + (them === pc ? 'their own wounds' : them.name) + ' and healed ' + up);
+  }
   else if (w.id === 'speech') { var hp = heroLv(pc) + Math.max(0, hMod(effectiveAbility(pc, 'cha'))); withHeroes(function() { combatants.forEach(function(x) { if (x.type === 'ally' && heroOf(x) && !x.isDead) grantTempHp(x, hp); }); }); say(pc.name + ' found the right words. Everyone has ' + hp + ' temporary HP'); }
   else if (w.id === 'frenzy') { c.frenzy = true; logCombat(pc.name + ' went into a frenzy', 'info'); }
   else if (w.id === 'sense') { if (!c) return quit('Your DM needs a map up for that'); feelFor(c, 'divine').forEach(function(x) { say(pc.name + ': ' + x); }); }

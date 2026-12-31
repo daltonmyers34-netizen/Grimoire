@@ -269,6 +269,7 @@ function pvAttackContext(attacker, target, action) {
   });
   const folk = (latestData && latestData.combatants) || [], up = c => c.hp > 0 && toks[c.id];
   if (!isMelee && toks[attacker.id] && folk.some(c => c.type !== attacker.type && up(c) && gapFt(toks[attacker.id], toks[c.id]) <= 5) && !knack(attacker, 'closeShot')) { dis = true; notes.push('an enemy is right next to you'); }
+  const hold = ((target.condMeta || {}).Grappled || {}).by; if (hold && String(hold) === String(attacker.id) && knack(attacker, 'grip')) { adv = true; notes.push('you have hold of them'); }
   if (!isMelee && farReach(action) && toks[attacker.id] && toks[target.id] && gapFt(toks[attacker.id], toks[target.id]) > (action.thrown || action.range) && !knack(attacker, 'clear')) { dis = true; notes.push('a long shot'); }
   if (attacker.pack && toks[target.id] && folk.some(c => c.id !== attacker.id && c.type === attacker.type && up(c) && pvCanAct(c).ok && gapFt(toks[target.id], toks[c.id]) <= 5)) { adv = true; notes.push('the pack has it surrounded'); }
   murkEdges(latestData.mapState, toks[attacker.id], toks[target.id], attacker.keen, target.keen).forEach(e => { if (e.n > 0) adv = true; else dis = true; notes.push(e.why); });
@@ -621,7 +622,7 @@ function pvTurnOptions(d, kind) {
   limits(pc).forEach(p => p.ways.forEach(w => {
     if (w.peace || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
     const why = w.ask !== 'pick' && p.left < (w.n || 1) ? p.left ? 'You have ' + p.left + ' left' : 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' || w.ask === 'pick' ? w.name : p.name;
-    out.push({ group: w.bend || w.id === 'learn' ? 'Bend a spell' : w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 && w.ask !== 'pick' ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop || mid) });
+    out.push({ group: w.bend || w.id === 'learn' ? 'Bend a spell' : w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 && p.max < 99 && w.ask !== 'pick' ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop || mid) });
   }));
   const gone = key => { const p = limits(pc).find(x => x.key === key); return p && !p.left ? 'None left. ' + backWhen(p) : ''; };
   if (bonus && pc.shape && pc.shape.kind === 'wild') add('Your powers', 'Change back', 'Be yourself again, with your own HP.', () => _pvChangeBack());
@@ -638,6 +639,9 @@ function pvTurnOptions(d, kind) {
     if (feats.includes('Reckless Attack')) free('Reckless Attack', (me.conditions || []).includes('Reckless') ? 'Already on' : '');
   } else {
     if (pc.cunning) ['Dash', 'Disengage', 'Hide'].forEach(f => feat(f, true)); else if (pc.quick) feat('Dash', true);
+    const nums2 = nums(pc), reach = near(5, c => c.type !== 'ally' && c.hp > 0) ? '' : 'No enemy within 5 ft';
+    if (nums2.bash) add(other, 'Shove', 'With your shield, once you\'ve attacked.', () => wrestle('shove', true), (tu.swungAt || []).length ? reach : 'Attack someone first');
+    if (nums2.brawl) add(other, 'Grab', 'Right after a punch lands.', () => wrestle('grapple', true), tu.punched ? reach : 'Land a punch first');
     if (feats.includes('Rage')) add(other, 'Rage', PV_DO.Rage, () => toggleFeature('Rage'), (me.conditions || []).includes('Raging') ? 'Already on' : gone('rage'));
     if (feats.includes('Second Wind')) add(other, 'Second Wind', PV_DO['Second Wind'], secondWind, gone('wind'));
     if (feats.includes('Bardic Inspiration')) add(other, 'Bardic Inspiration', PV_DO['Bardic Inspiration'], inspireReq, gone('bardic'));
@@ -697,9 +701,10 @@ function startPower(key, wayId) {
   else if (w.ask === 'friend') {
     const state = f => (d.combatants || []).find(c => c.type === 'ally' && c.name === f.name) || { hp: typeof f.currentHp === 'number' ? f.currentHp : f.maxhp, maxHp: f.maxhp };
     const at = me && d.combatActive && whereIs(d, me), far = f => { const c = state(f), y = at && c.id && whereIs(d, c); return !!y && f.id !== pc.id && gapFt(at, y) > 5; };
-    showOverlay(head(esc(w.name), 'You need to touch them.') + (d.party || []).filter(f => !state(f).isDead).map(f => { const c = state(f); return pick('data-friend="' + f.id + '"', esc(f.name) + (f.id === pc.id ? ' (you)' : ''), c.hp + ' of ' + c.maxHp + ' HP' + (far(f) ? ', too far' : ''), '', far(f) || w.amount && c.hp >= c.maxHp); }).join('') + btn('Cancel', CLOSE, 'wide'));
+    showOverlay(head(esc(w.name), 'You need to touch them.') + (d.party || []).filter(f => !state(f).isDead).map(f => { const c = state(f); return pick('data-friend="' + f.id + '"', esc(f.name) + (f.id === pc.id ? ' (you)' : ''), c.hp + ' of ' + c.maxHp + ' HP' + (far(f) ? ', too far' : (w.not || []).includes(f.id) ? ', patched up since the last rest' : ''), '', far(f) || (w.amount || w.die) && c.hp >= c.maxHp || (w.not || []).includes(f.id)); }).join('') + btn('Cancel', CLOSE, 'wide'));
     onPick('friend', id => {
-      const f = (d.party || []).find(x => String(x.id) === id), c = state(f), most = Math.min(p.left, c.maxHp - c.hp); if (!w.amount) return send({ target: f.id });
+      const f = (d.party || []).find(x => String(x.id) === id), c = state(f), most = Math.min(p.left, c.maxHp - c.hp); if (w.die) return amountSheet({ title: esc(w.name), sub: 'Roll <b>' + w.die + '</b> for ' + (f.id === pc.id ? 'yourself' : esc(f.name)) + ' and type it. The rest is added for you.', go: w.go, auto: inp => { inp.value = rollDice(w.die); }, send: roll => send({ target: f.id, roll }) });
+      if (!w.amount) return send({ target: f.id });
       showOverlay(head('Heal ' + (f.id === pc.id ? 'yourself' : esc(f.name)), 'You have ' + p.left + ' HP to give. ' + (f.id === pc.id ? 'You' : 'They') + '\'re missing ' + (c.maxHp - c.hp) + '.') + (most <= 20 ? pad(most) : [5, 10, 20].filter(n => n < most).map(n => pick('data-n="' + n + '"', n + ' HP', '')).join('')) + '<button type="button" class="b go wide" data-n="' + most + '">Heal ' + most + '</button>' + btn('Cancel', CLOSE, 'wide'));
       onPick('n', n => send({ target: f.id, n: +n }));
     });
@@ -1020,11 +1025,11 @@ function inspireReq() {
   chooseTarget({ title: 'Inspire who?', sub: 'They get a bonus die to add to one roll.', who: quiet(d) ? partyFolk(d).filter(c => c.name !== pc.name && !c.owner && c.hp > 0) : mates(d), from: me, range: quiet(d) ? undefined : 60, then: t => { ask('inspire', { combatantId: me.id, pcId: pc.id, targetId: t.id }); note(t.name + ' has your die'); } });
 }
 // Grab, shove, break free: your Athletics against theirs. The DM rolls for the other side.
-function wrestle(what) {
+function wrestle(what, asBonus) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), n = nums(pc).check; if (!me || !isMyTurn(d)) return;
   const roll = (kind, t) => { const key = kind === 'escape' && n.acrobatics > n.athletics ? 'acrobatics' : 'athletics', has = c => (me.conditions || []).includes(c), adv = (has('Raging') && key === 'athletics' ? 1 : 0) - (has('Poisoned') || has('Frightened') || nums(pc).tired > 0 ? 1 : 0);
     rollSheet({ title: { grapple: 'Grab ', down: 'Knock down ', push: 'Push ', escape: 'Break free' }[kind] + (t ? esc(t.name) : ''), sub: 'Your ' + (key === 'athletics' ? 'Athletics' : 'Acrobatics') + ' against theirs.', bonus: n[key], adv, why: adv > 0 ? 'you\'re raging' : adv < 0 ? 'you\'re not at your best' : '', go: 'Go', kind: 'check', counted: true, who: me,
-      send: (r, extra, total) => { closeOverlay(); ask('wrestle', { combatantId: me.id, targetId: t ? t.id : me.id, what: kind, roll: r, extra }); note('You got ' + total + '. Now they roll.', 8000); } }); };
+      send: (r, extra, total) => { closeOverlay(); ask('wrestle', { combatantId: me.id, targetId: t ? t.id : me.id, what: kind, roll: r, extra, asBonus }); note('You got ' + total + '. Now they roll.', 8000); } }); };
   if (what === 'escape') { roll('escape'); return; }
   chooseTarget({ title: what === 'grapple' ? 'Grab who?' : 'Shove who?', sub: what === 'grapple' ? 'You need a free hand.' : '', who: foesOf(d, me), from: me, range: 5, then: t => {
     if (what === 'grapple') { roll('grapple', t); return; }
@@ -1098,7 +1103,7 @@ function owedPrompts(d) {
   add('check', d.pendingCheck, 'combatantId', showCheckPrompt);
   // "Roll initiative!" The hero may not be in the turn order yet, so this one goes by character
   const pk = d.pendingCounter; if (pk) (pk.heroes || []).forEach(h => add('counter', { id: pk.id, caster: pk.caster, spell: pk.spell, who: h.id }, 'who', showCounterPrompt));
-  const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, ready: lv.ready, when: lv.when, back: lv.back, who: h.id }, 'who', showLeavePrompt));
+  const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, ready: lv.ready, when: lv.when, back: lv.back, cast: lv.cast, who: h.id }, 'who', showLeavePrompt));
   const now = heldNow(mine); if (now && heldSeen !== now.now && !pendingCast) add('held', { id: now.now, spell: now.spell, when: now.trigger, who: mine.id }, 'who', showHeldPrompt);
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
@@ -1132,7 +1137,7 @@ function showLeavePrompt(lv, who) {
   const pc = (latestData.party || []).find(p => p.name === who.name), t = (latestData.combatants || []).find(c => c.id === lv.moverId) || { name: lv.mover, conditions: [] };
   const mine = (pc && !who.owner ? pvActions(pc) : who.actions || []).filter(a => a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.dice && swingReach(a) >= 5);
   const go = () => answer('swing', it => ({ askId: it.id }));
-  showOverlay(head(forWho(who) + esc(lv.mover) + (lv.back ? ' hit you' : ' is getting away'), (lv.back ? 'You can swing right back.' : 'You can hit it once before it\'s gone.') + ' That costs your reaction.') +
+  showOverlay(head(forWho(who) + esc(lv.mover) + (lv.cast ? ' casts ' + esc(lv.cast) : lv.back ? ' hit you' : ' is getting away'), (lv.cast ? 'You\'re right there. You can hit them for it.' : lv.back ? 'You can swing right back.' : 'You can hit it once before it\'s gone.') + ' That costs your reaction.') +
     mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(a.damageType || ''))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
   onPick('swing', i => {
     const a = mine[+i], ctx = pvAttackContext(who, t, Object.assign({}, a, { range: 5 })), asked = openPrompt;
@@ -1177,8 +1182,8 @@ function showCheckPrompt(pk, who) {
 }
 function showDamagePrompt(pd, who) {
   const riders = pd.riders || [], parts = [{ dice: pd.dice + (pd.sneak ? ' + ' + pd.sneak : ''), type: pd.damageType, label: pd.sneak ? 'With Sneak Attack' : '' }, ...riders];
-  amountSheet({ title: who.owner ? esc(who.name) + (pd.crit ? ' crits ' : ' hits ') + esc(pd.targetName) : forWho(who) + (pd.crit ? 'Critical hit on ' : 'You hit ') + esc(pd.targetName), parts, sub: riders.length ? 'Roll each and type the totals.' + (pd.crit ? ' The dice are doubled already.' : '') : 'Roll <b>' + esc(pd.dice) + '</b>' + (pd.damageType ? ' ' + esc(low(pd.damageType)) : '') + (pd.sneak ? ' and <b>' + esc(pd.sneak) + '</b> for Sneak Attack' : '') + ', then type the total.' + (pd.crit ? ' The dice are doubled already.' : '') + ((pd.action || {}).again ? ' Roll any 1 or 2 on the weapon once more.' : ''),
-    go: 'Deal it', sticky: true, send: (damage, extra) => answer('damageRoll', it => ({ damageId: it.id, damage, extra }), extra.reduce((a, b) => a + b, damage) + ' damage'), auto: inp => { inp.value = rollDice(pd.dice, (pd.action || {}).again) + (pd.sneak ? rollDice(pd.sneak) : 0); buzz('hit'); } });
+  amountSheet({ title: who.owner ? esc(who.name) + (pd.crit ? ' crits ' : ' hits ') + esc(pd.targetName) : forWho(who) + (pd.crit ? 'Critical hit on ' : 'You hit ') + esc(pd.targetName), parts, sub: riders.length ? 'Roll each and type the totals.' + (pd.crit ? ' The dice are doubled already.' : '') : 'Roll <b>' + esc(pd.dice) + '</b>' + (pd.damageType ? ' ' + esc(low(pd.damageType)) : '') + (pd.sneak ? ' and <b>' + esc(pd.sneak) + '</b> for Sneak Attack' : '') + ', then type the total.' + (pd.crit ? ' The dice are doubled already.' : '') + ((pd.action || {}).again ? ' Roll any 1 or 2 on the weapon once more.' : '') + (pd.twice ? ' Savage Attacker: roll the weapon\'s dice twice and keep the better.' : ''),
+    go: 'Deal it', sticky: true, send: (damage, extra) => answer('damageRoll', it => ({ damageId: it.id, damage, extra }), extra.reduce((a, b) => a + b, damage) + ' damage'), auto: inp => { const one = () => rollDice(pd.dice, (pd.action || {}).again); inp.value = (pd.twice ? Math.max(one(), one()) : one()) + (pd.sneak ? rollDice(pd.sneak) : 0); buzz('hit'); } });
 }
 function showDeathPrompt(item, who) {
   rollSheet({ title: forWho(who) + 'Death save', sub: (tableMode ? '10 or more is good.' : 'You\'re dying. 10 or more is good. Only you and your DM see this.') + '</p><p class="sub">' + deathDots(who), go: 'Send it', sticky: true, send: roll => answer('deathSave', () => ({ roll }), '') });

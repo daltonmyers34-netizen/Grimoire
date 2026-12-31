@@ -41,8 +41,8 @@ function processSteady(req) {
   if (req.itemId && !kit) return no('You don\'t have a healer\'s kit any more');
   snapshotBeforeAction(c.name + ' helping ' + t.name); if (combatActive) spendActionFor(c, 'action');
   if (kit) {
-    kit.uses = kitLeft(kit, gearOf(kit)) - 1; if (kit.uses <= 0) { delete kit.uses; takeOne(pc, kit.id); } savePartyStorage();
-    makeStable(t); logCombat(c.name + ' patched up ' + t.name + ' with a healer\'s kit. ' + t.name + ' is stable', 'heal');
+    useKit(pc, kit); savePartyStorage();
+    makeStable(t); logCombat(c.name + ' patched up ' + t.name + ' with a healer\'s kit. ' + t.name + ' is ' + (hasGift(pc, 'medic') ? 'awake again' : 'stable'), 'heal'); if (hasGift(pc, 'medic')) healCreature(t, 1);
   } else {
     var die = Math.max(1, Math.min(20, parseInt(req.roll, 10) || 1)), total = die + checkBonusFor(c, 'medicine') + addTableDice(c, 'check', req.extra), good = total >= 10;
     if (good) makeStable(t);

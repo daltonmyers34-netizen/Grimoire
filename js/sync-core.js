@@ -169,7 +169,7 @@ function heroNumbers(pc) {
   n.ac = effectiveAC(pc) + conditionACMod(c);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
   n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c);
-  n.init = heroInitBonus(pc); n.seen = giftSum(pc, 'notice'); if (hasGift(pc, 'nimble')) n.nimble = true; ['clear', 'farSpell', 'closeShot'].forEach(function(k) { if (hasGift(pc, k)) n[k] = true; }); if (giftsOf(pc).length) n.gifts = giftsOf(pc).map(function(g) { return { name: g.name, says: giftText(g) }; });
+  n.init = heroInitBonus(pc); n.seen = giftSum(pc, 'notice'); if (hasGift(pc, 'nimble')) n.nimble = true; ['clear', 'farSpell', 'closeShot', 'grip', 'brawl', 'bash'].forEach(function(k) { if (hasGift(pc, k) && (k !== 'bash' || shieldUp(pc))) n[k] = true; }); if (giftsOf(pc).length) n.gifts = giftsOf(pc).map(function(g) { return { name: g.name, says: giftText(g) }; });
   if (heroSpells(pc).some(function(s) { return !s.itemId; })) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
   if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);
   n.xp = heroXP(pc); n.xpNext = LEVEL_XP[lv] || 0;

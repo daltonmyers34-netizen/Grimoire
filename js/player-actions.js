@@ -296,7 +296,7 @@ function rollD20WithAdvState(advState) {
 
 // ─── Defenses: resistance / immunity / vulnerability ─────────
 // Returns {taken, notes[]} applying 5e order: immune → resist → vulnerable.
-function applyDamageWithDefenses(target, amount, dmgType) {
+function applyDamageWithDefenses(target, amount, dmgType, caster) { // caster: the hero whose spell it is
   var drunk = drinksIn(target, amount, dmgType); if (drunk) return drunk;
   if (amount > 0) { hurtWith(target, dmgType); splitMark(target, dmgType); }
   var notes = [];
@@ -312,7 +312,8 @@ function applyDamageWithDefenses(target, amount, dmgType) {
     }
     var physRes = ['slashing','piercing','bludgeoning'].indexOf(dmgType) >= 0 &&
       conds.some(function(c) { return (CONDITION_EFFECTS[c] || {}).resistPhysical; });
-    if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0 || resistAll || physRes) {
+    if (piercesFor(caster, dmgType) && !resistAll && !physRes) { if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0) notes.push('it burns through the resistance'); }
+    else if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0 || resistAll || physRes) {
       taken = Math.floor(taken / 2);
       notes.push('halved to ' + taken + ' (' + (resistAll ? 'petrified' : physRes ? 'raging' : 'resists ' + dmgType) + ')');
     }
@@ -490,6 +491,7 @@ function computeAttackContext(attacker, target, action) {
       if (crowded && !hasGift(heroOf(attacker), 'closeShot')) { dis = true; notes.push('someone is too close to shoot well (disadvantage)'); }
     }
   }
+  if (hasGift(heroOf(attacker), 'grip') && gripOn(target) && String(gripOn(target).by) === String(attacker.id)) { adv = true; notes.push('you have hold of them (advantage)'); }
   if (!isMelee && farReach(action) && pA && pT && gapFt(pA, pT) > (parseInt(action.thrown || action.range, 10) || 5) && !hasGift(heroOf(attacker), 'clear')) { dis = true; notes.push('a long shot (disadvantage)'); }
   (attacker.conditions || []).forEach(function(cn) {
     var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(target, 'sees')) return;
@@ -801,7 +803,7 @@ function promptSave(target, ability, dc, meta) {
   meta = meta || {};
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === target.name; });
   var sb = saveBonusFor(target, ability);
-  var edge = edgeOn(target, 'save:' + low(ability), { magic: meta.magic, condition: meta.condition, kind: meta.kind, type: meta.half && meta.half.type }), adv = edge.n;
+  var edge = edgeOn(target, 'save:' + low(ability), { magic: meta.magic, by: meta.by, condition: meta.condition, kind: meta.kind, type: meta.half && meta.half.type }), adv = edge.n;
   var lost = lostSave(target, ability, dc); if (lost && !resistLeft(target.id)) { logCombat(target.name + ' can\'t move, so the save fails', 'info'); resolveSaveOutcome(target, ability, dc, lost, meta); return; }
   if (pc && target.type === 'ally') {
     // A queue: two heroes can be saving at once and neither prompt is lost
@@ -1060,7 +1062,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     learnFromAttack(target); var untouched = target.type === 'ally' && { saves: (window.saveQueue || []).map(function(q) { return q.id; }), conds: (target.conditions || []).slice(), cut: target.hpCut || 0 };
     if (attacker.type === 'ally') consumeAmmoFor(attacker, a);
     // Attacking reveals a hidden creature and spends a Help advantage
-    if ((attacker.conditions || []).indexOf('Hidden') >= 0) {
+    if ((attacker.conditions || []).indexOf('Hidden') >= 0 && (hit || ctx.isMelee || !hasGift(heroOf(attacker), 'lurk'))) {
       attacker.conditions = attacker.conditions.filter(function(x) { return x !== 'Hidden'; });
       result.notes.push('revealed by attacking');
     }
@@ -1619,6 +1621,7 @@ function strikeWith(attacker, target, a, req, answered) {
         dice: critDiceFor(attacker, a, hr.crit), damageType: a.damageType || '', sneak: doubled(sneakDice(attacker, target, a, computeAttackContext(attacker, target, a)), hr.crit),
         riders: ridersFor(attacker, target, a, hr.crit)
       };
+      if (a.fromItem && a.melee && hasGift(heroOf(attacker), 'savage') && !tuE.savage) { tuE.savage = true; window.pendingDamage.twice = true; }
       logCombat(attacker.name + (hr.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + ' and is rolling damage', 'info', hr.total + ' against AC ' + hr.effAC);
       if (window.cloudSaveNow) window.cloudSaveNow(); else if (window.cloudSave) window.cloudSave();
       showDamageWaitBar(attacker, target, hr.crit);
@@ -2312,6 +2315,9 @@ function effectiveActions(pc) {
     var fist = { name: 'Unarmed strike', kind: 'attack', range: 5, bonus: fm + getProfBonus(mlv) + (gear.attack || 0), dice: '1d' + (mlv >= 17 ? 10 : mlv >= 11 ? 8 : mlv >= 5 ? 6 : 4) + signedOrNot(fm), damageType: 'Bludgeoning' };
     acts.push(fist, Object.assign({}, fist, { name: 'Extra unarmed strike', cost: 'bonus', flurry: true }));
   }
+  if (pc.cls !== 'Monk' && hasGift(pc, 'brawl') && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
+    var sm = Math.floor((effectiveAbility(pc, 'str') - 10) / 2); acts.push({ name: 'Unarmed strike', kind: 'attack', range: 5, bonus: sm + getProfBonus(heroLv(pc)) + (equipmentMods(pc).attack || 0), dice: '1d4' + signedOrNot(sm), damageType: 'Bludgeoning' });
+  }
   // Two-weapon fighting: a second equipped melee weapon becomes an off-hand
   // bonus-action attack. Find equipped melee weapons to know which is off-hand.
   var held = (pc.inventory || []).filter(function(it) { return it.equipped && it.slot === 'weapon' && it.dice && !isWand(it) && ((it.range || 5) <= 5 || isThrown(it)); });
@@ -2744,7 +2750,7 @@ function processCastSpell(req) {
       if (hit && !dice && SPELL_FAILS[low(spell.name)]) { entry.buffed = SPELL_FAILS[low(spell.name)](t, { caster: caster, pc: pc, dc: spellSaveDC(pc, spell), link: link }); logCombat(caster.name + ' hit ' + t.name + ' with ' + spell.name, 'damage', total + ' against AC ' + entry.ac); }
       else if (hit) {
         var amt = roll === 20 && !typed ? baseDamage + rollDiceExpr(dice.replace(/[+-]\s*\d+$/, '')).total : baseDamage;
-        var def = applyDamageWithDefenses(t, amt, spell.damageType);
+        var def = applyDamageWithDefenses(t, amt, spell.damageType, pc);
         var ddSA = applyHpDamage(t, def.taken, { crit: roll === 20, attack: true });
         entry.taken = def.taken;
         entry.defNotes = def.notes.concat(ddSA.notes);
@@ -2803,7 +2809,7 @@ function processCastSpell(req) {
         if (!saved && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(t, ability)) saved = true;
         entry.save = { ability: ability, dc: dc, roll: sRoll, bonus: sb, total: sTotal, saved: saved };
         var amt2 = saved && spell.halfOnSave !== false ? Math.floor(sp.baseDamage / 2) : (saved ? 0 : sp.baseDamage);
-        var def2 = applyDamageWithDefenses(t, amt2, spell.damageType);
+        var def2 = applyDamageWithDefenses(t, amt2, spell.damageType, pc);
         var dd2 = applyHpDamage(t, def2.taken, {});
         entry.taken = def2.taken;
         entry.defNotes = def2.notes.concat(dd2.notes);

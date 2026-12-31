@@ -85,7 +85,7 @@ function twoSpells(c, level, cost) {
   if (cost === 'bonus' && tu.bigSpell) return c.name + ' cast ' + tu.bigSpell + ' this turn. A bonus action spell only goes with a cantrip.';
   return '';
 }
-function noteSpell(c, name, level, cost) { var tu = ensureTurnUsed(c); if (cost === 'bonus') tu.quickSpell = name; else if (cost === 'action' && level > 0) tu.bigSpell = name; }
+function noteSpell(c, name, level, cost) { var tu = ensureTurnUsed(c); slayersNear(c, name); if (cost === 'bonus') tu.quickSpell = name; else if (cost === 'action' && level > 0) tu.bigSpell = name; }
 // Runs `go` right away when it's all by the book, or after a yes
 // `player`: a player asked for it, so the DM allows it or not
 function askFair(c, broken, go, no, player) {

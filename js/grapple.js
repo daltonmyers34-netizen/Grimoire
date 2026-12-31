@@ -21,7 +21,8 @@ function processWrestle(req) {
   var no = cantWrestle(c, t, what); if (no) return rejectPlayer(c, no);
   var roll = Math.max(1, Math.min(20, parseInt(req.roll, 10) || 1));
   snapshotBeforeAction(c.name + (what === 'escape' ? ' breaking free' : what === 'grapple' ? ' grabbing ' + t.name : ' shoving ' + t.name));
-  if (!payWrestle(c, what, 'player')) return;
+  if (req.asBonus && quickWrestle(c, what)) { if (combatActive && !actionAvailable(c, 'bonus')) { dropSnapshot(); return rejectPlayer(c, 'Already used your bonus action this turn'); } if (combatActive) spendActionFor(c, 'bonus'); }
+  else if (!payWrestle(c, what, 'player')) return;
   contest(c, t, what, roll + checkBonusFor(c, what === 'escape' ? bestWrestle(c) : 'athletics') + addTableDice(c, 'check', req.extra));
 }
 function cantWrestle(c, t, what) {
