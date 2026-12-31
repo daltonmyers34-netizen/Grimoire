@@ -133,7 +133,7 @@ function rememberBase(state) {
 }
 
 async function loadCloudState(uid, attempt = 0) {
-  let snap;
+  let snap, mine = null;
   try {
     snap = await getDoc(stateRef(uid));
   } catch(e) {
@@ -146,6 +146,7 @@ async function loadCloudState(uid, attempt = 0) {
   if (currentUid !== uid || cloudReady) return;
   if (snap.exists() && snap.data().state) {
     const state = snap.data().state;
+    mine = takeUnsent(uid, snap.data());
     await keepBackups(uid, state);
     if (editedBeforeLoad) saveLocalCopy('dm_grimoire_before_cloud_load');
     applyState(JSON.parse(JSON.stringify(state)));
@@ -161,6 +162,7 @@ async function loadCloudState(uid, attempt = 0) {
   watchOtherDevices(uid);
   listenForPlayerActions(uid);
   window.cloudSave();
+  if (mine) askUnsent(mine);
 }
 
 // Live listener: merge in what another device saved, keep what this one changed
@@ -323,7 +325,7 @@ async function writePlayerView() {
     const snap = buildPlayerView(collectState());
     const json = JSON.stringify(snap);
     if (json !== pvLast) {
-      await setDoc(doc(db, 'playerView', currentUid), Object.assign(noNesting(JSON.parse(json)), { updatedAt: new Date().toISOString() }));
+      await noticed(setDoc(doc(db, 'playerView', currentUid), Object.assign(noNesting(JSON.parse(json)), { updatedAt: new Date().toISOString() })), 'phones');
       pvLast = json;
     }
     saveWorks('phones');
@@ -351,8 +353,8 @@ async function writeState() {
     const part = {};
     dirty.forEach(k => { part[k] = JSON.parse(now[k]); });
     part.version = state.version; part.savedAt = state.savedAt;
-    await setDoc(stateRef(currentUid), { state: part, writer: TAB_ID, updatedAt: state.savedAt },
-      { mergeFields: Object.keys(part).map(k => 'state.' + k).concat(['writer', 'updatedAt']) });
+    await noticed(setDoc(stateRef(currentUid), { state: part, writer: TAB_ID, updatedAt: state.savedAt },
+      { mergeFields: Object.keys(part).map(k => 'state.' + k).concat(['writer', 'updatedAt']) }), 'save');
     dirty.forEach(k => { baseParts[k] = now[k]; });
     baseState = Object.assign({}, baseState, part);
     window.__campaignReset = false;
@@ -371,9 +373,35 @@ function noNesting(x, inList) {
 }
 // What isn't getting through right now. It stays in the top bar until it works again
 const failing = {}; let retryTimer = null;
-function saveWorks(lane) { if (failing[lane]) { delete failing[lane]; showSyncIndicator(); } }
+function saveWorks(lane) { if (lane === 'save') unsent(false); if (failing[lane]) { delete failing[lane]; showSyncIndicator(); } }
+// Without a connection a write neither fails nor finishes: it waits. After a few seconds the DM should know
+function noticed(write, lane) {
+  const t = setTimeout(() => { failing[lane] = 'waiting'; if (lane === 'save') unsent(true); showSyncIndicator(); }, SLOW_MS);
+  return write.finally(() => clearTimeout(t));
+}
+const SLOW_MS = 6000;
+// Work that never reached the cloud is still in this browser. The mark survives closing the laptop, and the next visit asks about it
+function unsent(on) { try { if (on) localStorage.setItem('dm_grimoire_unsent', currentUid); else localStorage.removeItem('dm_grimoire_unsent'); } catch(e) {} }
+function takeUnsent(uid, cloud) {
+  try {
+    if (localStorage.getItem('dm_grimoire_unsent') === uid) {
+      const text = localStorage.getItem('dm_grimoire_session'), mine = text && JSON.parse(text);
+      if (mine && (mine.savedAt || '') > (cloud.updatedAt || '') && changedParts(campaignParts(cloud.state), campaignParts(mine)).length) localStorage.setItem('dm_grimoire_kept', JSON.stringify({ uid, state: mine }));
+      unsent(false);
+    }
+    const kept = JSON.parse(localStorage.getItem('dm_grimoire_kept') || 'null');
+    return kept && kept.uid === uid ? kept.state : null;
+  } catch(e) { return null; }
+}
+function askUnsent(mine) {
+  const at = new Date(mine.savedAt), when = at.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  popup('kept-modal', 440, 2950, '<h3>Bring back what you did offline?</h3><p class="mt-2">Last time the connection dropped, and your changes up to ' + esc(when) + ' stayed on this computer.</p><p class="mt-2">What you see behind this is the older version from the cloud.</p><div class="modal-btns"><button class="btn btn-gold" id="kept-yes">Bring it back</button><button class="btn btn-ghost" id="kept-no">Keep the older one</button></div>', () => {});
+  const done = () => { localStorage.removeItem('dm_grimoire_kept'); shut('kept-modal'); };
+  document.getElementById('kept-yes').onclick = () => { applyState(JSON.parse(JSON.stringify(mine))); if (typeof storyBaseline === 'function') storyBaseline(); done(); window.cloudSaveNow(); showToast('It\'s all back', 'success'); };
+  document.getElementById('kept-no').onclick = done;
+}
 function saveFailed(what, e, lane) {
-  console.error(what, e); failing[lane] = true; showSyncIndicator();
+  console.error(what, e); failing[lane] = true; if (lane === 'save') unsent(true); showSyncIndicator();
   clearTimeout(retryTimer); retryTimer = setTimeout(flushWrites, 15000);
   if (Date.now() - lastFailToast < 15000) return;
   lastFailToast = Date.now();
@@ -434,7 +462,8 @@ function showLoginScreen() {
 function showSyncIndicator() {
   const ind = document.getElementById('sync-indicator');
   if (!ind) return;
-  const bad = failing.save ? 'Not saving' : failing.phones ? 'Phones aren\'t updating' : '';
+  const bad = failing.save === 'waiting' || failing.phones === 'waiting' ? 'No connection' : failing.save ? 'Not saving' : failing.phones ? 'Phones aren\'t updating' : '';
+  ind.title = bad === 'No connection' ? 'Keep playing. Everything stays on this computer and goes out when the connection is back.' : '';
   ind.textContent = bad || 'Saved'; ind.classList.toggle('bad', !!bad);
   ind.style.opacity = '1'; if (bad) return;
   setTimeout(() => { if (!failing.save && !failing.phones) ind.style.opacity = '0'; }, 2500);

@@ -281,13 +281,25 @@ function pvAttackContext(attacker, target, action) {
 
 const pvActions = pc => pc.computedActions || pc.actions || []; // worked out by the DM's app
 
+// Without a connection a request neither fails nor arrives: it waits in the phone. Tapping again would send it twice
+let waitingSince = 0;
+const stuck = () => waitingSince && Date.now() - waitingSince > 3500;
+function waitBar(on) {
+  let b = el('pv-offline');
+  if (on && !b) { b = document.createElement('div'); b.id = 'pv-offline'; b.className = 'pv-offline'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  if (on) b.textContent = waitingSince ? 'No connection. Your move is waiting.' : 'No connection. Trying again…';
+  if (!on && b) b.remove();
+}
 async function sendPlayerRequest(payload) {
+  if (stuck()) { setTimeout(() => note('Your last move is still on its way. Wait for the connection.')); return false; } // after whatever the button says itself
+  const mine = waitingSince = waitingSince || Date.now(), t = setTimeout(() => { if (waitingSince === mine) waitBar(true); }, 3500);
+  const through = () => { clearTimeout(t); waitingSince = 0; if (navigator.onLine !== false) waitBar(false); };
   try {
     // JSON round-trip drops any undefined fields (Firestore rejects them otherwise).
     await addDoc(collection(db, 'playerActions', dmUid, 'requests'), JSON.parse(JSON.stringify(payload)));
-    return true;
+    through(); return true;
   } catch (e) {
-    console.error(e);
+    through(); console.error(e);
     say('That didn\'t reach your DM', navigator.onLine === false ? 'You\'re offline. Try again in a moment.' : 'Your DM\'s cloud setup may be blocking it (' + esc(e.message) + ').');
     return false;
   }
@@ -1919,11 +1931,7 @@ function drawPlayerMap(d) {
 
 // ── Live from the DM ─────────────────────────────────────────
 if (dmUid) {
-  const offline = on => {
-    let b = el('pv-offline');
-    if (on && !b) { b = document.createElement('div'); b.id = 'pv-offline'; b.className = 'pv-offline'; b.setAttribute('role', 'status'); b.textContent = 'Connection lost. Trying again…'; document.body.appendChild(b); }
-    if (!on && b) b.remove();
-  };
+  const offline = on => waitBar(on || stuck());
   window.addEventListener('offline', () => offline(true));
   window.addEventListener('online', () => offline(false));
   // Nobody wants to unlock their phone every turn: the screen stays on while there's a fight (the table screen always)
