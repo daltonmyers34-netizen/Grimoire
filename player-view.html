@@ -1061,6 +1061,7 @@ function bindMapInteraction() {
     const { x, y } = cell(e), on = c => { const p = whereIs(d, c); return !!p && p.x === x && p.y === y; };
     const here = (d.combatants || []).filter(c => !(c.hidden && c.type !== 'ally') && on(c)), foe = here.find(c => c.type !== 'ally' && c.hp > 0), body = here.find(c => c.type !== 'ally' && c.hp <= 0);
     if (pendingCast && isMyTurn(d)) { placeAoECast({ x, y }); return; }
+    const door = (d.mapState.props || []).find(p => thingKind(p) === 'door' && p.x === x && p.y === y); if (door && !here.length && canWalk(d) && (door.shut || !moveSelecting)) { openDoor(d, door); return; }
     if (moveSelecting && canWalk(d)) { moveTo(d, x, y, here); return; }
     if (foe) { if (isMyTurn(d)) openMapAttack(foe); else showMonsterInfo(foe); return; }
     if (body) {
@@ -1071,6 +1072,15 @@ function bindMapInteraction() {
     const unit = canWalk(d) && myUnits(d).find(on);
     if (unit) { activeUnitId = unit.id; if (quiet(d)) window._pvWalk(); else startMove(); }
   });
+}
+// A door: try the handle, and if it's locked pick it or break it
+function openDoor(d, p) {
+  const me = activeUnit(d), from = whereIs(d, me), n = nums(myPC(d)); if (!from || me.owner) return; const near = distFt(from, p) <= 5, send = o => { closeOverlay(); ask('door', Object.assign({ combatantId: me.id, x: p.x, y: p.y }, o)); };
+  if (!near && !quiet(d)) { note('Get next to the door first'); return; }
+  if (!p.locked) { showOverlay(head('A door') + btn(p.shut ? 'Open it' : 'Shut it', '_pvDoor()', 'go wide') + btn('Cancel', CLOSE, 'wide')); window._pvDoor = () => send({}); return; }
+  const stop = !quiet(d) && pvActionsUsed(me) >= pvMaxActions(me) ? 'Action used' : '', roll = (how, key, bonus) => { const e = (n.edge || {})[key] || {}; rollSheet({ title: how === 'pick' ? 'Pick the lock' : 'Break it down', sub: how === 'pick' ? 'Dexterity, with your tools' : 'Strength', bonus, adv: e.n || 0, why: e.why || '', go: 'Go', kind: 'check', counted: true, who: me, send: (r, extra) => send({ how, roll: r, extra }) }); };
+  showOverlay(head('It\'s locked', quiet(d) ? '' : 'Either one takes your action.') + pick('onclick="_pvLock(1)"', 'Pick the lock', n.pick === undefined ? 'You need thieves\' tools' : 'Dexterity', n.pick === undefined ? '' : fmtMod(n.pick), n.pick === undefined || stop) + pick('onclick="_pvLock(0)"', 'Break it down', stop || 'Strength', fmtMod(n.check.str), stop) + btn('Leave it', CLOSE, 'wide'));
+  window._pvLock = k => k ? roll('pick', 'dex', n.pick) : roll('force', 'str', n.check.str);
 }
 function moveTo(d, x, y, here) {
   const me = activeUnit(d), from = me && whereIs(d, me); if (!from) return;
@@ -1722,7 +1732,7 @@ if (dmUid) {
     const rej = d.lastRejection;
     if (rej && selectedPcId && String(rej.id) !== String(window._shownRejId) && (rej.name === (myPC(d) || {}).name || myUnits(d).some(u => u.id === rej.combatantId))) {
       window._shownRejId = rej.id;
-      if (Date.now() - new Date(rej.ts || 0).getTime() < 15000) { refused = true; clearNote(); buzz('miss'); say(esc(rej.title || 'Not this time'), esc(rej.msg)); }
+      if (Date.now() - new Date(rej.ts || 0).getTime() < 15000) { refused = true; clearNote(); buzz('miss'); const u = activeUnit(d), at = u && whereIs(d, u), lock = rej.title === 'It\'s locked' && at && (d.mapState.props || []).find(p => p.locked && thingKind(p) === 'door' && distFt(at, p) <= 5); if (lock) openDoor(d, lock); else say(esc(rej.title || 'Not this time'), esc(rej.msg)); }
     }
     if (d.actionFeed && String(d.actionFeed.id) !== String(lastFeedId)) {
       const fresh = Date.now() - new Date(d.actionFeed.ts || 0).getTime() < 30000;

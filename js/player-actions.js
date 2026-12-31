@@ -1354,6 +1354,7 @@ function processPlayerAction(req) {
     else if (req.type === 'useItem') withHeroes(function() { processUseItem(req); });
     else if (req.type === 'steady') processSteady(req);
     else if (req.type === 'douse') processDouse(req);
+    else if (req.type === 'door') processDoor(req);
     else if (req.type === 'reaction') processPlayerReaction(req);
     else if (req.type === 'smite') processPlayerSmite(req);
     else if (req.type === 'inspire') processPlayerInspire(req);

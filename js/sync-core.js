@@ -118,10 +118,11 @@ function projectForPlayers(state) {
     Object.keys(ms.tokens || {}).forEach(function(id) { if (!secret[id]) tokens[id] = ms.tokens[id]; });
     var fogged = {};
     (ms.fog || []).forEach(function(k) { fogged[k] = 1; });
+    var sham = (ms.props || []).filter(function(p) { return p.secret; }).map(function(p) { return p.x + ',' + p.y; }); // a secret door is just more wall
     out.mapState = Object.assign({}, ms, {
-      tokens: tokens,
-      props: (ms.props || []).filter(function(p) { return p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]; })
-        .map(function(p) { return p.hold ? Object.assign({}, p, { hold: true }) : p; }) // who is keeping it up is the DM's business
+      tokens: tokens, walls: (ms.walls || []).concat(sham),
+      props: (ms.props || []).filter(function(p) { return !p.secret && (p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]); })
+        .map(function(p) { if (p.locked) { p = Object.assign({}, p, { locked: !!p.tried }); if (!p.tried) delete p.locked; } return p.hold ? Object.assign({}, p, { hold: true }) : p; }) // who is keeping it up is the DM's business
     });
   }
   return out;
@@ -161,7 +162,7 @@ function heroNumbers(pc) {
   if (raceTraits(pc).indexOf('Lucky') >= 0) n.lucky = true; if (knows(pc, 'Reliable Talent')) n.sure = Object.keys(SKILL_ABILITY).filter(function(k) { return skillRank(pc, k); });
   n.ac = effectiveAC(pc) + (buffMods(c).ac || 0);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
-  n.tired = exhaustionLevel(c);
+  n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c);
   if (pc.cls in CASTING_ABILITY && heroSpells(pc).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
   if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);
   n.xp = heroXP(pc); n.xpNext = LEVEL_XP[lv] || 0;

@@ -3,8 +3,9 @@
 // you walk around it, you can't aim through it, and a blast doesn't reach past it.
 // The DM can still drag anyone anywhere.
 // ============================================================
+function shutDoors(m) { return ((m && m.props) || []).filter(function(p) { return p.shut && thingKind(p) === 'door'; }).map(function(p) { return p.x + ',' + p.y; }); }
 function wallSet(m, mover, folk) {
-  var S = {}; ((m && m.walls) || []).forEach(function(k) { S[k] = 1; });
+  var S = {}; ((m && m.walls) || []).concat(shutDoors(m)).forEach(function(k) { S[k] = 1; });
   // Someone who doesn't want you past them is in the way too, unless one of you is two sizes bigger (SRD 5.1)
   var size = function(c) { var i = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].indexOf(c.size); return i < 0 ? 2 : i; };
   if (mover) (folk || []).forEach(function(c) {
@@ -36,7 +37,7 @@ function walkSteps(m, from, to) {
 }
 // Is there a wall in the way? One clear line between the two squares is enough to see and hit each other. `step`: what has happened to the place, houses that came down hide nobody
 function wallBetween(m, a, b, step) {
-  if (!m || !a || !b || !(m.walls || []).length && !(m.buildings || []).length) return false;
+  if (!m || !a || !b || !(m.walls || []).length && !(m.buildings || []).length && !shutDoors(m).length) return false;
   var S = wallSet(m), mine = {}; mine[a.x + ',' + a.y] = mine[b.x + ',' + b.y] = 1;
   if (!(m.place && step)) (m.buildings || []).forEach(function(h) { var inside = function(p) { return p.x >= h.x && p.x < h.x + h.w && p.y >= h.y && p.y < h.y + h.h; }; if (inside(a) || inside(b)) return; for (var y = h.y; y < h.y + h.h; y++) for (var x = h.x; x < h.x + h.w; x++) S[x + ',' + y] = 1; });
   var n = Math.ceil(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 8) || 1, off = [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]];

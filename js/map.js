@@ -287,7 +287,7 @@ function mapTokenList(forPlayers) {
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
                cmbs.some(function(o) { var op = o.id !== c.id && mapState.tokens[o.id]; return op && op.x === p.x && op.y === p.y; }) ||
-               gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).indexOf(p.x + ',' + p.y) >= 0;
+               gorgeAt(mapState, p.x) || placeSolid(mapState, p.x, p.y) || (mapState.walls || []).concat(shutDoors(mapState)).indexOf(p.x + ',' + p.y) >= 0;
       };
       if (blocked(pos)) {
         var all = [], want = pos; for (var ry = 0; ry < mapState.rows; ry++) for (var rx = 0; rx < mapState.cols; rx++) all.push({ x: rx, y: ry });
@@ -537,13 +537,14 @@ function mapMouseDown(e) {
     var rope = typeof mapHitRope === 'function' && mapHitRope(e);
     if (rope) { stageCutRope(rope); return; }
     var p = mapHitProp(pt);
-    if (p) { mapDrag = { kind: 'prop', id: p.id }; return; }
+    if (p) { mapDrag = { kind: 'prop', id: p.id, fromX: p.x, fromY: p.y }; return; }
     var b = mapHitBuilding(pt);
     if (b) { mapDrag = { kind: 'building', id: b.id, offX: pt.x - b.x, offY: pt.y - b.y }; return; }
   }
   else if (mapTool === 'prop') {
     if (pt.x < 0 || pt.y < 0 || pt.x >= mapState.cols || pt.y >= mapState.rows) return;
-    mapState.props.push({ id: Date.now(), x: pt.x, y: pt.y, icon: mapSelectedProp, size: 0.8 });
+    var fresh = { id: uniqueId(), x: pt.x, y: pt.y, icon: mapSelectedProp, size: 0.8 }; mapState.props.push(fresh);
+    if (mapSelectedProp === 'door') { fresh.shut = true; mapState.walls = (mapState.walls || []).filter(function(k) { return k !== pt.x + ',' + pt.y; }); } // a door goes in a wall
     renderMap();
     mapNeedsSync = true;
   }
@@ -645,6 +646,10 @@ function mapMouseUp() {
         if (typeof dmOpenActMenu === 'function') dmOpenActMenu(clickedId);
         return;
       }
+    }
+    if (mapDrag && mapDrag.kind === 'prop') { // a click on a door
+      var dr = mapState.props.find(function(p) { return p.id === mapDrag.id; });
+      if (dr && thingKind(dr) === 'door' && dr.x === mapDrag.fromX && dr.y === mapDrag.fromY) { mapDrag = null; mapFogPainting = false; mapNeedsSync = false; doorMenu(dr.id); return; }
     }
     // Occupied square? Snap back.
     if (wasTokenDrag) {
@@ -877,6 +882,19 @@ function mapGenDungeon() {
     for (var wx = 0; wx < m.cols; wx++)
       if (!floor[wx + ',' + wy]) walls.push(wx + ',' + wy);
   m.walls = walls;
+
+  // A shut door where a corridor meets a room. The last room is where the good things are, so that one may be locked
+  var solid = function(x, y) { return !floor[x + ',' + y]; }, doors = {}, ring = {};
+  rooms.forEach(function(r, idx) {
+    for (var dy = r.y - 1; dy <= r.y + r.h; dy++) for (var dx = r.x - 1; dx <= r.x + r.w; dx++) {
+      var side = dx < r.x || dx >= r.x + r.w, end = dy < r.y || dy >= r.y + r.h, k = dx + ',' + dy; if (side === end || solid(dx, dy)) continue;
+      var gap = side ? solid(dx, dy - 1) && solid(dx, dy + 1) : solid(dx - 1, dy) && solid(dx + 1, dy); if (!gap || doors[k] || doors[(dx - 1) + ',' + dy] || doors[(dx + 1) + ',' + dy] || doors[dx + ',' + (dy - 1)] || doors[dx + ',' + (dy + 1)]) continue;
+      var last = idx === rooms.length - 1; if (!last && Math.random() < 0.25) continue;
+      doors[k] = { id: uniqueId(), x: dx, y: dy, icon: 'door', size: 0.8, shut: true }; ring[idx] = (ring[idx] || []).concat(doors[k]);
+    }
+  });
+  if (Math.random() < 0.5) (ring[rooms.length - 1] || []).forEach(function(d) { d.locked = 13; });
+  Object.keys(doors).forEach(function(k) { m.props.push(doors[k]); });
 
   // Dress the rooms: torches, a chest, bones
   rooms.forEach(function(r, idx) {

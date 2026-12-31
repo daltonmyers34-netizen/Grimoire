@@ -201,6 +201,12 @@ function boardThings(ctx, m) {
   // Tall things over low ones
   list.slice().sort(function(a, b) { var t = function(p) { return /^(tree|pine)$/.test(thingKind(p)) ? 1 : 0; }; return t(a) - t(b) || a.y - b.y; }).forEach(function(p) {
     var span = p.cells || 1, x = (p.x + span / 2) * C, y = (p.y + span / 2) * C;
+    if (thingKind(p) === 'door') { // turned to fit its wall, swung aside when open
+      var W = (m.walls || []), hz = W.indexOf((p.x - 1) + ',' + p.y) >= 0 || W.indexOf((p.x + 1) + ',' + p.y) >= 0, up = !hz && (W.indexOf(p.x + ',' + (p.y - 1)) >= 0 || W.indexOf(p.x + ',' + (p.y + 1)) >= 0), way = up || hz;
+      ctx.save(); ctx.translate(x, y); if (up) ctx.rotate(Math.PI / 2); if (p.shut) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-C / 2, -C * 0.1, C, C * 0.36); } else if (way) { ctx.translate(-C * 0.42, 0); ctx.rotate(1.35); ctx.translate(C * 0.5, 0); }
+      drawThing(ctx, 'door', 0, 0, C, 0); if (p.locked) { ctx.fillStyle = '#d9a441'; ctx.fillRect(-C * 0.09, -C * 0.1, C * 0.18, C * 0.2); ctx.fillStyle = '#20140b'; ctx.fillRect(-C * 0.02, -C * 0.05, C * 0.04, C * 0.1); }
+      if (p.secret) { ctx.setLineDash([4, 3]); ctx.strokeStyle = '#d9a441'; ctx.lineWidth = 2; ctx.strokeRect(-C * 0.46, -C * 0.3, C * 0.92, C * 0.6); } ctx.restore(); return;
+    }
     if (drawThing(ctx, thingKind(p), x, y, C * span, bRnd(p.x, p.y, 8))) return;
     ctx.font = Math.floor(C * span * 0.7) + 'px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f3e6c8'; ctx.fillText(p.icon || '', x, y);
   });
