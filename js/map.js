@@ -71,11 +71,36 @@ function mapBgImage(m) {
 }
 
 function uploadBattleMapImage(file) {
-  keepPicture(file, 2000, 340000, 'maps/battle-' + Date.now() + '.jpg', function(src) {
-    snapshotBeforeAction('putting up a picture', true);
-    if (!mapState.bgImage) { mapState.walls = []; mapState.roads = []; mapState.buildings = []; mapState.props = []; mapState.fog = []; delete mapState.autoReveal; delete mapState.start; } // what was drawn doesn't fit the picture
-    mapState.bgImage = src; renderMap(); syncMapState(); showToast('That\'s your battle map now', 'success');
-  });
+  var link = URL.createObjectURL(file), img = new Image();
+  img.onerror = function() { URL.revokeObjectURL(link); showToast('That file isn\'t a picture this browser can read', 'warn'); };
+  img.onload = function() {
+    var n = squaresAcross(img), tall = img.height / img.width; URL.revokeObjectURL(link);
+    askText('How many squares wide is it?', { value: n || mapState.cols, number: true, ok: 'Use this picture', note: n ? 'It looks like ' + n + ' to me. Count them if you\'re not sure.' : 'Count the squares along the top. If it has none, one square is 5 feet.' }, function(v) {
+      var cols = Math.max(6, Math.min(60, parseInt(v, 10) || n || 22)), rows = Math.max(4, Math.min(60, Math.round(cols * tall)));
+      keepPicture(file, 2000, 340000, 'maps/battle-' + Date.now() + '.jpg', function(src) {
+        snapshotBeforeAction('putting up a picture', true);
+        if (!mapState.bgImage) { mapState.walls = []; mapState.roads = []; mapState.buildings = []; mapState.props = []; mapState.fog = []; delete mapState.autoReveal; delete mapState.start; } // what was drawn doesn't fit the picture
+        if (mapState.cols !== cols || mapState.rows !== rows) mapState.tokens = {};
+        mapState.cols = cols; mapState.rows = rows; mapState.bgImage = src; mapSyncControls(); renderMap(); syncMapState(); showToast('That\'s your battle map now. Draw walls over it if you want them to count.', 'success', 7000);
+      });
+    });
+  };
+  img.src = link;
+}
+// Count the squares printed on a map: which even spacing catches the most dark or light lines? 0 when there's no clear grid
+function squaresAcross(img) {
+  var w = Math.min(1200, img.width), h = Math.max(1, Math.round(img.height * w / img.width)), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  var g = cv.getContext('2d'); g.drawImage(img, 0, 0, w, h); var D = g.getImageData(0, 0, w, h).data, lum = function(x, y) { var i = (y * w + x) * 4; return D[i] + D[i + 1] + D[i + 2]; };
+  // How much each column (or row) of dots stands out from the ones beside it, all the way along
+  var lines = function(n, m, at) {
+    var out = []; for (var i = 0; i < n; i++) { var t = 0; if (i > 1 && i < n - 2) for (var j = 0; j < m; j += 2) t += Math.max(-60, Math.min(60, (at(i - 2, j) + at(i + 2, j)) / 2 - at(i, j))); out.push(Math.abs(t) / m); }
+    var mean = out.reduce(function(a, b) { return a + b; }, 0) / n, sd = Math.sqrt(out.reduce(function(a, b) { return a + (b - mean) * (b - mean); }, 0) / n) || 1; return out.map(function(v) { return Math.min(4, (v - mean) / sd); });
+  };
+  var X = lines(w, h, lum), Y = lines(h, w, function(i, j) { return lum(j, i); });
+  var comb = function(L, step) { var best = 0; for (var o = 0; o < step; o++) { var t = 0, c = 0; for (var q = o; q < L.length - 2; q += step) { var k = Math.round(q); t += Math.max(L[k] || 0, L[k + 1] || 0, L[k - 1] || 0); c++; } if (c > 3) best = Math.max(best, t / c * Math.sqrt(c)); } return best; };
+  var all = []; for (var n = 8; n <= 60; n++) if (w / n >= 9) all.push({ n: n, v: comb(X, w / n) + comb(Y, w / n) });
+  all.sort(function(a, b) { return b.v - a.v; }); var typical = all.length ? all[Math.floor(all.length / 2)].v : 0;
+  return all.length && all[0].v > typical * 1.5 && all[0].v > 9 ? all[0].n : 0;
 }
 
 function clearBattleMapImage() {
@@ -440,8 +465,8 @@ function setMapGround(val) {
 function setMapSize() {
   var c = parseInt(document.getElementById('map-cols').value) || 22;
   var r = parseInt(document.getElementById('map-rows').value) || 14;
-  mapState.cols = Math.max(6, Math.min(40, c));
-  mapState.rows = Math.max(6, Math.min(30, r));
+  mapState.cols = Math.max(6, Math.min(60, c));
+  mapState.rows = Math.max(6, Math.min(60, r));
   renderMap();
   syncMapState();
 }
@@ -471,9 +496,8 @@ function mapClearProps() {
 }
 
 function mapNewMap() {
-  if (!confirm('Clear the whole map?')) return;
-  var ground = mapState.ground, cols = mapState.cols, rows = mapState.rows;
-  mapState = defaultMapState();
+  var ground = mapState.ground, cols = mapState.cols, rows = mapState.rows, away = mapState.hiddenFromPlayers;
+  mapState = defaultMapState(); if (away) mapState.hiddenFromPlayers = true;
   mapState.ground = ground; mapState.cols = cols; mapState.rows = rows;
   mapState.seed = Math.floor(Math.random() * 100000);
   renderMap();
