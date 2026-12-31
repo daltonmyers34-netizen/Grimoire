@@ -16,7 +16,7 @@ function renderNPCs(filter = '') {
       <div class="npc-name">${esc(n.name)}</div>
       <div class="npc-role">${esc([n.race, n.role].filter(x => x && x !== 'Unknown').join(', '))}</div>
       <div class="npc-desc">${esc(n.desc || '')}</div>
-    </div>`).join('') || '<div class="empty-state" style="grid-column:1/-1;">' + (filter ? 'Nobody matches that.' : 'Nobody here yet. People your players meet go here. In a hurry? "Just a name" makes one up.') + '</div>';
+    </div>`).join('') || '<div class="empty-state" style="grid-column:1/-1;">' + (filter ? 'Nobody matches that.' : 'Nobody here yet. People your players meet go here. In a hurry? "Make somebody up" gives you one with something to want and something to hide.') + '</div>';
 }
 
 function filterNPCs() {
@@ -32,7 +32,7 @@ function showNPCDetail(id) {
     <div class="npc-detail-name">${esc(n.name)}</div>
     <div class="dim">${esc([n.race, n.role, n.alignment].filter(x => x && x !== 'Unknown').join(', '))}</div>
     ${n.desc ? `<div class="npc-section-title">What the players see</div><p>${esc(n.desc)}</p>` : ''}
-    ${n.personality ? `<div class="npc-section-title">What they want, and what they hide</div><p>${esc(n.personality)}</p>` : ''}
+    ${n.personality ? `<div class="npc-section-title">What they want, and what they hide</div><p style="white-space:pre-line;">${esc(n.personality)}</p>` : ''}
     ${(n.traits || []).length ? `<div class="npc-section-title">Special</div>${n.traits.map(t => `<div class="trait"><span class="trait-name">${esc(t.name)}.</span> ${esc(t.text)}</div>`).join('')}` : ''}
     <div class="npc-section-title">In a fight</div>
     <p>${n.hp || 10} HP, AC ${n.ac || 10}${n.cr && n.cr !== '—' ? ', CR ' + esc(n.cr) : ''}</p>
@@ -52,7 +52,7 @@ function addToInitiativeFromNPC(id, side) {
   const n = npcs.find(x => x.id === id);
   if (!n) return;
   const init = Math.max(1, Math.floor(Math.random() * 20) + 1 + Math.floor((((n.stats || {}).dex || 10) - 10) / 2));
-  addCreature({ name: n.name, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
+  addCreature({ name: n.name, base: n.base, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
   closeNPCDetailBtn();
   showToast(n.name + ' is in the turn order at ' + init, 'success');
 }

@@ -27,6 +27,7 @@
     <div class="pop" id="menu-pop" hidden>
       <button class="item" onclick="openPlayerView()">Invite players<small>The link for their phones</small></button>
       <button class="item" onclick="openTV()">Open the 3D table<small>In its own window, for the TV</small></button>
+      <button class="item" onclick="openSomebody()">Make somebody up<small>A person with a want and a secret, on the spot</small></button>
       <button class="item" onclick="openSessionsModal()">Saves and backups<small>Everything saves by itself. This is for going back.</small></button>
       <button class="item" onclick="promptAPIKey()">AI key<small>For the helpers that write NPCs and encounters</small></button>
       <hr>
@@ -356,7 +357,8 @@
     <input type="search" id="npc-search" placeholder="Search people" aria-label="Search people" oninput="filterNPCs()">
     <button class="btn btn-ghost" onclick="toggleFold('npc-names')">Just a name</button>
     <button class="btn btn-ghost" onclick="toggleFold('npc-gen')">Write one with AI</button>
-    <button class="btn btn-gold" onclick="showAddNPC()">Add someone</button>
+    <button class="btn btn-ghost" onclick="showAddNPC()">Add someone</button>
+    <button class="btn btn-gold" onclick="openSomebody()">Make somebody up</button>
   </div>
 
   <div class="panel fold" id="npc-names" hidden>
@@ -665,6 +667,7 @@
 <script src="js/roster.js"></script>
 <script src="js/initiative.js"></script>
 <script src="js/npc.js"></script>
+<script src="js/somebody.js"></script>
 <script src="js/data/item-library.js"></script>
 <script src="js/party.js"></script>
 <script src="js/dice.js"></script>

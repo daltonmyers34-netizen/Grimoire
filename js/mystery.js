@@ -11,7 +11,7 @@ var veilLoot = false; try { veilLoot = localStorage.getItem('dm_veil') === '1'; 
 var MAGIC_KEYS = ['magicBonus', 'toHitBonus', 'damageBonus', 'critRange', 'riderDamage', 'onHitSave', 'vsType', 'acBonus', 'speedBonus', 'statBonuses', 'statSet', 'saveBonus', 'allAttackBonus', 'allDamageBonus', 'skillBonus', 'grantsExtraAttack', 'grantResist', 'grantImmune', 'grantVuln', 'conditionImmune', 'grantAction', 'grantSpell', 'charges', 'edge', 'spellBonus', 'lightFt', 'healDice', 'buff'];
 var PLAIN_ARMS = /greatsword|longsword|short ?sword|scimitar|rapier|dagger|greataxe|handaxe|battleaxe|hatchet|(light |heavy |hand )?crossbow|longbow|shortbow|warhammer|light hammer|maul|mace|morningstar|flail|halberd|glaive|pike|lance|trident|javelin|spear|whip|quarterstaff|greatclub|club|sickle|sling|sword|blade|axe|bow|hammer|staff|wand/i;
 
-function inLibrary(name) { var n = low(name); return ITEM_LIBRARY.find(function(t) { return low(t.name) === n; }); }
+var _library; function inLibrary(name) { if (!_library) { _library = {}; ITEM_LIBRARY.forEach(function(t) { _library[low(t.name)] = t; }); } return _library[low(name)]; }
 function isMagicName(n) { return !!inLibrary(n) || cvItemTier({ name: n }) > 1 || /\+[1-3]\b/.test(n); }
 function isMagicItem(it) { return !!(it.truly || it.asleep || it.attune || isMagicName(it.name)) || MAGIC_KEYS.some(function(k) { return it[k] && ['acBonus', 'lightFt', 'healDice', 'buff'].indexOf(k) < 0; }); }
 // "Flame Tongue Longsword" is a strange longsword to anyone who doesn't know it

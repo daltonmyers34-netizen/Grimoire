@@ -3073,7 +3073,7 @@ function effectiveAbility(pc, ability) {
 function recomputePcCombat(pc) {
   // Keep every weapon's combat stats (base dice + magic +X) current so the
   // player-view snapshot carries them — runs after any equip/category change.
-  (pc.inventory || []).forEach(function(it) { if (it.slot === 'weapon') hydrateWeaponStats(it); });
+  (pc.inventory || []).forEach(function(it) { settleMagic(it); if (it.slot === 'weapon' && !it.truly && !it.asleep) hydrateWeaponStats(it); });
   var c = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
   if (!c) return;
   var mods = equipmentMods(pc);

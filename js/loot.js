@@ -155,7 +155,7 @@ function giveRolledLoot(only) {
     const sel = document.getElementById('roll-to-' + i), pc = only !== undefined && sel && party.find(p => p.id === parseInt(sel.value));
     if (pc) {
       if (e.name === 'Coin') pc.gold = (pc.gold || 0) + e.gold;
-      else (pc.inventory = pc.inventory || []).push(readyItem(e.name, e.desc));
+      else (pc.inventory = pc.inventory || []).push(settleMagic(readyItem(e.name, e.desc)));
     } else partyInventory.push({ id: uniqueId(), name: e.name === 'Coin' ? e.gold + ' gold' : e.name, desc: e.name === 'Coin' ? '' : e.desc || '', value: e.value || '', date: new Date().toLocaleDateString() });
     e.given = pc ? pc.name : 'Shared bag';
   });

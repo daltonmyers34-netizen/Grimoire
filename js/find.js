@@ -66,15 +66,15 @@ var _found = {};
 function findShow(q, outId) {
   var list = _found[outId] = findIn(q), out = document.getElementById(outId);
   var rules = document.getElementById('rules-grid'); if (outId === 'find-page-out' && rules) rules.hidden = !!q.trim();
-  out.innerHTML = list.map(function(e, i) {
+  out.innerHTML = (jobFor(q) ? '<button class="find-row" onclick="closeModal(\'find-modal\');openSomebody(\'' + jobFor(q) + '\')"><b>Make up ' + anA(jobFor(q)) + '</b><span>With a want and a secret</span></button>' : '') + list.map(function(e, i) {
     return '<button class="find-row" aria-expanded="false" onclick="findOpen(\'' + outId + '\',' + i + ')"><b>' + esc(e.name) + '</b><span>' + e.k + (e.sub ? ', ' + esc(e.sub) : '') + '</span></button><div class="find-body" id="' + outId + '-' + i + '" hidden></div>';
-  }).join('') || (q.trim() ? '<div class="empty-state">Nothing called that.</div>' : '');
-  if (list.length === 1) findOpen(outId, 0);
+  }).join('') || (q.trim() && !jobFor(q) ? '<div class="empty-state">Nothing called that.</div>' : '');
+  if (list.length === 1 && !jobFor(q)) findOpen(outId, 0);
 }
 function findOpen(outId, i, stay) {
   var e = _found[outId][i], body = document.getElementById(outId + '-' + i), show = stay || body.hidden;
   document.querySelectorAll('#' + outId + ' .find-body').forEach(function(b) { b.hidden = true; });
-  document.querySelectorAll('#' + outId + ' .find-row').forEach(function(b, n) { b.classList.toggle('on', show && n === i); b.setAttribute('aria-expanded', show && n === i); });
+  document.querySelectorAll('#' + outId + ' .find-row[aria-expanded]').forEach(function(b, n) { b.classList.toggle('on', show && n === i); b.setAttribute('aria-expanded', show && n === i); });
   body.innerHTML = findBody(e); body.hidden = !show;
 }
 

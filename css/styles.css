@@ -337,3 +337,4 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; } input[
 .scene-top { display: flex; width: 100%; background: none; border: 0; padding: 0; color: var(--text); font-size: 17px; gap: 8px; align-items: center; min-height: 40px; text-align: left; margin-bottom: -10px; } .scene-top span { color: var(--dim); } .scene-top[aria-expanded="true"] { margin-bottom: 0; }
 .scene-read { font-size: 18px; line-height: 1.5; white-space: pre-wrap; max-height: 40vh; overflow-y: auto; } .scene-notes { white-space: pre-wrap; margin-top: 8px; } .scene-now .btn { margin-top: 10px; }
 .scene-next { display: flex; gap: 8px; align-items: center; padding: 2px 2px 2px 12px; } .scene-next .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.somebody .pick-row span { display: block; color: var(--dim); } .somebody .pick-row b { font-weight: 500; }
