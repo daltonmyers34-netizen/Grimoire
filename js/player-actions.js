@@ -254,6 +254,7 @@ function endTurnProcessing(c) {
     if (m.rounds > 0 && --m.rounds <= 0) {
       c.conditions = c.conditions.filter(function(x) { return x !== cond; }); delete meta[cond];
       logCombat(c.name + ' is no longer ' + low(cond), 'info'); showToast(c.name + ' is no longer ' + low(cond), 'info');
+    } else if (m.run && seesFear(c)) { return; // Fear: only out of its sight
     } else if (m.saveAbility && m.saveDC && c.hp > 0) {
       // Heroes roll this on their own phone, like any other save
       if (hero) promptSave(c, low(m.saveAbility), m.saveDC, { kind: 'shake', condition: cond, source: 'Still ' + low(cond), prompt: 'Try to shake it off. Roll a d20.' });
@@ -501,7 +502,7 @@ function computeAttackContext(attacker, target, action) {
   if (!isMelee && farReach(action) && pA && pT && gapFt(pA, pT) > (parseInt(action.thrown || action.range, 10) || 5) && !hasGift(heroOf(attacker), 'clear')) { dis = true; notes.push('a long shot (disadvantage)'); }
   (attacker.conditions || []).forEach(function(cn) {
     var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(target, 'sees')) return;
-    if (eff.selfDis) { dis = true; notes.push('you are ' + cn.toLowerCase() + ' (disadvantage)'); }
+    if (eff.selfDis && !(cn === 'Frightened' && !seesFear(attacker))) { dis = true; notes.push('you are ' + cn.toLowerCase() + ' (disadvantage)'); }
     if (eff.selfAdv) { adv = true; notes.push('you are ' + cn.toLowerCase() + ' (advantage)'); }
   });
   var eyes = eyesShut(attacker, target); if (eyes > 0) { adv = true; notes.push('target is looking away (advantage)'); } else if (eyes < 0) { dis = true; notes.push('you are looking away (disadvantage)'); }
@@ -619,6 +620,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
     }
   }
   if (!passed && meta.magic && meta.by) { var lft = spellLeaves(c, meta.source, { caster: byId(meta.by), choice: meta.choice, dc: dc, link: meta.link, taken: meta.half ? hd.taken : 0 }); if (lft) logCombat(c.name + ' is ' + lft, 'info'); }
+  if (!passed && !meta.magic && meta.by && meta.condition) worseStill(c, byId(meta.by), meta.source, total, dc);
   if (meta.leave) leaveAfter(c, meta.leave, passed, total, dc);
   if (!passed && meta.push) { var by = combatants.find(function(x) { return x.id === meta.push.by; }); if (by) { blastBack(by, c, meta.push.ft); renderMap(); syncMapState(); } }
   if (meta.tag && typeof stageSaveOutcome === 'function') stageSaveOutcome(meta.tag, c, passed);
@@ -1267,6 +1269,7 @@ function sufferCondition(c, cond, o) {
   if (o.ability && o.dc && n !== 1 && SHAKE_OFF.indexOf(cond) >= 0) { m.saveAbility = o.ability; m.saveDC = o.dc; }
   if (o.link) { m.linkedCaster = o.link.caster; m.linkedSpell = o.link.spell; }
   if (cond === 'Charmed') charmMeta(m, o);
+  if (/^(Frightened|Turned)$/.test(cond)) { var scary = o.by && byId(o.by) || o.link && combatants.find(function(x) { return x.name === o.link.caster; }); if (scary && scary !== c) m.by = scary.id; if (/^(fear|eyebite)$/.test(low(o.spell || ''))) m.run = true; }
   c.condMeta = c.condMeta || {}; if (Object.keys(m).length) c.condMeta[cond] = m; else delete c.condMeta[cond];
   return true;
 }
@@ -1545,6 +1548,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   // Movement budget: distance walked accumulates across the whole turn
   var from = mapState.tokens[c.id];
   var ways = from ? walkFrom(mapState, from, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })) : {}, way = from ? ways[x + ',' + y] : 0;
+  var fear = combatActive && from && tooScared(c, from, { x: x, y: y }); if (fear) { rejectPlayer(c, 'You\'re too frightened of ' + scaredOf(c).name + ' to go closer'); return; }
   if (way === undefined) { rejectPlayer(c, noWaySays(mapState, from, { x: x, y: y }, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); }))); return; }
   if (!combatActive && !sure && (mapState.fog || []).indexOf(x + ',' + y) >= 0) { rejectPlayer(c, 'You can\'t see what\'s there yet'); return; }
   var dist = way;
@@ -2850,7 +2854,7 @@ function processCastSpell(req) {
         if (slip) dd2.notes.push(slip); entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
         learnDefense(t, spell.damageType, def2.notes);
         if (spell.applyCondition && !saved && t.hp > 0 && CONDITION_EFFECTS[spell.applyCondition] !== undefined &&
-            sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, spell: spell.name, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;
+            sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, by: caster.id, spell: spell.name, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;
         if (def2.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def2.taken);
         if (!saved && low(spell.name) === 'polymorph') askPolymorph(t, link);
         if (!saved) entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: dc, link: link, taken: def2.taken }) || entry.buffed;
@@ -3195,12 +3199,12 @@ function aoeTargetsFor(spell, origin, aim, allCombatants) {
 var leaving = null; // { id, moverId, mover, heroes: [{ id, name }] }
 function swingsAt(c, ft) { // what they could hit with at that distance, hardest first
   var pc = heroOf(c), list = pc ? effectiveActions(pc) : c.actions || [];
-  return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return (avgDiceExpr(b.dice) || 0) - (avgDiceExpr(a.dice) || 0); });
+  return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.cost !== 'bonus' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return (avgDiceExpr(b.dice) || 0) - (avgDiceExpr(a.dice) || 0); });
 }
 function checkOpportunityAttacks(mover, fromPos, toPos) {
   if (!combatActive || !fromPos || !toPos || mover.type === 'neutral') return; // nobody swings at a bystander running for the door
   var threats = combatants.filter(function(c) {
-    if (!canStop(c, mover) || c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
+    if (!canStop(c, mover) || charmedBy(c, mover) || c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
     var pos = mapState.tokens[c.id]; if (!pos || c.reactionUsed || !combatantCanAct(c).ok) return false;
     if ((mover.conditions || []).indexOf('Invisible') >= 0 && !fx(c, 'sees') || murkBetween(mapState, pos, fromPos, keenOf(c)) || wallIn(pos, fromPos)) return false;
     var reach = Math.max.apply(null, swingsAt(c, 5).map(swingReach).concat(5));

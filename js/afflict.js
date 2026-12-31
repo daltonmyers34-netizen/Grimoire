@@ -202,7 +202,7 @@ function tooClose(c) {
     var no = function(k) { return (c.conditionImmune || []).indexOf(k) >= 0 || shrugsOff(c, k); };
     var smell = natural(x, 'Stench'), fear = natural(x, 'Fear Aura'), gaze = natural(x, 'Petrifying Gaze'), daze = natural(x, 'Confusing Gaze');
     if (smell && !calm && near(smell) && !no('Poisoned')) promptSave(c, 'con', dc(smell), { source: x.name + '\'s stench', condition: 'Poisoned', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'The smell is unbearable. Roll a d20.' });
-    if (fear && !calm && able && near(fear) && !no('Frightened')) promptSave(c, 'wis', dc(fear), { source: x.name, condition: 'Frightened', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'Terror rolls off it. Roll a d20.' });
+    if (fear && !calm && able && near(fear) && !no('Frightened')) promptSave(c, 'wis', dc(fear), { source: x.name, by: x.id, condition: 'Frightened', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'Terror rolls off it. Roll a d20.' });
     if (gaze && able && near(gaze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(c, 'Petrified') && !hasCond(x, 'Blinded') && !(c.condMeta && c.condMeta.Restrained && c.condMeta.Restrained.stone))
       promptSave(c, 'con', dc(gaze), { source: x.name + '\'s gaze', condition: 'Restrained', away: true, leave: { kind: 'stone', deep: /by 5 or more/.test(gaze.text) }, prompt: 'Your eyes meet, and your skin goes hard. Roll a d20.' });
     if (daze && able && near(daze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(x, 'Blinded') && !no('Incapacitated')) promptSave(c, 'cha', dc(daze), { source: x.name + '\'s gaze', condition: 'Incapacitated', duration: 1, away: true, prompt: 'Too many eyes, and none of them make sense. Roll a d20.' });

@@ -39,7 +39,7 @@ function edgeOn(c, key, o) {
   } else {
     if (c && sunHurts(c) && (key === 'perception' || sunHurts(c) !== 'eyes')) bad.push('the sun is in its eyes');
     if (tired >= 1) bad.push('you\'re exhausted');
-    if (is('Poisoned')) bad.push('you\'re poisoned'); if (is('Frightened')) bad.push('you\'re frightened');
+    if (is('Poisoned')) bad.push('you\'re poisoned'); if (is('Frightened') && seesFear(c)) bad.push('you\'re frightened');
     if (key === 'stealth' && knows(pc, 'Supreme Sneak') && !(combatActive && c && (c.turnUsed || {}).movedFt > combatantSpeedFt(c) / 2)) good.push('Supreme Sneak');
     if (key === 'initiative' && knows(pc, 'Feral Instinct')) good.push('Feral Instinct');
   }

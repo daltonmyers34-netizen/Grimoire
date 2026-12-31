@@ -108,10 +108,10 @@ function askFair(c, broken, go, no, player) {
 // ── What's left this turn, to see and to change ──────────────
 // Beside the turn order they open things, like on the phones. In the Act window (`mark`) a tap changes the count.
 function turnChips(c, mark) {
-  if (!combatantCanAct(c).ok) return '<div class="c-left">' + esc(turnLeft(c)) + '</div>';
+  var run = mark ? '' : runStrip(c); if (!combatantCanAct(c).ok) return run || '<div class="c-left">' + esc(turnLeft(c)) + '</div>';
   var tu = c.turnUsed || {}, left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), per = attacksPerActionFor(c), ft = feetLeft(c);
   var chip = function(k, name, small, on) { return '<button class="t-chip' + (on ? '' : ' spent') + '" onclick="' + (mark ? 'flipUse(' + c.id + ',\'' + k + '\')' : k === 'move' ? 'showReach(' + c.id + ')' : 'dmOpenActMenu(' + c.id + ')') + '"' + (mark ? ' title="' + (on ? 'Mark it as used' : 'Give it back') + '"' : '') + '><b>' + name + '</b><small>' + small + '</small></button>'; };
-  return '<div class="t-chips">' + chip('action', 'Action', tu.rays && tu.rays.left > 0 ? tu.rays.left + ' more ray' + (tu.rays.left > 1 ? 's' : '') : tu.attacksMade && left ? per - tu.attacksMade + (per - tu.attacksMade === 1 ? ' attack' : ' attacks') : left > 1 ? left + ' left' : left ? 'ready' : 'used', left || tu.rays && tu.rays.left > 0) +
+  return run + '<div class="t-chips">' + chip('action', 'Action', tu.rays && tu.rays.left > 0 ? tu.rays.left + ' more ray' + (tu.rays.left > 1 ? 's' : '') : tu.attacksMade && left ? per - tu.attacksMade + (per - tu.attacksMade === 1 ? ' attack' : ' attacks') : left > 1 ? left + ' left' : left ? 'ready' : 'used', left || tu.rays && tu.rays.left > 0) +
     chip('bonus', 'Bonus', tu.flurry > 0 ? tu.flurry + (tu.flurry > 1 ? ' strikes' : ' strike') : tu.bonus ? 'used' : 'ready', !tu.bonus || tu.flurry > 0) + chip('move', 'Move', ft >= 5 ? ft + ' ft' : 'used', ft >= 5) + chip('reaction', 'Reaction', c.reactionUsed ? 'used' : 'ready', !c.reactionUsed) + '</div>';
 }
 // Light up where it can still get to, for a few seconds
@@ -144,6 +144,7 @@ function fairDrag(c, from, to, go, back) {
   if (slipNow(c)) { if (walkFrom(mapState, from, slipNow(c), whoWalks(c), combatants)[to.x + ',' + to.y] !== undefined) { c.slip.used = true; return go(); } }
   var slip = slipNow(c), mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
   var broken = slip ? ['That\'s further than the ' + slip + ' ft ' + c.name + ' may go now.'] : !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft' + (slowOnWay(mapState, from, to, whoWalks(c), combatants) ? ' with the slow ground' : '') + ' and ' + c.name + ' has ' + left + ' ft left.'] : [];
+  if (tooScared(c, from, to)) broken.push(tooScared(c, from, to));
   askFair(c, broken, function() {
     if (mine && !(combatants[currentTurn] === c || c.owner)) c.early = { r: round, ft: earlyFeet(c) + ft }; else if (mine) { var tu = ensureTurnUsed(c); tu.movedFt = (tu.movedFt || 0) + ft; }
     renderCombatants(); go();

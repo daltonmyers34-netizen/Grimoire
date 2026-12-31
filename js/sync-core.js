@@ -78,6 +78,8 @@ function publicCombatant(c) {
     if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
     var sh = shapeOf(c); if (sh) { ally.own = { hp: c.hp, maxHp: c.maxHp }; ally.hp = sh.hp; ally.maxHp = sh.maxHp; ally.look = sh.name; }
     // How far they can really go this turn (boots, haste, exhaustion, Dash), so the phone never guesses
+    var scare = hasCond(c, 'Frightened') && scaredOf(c), run = mustRun(c); if (hasCond(c, 'Frightened') && !seesFear(c)) ally.calmed = true; else if (scare && mapState.tokens[scare.id] && !isSecret(scare, mapState)) ally.scare = { x: mapState.tokens[scare.id].x, y: mapState.tokens[scare.id].y, name: scare.name };
+    if (run) ally.run = run.why + '. Your turn goes to getting away' + (run.from ? ' from ' + run.from.name : '') + ', so Dash if you can.';
     if (whoWalks(c).nimble) ally.nimble = true; ally.ease = easeOf(c); if (c.owner && natural(c, 'Pack Tactics')) ally.pack = true; if (inMurk()) ally.keen = keenOf(c);
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return ally;

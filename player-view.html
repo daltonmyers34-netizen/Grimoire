@@ -157,7 +157,8 @@ function isMyTurn(d) {
 function gapFt(a, b) { return Math.max(distFt(a, b), gorgeDrop(latestData.mapState, latestData.stage && latestData.stage.scene, a, b), Math.abs((a.up || 0) - (b.up || 0))); }
 const wallIn = (a, b) => wallBetween(latestData.mapState, a, b, ((latestData.stage || {}).scene || {}).step);
 // Every square you can walk to, and how many feet it takes
-const reachable = (d, me) => walkFrom(d.mapState, whereIs(d, me), quiet(d) ? 1e9 : pvMoveLeft(d, me), me, d.combatants || []);
+const tooScared = (d, me, p) => !quiet(d) && me.scare && gapFt(p, me.scare) < gapFt(whereIs(d, me), me.scare); // no step closer to what frightens you
+const reachable = (d, me) => { const W = walkFrom(d.mapState, whereIs(d, me), quiet(d) ? 1e9 : pvMoveLeft(d, me), me, d.combatants || []); if (me.scare) Object.keys(W).forEach(k => { const q = k.split(','); if (tooScared(d, me, { x: +q[0], y: +q[1] })) delete W[k]; }); return W; };
 // Why the water or the bushes in reach eat up more of it
 const slowSays = (d, me) => {
   const at = whereIs(d, me), e = (me && me.ease) || {}; if (!at || e.air || e.all) return ''; const S = slowGround(d.mapState, d.combatants || [], me), ft = pvMoveLeft(d, me), seen = {};
@@ -264,7 +265,7 @@ function pvAttackContext(attacker, target, action) {
   const sees = (attacker.buffs || []).some(b => b.effects && b.effects.sees);
   (attacker.conditions || []).forEach(cn => {
     const eff = PV_CONDITION_EFFECTS[cn]; if (!eff) return;
-    if (eff.selfDis) { dis = true; notes.push('you are ' + cn.toLowerCase()); }
+    if (eff.selfDis && !(cn === 'Frightened' && attacker.calmed)) { dis = true; notes.push('you are ' + cn.toLowerCase()); }
     if (eff.selfAdv) { adv = true; notes.push('you are ' + cn.toLowerCase()); }
   });
   (target.conditions || []).forEach(cn => {
@@ -1196,10 +1197,10 @@ function showSavePrompt(ps, who) {
 function showLeavePrompt(lv, who) {
   if (lv.ready) return showReadyPrompt(lv, who);
   const pc = (latestData.party || []).find(p => p.name === who.name), t = (latestData.combatants || []).find(c => c.id === lv.moverId) || { name: lv.mover, conditions: [] };
-  const mine = (pc && !who.owner ? pvActions(pc) : who.actions || []).filter(a => a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.dice && swingReach(a) >= 5);
+  const mine = (pc && !who.owner ? pvActions(pc) : who.actions || []).filter(a => a.kind !== 'heal' && a.kind !== 'other' && a.cost !== 'bonus' && !a.forcesSave && !a.area && !a.spell && a.dice && swingReach(a) >= 5);
   const go = () => answer('swing', it => ({ askId: it.id }));
   showOverlay(head(forWho(who) + esc(lv.mover) + (lv.cast ? ' casts ' + esc(lv.cast) : lv.back ? ' hit you' : ' is getting away'), (lv.cast ? 'You\'re right there. You can hit them for it.' : lv.back ? 'You can swing right back.' : 'You can hit it once before it\'s gone.') + ' That costs your reaction.') +
-    mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(a.damageType || ''))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
+    mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(low(a.damageType || '')))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
   onPick('swing', i => {
     const a = mine[+i], ctx = pvAttackContext(who, t, Object.assign({}, a, { range: 5 })), asked = openPrompt;
     rollSheet({ title: esc(a.name), sub: (who.owner ? esc(who.name) + ' at ' : 'At ') + esc(lv.mover), bonus: a.bonus || 0, adv: ctx.net, why: ctx.notes.join(', '), go: 'Attack', kind: 'attack', who, sticky: true, send: (roll, extra) => answer('swing', it => ({ askId: it.id, name: a.name, roll, extra }), a.name + ' at ' + lv.mover + '…') });
@@ -1354,7 +1355,7 @@ function moveTo(d, x, y, here) {
   if (here.some(c => c.id !== me.id && c.hp > 0)) { note('Someone is standing there'); return; }
   const drop = gorgeBlocks(d.mapState, pvCuts(d), from, x, y, me.ease && me.ease.air); if (drop) { note(drop); return; }
   if (quiet(d) && (d.mapState.fog || []).includes(x + ',' + y)) { note('You can\'t see what\'s there yet'); return; }
-  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note(noWaySays(d.mapState, from, { x, y }, me, d.combatants || [])); return; } if (ft > left) { note('That\'s ' + ft + ' ft' + (slowOnWay(d.mapState, from, { x, y }, me, d.combatants || []) ? ' through slow ground' : '') + '. You have ' + left + ' left.'); return; }
+  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (tooScared(d, me, { x, y })) { note('You\'re too frightened of ' + me.scare.name + ' to go closer'); return; } if (ft === undefined) { note(noWaySays(d.mapState, from, { x, y }, me, d.combatants || [])); return; } if (ft > left) { note('That\'s ' + ft + ' ft' + (slowOnWay(d.mapState, from, { x, y }, me, d.combatants || []) ? ' through slow ground' : '') + '. You have ' + left + ' left.'); return; }
   const pc = myPC(d);
   ask('move', { combatantId: me.id, x, y, together: bringAll && quiet(d) || undefined, baseSpeed: me.owner ? 30 : parseInt(pc && pc.speed, 10) || 30 });
   // Move the token right away so it feels instant. The DM's app confirms or corrects it.
@@ -1478,7 +1479,7 @@ function turnBar(d) {
     const chip = (kind, name, small, spent) => '<button type="button" class="turn-chip' + (spent ? ' spent' : '') + '" onclick="_pvTurnMenu(\'' + kind + '\')"><b>' + name + '</b><small>' + small + '</small></button>';
     return '<div class="turn">' + (tableMode ? '' : '<div class="turn-word">Your turn<span>Round ' + (d.currentRound || 1) + '</span></div>') + '<div class="turn-chips">' +
       chip('action', 'Action', raysLeft(me) && can ? raysLeft(me).left + ' more ray' + (raysLeft(me).left > 1 ? 's' : '') : acts > 0 ? (tu.attacksMade > 0 && pvActionsUsed(me) < 1 ? 'attack again' : acts > 1 ? acts + ' left' : 'ready') : tu.extra && can ? 'attack again' : no, acts <= 0 && !raysLeft(me) && !tu.extra) + chip('bonus', 'Bonus', can && tu.flurry > 0 ? tu.flurry + (tu.flurry > 1 ? ' strikes' : ' strike') : can && !tu.bonus ? 'ready' : no, tu.bonus && !(tu.flurry > 0) || !can) + chip('move', 'Move', left > 0 ? left + ' ft' : pvSpeedNow(d, me) > 0 ? 'used' : 'can\'t', left <= 0) +
-      '<button type="button" class="turn-chip end' + (done ? ' go' : '') + '" onclick="_pvEndTurn()"><b>End turn</b></button></div></div>';
+      '<button type="button" class="turn-chip end' + (done ? ' go' : '') + '" onclick="_pvEndTurn()"><b>End turn</b></button></div>' + (me.run ? '<div class="hold" role="status">' + esc(me.run) + '</div>' : '') + '</div>';
   }
   if (tableMode) return '';
   const cur = all[d.currentTurn], order = [];

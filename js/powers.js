@@ -181,7 +181,7 @@ function turnUnholy(pc, c) {
       var r = res['t' + x.id]; if (r === undefined || r === null) return; var total = r + saveBonusFor(x, 'wis'), d = total + ' against DC ' + dc;
       if (total >= dc || maybeLegendaryResist(x)) { logCombat(x.name + ' stood its ground', 'info', d); return; }
       if (crMax && cvCrNum(x) <= crMax[1]) { applyHpDamage(x, x.hp, { sure: true }); logCombat(x.name + ' was destroyed by holy light', 'death', d); return; }
-      sufferCondition(x, 'Turned', { duration: 10 }); logCombat(x.name + ' turned and fled from ' + pc.name, 'info', d);
+      sufferCondition(x, 'Turned', { duration: 10, by: c.id }); logCombat(x.name + ' can\'t bear the sight of it and has to run', 'info', d);
     });
     renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow();
   });

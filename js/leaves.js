@@ -27,7 +27,7 @@ Object.assign(SPELL_FAILS, {
   'harm': function(t, o) { if (o.taken > 0) leave(t, { kind: 'drain', n: Math.min(o.taken, t.maxHp - 1) }); return ''; },
   'feeblemind': function(t) { giveEffect(t, 'Feeblemind', 14400, { worse: 'int,cha', dumb: true }); return 'left with the mind of an animal'; },
   'reverse gravity': function(t, o) { return sufferCondition(t, 'Lifted', { link: o.link }) ? 'falling upwards' : ''; },
-  'command': function(t, o) { var k = ORDERS[o.choice] ? o.choice : 'halt'; giveEffect(t, 'Command: ' + low(ORDERS[k].name), 1, { order: k }); return 'under orders to ' + low(ORDERS[k].name); },
+  'command': function(t, o) { var k = ORDERS[o.choice] ? o.choice : 'halt'; giveEffect(t, 'Command: ' + low(ORDERS[k].name), 1, { order: k, by: o.caster.id }); return 'under orders to ' + low(ORDERS[k].name); },
   'disintegrate': function(t) { if (t.hp > 0) return ''; dieNow(t); return 'a pile of dust'; }
 });
 // Returns what happened, for the log. o: { caster, pc, choice, dc, link, taken }
