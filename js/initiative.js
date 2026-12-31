@@ -449,13 +449,14 @@ function turnLeft(c) {
   return (has.length ? cap(sayNames(has)) + ' left' : 'Nothing left this turn') + (c.reactionUsed ? '. Reaction used' : '');
 }
 function rowHTML(c, i) {
-  var turn = combatActive && i === currentTurn, down = c.hp <= 0, open = openRow === null ? turn : openRow === c.id;
-  var pct = Math.max(0, Math.min(100, c.hp / c.maxHp * 100)), id = c.id, hero = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
+  var turn = combatActive && i === currentTurn, down = c.hp <= 0, sh = shapeOf(c), now = sh || c, open = openRow === null ? turn : openRow === c.id;
+  var pct = Math.max(0, Math.min(100, now.hp / now.maxHp * 100)), id = c.id, hero = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
   var insp = parseInt(c.inspiration) || 0, ex = exhaustionLevel(c), dying = down && c.type === 'ally' && !c.isDead && c.conditions.indexOf('Stable') < 0;
   var tags = c.conditions.map(function(cond) {
     var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[cond];
     return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
   }).concat((c.buffs || []).map(function(b) { return '<span class="cond-badge good">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</span>'; }));
+  if (sh) tags.push('<span class="cond-badge good">' + esc(sh.name) + ', ' + c.hp + ' of ' + c.maxHp + ' HP underneath</span>');
   if (c.concentrating) tags.push('<span class="cond-badge magic">Concentrating: ' + esc(c.concentrating) + '</span>');
   if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' (' + insp + ')' : '') + '</button>');
   if (ex) tags.push('<span class="cond-badge" title="' + esc(EXHAUSTION_TEXT[ex] || '') + '">Exhaustion ' + ex + '</span>');
@@ -463,7 +464,7 @@ function rowHTML(c, i) {
   if (combatActive && !turn && !down && c.legendary && c.type !== 'ally') tags.push('<button class="cond-badge gold" title="Use one at the end of someone else\'s turn" onclick="event.stopPropagation();dmOpenActMenu(' + id + ')">Legendary: ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' left</button>');
   if (c.readied) tags.push('<span class="cond-badge gold">Ready: ' + esc(c.readied.action) + (c.readied.trigger ? ' when ' + esc(c.readied.trigger) : '') + '</span>');
   var pips = function(kind, n) { return [0, 1, 2].map(function(k) { return '<button class="death-pip ' + kind + (k < n ? ' filled' : '') + '" aria-label="' + (kind === 'success' ? 'Saved ' : 'Failed ') + (k + 1) + '" onclick="toggleDeathSave(' + id + ',\'' + kind + '\',' + k + ')"></button>'; }).join(' '); };
-  var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : c.hp + '<span class="max"> / ' + c.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
+  var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : now.hp + '<span class="max"> / ' + now.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
   var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden ? ' unseen' : '') + '" data-id="' + id + '">' +
     '<div class="c-top" onclick="rowOpen(' + id + ')">' +
       '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.init || '–') + '</button>' +
@@ -485,6 +486,7 @@ function rowHTML(c, i) {
       (c.readied ? '<button onclick="clearReadied(' + id + ')">Their readied action happens</button>' : '') +
       (hero ? '<button onclick="openInventoryModal(' + hero.id + ')">Bag</button><button onclick="editPlayer(' + hero.id + ')">Sheet</button><button onclick="toggleCombatantInspiration(' + id + ')">Give inspiration</button>' : '') +
       '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +
+      (down ? '' : '<button onclick="dmChangeShape(' + id + ')">' + (sh ? 'Change back' : 'Change shape') + '</button>') +
       '<button onclick="toggleCombatantVisibility(' + id + ')">' + (c.hidden ? 'Show to players' : 'Hide from players') + '</button>' +
       (!hero && !down ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') +
       (!combatActive || round < 2 ? '<button onclick="toggleSurprise(' + id + ')">' + (c.surprised ? 'Not surprised' : 'Surprised') + '</button>' : '') +

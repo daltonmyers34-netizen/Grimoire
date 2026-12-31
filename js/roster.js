@@ -59,7 +59,7 @@ function addHero(pc, init) {
   if (existing) { existing.init = init; existing.pcId = pc.id; return { hero: existing, added: false }; }
   var max = pc.maxhp || 20;
   var hp = typeof pc.currentHp === 'number' ? Math.max(0, Math.min(max, pc.currentHp)) : max;
-  var hero = { id: uniqueId(), pcId: pc.id, name: pc.name, init: init, hp: hp, maxHp: max, ac: effectiveAC(pc),
+  var hero = { id: uniqueId(), pcId: pc.id, name: pc.name, init: init, hp: hp, maxHp: max, ac: effectiveAC(pc), size: pc.shape ? pc.shape.size : undefined,
     type: 'ally', conditions: [], exhaustion: pc.exhaustion || 0,
     resist: (pc.resist || []).slice(), immune: (pc.immune || []).slice(), vuln: (pc.vuln || []).slice() };
   combatants.push(hero);

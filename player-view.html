@@ -541,6 +541,7 @@ function pvTurnOptions(d, kind) {
     out.push({ group: w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop) });
   }));
   const gone = key => { const p = limits(pc).find(x => x.key === key); return p && !p.left ? 'None left. ' + backWhen(p) : ''; };
+  if (bonus && pc.shape && pc.shape.kind === 'wild') add('Your powers', 'Change back', 'Be yourself again, with your own HP.', () => _pvChangeBack());
   const other = 'Something else', feat = (f, asB) => add(other, f, PV_DO[f], () => toggleFeature(f, asB), (me.conditions || []).includes(PV_FEATURES[f]) ? 'Already on' : '');
   const free = (f, why) => out.push({ group: 'Free', name: f, text: PV_DO[f], run: () => toggleFeature(f), why: why || (can.ok ? '' : stop) });
   if (!bonus) {
@@ -603,7 +604,8 @@ function startPower(key, wayId) {
       showOverlay(head('Heal ' + (f.id === pc.id ? 'yourself' : esc(f.name)), 'You have ' + p.left + ' HP to give. They\'re missing ' + (c.maxHp - c.hp) + '.') + (most <= 20 ? pad(most) : [5, 10, 20].filter(n => n < most).map(n => pick('data-n="' + n + '"', n + ' HP', '')).join('')) + '<button type="button" class="b go wide" data-n="' + most + '">Heal ' + most + '</button>' + btn('Cancel', CLOSE, 'wide'));
       onPick('n', n => send({ target: f.id, n: +n }));
     });
-  } else if (w.ask === 'dice') hitDice(pc, p, w, send);
+  } else if (w.ask === 'beast') { showOverlay(head('Turn into what?', 'You keep your mind. Its HP goes first, and what\'s left over hits you.') + '<div class="long">' + w.beasts.map(b => pick('data-beast="' + esc(b.name) + '"', esc(b.name), esc(b.line))).join('') + '</div>' + btn('Cancel', CLOSE, 'wide')); onPick('beast', beast => send({ beast })); }
+  else if (w.ask === 'dice') hitDice(pc, p, w, send);
   else send({});
 }
 // Short rest: how many dice, then what they show
@@ -621,6 +623,7 @@ window._pvPowerUse = key => {
     (p.left < p.max && p.max !== 99 ? btn('Give one back', '_pvBack(\'' + key + '\')', 'wide') : '') + btn('Close', CLOSE, 'wide'));
   onPick('do', i => { closeOverlay(); list[i].run(); });
 };
+window._pvChangeBack = () => ask('changeBack', { pcId: myPC(latestData).id });
 window._pvBack = key => { closeOverlay(); ask('usePower', { pcId: myPC(latestData).id, key, way: 'back' }); };
 function startMove() {
   const d = latestData, me = activeUnit(d) || myCombatant(d), left = pvMoveLeft(d, me), m = d.mapState, speed = pvSpeedNow(d, me);
@@ -1079,7 +1082,7 @@ function tags(c, small) {
   }
   return out.length ? '<div class="tags">' + out.join('') + '</div>' : '';
 }
-const health = (d, pc) => { const c = (d.combatants || []).find(x => x.type === 'ally' && x.name === pc.name); return { c, hp: c ? c.hp : pc.maxhp || 0, max: c ? c.maxHp : pc.maxhp || 0 }; };
+const health = (d, pc) => { const c = (d.combatants || []).find(x => x.type === 'ally' && x.name === pc.name); return { c, hp: c ? c.hp : pc.shape ? pc.shape.hp : pc.maxhp || 0, max: c ? c.maxHp : pc.shape ? pc.shape.maxHp : pc.maxhp || 0 }; };
 const downed = c => c && c.hp <= 0 && !c.isDead && !(c.conditions || []).includes('Stable');
 
 function renderTop(d, pc) {
@@ -1146,6 +1149,8 @@ function renderYou(d, pc) {
   if (store.get('lv' + pc.id) == null) store.set('lv' + pc.id, lv); else if (store.get('lv' + pc.id) < lv) h += '<button type="button" class="strip" onclick="_pvLevel()"><span class="grow"><b>You\'re level ' + lv + '</b><small>See what\'s new</small></span><span class="gold">Look</span></button>';
   if (!pc.avatar) h += '<button type="button" class="strip look-btn" onclick="_pvDesign()"><span class="grow"><b>Design your 3D look</b><small>How you appear on the big screen</small></span><span class="gold">Start</span></button>';
 
+  const sh = pc.shape, own = (me && me.own) || { hp: pc.currentHp === undefined ? pc.maxhp : pc.currentHp, maxHp: pc.maxhp };
+  if (sh) h += '<div class="strip"><span class="grow"><b>You\'re ' + (/^[aeiou]/i.test(sh.name) ? 'an ' : 'a ') + esc(low(sh.name)) + '</b><small>' + own.hp + ' of ' + own.maxHp + ' HP of your own underneath. ' + (sh.kind === 'wild' ? 'No spells until you change back.' : 'It ends when the caster stops concentrating.') + '</small></span>' + (sh.kind === 'wild' && (!d.combatActive || turn) ? '<button type="button" class="b" onclick="_pvChangeBack()">Change back</button>' : '') + '</div>';
   const acts = pvActions(pc);
   if (acts.length) h += '<div class="sec"><h3>Attacks and actions</h3>' + acts.map((a, i) => row(esc(a.name) + (a.cost === 'bonus' ? ' <span class="dim">bonus</span>' : ''), attackText(a), turn && a.cost !== 'reaction' && free(a.cost), 'useAct(' + i + ')', a.kind === 'heal' ? 'Heal' : 'Attack')).join('') + '</div>';
   const spells = (pc.spells || []).map((s, i) => ({ s, i })), slots = (pc.spellSlots || []).map((s, i) => ({ s, lv: i + 1 })).filter(x => x.s.max > 0);

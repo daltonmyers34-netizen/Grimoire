@@ -24,7 +24,15 @@ const horse = (s, top, maneC, o) => rig('beast', s, Object.assign({ top, low: to
 const devil = (s, skin, o = {}) => man('barbarian', 'none', s, [skin, o.dark || skin], Object.assign({ head: hd('demon', skin, o.dark || skin, { eye: o.eye || 0xffb03a }), horns: { kind: 'devil', s: 1 }, tail: skin, cloth: 0, drab: 0.55 }, o));
 const eyeb = (s, top, low, o) => rig('eye', s, Object.assign({ top, low }, o)), spider = (s, top, low, o) => rig('spider', s, Object.assign({ top, low }, o)), snake = (s, top, low, o) => rig('serpent', s, Object.assign({ top, low }, o)), golem = (s, kind, top, low, o) => rig('golem', s, Object.assign({ kind, top, low }, o)), flyer = (s, top, low, o) => rig('flyer', s, Object.assign({ top, low }, o));
 
+const fish = (s, top, low, o) => rig('fish', s, Object.assign({ top, low }, o));
+// Their namesakes are giants; the ordinary ones fit in a hand or under a table
+const LITTLE = { crab: 0.4, scorpion: 0.3, lizard: 0.35, frog: 0.35, toad: 0.35, 'sea horse': 0.3, centipede: 0.3 };
+
 const RULES = [
+  [/badger|wolverine/, n => bear(/giant/.test(n) ? 0.62 : 0.36, 0x5c554e, 0x2c2826, { head: hd('bear', 0xe8e2d6, 0x2c2826), hump: 0.1, h: 0.42, leg: 0.5, len: 1.25, tail: 'stub', furC: 0x8a8278 })], [/weasel|ferret|stoat|mongoose|\botter\b/, n => cat(/giant/.test(n) ? 0.66 : 0.28, 0x8a5a34, 0xf0e4cc, { head: hd('dog'), headS: 0.7, len: 1.6, w: 0.3, h: 0.32, leg: 0.5 })],
+  [/axe beak|ostrich/, () => rig('biped', 0.72, { top: 0x6a4c34, low: 0xe0cfa8, head: 'bird', headS: 1.15, arms: 0.4, beak: 0xd9a441 })],
+  [/baboon|monkey/, () => man('barbarian', 'none', 0.62, ['#7a6a4e', '#4e4434'], { head: hd('ape', 0x7a6a4e, 0xc88a7a), stoop: 0.5 })],
+  [/killer whale|\borca\b/, () => fish(1.5, 0x15161c, 0xf0f2f2, { r: 0.62, patch: 0xf4f6f6 })], [/shark/, n => fish(/giant/.test(n) ? 1.7 : /hunter/.test(n) ? 1.15 : 0.85, 0x5a6a78, 0xd4dce0)], [/quipper|piranha/, () => fish(0.26, 0x4a6a5a, 0xd8492e, { r: 0.6 })],
   // Dragons and things shaped like them
   [/pseudodragon/, () => rig('dragon', 0.36, { top: 0x9c4a34, low: 0xd8a878, skin: 0x7a3428, wyvern: true })], [/faerie dragon/, () => rig('dragon', 0.34, { top: 0xc05ac8, low: 0xf2b8e8, skin: 0xffd36a, butterfly: true })],
   [/dragon turtle/, () => rig('dragon', 1.5, { top: 0x4a7a5a, low: 0xc8bd84, shell: 0x5d6a3a, wings: false, skin: 0x3a5a44, breath: 'steam' })], [/wyvern/, () => rig('dragon', 1.0, { top: 0x6a5038, low: 0xb89a6a, skin: 0x7c5a34, wyvern: true, span: 1.55 })], [/hydra/, () => rig('dragon', 1.05, { top: 0x3f6a4a, low: 0xb3b06a, necks: 5, wings: false })],
@@ -85,5 +93,5 @@ const RULES = [
 // Homebrew with a name we don't know: go by its type instead
 const BY_TYPE = { dragon: 'dragon', aberration: 'beholder', undead: 'skeleton', ooze: 'slime', plant: 'shambling mound', elemental: 'fire elemental', construct: 'stone golem', fiend: 'horned devil', celestial: 'deva', beast: 'dire wolf', monstrosity: 'owlbear', giant: 'ogre', fey: 'dryad' };
 export function castMonster(name, type, look) {
-  for (const n of [look, name, BY_TYPE[String(type || '').toLowerCase()]]) { if (!n) continue; const s = String(n).toLowerCase(); for (const [re, f] of RULES) if (re.test(s)) { const o = f(s); if (o) return o; } } return null;
+  for (const n of [look, name, BY_TYPE[String(type || '').toLowerCase()]]) { if (!n) continue; const s = String(n).toLowerCase(); for (const [re, f] of RULES) if (re.test(s)) { const o = f(s); if (o) { if (LITTLE[s]) o.scale = LITTLE[s]; return o; } } } return null;
 }

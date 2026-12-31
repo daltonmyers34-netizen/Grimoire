@@ -74,11 +74,12 @@ function publicCombatant(c) {
     var ally = Object.assign({}, c);
     delete ally.dropLoot; delete ally.xpBanked;
     if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
+    var sh = shapeOf(c); if (sh) { ally.own = { hp: c.hp, maxHp: c.maxHp }; ally.hp = sh.hp; ally.maxHp = sh.maxHp; ally.look = sh.name; }
     // How far they can really go this turn (boots, haste, exhaustion, Dash), so the phone never guesses
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return ally;
   }
-  var full = !!c.allKnown;
+  var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
     id: c.id, name: c.name, type: c.type, init: c.init,
     hp: full ? c.hp : hpBandPct(c), maxHp: full ? c.maxHp : 100,
@@ -140,6 +141,7 @@ function publicCharacter(pc) {
   delete out.avatarFace;
   if (typeof spellCost === 'function') {
     out.spells = (pc.spells || []).map(function(s) { s = castReady(pc, s); if (spellCost(s) === 'bonus') s.cost = 'bonus'; return s; });
+    if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs
     out.cunning = hasCunningAction(pc);
   }
   if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
@@ -155,7 +157,7 @@ function heroNumbers(pc) {
   Object.keys(ABILITY).forEach(function(k) { n.score[k] = effectiveAbility(pc, k); n.check[k] = checkBonusFor(c, k); n.save[k] = saveBonusFor(c, k); });
   Object.keys(SKILL_ABILITY).forEach(function(k) { n.check[k] = checkBonusFor(c, k); });
   n.ac = effectiveAC(pc) + (buffMods(c).ac || 0);
-  n.speed = combatantSpeedFt(c, parseInt(pc.speed, 10) || 30);
+  n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
   n.tired = exhaustionLevel(c);
   if (pc.cls in CASTING_ABILITY && (pc.spells || []).length) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
   if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);

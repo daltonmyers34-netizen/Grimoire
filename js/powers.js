@@ -33,7 +33,7 @@ function limitedPowers(pc) {
     add('hands', 'Lay on Hands', lv * 5, 'long', [{ id: 'heal', cost: 'action', ask: 'friend', amount: true, name: 'Heal with a touch', text: 'As many HP as you like, from what\'s left.' }, { id: 'cure', cost: 'action', ask: 'friend', n: 5, name: 'Cure poison', text: 'Takes 5.' }]);
     add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'note', cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft. Ask your DM.' }]);
   }
-  if (cls === 'Druid') add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', [{ id: 'note', cost: 'action', name: 'Turn into a beast', text: 'Tell your DM which one.' }]);
+  if (cls === 'Druid') add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
   if (cls === 'Sorcerer') add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', [{ id: 'note', cost: 'free', ask: 'amount', name: 'Bend a spell', text: 'Metamagic: twinned, quickened and the rest.' }, { id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]);
   if (cls === 'Wizard') add('recovery', 'Arcane Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
   if (/dragonborn/.test(race)) add('breath', 'Breath Weapon', 1, 'short', [{ id: 'note', cost: 'action', name: 'Breathe', text: DRAGON_BREATH }]);
@@ -52,6 +52,7 @@ function spendUse(pc, key, n) {
 // Rests: 'short' brings back the short ones, 'long' everything and half the Hit Dice
 function restPowers(rest) {
   party.forEach(function(pc) {
+    if (rest === 'long') dropShape(pc);
     var had = pc.spent || {}, now = {};
     limitedPowers(pc).forEach(function(p) {
       var s = had[p.key] || 0; if (!s) return;
@@ -89,8 +90,9 @@ function processUsePower(req) {
   var tooFar = function(t) { return combatActive && c && t && t !== c && mapState.tokens && mapState.tokens[c.id] && mapState.tokens[t.id] && gapFt(mapState.tokens[c.id], mapState.tokens[t.id]) > 5; };
   if (tooFar(fc) || tooFar(foe)) { no('You need to be next to them'); return; }
   if (fc && fc.isDead) { no(friend.name + ' is dead'); return; }
+  if (w.id === 'beast' && !canBecome(pc, req.beast)) { no('You can\'t become that yet'); return; }
   if (w.id === 'turn' && !turnable(pc, c).length) { no('Nothing within 30 ft fears a holy symbol, so you still have it'); return; }
-  snapshotBeforeAction(pc.name + '\'s ' + (w.id === 'note' || w.id === 'hd' ? p.name : w.name));
+  snapshotBeforeAction(pc.name + '\'s ' + (w.id === 'note' || w.id === 'hd' || w.id === 'beast' ? p.name : w.name));
   if (combatActive && c && w.cost !== 'free') spendActionFor(c, w.cost);
   var say = function(t, detail) { logCombat(t, 'heal', detail || ''); showToast(t, 'success'); };
   if (w.id === 'heal') { var got = healHero(friend, n); if (!got) { undoLastSilently(); no(friend.name + ' isn\'t hurt'); return; } n = got; say(pc.name + ' laid hands on ' + (friend === pc ? 'their own wounds' : friend.name) + ' and healed ' + got); }
@@ -101,6 +103,7 @@ function processUsePower(req) {
   else if (w.id === 'flurry') { if (c) ensureTurnUsed(c).flurry = 2; say(pc.name + ' used Flurry of Blows'); }
   else if (w.id === 'weapon') { if (c) giveEffect(c, 'Sacred Weapon', 10, { attack: Math.max(1, Math.floor((effectiveAbility(pc, 'cha') - 10) / 2)) }); say(pc.name + '\'s weapon shines with holy light'); }
   else if (w.id === 'life') shareHealing(pc, c, (parseInt(pc.level, 10) || 1) * 5, say);
+  else if (w.id === 'beast') { takeShape(pc, req.beast, 'wild'); say(pc.name + ' turned into ' + anA(req.beast)); }
   else if (w.id === 'turn') turnUnholy(pc, c);
   else if (w.id === 'stun') promptSave(foe, 'con', 8 + getProfBonus(parseInt(pc.level, 10) || 1) + Math.floor((effectiveAbility(pc, 'wis') - 10) / 2), { condition: 'Stunned', duration: 1, source: 'Stunning Strike' });
   else say(pc.name + ' used ' + p.name + (w.ask === 'amount' ? ', ' + n + ' point' + (n > 1 ? 's' : '') : ''));

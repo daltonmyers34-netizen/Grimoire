@@ -94,6 +94,20 @@ PLANS.flyer = o => {
   r.pose = s => { const D = s.down, bite = s.kind === 'bite' ? up(s.shot) : 0, hz = bug ? 30 : o.hz || 5.5, w = sin(s.t * hz); root.position.y = lerp(1.9 + sin(s.t * 1.7) * 0.12 - w * (bug ? 0.01 : 0.09) - bite * 0.5 - s.limp * 0.35, 0.28, D); root.position.z = bite * 0.9; root.rotation.z = s.dead * 0.9 + s.limp * sin(s.t * 3) * 0.12; body.rotation.x = 0.12 + s.move * 0.2 + bite * 0.35; head.rotation.y = s.look * 0.6; if (p.jaw) p.jaw.rotation.x = 0.05 + bite * 0.5; legs.forEach((l, i) => { l.rotation.x = 0.4 + s.move * 0.5 - bite * 1.1 + sin(s.t * 2 + i) * 0.05; }); poseWings(r.wings, D ? 0.9 : 0.05 + Math.max(0, w) * 0.12, D ? -0.1 : w * 0.72 + 0.12); fly.forEach(f => { f.w.rotation.z = f.k * (D ? -0.1 : w * 0.7 + 0.2); f.w.rotation.y = f.k * 0.35; }); }; return r;
 };
 
+// ── Fish: they hang in the air where the water would be ───────
+PLANS.fish = o => {
+  const r = new Rig(o), c = [o.top, o.low], R = o.r || 0.46, root = r.joint(null, 0, 1.15, 0), body = r.joint(root), H = R * 1.1;
+  r.put(body, loft([[0, -0.02, 1.35], [0, 0, 1.05], [0, 0.02, 0.5], [0, 0.02, -0.15], [0, 0.03, -0.7]], [[0.07, 0.07], [R * 0.55, H * 0.55], [R * 0.95, H], [R * 0.9, H * 0.98], [R * 0.55, H * 0.66]], 10), c);
+  const fin = (j, a, b, q) => { r.put(j, tris([[a, b, q], [a, q, b]]), o.top); };
+  fin(body, [0, H * 0.85, 0.35], [0, H + 0.62, -0.32], [0, H * 0.8, -0.35]); const side = [-1, 1].map(k => { const j = r.joint(body, k * R * 0.8, -H * 0.3, 0.45); fin(j, [0, 0, 0.18], [k * 0.75, -0.22, -0.42], [0, 0, -0.22]); return { j, k }; });
+  for (const k of [-1, 1]) { r.put(body, ball(0.07, 1), DARK, { p: [k * R * 0.62, 0.12, 0.98] }); if (o.patch) r.put(body, ball(0.16, 1), o.patch, { p: [k * R * 0.7, 0.24, 0.75], s: [0.5, 0.7, 1.5] }); else for (let i = 0; i < 3; i++) r.put(body, box(0.02, H * 0.6, 0.035), DARK, { p: [k * R * 0.94, 0, 0.52 - i * 0.11] }); }
+  const head = r.head = r.joint(body, 0, 0, 0.85), jaw = r.joint(head, 0, -0.16, 0.1); r.put(jaw, loft([[0, 0, 0], [0, -0.02, 0.36]], [[R * 0.42, 0.08], [0.09, 0.05]], 7), o.low); for (let i = -2; i < 3; i++) r.put(jaw, cone(0.035, 0.11, 4), BONE, { p: [i * 0.07, 0.07, 0.26 - Math.abs(i) * 0.05] }); r.mouth = r.joint(head, 0, -0.1, 0.6);
+  const tail = chain(r, body, [0, 0.03, -0.65], 3, 0.42, (j, i) => { r.put(j, loft([[0, 0, 0.05], [0, 0, -0.45]], [[R * (0.56 - i * 0.15), H * (0.66 - i * 0.17)], [R * (0.41 - i * 0.14), H * (0.49 - i * 0.15)]], 8), c); j.userData.len = -0.42; }), end = tail[tail.length - 1]; if (o.patch) { for (const k of [-1, 1]) fin(end, [0, 0, -0.3], [k * 0.72, 0.02, -0.95], [0, 0, -0.62]); } else { fin(end, [0, 0, -0.3], [0, 0.78, -1.0], [0, 0.02, -0.62]); fin(end, [0, 0, -0.3], [0, -0.5, -0.88], [0, 0.02, -0.62]); }
+  r.done(o.rough || 0.45); r.wings = []; r.height = 2; r.radius = 0.85; r.mass = 6; r.faceR = 0.9; r.flies = true;
+  r.pose = s => { const D = s.down, bite = s.kind === 'bite' || s.kind === 'breath' ? up(s.shot) : 0, w = s.t * 2.2 + s.phase; root.position.y = lerp(1.15 + sin(s.t * 1.3) * 0.1 - s.limp * 0.3, 0.42, D); root.position.z = bite * 1.1; root.rotation.z = s.dead * 1.9 + sin(s.t * 0.9) * 0.05; body.rotation.y = sin(w + 0.6) * 0.09 * (1 - s.dead) + s.look * 0.25; body.rotation.x = -bite * 0.2; tail.forEach((j, i) => { const q = sin(w - i * 0.7) * (0.16 + s.move * 0.16) * (1 - s.dead * 0.9); if (o.patch) j.rotation.x = q; else j.rotation.y = q; }); side.forEach(f => { f.j.rotation.z = f.k * (0.1 + sin(s.t * 1.7) * 0.1); }); jaw.rotation.x = 0.06 + bite * 0.7; };
+  return r;
+};
+
 // ── Serpents, worms, centipedes ──────────────────────────────
 PLANS.serpent = o => {
   const N = o.n || 15, r = new Rig(o), c = [o.top, o.low], R = o.r || 0.27, L = o.seg || 0.36, root = r.joint(null, 0, R, 0), js = [], rise = o.rise === undefined ? 5 : o.rise; let glow = [];

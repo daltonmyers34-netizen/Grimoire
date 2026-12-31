@@ -312,10 +312,11 @@ async function writePlayerView() {
     const snap = buildPlayerView(collectState());
     const json = JSON.stringify(snap);
     if (json !== pvLast) {
-      await setDoc(doc(db, 'playerView', currentUid), Object.assign(JSON.parse(json), { updatedAt: new Date().toISOString() }));
+      await setDoc(doc(db, 'playerView', currentUid), Object.assign(noNesting(JSON.parse(json)), { updatedAt: new Date().toISOString() }));
       pvLast = json;
     }
-  } catch(e) { saveFailed('Player screens did not update', e); }
+    saveWorks('phones');
+  } catch(e) { saveFailed('Player screens did not update', e, 'phones'); }
   pvBusy = false;
   if (pvAgain) { pvAgain = false; return writePlayerView(); }
 }
@@ -331,7 +332,7 @@ async function writeState() {
   }
   const now = campaignParts(state);
   const dirty = changedParts(baseParts, now);
-  if (!dirty.length) return;
+  if (!dirty.length) { saveWorks('save'); return; }
   stBusy = true; lastSent = state.savedAt;
   try {
     // Only the parts that changed are sent: two devices stop trampling each
@@ -344,15 +345,25 @@ async function writeState() {
     dirty.forEach(k => { baseParts[k] = now[k]; });
     baseState = Object.assign({}, baseState, part);
     window.__campaignReset = false;
-    showSyncIndicator();
-  } catch(e) { saveFailed('Cloud save failed', e); }
+    saveWorks('save'); showSyncIndicator();
+  } catch(e) { saveFailed('Cloud save failed', e, 'save'); }
   stBusy = false;
   takeRemote();
   if (stAgain) { stAgain = false; return writeState(); }
 }
 let lastFailToast = 0;
-function saveFailed(what, e) {
-  console.error(what, e);
+// The cloud refuses a list inside a list, and one of those would leave every phone frozen
+function noNesting(x, inList) {
+  if (Array.isArray(x)) { const l = x.map(v => noNesting(v, true)); return inList ? Object.assign({}, l) : l; }
+  if (x && typeof x === 'object') Object.keys(x).forEach(k => { x[k] = noNesting(x[k]); });
+  return x;
+}
+// What isn't getting through right now. It stays in the top bar until it works again
+const failing = {}; let retryTimer = null;
+function saveWorks(lane) { if (failing[lane]) { delete failing[lane]; showSyncIndicator(); } }
+function saveFailed(what, e, lane) {
+  console.error(what, e); failing[lane] = true; showSyncIndicator();
+  clearTimeout(retryTimer); retryTimer = setTimeout(flushWrites, 15000);
   if (Date.now() - lastFailToast < 15000) return;
   lastFailToast = Date.now();
   const tooBig = /exceeds the maximum|too big|longer than/i.test((e && e.message) || '');
@@ -412,7 +423,8 @@ function showLoginScreen() {
 function showSyncIndicator() {
   const ind = document.getElementById('sync-indicator');
   if (!ind) return;
-  ind.textContent = 'Saved';
-  ind.style.opacity = '1';
-  setTimeout(() => { ind.style.opacity = '0'; }, 2500);
+  const bad = failing.save ? 'Not saving' : failing.phones ? 'Phones aren\'t updating' : '';
+  ind.textContent = bad || 'Saved'; ind.classList.toggle('bad', !!bad);
+  ind.style.opacity = '1'; if (bad) return;
+  setTimeout(() => { if (!failing.save && !failing.phones) ind.style.opacity = '0'; }, 2500);
 }

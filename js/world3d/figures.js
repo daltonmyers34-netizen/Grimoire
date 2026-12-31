@@ -47,6 +47,7 @@ function fromAvatar(c) {
   return o;
 }
 export function cast(c) {
+  if (c.hero && c.look) { const m = castMonster('', '', c.look); if (m) return Object.assign({ model: 'knight', weapon: 'none', scale: 1, skin: SKINS[0], cloth: CLOTH[0], bones: {}, kind: 'person' }, Object.fromEntries(Object.entries(m).filter(e => e[1] !== null))); } // a druid as a bear
   if (c.avatar && c.hero) return fromAvatar(c);
   const n = String(c.name || '').toLowerCase(), cls = String(c.cls || '').toLowerCase(), race = String(c.race || '').toLowerCase(), h = strHash(c.name);
   const o = { model: 'knight', weapon: 'one', scale: 1, skin: SKINS[h % SKINS.length], cloth: CLOTH[(h >> 3) % CLOTH.length], bones: {}, kind: 'person' };

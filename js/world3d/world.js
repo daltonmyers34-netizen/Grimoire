@@ -161,7 +161,7 @@ export class World {
     const seen = new Set(), wait = [];
     for (const c of s.creatures || []) {
       if (!s.map || !s.map.tokens || !s.map.tokens[c.id]) continue; seen.add(c.id); let f = this.figures.get(c.id), born = false;
-      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { const pos = f.pos.clone(), md = f.mode; this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); void pos; void md; }
+      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { if (!fresh && f.c.look !== c.look && f.c.name === c.name) this.morph(f, c); this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); }
       if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
       const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const over = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, g = s.map.gorge, tk = s.map.tokens[c.id], edge = over && !broken && g && (tk.y < g.y0 || tk.y > g.y1), inG = over && (broken || edge), moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
       if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
@@ -173,6 +173,11 @@ export class World {
     }
     this.figures.forEach((f, id) => { if (!seen.has(id)) { this.fx.puff(f.center(v), 12, 1.6, 1); this.fx.drop(f); f.dispose(); this.figures.delete(id); } });
     if (fresh) await Promise.all(wait);
+  }
+  // A druid drops to all fours, an ogre turns into a frog: a flash of light where they stood
+  morph(f, c) {
+    const at = f.center(new T.Vector3()), wild = c.look && c.type === 'ally'; this.fx.flash(at, 0xc8ffb0, 60, 0.7); this.fx.burst(at, 0xb8f08a, 34, 5, 0.2, { g: -1.5 }); this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.15), 0xb8f08a, f.radius * 6);
+    if (c.look) { this.hud.title(c.look, c.name, 2.8, 'spell'); this.dir.bump(wild ? 0.5 : 0.3); this.after(0.5, () => { const g = this.figures.get(c.id); if (g && g.rig && g.attack) g.attack('breath'); }); }
   }
   changes(f, a, b) {
     if (b.hp < a.hp) { const lost = a.hp - b.hp, big = lost / (a.maxHp || 1) > 0.25, feed = this.snap.feed, mine = feed && String(feed.id) !== String(this.feedId) && (feed.target === b.name || (feed.targets || []).some(t => t.name === b.name));

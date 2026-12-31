@@ -82,6 +82,7 @@ function ensureTurnUsed(c) {
 // multiattack count set in the monster action editor
 function attacksPerActionFor(c) {
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
+  if (pc && pc.shape) return Math.max(shapeStats(pc.shape).multi || 1, pc.shape.kind === 'wild' && (pc.features || []).indexOf('Extra Attack') >= 0 ? 2 : 1);
   if (pc && (pc.features || []).indexOf('Extra Attack') >= 0) return pc.cls === 'Fighter' ? pc.level >= 20 ? 4 : pc.level >= 11 ? 3 : 2 : 2;
   // An item can grant Extra Attack (e.g. a Scimitar of Speed's flavor, homebrew gear)
   if (pc && typeof equipmentMods === 'function' && equipmentMods(pc).extraAttack) return 2;
@@ -332,6 +333,10 @@ function applyHpDamage(target, taken, opts) {
     notes.push(absorbed + ' soaked by temp HP' + (target.tempHp > 0 ? ' (' + target.tempHp + ' left)' : ' (gone)'));
   }
 
+  // A druid's bear, a polymorphed ogre: the borrowed body takes it first
+  var soaked = shapeSoak(target, taken, notes); taken -= soaked;
+  if (soaked && !taken) return { realTaken: soaked, absorbed: absorbed, notes: notes };
+
   // Damage to a creature already at 0 HP → death-save failures / instant death
   if (dyingAlly && taken > 0 && !opts.riderDamage) {
     if (taken >= (target.maxHp || 1)) {
@@ -356,7 +361,7 @@ function applyHpDamage(target, taken, opts) {
   target.hp = Math.max(0, prevHp - taken);
   if (prevHp > 0 && target.hp === 0 && usesLeft(heroOf(target), 'endure')) { target.hp = 1; spendUse(heroOf(target), 'endure'); notes.push(target.name + ' refuses to go down'); }
   if (prevHp > 0 && target.hp === 0) notes.push(target.name + ' goes down');
-  return { realTaken: prevHp - target.hp, absorbed: absorbed, notes: notes };
+  return { realTaken: soaked + prevHp - target.hp, absorbed: absorbed, notes: notes };
 }
 
 // Apply a list of rider-damage entries ({dice, type, label?, onCrit?}) to a target
@@ -564,6 +569,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       } else showToast(c.name + ' can\'t be ' + low(meta.condition), 'info');
     } else {
       logCombat(c.name + ' failed the save', 'damage', total + ' against DC ' + dc);
+      if (low(meta.source) === 'polymorph') askPolymorph(c, meta.link);
     }
   }
   if (meta.tag && typeof stageSaveOutcome === 'function') stageSaveOutcome(meta.tag, c, passed);
@@ -600,6 +606,7 @@ function checkBonusFor(combatant, checkKey) {
     bonus += (typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2) * rank;
     var mods = typeof equipmentMods === 'function' ? equipmentMods(pc) : { skills: {} };
     bonus += (mods.skills && (mods.skills[checkKey] || 0)) + (mods.skills && mods.skills.all || 0);
+    if (pc.shape) bonus = Math.max(bonus, (shapeStats(pc.shape).skills || {})[checkKey] || -9); // a wolf's nose
   }
   return bonus;
 }
@@ -897,6 +904,7 @@ function undoLastAction() {
 // Healing, done one way everywhere: getting up clears death saves and "Stable".
 function healCreature(c, amount) {
   if (c.isDead) return 0;
+  var s = shapeOf(c); if (s) { var had = s.hp; s.hp = Math.min(s.maxHp, s.hp + Math.max(0, amount)); return s.hp - had; }
   var prev = c.hp;
   c.hp = Math.min(typeof effectiveMaxHp === 'function' ? effectiveMaxHp(c) : c.maxHp, c.hp + Math.max(0, amount));
   if (prev <= 0 && c.hp > 0) {
@@ -1310,6 +1318,7 @@ function processPlayerAction(req) {
     else if (req.type === 'standUp') processPlayerStandUp(req);
     else if (req.type === 'help') processPlayerHelp(req);
     else if (req.type === 'wrestle') processWrestle(req);
+    else if (req.type === 'changeBack') processChangeBack(req);
     else if (req.type === 'ready') processPlayerReady(req);
     else if (req.type === 'saveRoll') processPlayerSaveRoll(req);
     else if (req.type === 'skillCheck') processPlayerSkillCheck(req);
@@ -1345,7 +1354,7 @@ function requireTurn(c) {
 
 function heroBaseSpeed(c) {
   var pc = party.find(function(p) { return p.name === c.name; });
-  return parseInt((pc && pc.speed) || c.speed, 10) || 30;
+  return parseInt((pc && pc.shape && pc.shape.speed) || (pc && pc.speed) || c.speed, 10) || 30;
 }
 function processPlayerMove(req) {
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
@@ -2036,6 +2045,7 @@ function inferItemSlot(name) {
 
 // Effective AC = base AC + everything equipped (armor, shield, magic items)
 function effectiveAC(pc) {
+  if (pc.shape) return pc.shape.ac;
   return baseAC(pc) + (typeof equipmentMods === 'function' ? equipmentMods(pc).ac : 0) + (wornArmor(pc) && (pc.features || []).indexOf('Defense') >= 0 ? 1 : 0);
 }
 function wornArmor(pc) { return (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'armor'; })[0]; }
@@ -2143,6 +2153,7 @@ function applyWeaponRiders(act, item, critRange) {
 
 // Full action list: manual sheet actions + equipped weapons
 function effectiveActions(pc) {
+  if (pc.shape) return shapeActions(pc);
   var acts = (pc.actions || []).slice();
   // A monk's fists: an attack, and one more as the bonus action (two after Flurry of Blows)
   if (pc.cls === 'Monk' && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
@@ -2415,6 +2426,7 @@ function processCastSpell(req) {
   // Swinging a Spiritual Weapon again, moving a Moonbeam, a new target for Hex: no slot
   var kept = combatActive && spell.again && !more ? keptSpell(caster, spell.name) : null, onceMore = !!kept; if (kept) { slotLevel = kept.slot; if (spell.sureAgain) spell.sure = true; }
   if (kept && spell.mark && !req.dm) { var marked = (caster.buffs || []).map(function(b) { return b.effects && b.effects.onlyVs && b.name.indexOf(spell.name) === 0 ? combatants.find(function(x) { return x.id === b.effects.onlyVs; }) : null; }).filter(Boolean)[0]; if (marked && marked.hp > 0) { rejectPlayer(caster, marked.name + ' is still up. You can move it when they drop'); return; } }
+  if (pc.shape && !kept && !req.dm) { rejectPlayer(caster, 'You can\'t cast spells as ' + anA(pc.shape.name)); return; }
   if (kept && spell.again === 'free' && ensureTurnUsed(caster)['did ' + spell.name]) { rejectPlayer(caster, 'You already did that this turn'); return; }
   var slot = null;
   if ((spell.level || 0) > 0 && !more && !kept) {
@@ -2577,6 +2589,7 @@ function processCastSpell(req) {
         if (spell.applyCondition && !saved && t.hp > 0 && CONDITION_EFFECTS[spell.applyCondition] !== undefined &&
             sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;
         if (def2.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def2.taken);
+        if (!saved && low(spell.name) === 'polymorph') askPolymorph(t, link);
         logCombat(caster.name + '\'s ' + spell.name + (def2.taken ? ' hit ' + t.name + ' for ' + def2.taken + (spell.damageType ? ' ' + spell.damageType : '') + (saved ? ', after a good save' : '') : saved ? ' did nothing to ' + t.name + ', who saved' : ' worked on ' + t.name) + (entry.appliedCondition ? '. ' + t.name + ' is ' + low(entry.appliedCondition) : '') + also(def2.notes), saved ? 'info' : 'damage', (ABILITY[ability.toLowerCase()] || ability) + ' save ' + sTotal + ' against DC ' + dc);
         feed.targets.push(entry);
       });
@@ -2762,6 +2775,7 @@ function dmRollApply() {
 // CUSTOM ITEM EFFECTS — anything you invent pulls into the stats
 // ============================================================
 function equipmentMods(pc) {
+  if (pc.shape) pc = Object.assign({}, pc, { inventory: [] }); // gear melds into the new body
   var out = {
     ac: 0, speed: 0, stats: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
     statSet: {}, // Gauntlets of Ogre Power etc. SET a score (highest wins), not add
@@ -2806,6 +2820,7 @@ function equipmentMods(pc) {
 // a "set" item (Gauntlets of Ogre Power → STR 19, Headband of Intellect → INT 19)
 // overrides to its score if higher, then additive bonuses apply on top (5e RAW).
 function effectiveAbility(pc, ability) {
+  if (pc.shape && pc.shape[ability]) return pc.shape[ability];
   var base = pc[ability] || 10;
   var mods = equipmentMods(pc);
   var set = mods.statSet[ability] || 0;
@@ -2826,8 +2841,9 @@ function recomputePcCombat(pc) {
     (extra || []).forEach(function(t) { if (outArr.indexOf(t) < 0) outArr.push(t); });
     return outArr;
   };
-  c.resist = merge(pc.resist, mods.resist);
-  c.immune = merge(pc.immune, mods.immune);
+  var body = pc.shape ? shapeStats(pc.shape) : {};
+  c.resist = merge(pc.resist, mods.resist.concat(body.resist || []));
+  c.immune = merge(pc.immune, mods.immune.concat(body.immune || []));
   c.vuln = merge(pc.vuln, mods.vuln);
   c.conditionImmune = merge(pc.conditionImmune, mods.conditionImmune);
   if (mods.critImmune || pc.critImmune) c.critImmune = true; else delete c.critImmune; // Adamantine armor
@@ -3141,7 +3157,7 @@ function clearReadied(combatantId) {
 
 // ─── Concentration links: buff dies when the caster's focus breaks ──
 function dropLinkedConditions(casterName, spellName) {
-  clearBlasts(casterName + '|' + spellName);
+  clearBlasts(casterName + '|' + spellName); dropLinkedShapes(casterName, spellName);
   var dropped = endLinkedEffects(casterName, spellName);
   combatants.forEach(function(c) {
     var meta = c.condMeta || {};

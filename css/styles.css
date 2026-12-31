@@ -43,6 +43,7 @@ textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
 .count:empty { display: none !important; }
 .top-tools { display: flex; align-items: center; gap: 6px; flex-shrink: 0; position: relative; }
 .undo-top { max-width: 250px; overflow: hidden; white-space: nowrap; display: block; text-overflow: ellipsis; }
+#sync-indicator.bad { color: var(--foe); }
 #sync-indicator { font-size: 15px; color: var(--good); opacity: 0; transition: opacity .6s; }
 .pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 1200; width: 300px; background: var(--panel); border: 1px solid #57483a; border-radius: 8px; padding: 8px; box-shadow: 0 12px 32px rgba(0,0,0,.55); }
 .pop[hidden] { display: none; }
