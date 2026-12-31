@@ -246,7 +246,7 @@ function pvMoveLeft(d, me) { return Math.max(0, pvSpeedNow(d, me) - ((me && me.t
 function pvAttackContext(attacker, target, action) {
   const toks = (latestData && latestData.mapState && latestData.mapState.tokens) || {};
   const near = toks[attacker.id] && toks[target.id] && gapFt(toks[attacker.id], toks[target.id]) <= 5;
-  const isMelee = (parseInt(action.range) || 5) <= 5 || (near && /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet/i.test(action.name || ''));
+  const short = (parseInt(action.range) || 5) <= 5, reach = swingReach(action), isMelee = short || reach > 0 && toks[attacker.id] && toks[target.id] && gapFt(toks[attacker.id], toks[target.id]) <= reach, close = short || near;
   let adv = false, dis = false;
   const notes = [];
   const sees = (attacker.buffs || []).some(b => b.effects && b.effects.sees);
@@ -259,12 +259,13 @@ function pvAttackContext(attacker, target, action) {
     const eff = PV_CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && sees) return;
     if (eff.attackersAdv) { adv = true; notes.push('target is ' + cn.toLowerCase()); }
     if (eff.attackersDis) { dis = true; notes.push('target is ' + cn.toLowerCase()); }
-    if (eff.meleeAttackersAdv && isMelee) { adv = true; notes.push('target is ' + cn.toLowerCase() + ' (melee)'); }
-    if (eff.rangedAttackersDis && !isMelee) { dis = true; notes.push('target is ' + cn.toLowerCase() + ' (ranged)'); }
+    if (eff.meleeAttackersAdv && close) { adv = true; notes.push('target is ' + cn.toLowerCase()); }
+    if (eff.rangedAttackersDis && !close) { dis = true; notes.push('target is ' + cn.toLowerCase() + ', and you\'re far away'); }
   });
   const folk = (latestData && latestData.combatants) || [], up = c => c.hp > 0 && toks[c.id];
   if (!isMelee && toks[attacker.id] && folk.some(c => c.type !== attacker.type && up(c) && gapFt(toks[attacker.id], toks[c.id]) <= 5)) { dis = true; notes.push('an enemy is right next to you'); }
   if (attacker.pack && toks[target.id] && folk.some(c => c.id !== attacker.id && c.type === attacker.type && up(c) && pvCanAct(c).ok && gapFt(toks[target.id], toks[c.id]) <= 5)) { adv = true; notes.push('the pack has it surrounded'); }
+  murkEdges(latestData.mapState, toks[attacker.id], toks[target.id], attacker.keen, target.keen).forEach(e => { if (e.n > 0) adv = true; else dis = true; notes.push(e.why); });
   const lift = (attacker.buffs || []).find(b => b.effects && b.effects.advAttack); if (lift) { adv = true; notes.push(lift.name); }
   if ((attacker.exhaustion || 0) >= 3) { dis = true; notes.push('you are exhausted'); }
   const net = (adv && dis) ? 0 : adv ? 1 : dis ? -1 : 0;
@@ -1001,6 +1002,8 @@ function owedPrompts(d) {
   (d.pendingSaves || (d.pendingSave ? [d.pendingSave] : [])).forEach(q => add('save', q, 'combatantId', showSavePrompt));
   add('check', d.pendingCheck, 'combatantId', showCheckPrompt);
   // "Roll initiative!" The hero may not be in the turn order yet, so this one goes by character
+  const pk = d.pendingCounter; if (pk) (pk.heroes || []).forEach(h => add('counter', { id: pk.id, caster: pk.caster, spell: pk.spell, who: h.id }, 'who', showCounterPrompt));
+  const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, who: h.id }, 'who', showLeavePrompt));
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
   if (mine && isMyTurn(d) && mine.hp <= 0 && !mine.isDead && !(mine.conditions || []).includes('Stable')) add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, who: mine.id }, 'who', showDeathPrompt);
@@ -1025,6 +1028,27 @@ function showSavePrompt(ps, who) {
   rollSheet({ title: forWho(who) + (ABILITY[low(ps.ability)] || ps.ability) + ' save', sub: (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ', or you start turning to stone' : ps.condition ? ', or you\'re ' + esc(low(ps.condition)) : '') + '.',
     bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total),
     other: ps.away && { name: 'Look away', says: 'Look away and you don\'t have to roll. Until your next turn it\'s harder to hit it, and easier for it to hit you.', run: () => answer('saveRoll', it => ({ saveId: it.id, away: true }), 'You look away') } });
+}
+// Someone walks away from you: hit them on the way out, or let them go
+function showLeavePrompt(lv, who) {
+  const pc = (latestData.party || []).find(p => p.name === who.name), t = (latestData.combatants || []).find(c => c.id === lv.moverId) || { name: lv.mover, conditions: [] };
+  const mine = (pc && !who.owner ? pvActions(pc) : who.actions || []).filter(a => a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.dice && swingReach(a) >= 5);
+  const go = () => answer('swing', it => ({ askId: it.id }));
+  showOverlay(head(forWho(who) + esc(lv.mover) + ' is getting away', 'You can hit it once before it\'s gone. That costs your reaction.') +
+    mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(a.damageType || ''))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
+  onPick('swing', i => {
+    const a = mine[+i], ctx = pvAttackContext(who, t, Object.assign({}, a, { range: 5 })), asked = openPrompt;
+    rollSheet({ title: esc(a.name), sub: (who.owner ? esc(who.name) + ' at ' : 'At ') + esc(lv.mover), bonus: a.bonus || 0, adv: ctx.net, why: ctx.notes.join(', '), go: 'Attack', kind: 'attack', who, sticky: true, send: (roll, extra) => answer('swing', it => ({ askId: it.id, name: a.name, roll, extra }), a.name + ' at ' + lv.mover + '…') });
+    openPrompt = asked;
+  });
+  el('pv-pass').addEventListener('click', go);
+}
+function showCounterPrompt(pk, who) {
+  const pc = (latestData.party || []).find(p => p.name === who.name) || {}, slots = (pc.spellSlots || []).map((s, i) => i > 1 && s.max > s.used ? { l: i + 1, n: s.max - s.used, max: s.max } : null).filter(Boolean);
+  showOverlay(head(forWho(who) + esc(pk.caster) + ' casts ' + esc(pk.spell), 'Stop it with Counterspell? It costs your reaction. If the spell is bigger than your slot, you roll for it.') +
+    slots.map(s => pick('data-counter="' + s.l + '"', 'Level ' + s.l + ' slot', '', s.n + ' of ' + s.max + ' left')).join('') + '<button type="button" class="b wide" id="pv-pass">Let it happen</button>', true);
+  onPick('counter', l => answer('counter', it => ({ askId: it.id, slot: +l }), 'Counterspell'));
+  el('pv-pass').addEventListener('click', () => answer('counter', it => ({ askId: it.id, slot: 0 })));
 }
 function showInitPrompt(pi, who) {
   rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });

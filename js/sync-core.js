@@ -69,6 +69,8 @@ function hpBandPct(c) {
   var p = c.hp / (c.maxHp || 1);
   return p >= 1 ? 100 : p > 0.75 ? 85 : p > 0.5 ? 60 : p > 0.25 ? 35 : 12;
 }
+// Who sees through fog and darkness only matters (and only shows) while there is some
+function inMurk() { return typeof keenOf === 'function' && (mapState.props || []).some(function(p) { return p.kind === 'aoe' && MURK.test(p.spell || ''); }); }
 function publicCombatant(c) {
   if (c.type === 'ally') {
     var ally = Object.assign({}, c);
@@ -76,13 +78,13 @@ function publicCombatant(c) {
     if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
     var sh = shapeOf(c); if (sh) { ally.own = { hp: c.hp, maxHp: c.maxHp }; ally.hp = sh.hp; ally.maxHp = sh.maxHp; ally.look = sh.name; }
     // How far they can really go this turn (boots, haste, exhaustion, Dash), so the phone never guesses
-    if (whoWalks(c).nimble) ally.nimble = true; if (c.owner && natural(c, 'Pack Tactics')) ally.pack = true;
+    if (whoWalks(c).nimble) ally.nimble = true; if (c.owner && natural(c, 'Pack Tactics')) ally.pack = true; if (inMurk()) ally.keen = keenOf(c);
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return ally;
   }
   var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
-    flung: c.flung || 0, blinked: c.blinked || 0,
+    flung: c.flung || 0, blinked: c.blinked || 0, keen: inMurk() ? keenOf(c) : undefined,
     id: c.id, name: c.name, type: c.type, init: c.init,
     hp: full ? c.hp : hpBandPct(c), maxHp: full ? c.maxHp : 100,
     conditions: (c.conditions || []).slice(),
@@ -218,7 +220,7 @@ function sanitizeRequest(raw, now) {
     var n = parseInt(req[k], 10);
     req[k] = isNaN(n) ? lo : Math.max(lo, Math.min(hi, n));
   };
-  delete req.dm; // only the DM's own window may skip the rules
+  delete req.dm; delete req.waited; delete req.countered; // only the DM's own window may skip the rules
   clamp('roll', 1, 20); clamp('slotLevel', 0, 9);
   clamp('damage', 0, 999); clamp('damageRoll', 0, 999); clamp('baseSpeed', 0, 120);
   return req;

@@ -164,7 +164,7 @@ function dmCastFor(id, i) {
   drawCastFor();
 }
 function drawCastFor() {
-  var F = _castFor; if (F.s.choose && !F.s.choice) F.s = wayOf(F.s, F.s.choose[0].id); var s = F.s, c = combatants.find(function(x) { return x.id === F.id; }), tok = mapState.tokens || {}, from = tok[c.id], keep = {};
+  var F = _castFor; if (F.s.choose && !F.s.choice) F.s = wayOf(F.s, F.s.choose[0].id); F.friendly = !F.s.foe && (F.s.kind === 'heal' || F.s.kind === 'buff'); var s = F.s, c = combatants.find(function(x) { return x.id === F.id; }), tok = mapState.tokens || {}, from = tok[c.id], keep = {};
   ['cf-roll', 'cf-dice'].forEach(function(k) { var el = document.getElementById(k); keep[k] = el ? el.value : ''; });
   var most = s.aoeFt ? 0 : spellReach(s, F.slot - (s.level || 0)), list = s.free || s.friends || s.go ? [] : combatants.filter(function(t) { return t.hp > 0 || t.type === 'ally'; }).sort(function(x, y) { return (!!F.on[y.id] - !!F.on[x.id]) || ((x.type === 'ally') - (y.type === 'ally')) * (F.friendly ? -1 : 1); });
   var up = Math.max(0, F.slot - (s.level || 0)), dice = s.dice ? s.dice + (up && s.upcastDice ? ' plus ' + up + ' × ' + s.upcastDice : '') : '', num = function(k, label) { return '<div class="fold-row mt-3" style="align-items:center;"><label for="' + k + '" class="grow">' + label + '</label><input id="' + k + '" type="number" min="1" style="flex:0 0 92px;font-size:22px;text-align:center;" placeholder="Roll" value="' + esc(keep[k]) + '"></div>'; };

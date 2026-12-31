@@ -294,6 +294,8 @@ function buildPlayerView(state) {
     pendingSaves: (window.saveQueue || []).slice(),
     pendingCheck: window.pendingCheck || null,
     pendingInit: window.initAsk || null,
+    pendingCounter: publicCounter(),
+    pendingLeave: leaving,
     pendingRest: window.restAsk || null,
     pendingDamage: window.pendingDamage || null,
     battlefieldLoot: (state.battlefieldLoot || []).map(e => ({ id: e.id, from: e.from, items: (e.items || []).slice(), gp: e.gp || 0, given: e.given || {}, gpGiven: !!e.gpGiven })),

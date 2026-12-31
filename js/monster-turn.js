@@ -264,6 +264,7 @@ function dmFireArea() {
   if (!who.length) { showToast('Tick who gets caught in it', 'info'); return; }
   var amount = !a.dice ? 0 : box && box.value !== '' ? Math.max(0, parseInt(box.value, 10) || 0) : rollDiceExpr(a.dice).total;
   if (!combatantCanAct(c).ok) { showToast(c.name + ' can\'t act: ' + low(combatantCanAct(c).reason), 'warn'); return; }
+  if (foeCastWaits(c, a, dmFireArea)) return;
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
   shut('dm-act-modal');
@@ -311,12 +312,14 @@ function startConcentrating(c, name) {
 }
 // Buffs, moves and everything else with no dice in it
 function dmUseOther(c, a) {
+  if (foeCastWaits(c, a, function() { dmUseOther(c, a); })) return;
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
   shut('dm-act-modal');
   if (a.concentration) startConcentrating(c, a.name);
   if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition]) sufferCondition(c, a.applyCondition, { link: a.concentration ? { caster: c.name, spell: a.name } : null });
   if (a.name === 'Shield') sufferCondition(c, 'Shielded', {});
+  var sp = a.spell && MURK.test(a.name) && findSpell(a.name), here = mapState.tokens[c.id]; if (sp && here) markBlast('sphere', here, here, sp.aoeFt || 15, '', c.name + '|' + a.name);
   logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info');
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   showToast(full && full.text ? full.text : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);

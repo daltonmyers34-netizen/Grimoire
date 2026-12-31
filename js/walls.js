@@ -46,6 +46,30 @@ function wallBetween(m, a, b, step) {
     return true;
   }); });
 }
+// How far an attack reaches as a swing, in feet: 5, 10 for a glaive, 15 to 20 for a dragon's tail. 0: it is only ever shot or thrown
+var THROWN_WEAPON = /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet/i;
+function swingReach(a) {
+  var r = parseInt(a.range, 10) || 5; if (r <= 5) return 5;
+  if (THROWN_WEAPON.test(a.name || '')) return 5;
+  return a.melee && r > 20 ? 5 : a.melee ? r : r > 20 || a.spell || a.thrown || /\b(nets?|darts?|spit|slings?|\w*bow|blowgun|rock|web)\b/i.test(a.name || '') ? 0 : r;
+}
+// Darkness, fog and thick clouds: nobody looks into, out of or through one. `keen` = { dark, fog }: how many feet
+// somebody sees in it all the same (blindsight, truesight, Devil's Sight). Returns the spell that's in the way
+var MURK = /^(darkness|fog cloud|stinking cloud|sleet storm|cloudkill|incendiary cloud)$/i;
+function murkBetween(m, a, b, keen) {
+  if (!m || !a || !b) return ''; keen = keen || {};
+  var dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy, ft = Math.sqrt(len) * 5;
+  var z = (m.props || []).find(function(p) {
+    if (p.kind !== 'aoe' || !MURK.test(p.spell || '') || ft <= ((/^darkness$/i.test(p.spell) ? keen.dark : keen.fog) || 0)) return false;
+    var k = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0; return Math.hypot(a.x + dx * k - p.x, a.y + dy * k - p.y) <= p.r;
+  });
+  return z ? z.spell : '';
+}
+// What that does to an attack: [{ n, why }]
+function murkEdges(m, a, b, keenA, keenB) {
+  var mine = murkBetween(m, a, b, keenA), theirs = murkBetween(m, b, a, keenB), out = [];
+  if (mine) out.push({ n: -1, why: 'can\'t see the target through the ' + mine.toLowerCase() }); if (theirs) out.push({ n: 1, why: 'the target can\'t see it coming through the ' + theirs.toLowerCase() }); return out;
+}
 // A cube of magic in front of someone (Thunderwave): the squares it fills, on the side they point at
 function cubeAt(from, aim, ft) {
   var n = Math.max(1, Math.round(ft / 5)), dx = aim.x - from.x, dy = aim.y - from.y, flat = Math.abs(dx) >= Math.abs(dy), big = flat ? dx : dy, small = flat ? dy : dx; if (!big) big = 1;

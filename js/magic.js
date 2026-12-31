@@ -180,12 +180,18 @@ function unravel(t, o) {
 }
 
 // ── The rules they bend (asked by the rules engine) ──────────
+// How far somebody sees in magical darkness and in fog
+function keenOf(c) {
+  var s = c.type === 'ally' && heroOf(c) ? null : statsFor(c), pc = heroOf(c), n = function(w) { var m = s && new RegExp(w + ' (\\d+)', 'i').exec(s.senses || ''); return m ? +m[1] : 0; }, blind = n('blindsight');
+  return { fog: blind, dark: Math.max(blind, n('truesight'), pc && hasPact(pc, 'devil') || natural(c, 'Devil\'s Sight') ? 120 : 0, (c.buffs || []).some(function(b) { return b.name === 'True Seeing'; }) ? 120 : 0) };
+}
+function canSee(a, b) { return !murkBetween(mapState, mapState.tokens[a.id], mapState.tokens[b.id], keenOf(a)); }
 function magicEdges(a, t) { // [{ n, why }] for an attack
   var out = [], w = fx(t, 'wards'), m = fx(a, 'missVs');
   if (fx(t, 'foesDis')) out.push({ n: -1, why: fx(t, 'foesDis').name });
   if (w && kindOf(a) && w.effects.wards.indexOf(kindOf(a)) >= 0) out.push({ n: -1, why: w.name });
   if (m && m.effects.missVs === t.id) out.push({ n: -1, why: 'the curse' });
-  return out;
+  return out.concat(murkEdges(mapState, mapState.tokens[a.id], mapState.tokens[t.id], keenOf(a), keenOf(t)));
 }
 function magicEdgeOn(c, save, ab) { // for edgeOn: why there is advantage, or a '-' in front for the opposite
   return (c && c.buffs || []).map(function(b) { var e = b.effects || {}, k = save ? e.saveEdge : e.edge; return k === 'all' || k && k === ab ? b.name : e.worse === ab ? '-you\'re ' + low(b.name) : ''; }).filter(Boolean);
@@ -236,3 +242,57 @@ function magicBlades(pc) {
   return (c.buffs || []).filter(function(b) { return b.effects && b.effects.blade; }).map(function(b) { var gear = b.effects.blade.spell ? {} : equipmentMods(pc); return Object.assign({ kind: 'attack', bonus: spellAttackBonus(pc) + (gear.attack || 0) }, b.effects.blade); });
 }
 function usedUp(c, a) { if (!a.spell || a.name === 'Flame Blade') (c.buffs || []).filter(function(b) { return b.effects && b.effects.once && b.effects.extraDamageOnHit; }).forEach(function(b) { endEffect(c, b); }); }
+
+// ── Counterspell ─────────────────────────────────────────────
+// A spell of level 1 or more waits a moment when someone on the other side could stop it. A hero is asked on their
+// phone, a monster's answer is the DM's. `counterAsk` = { id, casterId, spell, level, heroes: [{ id, name }], go, stop }
+var counterAsk = null, _countering = null; // _countering: what happens after a hero's roll for it
+function canCounter(x, c) {
+  var p = mapState.tokens[x.id], q = mapState.tokens[c.id];
+  return x.type !== c.type && x.hp > 0 && !x.hidden && !x.reactionUsed && combatantCanAct(x).ok && !shapeOf(x) && !silenced(x) && canSee(x, c) && (!p || !q || gapFt(p, q) <= 60 && !wallIn(p, q));
+}
+function counterSlots(pc) { return (pc.spellSlots || []).map(function(s, i) { return i > 1 && s.max > s.used ? i + 1 : 0; }).filter(Boolean); }
+// True: it waits, and `go` runs when nobody stops it (or `stop` when somebody did)
+function mayBeCountered(c, name, level, go, stop) {
+  if (!combatActive || !(level > 0) || counterAsk) return false;
+  var heroes = c.type === 'ally' ? [] : combatants.filter(function(x) { var pc = x.type === 'ally' && heroOf(x); return pc && canCounter(x, c) && counterSlots(pc).length && heroSpells(pc).some(function(s) { return low(s.name) === 'counterspell' && !s.itemId; }); });
+  var foes = c.type !== 'ally' ? [] : combatants.filter(function(x) { if (x.type !== 'enemy' || !canCounter(x, c)) return false; var a = foeCounter(x); return a && !spentWhy(x, a); });
+  if (!heroes.length && !foes.length) return false;
+  counterAsk = { id: uniqueId(), casterId: c.id, caster: c.name, spell: name, level: level, heroes: heroes.map(function(x) { return { id: x.id, name: x.name }; }), foes: foes.map(function(x) { return x.id; }), go: go, stop: stop };
+  drawCounter(); if (window.cloudSaveNow) window.cloudSaveNow(); return true;
+}
+function foeCounter(x) { return monsterSpells(x).find(function(a) { return a.name === 'Counterspell'; }); }
+function publicCounter() { return counterAsk && counterAsk.heroes.length ? { id: counterAsk.id, caster: counterAsk.caster, spell: counterAsk.spell, heroes: counterAsk.heroes } : null; }
+function drawCounter() {
+  var K = counterAsk, foe = K.foes.length > 0;
+  popup('counter-modal', 420, 2750, '<h3>' + esc(K.caster) + ' casts ' + esc(K.spell) + '</h3><p class="note" style="margin-bottom:14px;">' + (foe ? 'Level ' + K.level + '. ' + esc(sayNames(K.foes.map(function(i) { return byId(i).name; }))) + ' could stop it with Counterspell.' : esc(sayNames(K.heroes.map(function(h) { return h.name; }))) + ' can stop it with Counterspell. Their phone is asking.') + '</p>' +
+    (foe ? K.foes : K.heroes.map(function(h) { return h.id; })).map(function(i) { var x = byId(i), pc = heroOf(x); return (pc ? counterSlots(pc) : [3]).map(function(l) { return '<button class="pick-row" onclick="counterWith(' + i + ',' + l + ')"><b>' + esc(x.name) + ' counters it</b><span>' + (pc ? 'Level ' + l + ' slot' + (l < K.level ? ', and a roll' : '') : slotsLeft(x, 3) + ' slots left for it' + (K.level > 3 ? ', and it has to roll' : '')) + '</span></button>'; }).join(''); }).join('') +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="counterPass()">' + (foe ? 'Let them cast' : 'Go on without') + '</button></div>', function() {});
+}
+function counterPass() { var K = counterAsk; counterAsk = null; shut('counter-modal'); if (K) K.go(); }
+function counterWith(id, slot) {
+  var K = counterAsk, x = byId(id), c = K && byId(K.casterId), pc = x && heroOf(x); if (!K || !x || !c) return; counterAsk = null; shut('counter-modal');
+  snapshotBeforeAction(x.name + "'s Counterspell"); x.reactionUsed = true;
+  if (pc) { slot = burnLowestSlot(pc, slot); savePartyStorage(); } else { var a = foeCounter(x); slot = 3; if (a) markUsed(x, a); }
+  var mod = pc ? hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int')) : Math.floor(((statsFor(x).ab || [])[AB_KEYS.indexOf((statsFor(x).cast || {}).ability)] - 10) / 2) || 0;
+  var end = function(ok, how) {
+    logCombat(x.name + (ok ? ' stopped ' + c.name + '\'s ' + K.spell + ' with Counterspell' : ' tried to stop ' + c.name + '\'s ' + K.spell + ', but it was too strong'), ok ? 'heal' : 'info', how);
+    window.lastActionResult = { id: uniqueId(), kind: 'spell', caster: x.name, attacker: x.name, spellName: 'Counterspell', spell: true, slotLevel: slot, shape: 'one', targets: [], notes: [c.name + '\'s ' + K.spell + (ok ? ' fizzles out' : ' is too strong')], ts: new Date().toISOString() };
+    if (ok) K.stop(x); else setTimeout(K.go, 1500); // time to read it renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow();
+  };
+  if (slot >= K.level) return end(true);
+  _countering = function(ok, total) { end(ok, total + ' against ' + (10 + K.level)); };
+  if (pc) return promptCheck(x, low(CASTING_ABILITY[pc.cls] || 'int'), 10 + K.level, { label: 'Counterspell', source: 'Counterspell', contest: { counter: true } });
+  requestRolls(x.name + ' tries to stop ' + K.spell, [{ id: 'r', label: x.name + '\'s d20', sub: signed(mod) + ', needs ' + (10 + K.level) }], function(r) { var n = (parseInt(r.r, 10) || 1) + mod; end(n >= 10 + K.level, n + ' against ' + (10 + K.level)); });
+}
+function processCounter(req) { // { askId, slot } from a phone. No slot: they let it happen
+  var K = counterAsk; if (!K || String(K.id) !== String(req.askId) || !K.heroes.some(function(h) { return h.id === req.combatantId; })) return;
+  var slot = parseInt(req.slot, 10) || 0, pc = heroOf(byId(req.combatantId)); if (slot && counterSlots(pc).indexOf(slot) >= 0) return counterWith(req.combatantId, slot);
+  K.heroes = K.heroes.filter(function(h) { return h.id !== req.combatantId; }); if (K.heroes.length) { drawCounter(); if (window.cloudSaveNow) window.cloudSaveNow(); } else counterPass();
+}
+// For the DM's own buttons: true when the monster's spell has to wait first
+var _uncountered = null;
+function foeCastWaits(c, a, again) {
+  if (!a.spell || _uncountered === a) { _uncountered = null; return false; }
+  return !!c && mayBeCountered(c, a.name, a.level, function() { _uncountered = a; again(); }, function() { payFor(c, a, 'dm'); shut('dm-act-modal'); });
+}

@@ -464,16 +464,13 @@ function combatantSpeedFt(c, baseFt) {
 
 // Net advantage state for an attack: +1 adv, -1 dis, 0 normal (adv+dis cancel per RAW)
 // A dagger is a melee weapon you CAN throw: next to the target, it's a melee attack.
-var THROWN_WEAPON = /dagger|handaxe|hand axe|spear|javelin|trident|light hammer|hatchet|dart/i;
 function isMeleeAttack(attacker, target, action) {
-  var range = parseInt(action.range) || 5;
-  if (range <= 5) return true;
-  if (!(action.melee || range <= 10 || (THROWN_WEAPON.test(action.name || '') && !/^darts?$/i.test(action.name || '')))) return false;
-  var ap = (mapState.tokens || {})[attacker.id], tp = (mapState.tokens || {})[target.id];
-  return !ap || !tp || gapFt(ap, tp) <= (range <= 10 ? range : 5);
+  var reach = swingReach(action), ap = (mapState.tokens || {})[attacker.id], tp = (mapState.tokens || {})[target.id];
+  return reach > 0 && ((parseInt(action.range) || 5) <= 5 || !ap || !tp || gapFt(ap, tp) <= reach);
 }
 function computeAttackContext(attacker, target, action) {
-  var isMelee = isMeleeAttack(attacker, target, action);
+  var isMelee = isMeleeAttack(attacker, target, action), pA = (mapState.tokens || {})[attacker.id], pT = (mapState.tokens || {})[target.id];
+  var close = (parseInt(action.range) || 5) <= 5 || (pA && pT ? gapFt(pA, pT) <= 5 : isMelee); // right next to them, which is what matters against someone on the ground
   var adv = false, dis = false, autoCrit = false;
   var notes = [];
   // Firing a bow with a sword in your face: disadvantage
@@ -502,9 +499,9 @@ function computeAttackContext(attacker, target, action) {
     var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(attacker, 'sees')) return;
     if (eff.attackersAdv) { adv = true; notes.push('target is ' + cn.toLowerCase() + ' (advantage)'); }
     if (eff.attackersDis) { dis = true; notes.push('target is ' + cn.toLowerCase() + ' (disadvantage)'); }
-    if (eff.meleeAttackersAdv && isMelee) { adv = true; notes.push('target is ' + cn.toLowerCase() + ', melee (advantage)'); }
-    if (eff.rangedAttackersDis && !isMelee) { dis = true; notes.push('target is ' + cn.toLowerCase() + ', ranged (disadvantage)'); }
-    if (eff.autoCritMelee && isMelee) { autoCrit = true; notes.push('target is ' + low(cn) + ', so a hit up close is a crit'); }
+    if (eff.meleeAttackersAdv && close) { adv = true; notes.push('target is ' + cn.toLowerCase() + ', up close (advantage)'); }
+    if (eff.rangedAttackersDis && !close) { dis = true; notes.push('target is ' + cn.toLowerCase() + ', from a distance (disadvantage)'); }
+    if (eff.autoCritMelee && close) { autoCrit = true; notes.push('target is ' + low(cn) + ', so a hit up close is a crit'); }
   });
   var net = (adv && dis) ? 0 : adv ? 1 : dis ? -1 : 0;
   if (adv && dis) notes.push('advantage and disadvantage cancel out');
@@ -774,6 +771,9 @@ function forgetAsking(gone) {
   window.pendingSave = window.saveQueue[0] || null;
   if (!window.pendingDamage) { var bar = document.getElementById('damage-wait-bar'); if (bar) bar.remove(); }
   renderSaveWaitBar(); showCheckWaitBar(); showReactBar();
+  if (leaving && gone.some(function(c) { return c.id === leaving.moverId; })) { leaving = null; shut('oa-modal'); }
+  gone.forEach(function(c) { if (leaving) leaveSettled(c.id); });
+  if (counterAsk && gone.some(function(c) { return c.id === counterAsk.casterId || counterAsk.heroes.some(function(h) { return h.id === c.id; }) || counterAsk.foes.indexOf(c.id) >= 0; })) { counterAsk = null; shut('counter-modal'); }
 }
 window.addEventListener('pagehide', keepAsking);
 function promptSave(target, ability, dc, meta) {
@@ -1392,6 +1392,8 @@ function processPlayerAction(req) {
     else if (req.type === 'door') processDoor(req);
     else if (req.type === 'thing') processThing(req);
     else if (req.type === 'reaction') processPlayerReaction(req);
+    else if (req.type === 'counter') processCounter(req);
+    else if (req.type === 'swing') processSwing(req);
     else if (req.type === 'smite') processPlayerSmite(req);
     else if (req.type === 'inspire') processPlayerInspire(req);
     else if (req.type === 'useInspiration') processUseInspiration(req);
@@ -1540,6 +1542,9 @@ function processPlayerCombatAction(req) {
   var a = trustedAction(attacker, (req.action || {}).name);
   if (!a) { rejectPlayer(attacker, "That isn't on your character sheet any more"); return; }
   var apart = target && bellyBetween(attacker, target, combatants); if (apart) { rejectPlayer(attacker, 'You can\'t reach ' + target.name + ': ' + apart); return; }
+  strikeWith(attacker, target, a, req);
+}
+function strikeWith(attacker, target, a, req) {
   // Attacks: confirm the hit automatically, then the PLAYER rolls their own
   // damage on their phone. Heals and misses resolve straight away.
   if (a.kind !== 'heal' && !a.forcesSave && target) {
@@ -1550,7 +1555,7 @@ function processPlayerCombatAction(req) {
     var tuE = ensureTurnUsed(attacker);
     var midSwing = per > 1 && (tuE.attacksMade || 0) > 0;
     if (combatActive && a.cost !== 'legendary' && a.cost !== 'reaction' && !midSwing && !(a.flurry && tuE.flurry > 0) && !actionAvailable(attacker, cost)) {
-      resolveCombatAction(req.combatantId, req.targetId, a, { roll: req.roll, source: 'player' });
+      resolveCombatAction(attacker.id, target ? target.id : req.targetId, a, { roll: req.roll, source: 'player' });
       return;
     }
     if (req.extra) a = Object.assign({}, a, { rolled: addTableDice(attacker, 'attack', req.extra) });
@@ -1569,7 +1574,7 @@ function processPlayerCombatAction(req) {
       return;
     }
   }
-  resolveCombatAction(req.combatantId, req.targetId, a, { roll: req.roll, source: 'player' });
+  resolveCombatAction(attacker.id, target ? target.id : req.targetId, a, { roll: req.roll, source: 'player' });
 }
 
 // Player rolled their damage on their phone
@@ -1658,6 +1663,7 @@ function dmExecuteAction(attackerId, targetId, actionIdx) {
 // The actual attack/heal kickoff (after any Rules Assist overrule).
 function dmDoAction(attackerId, targetId, a, actionIdx) {
   if (a.forcesSave) return dmAimArea(attackerId, actionIdx, targetId);
+  if (foeCastWaits(byId(attackerId), a, function() { dmDoAction(attackerId, targetId, a, actionIdx); })) return;
   if (a.kind !== 'heal' && sanctuaryAsks(byId(attackerId), byId(targetId), function() { dmDoAction(attackerId, targetId, a, actionIdx); })) return;
   if (a.kind === 'heal') {
     resolveCombatAction(attackerId, targetId, a, { roll: null, source: 'dm' });
@@ -2580,6 +2586,9 @@ function processCastSpell(req) {
 
   if (spell.go && req.center) { var bad = cantLand(caster, spell, req.center); if (bad) { rejectPlayer(caster, bad); return; } }
 
+  // An enemy mage may have something to say about it
+  if (!req.dm && !req.waited && !kept && !more && !breath && !spell.itemId) { var again = function(by) { req.waited = true; req.countered = by; processCastSpell(req); }; if (mayBeCountered(caster, spell.name, slotLevel, again, again)) return; }
+
   // Snapshot the pre-cast world, THEN spend resources
   snapshotBeforeAction(caster.name + "'s " + spell.name);
   showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
@@ -2594,6 +2603,8 @@ function processCastSpell(req) {
     if (typeof savePartyStorage === 'function') savePartyStorage();
     if (typeof renderParty === 'function') renderParty();
   }
+
+  if (req.countered) { if (caster.turnUsed) delete caster.turnUsed.rays; rejectPlayer(caster, req.countered.name + ' stopped it with Counterspell. The slot is gone', 'Countered'); renderCombatants(); return; }
 
   // Concentration: casting a new concentration spell drops the old one
   if (spell.concentration && !onceMore && !more) {
@@ -3073,41 +3084,54 @@ function aoeTargetsFor(spell, origin, aim, allCombatants) {
 // ============================================================
 // OPPORTUNITY ATTACKS — leaving melee reach provokes
 // ============================================================
+// Heroes answer on their own phone (`leaving`, pvSnap `pendingLeave`, request `swing`); the DM's window is for everybody else and as a fallback
+var leaving = null; // { id, moverId, mover, heroes: [{ id, name }] }
+function swingsAt(c, ft) { // what they could hit with at that distance, hardest first
+  var pc = heroOf(c), list = pc ? effectiveActions(pc) : c.actions || [];
+  return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return (avgDiceExpr(b.dice) || 0) - (avgDiceExpr(a.dice) || 0); });
+}
 function checkOpportunityAttacks(mover, fromPos, toPos) {
   if (!combatActive || !fromPos || !toPos) return;
   if ((mover.conditions || []).indexOf('Disengaged') >= 0) return;
   var threats = combatants.filter(function(c) {
-    if (c.id === mover.id || c.hp <= 0 || c.hidden) return false;
-    if (c.type === mover.type) return false;
-    if (c.type !== 'enemy' && c.type !== 'ally') return false;
-    if (c.reactionUsed) return false;
-    var pos = mapState.tokens[c.id];
-    if (!pos) return false;
-    return dmDistFt(pos, fromPos) <= 5 && dmDistFt(pos, toPos) > 5;
+    if (c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
+    var pos = mapState.tokens[c.id]; if (!pos || c.reactionUsed || !combatantCanAct(c).ok) return false;
+    if ((mover.conditions || []).indexOf('Invisible') >= 0 && !fx(c, 'sees') || murkBetween(mapState, pos, fromPos, keenOf(c)) || wallIn(pos, fromPos)) return false;
+    var reach = Math.max.apply(null, swingsAt(c, 5).map(swingReach).concat(5));
+    return gapFt(pos, fromPos) <= reach && gapFt(pos, toPos) > reach;
   });
   if (!threats.length) return;
-
-  popup('oa-modal', 420, 2680, '<h3>' + esc(mover.name) + ' is leaving their reach</h3><p class="note">An opportunity attack uses their reaction.</p>' + threats.map(function(t) {
-    return '<div class="item-row" id="oa-row-' + t.id + '"><b class="grow ' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><button class="btn btn-gold btn-sm" onclick="takeOpportunityAttack(' + t.id + ',' + mover.id + ')">Attack</button></div>';
-  }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'oa-modal\')">Let them go</button></div>');
+  var asked = threats.filter(function(t) { return t.type === 'ally' && (heroOf(t) || t.owner) && swingsAt(t, 5).length; });
+  leaving = asked.length ? { id: uniqueId(), moverId: mover.id, mover: mover.name, heroes: asked.map(function(t) { return { id: t.id, name: t.name }; }) } : null;
+  popup('oa-modal', 440, 2680, '<h3>' + esc(mover.name) + ' is leaving their reach</h3><p class="note">An opportunity attack uses their reaction.' + (asked.length ? ' ' + esc(sayNames(asked.map(function(t) { return t.owner || t.name; }))) + ' can answer on the phone.' : '') + '</p>' + threats.map(function(t) {
+    var a = swingsAt(t, 5)[0]; return '<div class="item-row" id="oa-row-' + t.id + '"><b class="grow ' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + (a ? ' <span class="note">' + esc(a.name) + '</span>' : '') + '</b><button class="btn ' + (asked.indexOf(t) >= 0 ? 'btn-ghost' : 'btn-gold') + ' btn-sm" onclick="takeOpportunityAttack(' + t.id + ',' + mover.id + ')">' + (asked.indexOf(t) >= 0 ? 'Attack for them' : 'Attack') + '</button></div>';
+  }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="letThemGo()">Let them go</button></div>', letThemGo);
+  if (asked.length && window.cloudSaveNow) window.cloudSaveNow();
 }
-
-function takeOpportunityAttack(attackerId, targetId) {
-  var attacker = combatants.find(function(x) { return x.id === attackerId; });
-  var target = combatants.find(function(x) { return x.id === targetId; });
-  if (!attacker || !target) return;
-  var row = document.getElementById('oa-row-' + attackerId);
-  if (row) row.remove();
+function letThemGo() { leaving = null; shut('oa-modal'); if (window.cloudSaveNow) window.cloudSaveNow(); }
+function leaveSettled(id) { // this one has decided
+  var row = document.getElementById('oa-row-' + id); if (row) row.remove();
+  if (leaving) { leaving.heroes = leaving.heroes.filter(function(h) { return h.id !== id; }); if (!leaving.heroes.length) leaving = null; }
   if (!document.querySelector('#oa-modal .item-row')) shut('oa-modal');
-  var acts = (attacker.actions && attacker.actions.length) ? attacker.actions
-    : (function() { var pc = party.find(function(p) { return p.name === attacker.name; }); return pc ? effectiveActions(pc) : []; })();
-  var melee = acts.find(function(a) { return a.kind !== 'heal' && (parseInt(a.range) || 5) <= 5; }) || improvisedAttackFor(attacker.name, '1/2');
+}
+function takeOpportunityAttack(attackerId, targetId) {
+  var attacker = byId(attackerId), target = byId(targetId); if (!attacker || !target) return;
+  leaveSettled(attackerId);
+  var melee = swingsAt(attacker, 5)[0] || improvisedAttackFor(attacker.name, '1/2'), oaAction = Object.assign({}, melee, { cost: 'reaction' });
   attacker.reactionUsed = true;
-  var oaAction = Object.assign({}, melee, { cost: 'reaction' });
   var ctx = computeAttackContext(attacker, target, oaAction);
   requestRolls(attacker.name + ', opportunity attack on ' + target.name,
-    [{ id: 'r', label: melee.name, sub: [signed(melee.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }],
-    function(results) { resolveCombatAction(attackerId, targetId, oaAction, { roll: results.r, source: 'dm' }); });
+    [{ id: 'r', label: melee.name, sub: [signed(melee.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }].concat(imageRow(target)),
+    function(results) { if (!imageSettles(attacker, target, oaAction, results)) resolveCombatAction(attackerId, targetId, oaAction, { roll: results.r, source: 'dm' }); });
+  if (window.cloudSaveNow) window.cloudSaveNow();
+}
+// From a phone: { askId, name, roll, extra }, or no name when they let it go
+function processSwing(req) {
+  var L = leaving, c = byId(req.combatantId), t = L && byId(L.moverId);
+  if (!L || String(L.id) !== String(req.askId) || !c || !t || !L.heroes.some(function(h) { return h.id === c.id; })) { if (req.name && c) rejectPlayer(c, 'Too late, they\'re gone'); return; }
+  leaveSettled(c.id);
+  var a = req.name && trustedAction(c, req.name); if (!a || swingsAt(c, 5).every(function(x) { return x.name !== a.name; })) { if (window.cloudSaveNow) window.cloudSaveNow(); return; }
+  c.reactionUsed = true; strikeWith(c, t, Object.assign({}, a, { cost: 'reaction' }), req);
 }
 
 // ============================================================

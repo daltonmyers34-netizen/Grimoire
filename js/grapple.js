@@ -60,7 +60,9 @@ function contest(c, t, what, total) {
   });
 }
 // A hero's phone answered (from resolveCheckOutcome)
-function contestAnswered(k, passed, total) { var c = byId(k.by), t = byId(k.on); if (c && t) settle(c, t, k.what, passed, k.total + ' against ' + total); }
+function contestAnswered(k, passed, total) {
+  if (k.counter) { var f = _countering; _countering = null; if (f) f(passed, total); return; }
+  var c = byId(k.by), t = byId(k.on); if (c && t) settle(c, t, k.what, passed, k.total + ' against ' + total); }
 
 function settle(c, t, what, resisted, detail) {
   var say = function(text, type) { logCombat(text, type || 'info', detail); showToast(text, resisted ? 'info' : 'success'); if (resisted && c.type === 'ally') rejectPlayer(c, text); };
