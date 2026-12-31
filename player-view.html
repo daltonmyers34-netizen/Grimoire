@@ -392,14 +392,14 @@ function chooseTarget(o) { // title, sub, who[], from, range, then(target)
   const d = latestData, from = o.from && whereIs(d, o.from), friend = o.who.length && o.who[0].type === 'ally' ? 0 : 1; // whoever the list starts with goes first
   const rows = o.who.map(c => {
     const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range;
-    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far) };
+    return { far, ft: ft || 0, foe: c.type === 'ally' ? friend : 1 - friend, html: pick('data-target="' + c.id + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (o.from && c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far) };
   }).filter(r => !(r.far && r.foe && friend)).sort((a, b) => a.far - b.far || a.foe - b.foe || a.ft - b.ft);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btn('Cancel', CLOSE, 'wide'));
   onPick('target', id => { closeOverlay(); o.then((latestData.combatants || []).find(c => String(c.id) === id) || o.who.find(c => String(c.id) === id)); });
 }
 function chooseMany(o) { // the same list, but tap up to o.max of them
   const d = latestData, from = o.from && whereIs(d, o.from), on = new Set(o.picked ? [String(o.picked.id)] : []);
-  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
+  const rows = o.who.map(c => { const at = whereIs(d, c), ft = from && at ? gapFt(from, at) : null, wall = ft !== null && o.range !== undefined && blocked(o.from, c, from, at), far = !!wall || ft !== null && o.range !== undefined && ft > o.range; return { far, ft: ft || 0, html: pick('data-many="' + c.id + '" aria-pressed="' + on.has(String(c.id)) + '"', '<span class="' + sideOf(c) + '">' + esc(c.name) + (c.id === o.from.id ? ' (you)' : '') + '</span>', withCond(c), ft === null ? '' : wall ? esc(wall) : far ? ft + ' ft, too far' : ft + ' ft', far, on.has(String(c.id)) ? 'on' : '') }; }).sort((a, b) => a.far - b.far);
   showOverlay(head(o.title, o.sub) + (rows.map(r => r.html).join('') || '<p class="sub">There\'s nobody to pick.</p>') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-many-go"></button>'));
   const go = el('pv-many-go'), show = () => { go.disabled = !on.size; go.textContent = on.size > 1 ? 'Cast it on ' + on.size : on.size ? 'Cast it' : 'Pick someone'; };
   onPick('many', id => { const b = document.querySelector('.pv-overlay [data-many="' + id + '"]'); if (on.has(id)) on.delete(id); else if (on.size < o.max) on.add(id); else return; b.classList.toggle('on', on.has(id)); b.setAttribute('aria-pressed', on.has(id)); show(); });
@@ -409,6 +409,7 @@ const addDice = (dice, n) => String(dice).replace(/^(\d+)d/, (m, k) => k * n + '
 const foesOf = (d, me) => (d.combatants || []).filter(c => !c.hidden && c.id !== me.id && c.hp > 0).sort((a, b) => (a.type === 'ally') - (b.type === 'ally'));
 // Between fights nobody has to be in the turn order: then the party itself is who you can pick
 const quiet = d => !d.combatActive;
+const sideOf = c => c.type === 'ally' ? 'ally' : c.type === 'enemy' ? 'foe' : ''; // a bystander is neither
 const partyFolk = d => (d.party || []).map(p => (d.combatants || []).find(c => c.type === 'ally' && c.name === p.name) || { id: 'pc:' + p.id, name: p.name, type: 'ally', conditions: [], hp: typeof p.currentHp === 'number' ? p.currentHp : p.maxhp, maxHp: p.maxhp }).concat((d.combatants || []).filter(c => c.type === 'ally' && !c.hidden && !(d.party || []).some(p => p.name === c.name)));
 const friendsOf = d => (d.combatants || []).filter(c => c.type === 'ally' && !c.hidden);
 function stopped(me) {
@@ -906,7 +907,7 @@ function placeAoECast(center) {
   const cast = pendingCast, d = latestData, me = activeUnit(d) || myCombatant(d);
   pvCastHover = center; drawPlayerMap(d);
   const inside = pvShapeHits(cast.spell, me ? whereIs(d, me) : null, center, d), friends = inside.filter(c => c.type === 'ally');
-  showOverlay(head(esc(cast.spell.name), inside.length ? 'It catches ' + list(inside.map(c => '<b class="' + (c.type === 'ally' ? 'ally' : 'foe') + '">' + (me && c.id === me.id ? 'you' : esc(c.name)) + '</b>')) + '.' : 'It hits nobody there.') +
+  showOverlay(head(esc(cast.spell.name), inside.length ? 'It catches ' + list(inside.map(c => '<b class="' + sideOf(c) + '">' + (me && c.id === me.id ? 'you' : esc(c.name)) + '</b>')) + '.' : 'It hits nobody there.') +
     (friends.length ? '<p class="adv dis">Careful, that includes ' + (friends.length > 1 ? 'friends' : me && friends[0].id === me.id ? 'you' : 'a friend') + '.</p>' : '') +
     '<button type="button" class="b go wide" id="pv-cast-confirm">' + (cast.spell.me ? 'Cast it' : 'Cast it here') + '</button>' + (cast.spell.me ? btn('Don\'t cast', '_pvCancelCast()', 'wide') : btns(btn('Pick another spot', CLOSE), btn('Don\'t cast', '_pvCancelCast()'))));
   el('pv-cast-confirm').addEventListener('click', () => { pendingCast = null; pvCastHover = null; closeOverlay(); renderRoot(d); finishCast(cast.spell, cast.slotLevel, { center }); });
@@ -1118,7 +1119,7 @@ function showActionResult(r) {
   if (spell) {
     html = '<div class="dim">' + esc(by) + ' casts</div><div class="verdict">' + esc(name) + '</div>' + extra((r.targets || []).map(t => {
       const dmg = t.taken !== undefined ? ', ' + t.taken + ' damage' : '';
-      return '<b class="' + (t.type === 'ally' ? 'ally' : 'foe') + '">' + esc(t.name) + '</b> ' + (t.healed !== undefined ? 'gets ' + t.healed + ' HP back' : t.save ? (t.save.saved ? 'saves' : 'fails the save') + dmg : t.hit !== undefined ? (t.hit ? 'is hit' + dmg : 'gets missed') : t.buffed ? 'is ' + esc(low(t.buffed)) : 'is the target') + (t.defNotes && t.defNotes.length ? ' (' + esc(low(t.defNotes.join(', '))) + ')' : '');
+      return '<b class="' + sideOf(t) + '">' + esc(t.name) + '</b> ' + (t.healed !== undefined ? 'gets ' + t.healed + ' HP back' : t.save ? (t.save.saved ? 'saves' : 'fails the save') + dmg : t.hit !== undefined ? (t.hit ? 'is hit' + dmg : 'gets missed') : t.buffed ? 'is ' + esc(low(t.buffed)) : 'is the target') + (t.defNotes && t.defNotes.length ? ' (' + esc(low(t.defNotes.join(', '))) + ')' : '');
     }).concat((r.notes || []).map(esc))) + ((r.targets || []).length || (r.notes || []).length || !r.aoeFt ? '' : '<p class="sub">It hits nobody.</p>');
   } else if (r.kind === 'heal') {
     html = '<div class="dim">' + esc(name) + '</div><div class="sum"><span class="big">+' + r.amount + '</span></div><div class="verdict"><small>' + esc(r.target) + ' feels better</small></div>' + extra((r.notes || []).map(esc));
@@ -1319,12 +1320,12 @@ function turnBar(d) {
   const cur = all[d.currentTurn], order = [];
   for (let i = 1; i <= all.length; i++) { const c = all[(Math.max(0, d.currentTurn) + i) % all.length]; if (c.hp > 0 || downed(c)) order.push(c); }
   const at = order.findIndex(c => c.id === me.id);
-  return '<button type="button" class="wait" onclick="_pvTab(\'map\')"><span>' + (cur ? '<span class="' + (cur.type === 'ally' ? 'ally' : 'foe') + '">' + esc(cur.name) + '</span>\'s turn' : 'Something stirs') + '</span>' + (at === 0 ? '<b>You\'re next</b>' : at > 0 ? '<span>You\'re up after ' + esc(order[at - 1].name) + '</span>' : '') + '</button>';
+  return '<button type="button" class="wait" onclick="_pvTab(\'map\')"><span>' + (cur ? '<span class="' + sideOf(cur) + '">' + esc(cur.name) + '</span>\'s turn' : 'Something stirs') + '</span>' + (at === 0 ? '<b>You\'re next</b>' : at > 0 ? '<span>You\'re up after ' + esc(order[at - 1].name) + '</span>' : '') + '</button>';
 }
 function renderNav(d, pc) {
   const nav = el('pv-nav'); if (tableMode || !pc) { nav.innerHTML = ''; return; }
   const fight = d.combatActive || (d.combatants || []).some(c => c.type === 'enemy' && c.hp > 0), map = !!(d.mapState && d.mapState.cols), offers = pvMyOffers(d).length + pvIncomingSwaps(d).length;
-  const tabs = [['character', 'You'], ...(fight || map ? [['map', fight ? 'Fight' : 'Map']] : []), ['inventory', 'Bag'], ...(pvHasShopping(d) ? [['shop', 'Trade']] : []), ['journal', 'Party']];
+  const tabs = [['character', 'You'], ...(fight || map ? [['map', d.combatActive || !map ? 'Fight' : 'Map']] : []), ['inventory', 'Bag'], ...(pvHasShopping(d) ? [['shop', 'Trade']] : []), ['journal', 'Party']];
   if (!tabs.some(t => t[0] === activeTab)) activeTab = 'character';
   nav.innerHTML = tabs.map(([k, name]) => '<button type="button" class="nav-b"' + (k === activeTab ? ' aria-current="page"' : '') + ' onclick="_pvTab(\'' + k + '\')">' + name + (k === 'shop' && offers ? '<i>' + offers + '</i>' : k === 'inventory' && onGround(d).length ? '<i>' + onGround(d).length + '</i>' : '') + '</button>').join('');
 }
@@ -1436,7 +1437,7 @@ function orderHTML(d) {
   const down = d.combatants.filter((c, i) => c.type !== 'ally' && !c.hidden && c.hp <= 0 && !(d.combatActive && i === d.currentTurn));
   return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : (at => at ? '<b class="name">' + esc(at) + '</b><span>Who\'s here</span>' : 'Who\'s here')((d.stage && (d.stage.place || (d.stage.scene || {}).name)) || '')) + '</h3>' + d.combatants.map((c, i) => {
     if (c.hidden || down.includes(c)) return ''; const ally = c.type === 'ally', on = d.combatActive && i === d.currentTurn, open = ally || c.allKnown;
-    return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined || !d.combatActive ? '' : c.init) + '</span><span class="grow"><span class="name ' + (ally ? 'ally' : 'foe') + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
+    return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined || !d.combatActive ? '' : c.init) + '</span><span class="grow"><span class="name ' + sideOf(c) + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
       (open ? '<span>' + c.hp + ' of ' + c.maxHp + '</span>' : '<span class="' + looks(c)[1] + '">' + looks(c)[0] + '</span>') + '</' + (ally ? 'div' : 'button') + '>';
   }).join('') + (down.length ? '<p class="dim" style="padding:6px 10px 0;">Down: ' + esc(down.map(c => c.name).join(', ')) + '</p>' : '') + '</div>';
 }
