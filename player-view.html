@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#1f1914">
 <title>Grimoire</title>
+<link rel="icon" href="assets/icon/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Grimoire">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta property="og:title" content="Join the table">
+<meta property="og:description" content="Your character, your turn and the map, on your phone.">
+<meta property="og:image" content="https://daltonmyers34-netizen.github.io/Grimoire/assets/icon/icon-512.png">
+<meta name="description" content="Your character, your turn and the map, on your phone.">
 <link rel="stylesheet" href="css/fonts.css">
 <link rel="stylesheet" href="css/phone.css">
 <link rel="stylesheet" href="css/pins.css">
@@ -1049,7 +1059,8 @@ window._pvMenu = () => {
     pick('onclick="_pvDesign()"', pc.avatar ? 'Change your 3D look' : 'Design your 3D look', 'How you appear on the big screen') +
     '<a class="pv-do" style="text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '"><span><b>Watch in 3D</b><small>The big screen, on your phone</small></span></a>' +
     (navigator.vibrate ? pick('onclick="_pvBuzz()"', 'Buzz when it\'s your turn', '', buzzOff ? 'Off' : 'On') : '') +
-    pick('onclick="_pvChangeChar()"', 'Play someone else', '') + btn('Close', CLOSE, 'wide'));
+    pick('onclick="_pvChangeChar()"', 'Play someone else', '') +
+    (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<p class="sub" style="margin:12px 0;">Want this on your home screen? ' + (/iPhone|iPad/.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen.' : 'Open your browser\'s menu, then Add to Home screen.') + '</p>') + btn('Close', CLOSE, 'wide'));
 };
 window._pvBuzz = () => { buzzOff = !buzzOff; store.set('buzz', buzzOff ? 'off' : null); buzz('turn'); window._pvMenu(); };
 window._pvChangeChar = () => { closeOverlay(); selectedPcId = null; store.set('hero', null); if (latestData) renderRoot(latestData); };
@@ -1625,12 +1636,20 @@ if (dmUid) {
   };
   window.addEventListener('offline', () => offline(true));
   window.addEventListener('online', () => offline(false));
-  if (tableMode && navigator.wakeLock) { const awake = () => navigator.wakeLock.request('screen').catch(() => {}); awake(); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); }); }
+  // Nobody wants to unlock their phone every turn: the screen stays on while there's a fight (the table screen always)
+  let lock = null, wantLock = tableMode;
+  const awake = () => {
+    if (!navigator.wakeLock || document.hidden) return;
+    if (wantLock && !lock) { lock = navigator.wakeLock.request('screen').then(l => { l.addEventListener('release', () => { lock = null; }); return l; }).catch(() => { lock = null; }); }
+    else if (!wantLock && lock) { const l = lock; lock = null; l.then(x => x && x.release()); }
+  };
+  document.addEventListener('visibilitychange', awake); awake();
 
   const listen = () => onSnapshot(doc(db, 'playerView', dmUid), snap => {
     if (!snap.exists()) { el('pv-root').innerHTML = '<p class="center">Waiting for your DM to open the app.</p>'; return; }
     const d = snap.data();
     renderRoot(d);
+    wantLock = tableMode || !!(d.combatActive && selectedPcId); awake();
     const nowMine = !!selectedPcId && isMyTurn(d);
     if (nowMine && !wasMyTurn) buzz('turn');
     if (!nowMine && wasMyTurn && !openPrompt) { moveSelecting = false; pendingCast = null; pvCastHover = null; if (!document.querySelector('.pv-overlay')) renderRoot(d); }

@@ -71,6 +71,8 @@ Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `cur
 | `vendor/`, `assets/3d/`, `assets/fonts/`, `css/fonts.css` | three.js, Rapier, qrcode, KayKit CC0 models, OFL fonts. Licences sit beside them |
 | `player-view.html`, `css/phone.css` | The player's phone. `renderRoot(d)` draws the top bar (`renderTop`, with the Action/Bonus/Move chips), the tabs (`renderNav`: You, Fight or Map, Bag, Trade, Party) and one page (`renderYou`, `renderFight`, `renderBag`, `renderShop`, `renderParty`). Pop-ups are `showOverlay` with `head`, `pick`, `btn`; a d20 is entered with `rollSheet` (tap the number), damage with `amountSheet`; a passing line is `note(text)`. Requests go through `ask(type, fields)`. The phone does not work out rules numbers: it reads `pc.sheet`, `pc.computedActions` and each item's `line`, `worth`, `spot`, all made by `publicCharacter` in sync-core.js |
 
+The phone page keeps the screen on while there is a fight (`awake()`), and can live on the home screen: icon and link preview are in `assets/icon/` and the head of `player-view.html`.
+
 ### Living Table rules
 
 - The 3D view is **output only**. Physics never changes HP or conditions; the DM applies the fall from the ruling panel. The one thing the TV window may send back is a rope cut, over BroadcastChannel, never from the cloud.
