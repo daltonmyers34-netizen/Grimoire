@@ -71,18 +71,21 @@ function bites(p, c) { // would it touch them at all?
 function zoneTurn(c, when) {
   if (!combatActive) return; var at = mapState.tokens[c.id];
   zonesHere().forEach(function(p) {
-    var S = STAYS[low(p.spell)], had = p.z.had[c.id]; if (when === 'start') delete p.z.had[c.id];
-    if (S.at !== when || when === 'start' && had || p.z.now[c.id] === turnMark() || !bites(p, c)) return;
+    var S = STAYS[low(p.spell)], had = p.z.had[c.id]; if (S.at === when) delete p.z.had[c.id];
+    if (S.at !== when || had || p.z.now[c.id] === turnMark() || !bites(p, c)) return;
     if (inZone(p, c, at)) zoneBite(p, c, when === 'start' ? 'starts the turn in' : 'ends the turn in'); else if (when === 'end' && hotSide(p, at)) zoneBite(p, c, 'ends the turn too close to');
   });
 }
-// They walked, or were thrown. `way`: every square they went through
+// They walked, or were thrown. `way`: every square they went through. Somebody walking ahead of their own turn (a pack
+// does) pays for it now, and not once more when that turn comes round
 function zoneWalk(c, from, way) {
-  if (!combatActive || !from) return;
+  if (!combatActive || !from) return; var ahead = !!c.early && c.early.r === round && combatants[currentTurn] !== c;
   zonesHere().forEach(function(p) {
-    var S = STAYS[low(p.spell)], n = way.filter(function(q) { return inZone(p, c, q); }).length; if (!n || !bites(p, c)) return;
+    var S = STAYS[low(p.spell)], n = way.filter(function(q) { return inZone(p, c, q); }).length;
+    if (ahead && S.at === 'start' && !p.z.had[c.id] && bites(p, c) && inZone(p, c, from) && !inZone(p, c, way[way.length - 1])) { zoneBite(p, c, 'starts the turn in'); return; }
+    if (!n || !bites(p, c)) return;
     if (S.at === 'walk') return zoneBite(p, c, 'walks through', n);
-    if (inZone(p, c, from) || p.z.now[c.id] === turnMark()) return; zoneBite(p, c, 'steps into');
+    if (inZone(p, c, from) || p.z.now[c.id] === turnMark()) return; zoneBite(p, c, 'steps into'); if (ahead) p.z.had[c.id] = 1;
   });
 }
 function zoneBite(p, c, how, times) {

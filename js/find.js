@@ -84,7 +84,7 @@ function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slic
 function ruleHTML(r) { return r.rows ? '<table class="ref-table">' + r.rows.map(function(x) { return '<tr><td>' + esc(x[0]) + '</td><td>' + esc(x[1]) + '</td></tr>'; }).join('') + '</table>' : para(r.text); }
 var ABILITY = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 function spellText(s) {
-  var dmg = s.dice ? s.dice + ' ' + (s.damageType || (s.kind === 'heal' ? 'healing' : '')) : '';
+  var dmg = s.dice ? s.dice + ' ' + (s.damageType || (s.kind === 'heal' ? 'healing' : '')) : '', mix = workOf(s.name).mix; if (mix && dmg) dmg += ' and ' + mix.dice + ' ' + mix.type;
   var how = s.kind === 'save' ? cap(ABILITY[s.saveAbility] || s.saveAbility) + ' save' : s.kind === 'attack' ? 'Spell attack' : '';
   return [how, dmg.trim(), s.range ? 'range ' + s.range + ' ft' : '', s.aoeFt ? (workOf(s.name).ft || s.aoeFt) + ' ft ' + (workOf(s.name).shape === 'wall' ? 'wall' : s.aoeShape || 'radius') : '', s.applyCondition ? 'causes ' + s.applyCondition : '', s.upcastDice ? '+' + s.upcastDice + ' for each higher slot' : '', s.concentration ? 'concentration' : ''].filter(Boolean).join(', ');
 }

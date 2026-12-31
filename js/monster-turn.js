@@ -63,7 +63,7 @@ function spellAction(cast, name, ab) {
   if (workOf(s.name).pool) { a.pool = true; delete a.applyCondition; a.dice = workOf(s.name).dice || dice; a.damageType = ''; }
   if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile') a.auto = true; }
   else if (s.kind === 'heal') { a.kind = 'heal'; if (ab && !/[+-]/.test(dice)) a.dice = dice + '+' + Math.max(0, Math.floor((ab - 10) / 2)); }
-  else if (s.kind === 'save') {
+  else if (s.kind === 'save') { var mx = workOf(s.name).mix; if (mx) a.riderDamage = [{ dice: mx.dice, type: mx.type }];
     a.kind = 'attack'; a.forcesSave = true; a.saveAbility = s.saveAbility || 'dex'; a.saveDC = cast.dc; a.saveHalf = !!dice && s.halfOnSave !== false && a.level > 0;
     if (s.aoeFt) { a.area = { shape: workOf(s.name).shape || s.aoeShape || 'sphere', ft: s.aoeFt }; if (!s.aoeShape || a.area.shape === 'wall') { if (s.range > 5) a.area.range = s.range; else a.area.self = true; } }
   }
@@ -287,11 +287,12 @@ function dmFireArea() {
 }
 // Heroes roll on their phones, everyone else in the DM's roll box
 function askSaves(who, a, amount, c, from) {
+  var also = a.dice ? (a.riderDamage || []).map(function(r) { return { amount: rollDiceExpr(r.dice).total, type: r.type }; }) : []; // one roll for everybody
   var meta = function() {
     var m = { from: from || null, source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, by: c.id, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
     if (a.spell && workOf(a.name).push) m.push = { by: c.id, ft: workOf(a.name).push };
     if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
-    if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: (a.riderDamage || []).map(function(r) { return { amount: rollDiceExpr(r.dice).total, type: r.type }; }) };
+    if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: also };
     return m;
   };
   var heroes = who.filter(function(t) { return t.type === 'ally' && party.some(function(p) { return p.name === t.name; }); }), rest = who.filter(function(t) { return heroes.indexOf(t) < 0; });

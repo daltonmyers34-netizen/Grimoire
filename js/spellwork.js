@@ -10,13 +10,15 @@
 // castReady puts these on the spell, so phones only show them.
 // ============================================================
 var SPELL_WORK = {
+  // `mix`: a second kind of damage in the same blast. `was`: how the dice were written down before there was a mix
+  'ice storm': { mix: { dice: '4d6', type: 'cold' } }, 'flame strike': { mix: { dice: '4d6', type: 'radiant', was: '8d6' } }, 'meteor swarm': { mix: { dice: '20d6', type: 'bludgeoning', was: '40d6' } }, 'destructive wave': { mix: { dice: '5d6', type: 'radiant', was: '10d6' }, spare: 'friends', me: true },
   'bless': { many: 3, more: 1 }, 'bane': { many: 3, more: 1 }, 'aid': { many: 3 }, 'heroism': { more: 1 }, 'longstrider': { more: 1 }, 'fly': { more: 1 },
   'invisibility': { more: 1 }, 'greater invisibility': { does: 'Invisible' }, 'hold person': { more: 1 }, 'hold monster': { more: 1 }, 'charm person': { more: 1 }, 'command': { more: 1 }, 'banishment': { more: 1 },
   'mass healing word': { many: 6 }, 'mass cure wounds': { many: 6 }, 'prayer of healing': { many: 6 },
   'sleep': { pool: 'Asleep' }, 'color spray': { pool: 'Blinded', rounds: 1, dice: '6d10', up: '2d10' },
   'spiritual weapon': { again: 'bonus' }, 'flaming sphere': { again: 'bonus' }, 'heat metal': { again: 'bonus' }, 'arcane sword': { again: 'bonus' },
   'moonbeam': { again: 'action' }, 'call lightning': { again: 'action' }, 'vampiric touch': { again: 'action' }, 'sunbeam': { again: 'action' }, 'witch bolt': { again: 'action', sureAgain: true },
-  'spirit guardians': { again: 'free', me: true, spare: 'friends' }, 'thunderwave': { spare: 'self', shape: 'cube', push: 10 }, 'gust of wind': { spare: 'self', push: 15 }, 'word of radiance': { me: true, spare: 'friends' }, 'destructive wave': { me: true, spare: 'friends' },
+  'spirit guardians': { again: 'free', me: true, spare: 'friends' }, 'thunderwave': { spare: 'self', shape: 'cube', push: 10 }, 'gust of wind': { spare: 'self', push: 15 }, 'word of radiance': { me: true, spare: 'friends' },
   'hex': { again: 'bonus', mark: true }, 'hunter\'s mark': { again: 'bonus', mark: true }
 };
 var A_LONG_TIME = 4800; // rounds. Anything over 60 is shown without a count
@@ -187,7 +189,7 @@ function dmCastFor(id, i) {
 }
 function drawCastFor() {
   var F = _castFor; if (F.s.choose && !F.s.choice) F.s = wayOf(F.s, F.s.choose[0].id); F.friendly = !F.s.foe && (F.s.kind === 'heal' || F.s.kind === 'buff'); var s = F.s, c = combatants.find(function(x) { return x.id === F.id; }), tok = mapState.tokens || {}, from = tok[c.id], keep = {};
-  ['cf-roll', 'cf-dice'].forEach(function(k) { var el = document.getElementById(k); keep[k] = el ? el.value : ''; });
+  ['cf-roll', 'cf-dice', 'cf-mix'].forEach(function(k) { var el = document.getElementById(k); keep[k] = el ? el.value : ''; });
   var most = s.aoeFt ? 0 : spellReach(s, F.slot - (s.level || 0)), list = s.free || s.friends || s.go ? [] : combatants.filter(function(t) { return t.hp > 0 || t.type === 'ally'; }).sort(function(x, y) { return (!!F.on[y.id] - !!F.on[x.id]) || ((x.type === 'ally') - (y.type === 'ally')) * (F.friendly ? -1 : 1); });
   var up = Math.max(0, F.slot - (s.level || 0)), dice = s.dice ? s.dice + (up && s.upcastDice ? ' plus ' + up + ' × ' + s.upcastDice : '') : '', num = function(k, label) { return '<div class="fold-row mt-3" style="align-items:center;"><label for="' + k + '" class="grow">' + label + '</label><input id="' + k + '" type="number" min="1" style="flex:0 0 92px;font-size:22px;text-align:center;" placeholder="Roll" value="' + esc(keep[k]) + '"></div>'; };
   popup('dm-act-modal', 460, 2600, '<h3>' + esc(s.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(c.name) + ' casts it. ' + esc(SPELL_SAYS[s.name] || '') + '</p>' +
@@ -198,7 +200,7 @@ function drawCastFor() {
     (list.length ? '<div class="act-head">' + (most > 1 ? 'Up to ' + most : most ? 'On whom' : 'Who it catches') + '</div><div class="aim-list">' + list.map(function(t) {
       return '<label class="aim-row' + (F.on[t.id] ? ' on' : '') + '"><input type="' + (most === 1 ? 'radio' : 'checkbox') + '" name="cf-who"' + (F.on[t.id] ? ' checked' : '') + ' onchange="castForTick(' + t.id + ',this.checked,' + most + ')"><b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><span>' + [t.hp + ' of ' + t.maxHp + ' HP', from && tok[t.id] ? gapFt(from, tok[t.id]) + ' ft' : ''].filter(Boolean).join(', ') + '</span></label>';
     }).join('') + '</div>' : '') +
-    (s.kind === 'attack' && !s.sure && !(F.kept && s.sureAgain) ? num('cf-roll', 'Their d20') : '') + (/d/.test(dice) ? num('cf-dice', 'Dice, <b>' + esc(dice) + '</b>') : '') +
+    (s.kind === 'attack' && !s.sure && !(F.kept && s.sureAgain) ? num('cf-roll', 'Their d20') : '') + (/d/.test(dice) ? num('cf-dice', 'Dice, <b>' + esc(dice) + '</b>' + (s.mix ? ' ' + low(s.damageType) : '')) + (s.mix ? num('cf-mix', 'And <b>' + s.mix.dice + '</b> ' + s.mix.type) : '') : '') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="castForGo()">Cast it</button><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
 }
 function castForAt(n) { var m = _castFor.aims[n], c = combatants.find(function(x) { return x.id === _castFor.id; }); _castFor.at = m.at; _castFor.on = {}; m.hit.forEach(function(t) { var x = combatants.find(function(y) { return y.id === t; }); if (!(_castFor.s.spare && (x === c || _castFor.s.spare === 'friends' && x.type === c.type))) _castFor.on[t] = 1; }); drawCastFor(); }
@@ -210,7 +212,7 @@ function castForGo(sure) {
   var F = _castFor, ids = combatants.filter(function(t) { return F.on[t.id]; }).map(function(t) { return t.id; }), val = function(k) { var el = document.getElementById(k); return el && el.value !== '' ? parseInt(el.value, 10) : null; }, pc = heroOf(combatants.find(function(x) { return x.id === F.id; }));
   if (!ids.length && !F.s.free && !F.s.friends && !F.s.go && !F.s.aoeFt) { showToast('Pick someone first', 'info'); return; }
   if (sure !== true) { var cc = byId(F.id); return askFair(cc, brokenRules(cc, { name: F.s.name, kind: 'spell', spell: true, level: F.s.itemId ? 0 : F.s.level || 0, again: !!(F.kept || F.s.itemId || heldSpell(cc, F.s.name)), cost: heldSpell(cc, F.s.name) ? 'reaction' : F.kept ? F.s.again : spellCost(F.s) }), function() { castForGo(true); }); }
-  var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name, itemId: F.s.itemId }, choice: F.s.choice, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice') };
+  var req = { dm: true, combatantId: F.id, pcId: pc.id, spell: { name: F.s.name, itemId: F.s.itemId }, choice: F.s.choice, slotLevel: F.slot, targetIds: ids, center: F.at || null, roll: val('cf-roll'), damageRoll: val('cf-dice'), mixRoll: val('cf-mix') };
   shut('dm-act-modal'); processCastSpell(req);
 }
 

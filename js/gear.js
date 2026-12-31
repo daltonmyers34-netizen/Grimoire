@@ -66,8 +66,8 @@ function askBurn(c) {
 }
 function burn(id) {
   var c = combatants.find(function(x) { return x.id === id; }), v = document.getElementById('burn-dmg').value, n = v === '' ? rollDiceExpr('1d4').total : Math.max(0, parseInt(v, 10) || 0); shut('burn-modal'); if (!c) return;
-  snapshotBeforeAction(c.name + ' burning'); var def = applyDamageWithDefenses(c, n, 'fire'); applyHpDamage(c, def.taken, {});
-  logCombat(c.name + ' burned' + saidFor(def.taken, 'fire'), 'damage'); if (def.taken) checkConcentration(c, def.taken);
+  snapshotBeforeAction(c.name + ' burning'); var def = applyDamageWithDefenses(c, n, 'fire'); var fell = applyHpDamage(c, def.taken, {}).notes;
+  logCombat(c.name + ' burned' + saidFor(def.taken, 'fire') + also(fell), 'damage'); if (def.taken) checkConcentration(c, def.taken);
   renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow();
 }
 function putOut(id) {

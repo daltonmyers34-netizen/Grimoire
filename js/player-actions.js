@@ -375,7 +375,7 @@ function applyHpDamage(target, taken, opts) {
   var overkill = taken - prevHp; // damage that spills past 0
   if (taken > 0 && overkill >= (target.maxHp || 1) && prevHp > 0) {
     target.hp = 0;
-    if (target.type === 'ally') { target.isDead = true; notes.push('that much damage kills outright'); }
+    if (target.type === 'ally') { target.isDead = true; notes.push('that much damage kills outright'); } else notes.push(target.name + ' goes down');
     return { realTaken: prevHp, absorbed: absorbed, notes: notes, instantDeath: true };
   }
   target.hp = Math.max(0, prevHp - taken);
@@ -1563,7 +1563,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   zoneWalk(c, from, walked.slice(0, walked.indexOf(goal) < 0 ? walked.length : walked.indexOf(goal) + 1));
   dragAlong(c, from); if (req.together && !combatActive) gatherRound(c);
   if (combatActive) carveFogAroundParty(c, walked);
-  var saw = sayNames(met.map(function(o) { return o.name; }).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
+  var saw = sayNames((met.length ? [sayWho(met)] : []).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
   if (saw) { rejectPlayer(c, cap(saw) + (found.length ? '. Tap it to take it apart.' : ''), 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
   if (met.length) renderCombatants();
   if (sprung) { rejectPlayer(c, 'Something clicks under your foot', 'Uh oh'); fireTrap(sprung, c); }
@@ -2563,6 +2563,7 @@ function castReady(pc, s) {
   if (w.calm) { o.kind = 'buff'; o.dice = ''; } // casting it hurts nobody yet
   if (STAYS[n] && STAYS[n].mine && combatActive && combatants.some(function(x) { return x.name === pc.name && mapState.tokens[x.id]; })) delete o.again; // on the map it follows them and asks by itself
   if (w.does && !o.applyCondition) o.applyCondition = w.does;
+  if (w.mix) { o.mix = { dice: w.mix.dice, type: w.mix.type }; if (o.dice === w.mix.was && known) o.dice = known.dice; }
   if (w.pool) { o.applyCondition = ''; o.damageType = ''; if (w.dice) { o.kind = 'save'; o.dice = w.dice; o.upcastDice = w.up; } }
   if (o.kind === 'buff' && !o.applyCondition && !SPELL_GIVES[n] && !SPELL_AIMS[known ? known.name : s.name]) o.free = true; // Light, Detect Magic: nobody to point it at
   if (SPELL_AIMS[known ? known.name : s.name] === 2) o.foe = true;
@@ -2711,6 +2712,7 @@ function processCastSpell(req) {
   // One roll of the dice for everyone it catches
   var typed = parseInt(req.damageRoll) > 0, oneRoll = typed ? parseInt(req.damageRoll) : rollDiceExpr(dice).total;
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
+  var mix = spell.mix ? { amount: parseInt(req.mixRoll, 10) > 0 ? parseInt(req.mixRoll, 10) : rollDiceExpr(spell.mix.dice).total, type: spell.mix.type } : null;
   var link = spell.concentration ? { caster: caster.name, spell: spell.name } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
   if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds, caster); targets = []; feed.at = null; }
   var diceMod = null, shared = {}; // Bless and the like, once for the whole spell
@@ -2793,7 +2795,7 @@ function processCastSpell(req) {
     heroSaves.forEach(function(sp) {
       if (safe > 0 && sp.t !== caster) { safe--; logCombat(caster.name + ' shaped ' + spell.name + ' around ' + sp.t.name, 'info'); return; }
       var ab = low(spell.saveAbility || 'dex'), meta = { from: blastAt, source: spell.name, condition: spell.applyCondition || '', magic: true, link: link, push: workOf(spell.name).push ? { by: caster.id, ft: workOf(spell.name).push } : null, prompt: (sp.t === caster ? 'You\'re caught in your own ' + spell.name : caster.name + ' cast ' + spell.name) + '. Roll a d20.' };
-      if (sp.baseDamage) meta.half = { amount: sp.baseDamage, type: low(spell.damageType || ''), onSave: spell.halfOnSave !== false ? 'half' : 'none', caster: caster.name, after: true };
+      if (sp.baseDamage) meta.half = { amount: sp.baseDamage, type: low(spell.damageType || ''), onSave: spell.halfOnSave !== false ? 'half' : 'none', caster: caster.name, after: true, more: mix ? [mix] : [] };
       if (spared > 0 && sp.t !== caster) { spared--; resolveSaveOutcome(sp.t, ab, dc, Math.max(1, dc - saveBonusFor(sp.t, ab, blastAt)), meta); } else promptSave(sp.t, ab, dc, meta);
     });
     if (heroSaves.length && window.cloudSave) window.cloudSave();
@@ -2806,6 +2808,7 @@ function processCastSpell(req) {
       return { id: String(sp.t.id), label: sp.t.name, sub: saveSub(sp.t, spell.saveAbility || 'dex', blastAt), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), save: { id: sp.t.id, dc: dc, bonus: sb }, adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0)) };
     });
     requestRolls(caster.name + '\'s ' + spell.name + ': ' + (ABILITY[low(ability)] || ability) + ' saves, DC ' + dc, rollEntries, function(results) {
+      var said = [];
       savePending.forEach(function(sp) {
         var t = sp.t, entry = sp.entry;
         var sb = saveBonusFor(t, spell.saveAbility || 'dex', blastAt);
@@ -2815,18 +2818,26 @@ function processCastSpell(req) {
         if (!saved && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(t, ability)) saved = true;
         entry.save = { ability: ability, dc: dc, roll: sRoll, bonus: sb, total: sTotal, saved: saved };
         var amt2 = saved && spell.halfOnSave !== false ? Math.floor(sp.baseDamage / 2) : (saved ? 0 : sp.baseDamage);
-        var def2 = applyDamageWithDefenses(t, amt2, spell.damageType, pc);
+        var def2 = applyDamageWithDefenses(t, amt2, spell.damageType, pc), first = def2.taken;
+        if (mix) { var more2 = applyDamageWithDefenses(t, saved ? spell.halfOnSave !== false ? Math.floor(mix.amount / 2) : 0 : mix.amount, mix.type, pc); learnDefense(t, mix.type, more2.notes); def2.taken += more2.taken; def2.notes = def2.notes.concat(more2.notes); if (more2.taken) entry.mixed = true; }
         var dd2 = applyHpDamage(t, def2.taken, {});
         entry.taken = def2.taken;
-        entry.defNotes = def2.notes.concat(dd2.notes);
+        entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
         learnDefense(t, spell.damageType, def2.notes);
         if (spell.applyCondition && !saved && t.hp > 0 && CONDITION_EFFECTS[spell.applyCondition] !== undefined &&
             sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, spell: spell.name, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;
         if (def2.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def2.taken);
         if (!saved && low(spell.name) === 'polymorph') askPolymorph(t, link);
         if (!saved && SPELL_FAILS[low(spell.name)]) entry.buffed = SPELL_FAILS[low(spell.name)](t, { caster: caster, pc: pc, choice: spell.choice, dc: dc, link: link });
-        logCombat(caster.name + '\'s ' + spell.name + (def2.taken ? ' hit ' + t.name + ' for ' + def2.taken + (spell.damageType ? ' ' + spell.damageType.toLowerCase() : '') + (saved ? ', after a good save' : '') : saved ? ' did nothing to ' + t.name + ', who saved' : ' worked on ' + t.name) + (entry.appliedCondition ? '. ' + t.name + ' is ' + low(entry.appliedCondition) : '') + also(def2.notes), saved ? 'info' : 'damage', (ABILITY[ability.toLowerCase()] || ability) + ' save ' + sTotal + ' against DC ' + dc);
+said.push({ t: t, hurt: def2.taken, saved: saved, tail: (def2.taken ? ' for ' + def2.taken + (entry.mixed ? first ? '@ (' + first + ' ' + low(spell.damageType) + ', ' + (def2.taken - first) + ' ' + mix.type + ')' : ' ' + mix.type + '@' : (spell.damageType ? ' ' + low(spell.damageType) : '') + '@') + (saved ? ', after a good save' : '') : saved ? ', who saved' : '') + '|' + (entry.appliedCondition ? low(entry.appliedCondition) : '') + '|' + also(def2.notes.concat(dd2.notes.filter(function(n) { return !/ goes down$/.test(n); }))), fell: dd2.notes.some(function(n) { return / goes down$/.test(n); }), roll: sTotal });
         feed.targets.push(entry);
+      });
+      // The same thing happening to several is one line. Whoever the players can't see gets their own
+      var lines = {}; said.forEach(function(x) { var k = (isSecret(x.t, mapState) ? x.t.id : '') + '/' + x.tail; (lines[k] = lines[k] || []).push(x); });
+      Object.keys(lines).forEach(function(k) {
+        var l = lines[k], x = l[0], tail = x.tail.split('|'), all = l.map(function(y) { return y.t; }), down = l.filter(function(y) { return y.fell && y.hurt; }).map(function(y) { return y.t; }), who = all.length > 2 ? sayWho(all) : sayNames(all.map(function(t) { return t.name; }));
+        logCombat(caster.name + '\'s ' + spell.name + (x.hurt ? ' hit ' : x.saved ? ' did nothing to ' : ' worked on ') + who + tail[0].replace('@', l.length > 1 ? ' each' : '') + (tail[1] ? '. ' + (l.length > 1 ? 'They are ' : x.t.name + ' is ') + tail[1] : '') + tail[2] + (down.length ? '. ' + sayWho(down) + ' went down' : ''), x.saved ? 'info' : 'damage',
+          (ABILITY[low(ability)] || ability) + ' save ' + l.map(function(y) { return y.roll; }).join(', ') + ' against DC ' + dc);
       });
       // Whoever failed is thrown back, the farthest first so they don't bump into each other
       var push = workOf(spell.name).push, here = (mapState.tokens || {})[caster.id], off = function(sp) { var p = mapState.tokens[sp.t.id]; return here && p ? dmDistFt(here, p) : 0; };
@@ -2901,7 +2912,7 @@ function carveFogAroundParty(who, way) {
   });
   var n = mapState.fog.length; mapState.fog = mapState.fog.filter(function(k) { return !seen[k]; }); if (mapState.fog.length === n) return null;
   var met = before.filter(function(c) { return !fogHides(mapState, c.id); });
-  if (met.length) showToast((who ? who.name + ' sees ' : 'The party sees ') + sayNames(met.map(function(c) { return c.name; })), 'warn');
+  if (met.length) showToast((who ? who.name + ' sees ' : 'The party sees ') + sayWho(met), 'warn');
   var big = met.find(isBoss); if (big) makeEntrance(big.id);
   return { met: met };
 }
@@ -3323,7 +3334,7 @@ function processPlayerSmite(req) {
   var diceCount = (Math.min(5, 1 + lvl) + (pending.holy ? 1 : 0)) * (pending.crit ? 2 : 1); // 2d8, one more for each level and against undead and fiends
   var dmg = { total: parseInt(req.damage, 10) >= 0 ? Math.min(diceCount * 8, parseInt(req.damage, 10)) : rollDiceExpr(diceCount + 'd8').total };
   var def = applyDamageWithDefenses(target, dmg.total, 'radiant');
-  applyHpDamage(target, def.taken, { crit: pending.crit, riderDamage: true });
+  var fell = applyHpDamage(target, def.taken, { crit: pending.crit, riderDamage: true }).notes; onKill(attacker, target); def.notes = def.notes.concat(fell);
   logCombat(attacker.name + ' smote ' + target.name + ' for ' + def.taken + ' more radiant' + also(def.notes), 'damage', 'Level ' + lvl + ' slot');
   showToast(attacker.name + ' smote ' + target.name + ' for ' + def.taken + ' more', 'success');
   window.lastActionResult = { id: Date.now(), kind: 'spell', caster: attacker.name, spellName: 'Divine Smite', slotLevel: lvl,

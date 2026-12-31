@@ -222,7 +222,7 @@ function cheatsDeath(t, notes) { var b = fx(t, 'ward'); if (!b) return false; en
 // Warding Bond: the cleric takes the same
 function shareWound(t, n) {
   var b = n > 0 && fx(t, 'bond'), c = b && byId(b.effects.bond); if (!c || c === t || c.hp <= 0) return;
-  endLoop(function() { applyHpDamage(c, n, {}); logCombat(c.name + ' took the same through the bond', 'damage', n + ' damage'); checkConcentration(c, n); if (c.hp <= 0) endEffect(t, b); });
+  endLoop(function() { var fell = applyHpDamage(c, n, {}).notes; logCombat(c.name + ' took the same through the bond' + also(fell), 'damage', n + ' damage'); checkConcentration(c, n); if (c.hp <= 0) endEffect(t, b); });
 }
 var _bonding = false; function endLoop(f) { if (_bonding) return; _bonding = true; try { f(); } finally { _bonding = false; } }
 // Sanctuary: whoever wants to attack them has to get past a Wisdom save first. Once a turn
@@ -238,7 +238,7 @@ function sanctuaryAsks(a, t, go, no) {
 function endSanctuary(c) { var b = fx(c, 'sanct'); if (b) { endEffect(c, b); logCombat(c.name + ' is no longer under a Sanctuary', 'info'); } }
 function flamesBite(c, t, a, result) { // Fire Shield
   var b = fx(t, 'thorns'), A = mapState.tokens[c.id], B = mapState.tokens[t.id]; if (!b || c.hp <= 0 || !isMeleeAttack(c, t, a) || A && B && gapFt(A, B) > 5) return;
-  var n = applyDamageWithDefenses(c, rollDiceExpr(b.effects.thorns.dice).total, b.effects.thorns.type).taken; if (!n) return; applyHpDamage(c, n, {}); checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + b.effects.thorns.type + ' from the Fire Shield');
+  var n = applyDamageWithDefenses(c, rollDiceExpr(b.effects.thorns.dice).total, b.effects.thorns.type).taken; if (!n) return; var fell = applyHpDamage(c, n, {}).notes; checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + b.effects.thorns.type + ' from the Fire Shield'); result.notes = result.notes.concat(fell);
 }
 // A summon or pet acts on its owner's turn, unless they're down
 function runBy(c) { return c && c.owner && combatants.find(function(x) { return x !== c && x.type === 'ally' && x.name === c.owner && x.hp > 0; }) || null; }

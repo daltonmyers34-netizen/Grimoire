@@ -87,6 +87,11 @@ function manyOf(n) {
   if (/(duergar|drow|kuo-toa|sheep|deer|fish|undead)$/i.test(n)) return n;
   return /man$/.test(n) ? n.replace(/man$/, 'men') : /[^o]f$/.test(n) ? n.replace(/f$/, 'ves') : /[^aeiou]y$/.test(n) ? n.replace(/y$/, 'ies') : /(s|x|ch|sh)$/.test(n) ? n + 'es' : n + 's';
 }
+// Creatures in one breath: "four mummies and Lord Vask"
+function sayWho(list) {
+  var n = {}; list.forEach(function(c) { var k = c.type === 'ally' ? c.name : c.name.replace(/ \d+$/, ''); (n[k] = n[k] || []).push(c); });
+  return sayNames(Object.keys(n).map(function(k) { var l = n[k].length; return l > 1 ? (COUNT[l] || l) + ' ' + low(manyOf(k)) : n[k][0].name; }));
+}
 function theFoe(n) { return n === low(n) ? 'the ' + n : n; }
 function theItem(n) { return /^(the|an?) /i.test(n) ? n : 'the ' + n; }
 function sayFoes(f) {

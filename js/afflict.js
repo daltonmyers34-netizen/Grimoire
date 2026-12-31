@@ -98,7 +98,7 @@ function burnsToTouch(c, t, a, result) {
   if (!tr || !isMeleeAttack(c, t, a) || A && B && gapFt(A, B) > 5 || c.hp <= 0) return;
   var m = tr.text.match(/touches[\s\S]*?takes \d+ \((\d+d\d+)\) (\w+) damage/); if (!m) return;
   var n = applyDamageWithDefenses(c, rollDiceExpr(m[1]).total, m[2]).taken; if (!n) return;
-  applyHpDamage(c, n, {}); checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + m[2] + ' from touching it');
+  var fell = applyHpDamage(c, n, {}).notes; checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + m[2] + ' from touching it'); result.notes = result.notes.concat(fell);
 }
 // Golems that drink lightning, or fire
 function drinksIn(c, amount, type) {
