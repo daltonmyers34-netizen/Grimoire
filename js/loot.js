@@ -200,15 +200,30 @@ function savePartyInventory() {
 }
 
 
+// Put something in the shared bag. Two of exactly the same thing share a line
+function stashIt(item) {
+  const it = Object.assign({}, item, { equipped: false, qty: Math.max(1, parseInt(item.qty) || 1) }), like = i => stableJson(Object.assign({}, i, { id: 0, qty: 0, equipped: false, price: 0, per: 0 }));
+  let e = partyInventory.find(x => x.item && like(x.item) === like(it));
+  if (e) e.item.qty += it.qty; else partyInventory.push(e = { id: uniqueId(), desc: it.desc || '', value: it.value || '', date: '', item: it });
+  e.name = it.name + (e.item.qty > 1 ? ' (' + e.item.qty + ')' : '');
+}
+// Take it out again: one of a pile, unless they want all of it. Arrows always come as a bundle
+function unstash(e, all) {
+  const it = e.item && Object.assign({}, e.item), some = it && !all && it.qty > 1 && it.slot !== 'ammo';
+  if (!it) { partyInventory = partyInventory.filter(i => i !== e); return resolveItemFromName(String(e.name).replace(/ \((common|uncommon|rare|very rare|legendary)\)$/, '')); }
+  if (some) { e.item.qty--; it.qty = 1; e.name = it.name + (e.item.qty > 1 ? ' (' + e.item.qty + ')' : ''); } else partyInventory = partyInventory.filter(i => i !== e);
+  return it;
+}
 // Hand something from the shared bag to one hero, or cross it off
 function moveSharedItem(id, to) {
   const it = partyInventory.find(i => i.id === id), pc = party.find(p => p.id === parseInt(to));
   if (!it || (!pc && !isSure('Take "' + it.name + '" out of the bag for good?', 'Take it out', function() { moveSharedItem(id, to); }))) return renderPartyInventory();
   const gold = String(it.name).match(/^([\d,]+)\s*(gp|gold)$/i);
-  if (pc && gold) pc.gold = (pc.gold || 0) + parseInt(gold[1].replace(/,/g, ''));
+  if (pc && it.item) { it.said = bagIt(pc, unstash(it)).name; recomputePcCombat(pc); }
+  else if (pc && gold) pc.gold = (pc.gold || 0) + parseInt(gold[1].replace(/,/g, ''));
   else if (pc) (pc.inventory = pc.inventory || []).push(readyItem(String(it.name).replace(/ \((common|uncommon|rare|very rare|legendary)\)$/, ''), it.desc));
-  partyInventory = partyInventory.filter(i => i.id !== id);
-  if (pc) { savePartyStorage(); renderParty(); showToast(pc.name + ' has the ' + it.name, 'success'); }
+  const said = it.said || it.name; delete it.said; if (!it.item || !pc) partyInventory = partyInventory.filter(i => i.id !== id);
+  if (pc) { savePartyStorage(); renderParty(); showToast(pc.name + ' has the ' + said, 'success'); }
   savePartyInventory(); renderPartyInventory();
 }
 

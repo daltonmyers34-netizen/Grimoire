@@ -514,9 +514,11 @@ const onGround = d => (d.battlefieldLoot || []).map(l => ({ l, what: (l.items ||
 function groundHTML(d) {
   const all = onGround(d), gold = all.reduce((n, x) => n + (x.l.gp && !x.l.gpGiven ? x.l.gp : 0), 0);
   return !all.length ? '' : '<div class="sec"><h3>On the ground</h3>' + all.map(x => '<div class="row"><span class="grow"><b>' + esc(x.l.from) + '</b><small>' + esc(cap(x.what.join(', '))) + '</small></span>' + btn('Look', '_pvGround(\'' + esc(x.l.id) + '\')') + '</div>').join('') +
-    (gold && (d.party || []).length > 1 ? '<div style="margin-top:10px;">' + btn('Share out the ' + gold + ' gold', '_pvShareGold()', 'wide') + '</div>' : '') + '</div>';
+    (gold && (d.party || []).length > 1 ? '<div style="margin-top:10px;">' + btn('Share out the ' + gold + ' gold', '_pvShareGold()', 'wide') + '</div>' : '') +
+    (all.reduce((n, x) => n + x.what.length, 0) > 1 ? '<div style="margin-top:10px;">' + btn('Gather it all', '_pvGather()', 'wide') + '<p class="dim" style="margin-top:6px;">Splits the gold and puts the rest in the shared bag.</p></div>' : '') + '</div>';
 }
 window._pvGround = id => { const l = (latestData.battlefieldLoot || []).find(x => String(x.id) === id); if (l) showCorpseLoot({ name: l.from }, l); };
+window._pvGather = () => { const pc = myPC(latestData); if (pc) { ask('pickupLoot', { pcId: pc.id, lootId: 0, idx: 'gather' }); note('Gathering it all up'); } };
 window._pvShareGold = () => { const pc = myPC(latestData); if (pc) { ask('pickupLoot', { pcId: pc.id, lootId: 0, idx: 'share' }); note('Sharing out the gold'); } };
 
 // ── What the party has worked out about a creature ───────────
@@ -1493,7 +1495,7 @@ function heroesHTML(d) {
     return '<div class="hero">' + face(p, 42) + '<div class="grow"><div class="line"><span class="name grow">' + esc(p.name) + '</span><span>' + (hp <= 0 && max ? (c && c.isDead ? 'Dead' : 'Down') : hp + ' of ' + max) + '</span></div><div class="line"><small class="dim" style="font-size:15px;">' + esc(p.cls) + ' ' + (p.level || 1) + '</small>' + bar(hp, max) + '</div>' + tags(c, true) + '</div></div>'; }).join('') + '</div>';
 }
 let stashQuery = '';
-const stashRows = d => (d.partyInventory || []).filter(e => low(e.name + ' ' + (e.desc || '')).includes(low(stashQuery))).map(e => '<div class="row"><span class="grow"><b>' + esc(e.name) + '</b>' + (e.desc ? '<small>' + esc(e.desc) + '</small>' : '') + '</span>' + btn('Take', '_pvStashTake(\'' + esc(e.id) + '\')') + '</div>').join('') || '<p class="empty">Nothing by that name.</p>';
+const stashRows = d => (d.partyInventory || []).filter(e => low(e.name + ' ' + (e.desc || '')).includes(low(stashQuery))).map(e => '<div class="row"><span class="grow"><b>' + esc(e.name) + '</b>' + (e.desc ? '<small>' + esc(e.desc) + '</small>' : '') + '</span>' + (e.item && e.item.qty > 1 && e.item.slot !== 'ammo' ? btn('Take one', '_pvStashTake(\'' + esc(e.id) + '\')') + btn('All', '_pvStashTake(\'' + esc(e.id) + '\',1)') : btn('Take', '_pvStashTake(\'' + esc(e.id) + '\')')) + '</div>').join('') || '<p class="empty">Nothing by that name.</p>';
 function renderParty(d, pc) {
   const open = (d.quests || []).filter(q => q.status === 'active'), done = (d.quests || []).filter(q => q.status === 'resolved'), stash = d.partyInventory || [];
   let h = heroesHTML(d);
@@ -1502,7 +1504,7 @@ function renderParty(d, pc) {
   if (hands.length) h += '<div class="sec"><h3>Handouts</h3><div class="rows">' + hands.map(x => '<button type="button" class="row" onclick="_pvHand(' + x.id + ')"><span class="grow"><b>' + esc(x.title) + '</b></span></button>').join('') + '</div></div>';
   if (d.recap) h += '<div class="sec"><h3>Last time</h3><p class="msg tale">' + esc(d.recap.text) + '</p></div>';
   if (d.worldMap) h += '<div class="sec"><h3>' + esc(d.worldMap.name || 'The world') + '<span>Tap to look closer</span></h3><div class="world small" onclick="_pvWorld()"><img alt="Map of the world" src="' + esc(worldPicture(d.worldMap)) + '">' + worldPins(d.worldMap) + '</div></div>';
-  h += '<div class="sec"><h3>Shared stash</h3>' + (stash.length > 7 ? '<input id="pv-stash-search" type="search" value="' + esc(stashQuery) + '" oninput="_pvStashSearch(this.value)" placeholder="Search" aria-label="Search the stash" style="margin-bottom:6px;">' : '') +
+  h += '<div class="sec"><h3>Shared bag</h3>' + (stash.length > 7 ? '<input id="pv-stash-search" type="search" value="' + esc(stashQuery) + '" oninput="_pvStashSearch(this.value)" placeholder="Search" aria-label="Search the stash" style="margin-bottom:6px;">' : '') +
     (stash.length ? '<div class="rows" id="pv-stash-list">' + stashRows(d) + '</div>' : '<p class="empty">Empty. Open something in your bag to put it here for anyone to take.</p>') + '</div>';
   h += '<div class="sec"><h3>Group notes<span id="pv-notes-state">Everyone can write here</span></h3><textarea id="pv-party-notes" rows="4" aria-label="Group notes" placeholder="Plans, clues, who owes who gold">' + esc(d.partyNotes) + '</textarea></div>';
   h += '<div class="sec"><h3>Your journal<span id="pv-journal-state">You and your DM</span></h3><textarea id="pv-journal" rows="7" aria-label="Your journal">' + esc(pc.journal) + '</textarea></div>';
@@ -1535,7 +1537,7 @@ window._pvWorld = () => {
   };
 };
 window._pvStashSearch = v => { stashQuery = v || ''; el('pv-stash-list').innerHTML = stashRows(latestData); };
-window._pvStashTake = stashId => { const pc = myPC(latestData); if (pc) { ask('stashTake', { pcId: pc.id, stashId }); note('It\'s in your bag'); } };
+window._pvStashTake = (stashId, all) => { const pc = myPC(latestData); if (pc) { ask('stashTake', Object.assign({ pcId: pc.id, stashId }, all ? { all: true } : {})); note('It\'s in your bag'); } };
 // Notes and journal save themselves, a moment after you stop writing
 const saveTimers = {};
 async function saveWriting(id) {
@@ -1565,7 +1567,7 @@ const itemById = id => ((myPC(latestData) || {}).inventory || []).find(i => i.id
 window._pvItem = id => {
   const it = itemById(id); if (!it) return;
   showOverlay(head(esc(it.name), [esc(cap(it.line)), esc(it.desc)].filter(Boolean).join('. ') || 'Nothing special about it.') +
-    (it.equipped ? '' : pick('onclick="_pvToStash(' + id + ')"', 'Put it in the shared stash', 'Anyone in the party can take it')) + pick('onclick="_pvDrop(' + id + ')"', '<span class="foe">Throw it away</span>', '') + btn('Close', CLOSE, 'wide'));
+    (it.equipped ? '' : pick('onclick="_pvToStash(' + id + ')"', 'Put it in the shared bag', 'Anyone in the party can take it')) + pick('onclick="_pvDrop(' + id + ')"', '<span class="foe">Throw it away</span>', '') + btn('Close', CLOSE, 'wide'));
 };
 window._pvToStash = id => { closeOverlay(); ask('stashContribute', { pcId: myPC(latestData).id, itemId: id }); note('In the shared stash'); };
 window._pvDrop = id => { const it = itemById(id); if (!it) return; showOverlay(head('Throw away ' + esc(it.name) + '?', 'It\'s gone for good.') + btns(btn('Keep it', CLOSE), btn('Throw it away', 'closeOv();_pvDropNow(' + id + ')', 'no'))); };

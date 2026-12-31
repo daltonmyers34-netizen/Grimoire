@@ -209,6 +209,7 @@ function renderCvLoot() {
   }
   var open = battlefieldLoot.slice().reverse(), waiting = open.filter(function(e) { return (e.gp && !e.gpGiven) || e.items.some(function(it, i) { return !(e.given || {})[i]; }); });
   html += '<h3>On the ground</h3>' + (open.length ? '' : '<div class="note">When an enemy dies, whatever it carried lands here and in everyone\'s Bag on their phones.</div>') +
+    (lootLeft() > 1 ? '<button class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="gatherLoot()">Gather it all</button><div class="note" style="margin-top:4px;">Splits the gold and puts the rest in the shared bag.</div>' : '') +
     '<label class="st-check" style="margin-top:10px;"><input type="checkbox"' + (autoLoot ? ' checked' : '') + ' onchange="setAutoLoot(this.checked)">Fallen enemies drop something by themselves</label>';
   waiting.concat(open.filter(function(e) { return waiting.indexOf(e) < 0; }).slice(0, 4)).forEach(function(e) {
     html += '<div class="loot-card"><b class="foe">' + esc(e.from) + '</b>';
@@ -252,14 +253,28 @@ function cvGiveItem(lootId, idx) {
   if (window.cloudSave) window.cloudSave();
 }
 
+function shareGold() {
+  var pot = battlefieldLoot.filter(function(x) { return x.gp && !x.gpGiven; }), sum = pot.reduce(function(n, x) { return n + x.gp; }, 0), each = Math.floor(sum / (party.length || 1));
+  if (!sum || !party.length) return 0;
+  party.forEach(function(p, i) { p.gold = (p.gold || 0) + each + (i < sum % party.length ? 1 : 0); });
+  pot.forEach(function(x) { x.gpGiven = 'everyone'; }); return sum;
+}
+function lootLeft() { return battlefieldLoot.reduce(function(n, e) { return n + (e.gp && !e.gpGiven ? 1 : 0) + e.items.filter(function(it, i) { return !(e.given || {})[i]; }).length; }, 0); }
+// Everything on the ground at once: the gold split, the rest in the shared bag
+function gatherLoot(who) {
+  if (!lootLeft() || !party.length) return; snapshotBeforeAction('gathering the loot'); var got = [], sum = shareGold();
+  battlefieldLoot.forEach(function(e) { e.items.forEach(function(n, i) { if ((e.given || {})[i]) return; stashIt(resolveItemFromName(n)); (e.given = e.given || {})[i] = 'Shared bag'; got.push(n); }); });
+  logCombat((who || 'The party') + ' gathered up everything on the ground', 'info', got.concat(sum ? [sum + ' gold, split'] : []).join(', '));
+  showToast((who ? who + ' gathered it all up. ' : '') + (sum ? 'The gold is split' + (got.length ? ', the rest is in the shared bag' : '') : 'It\'s in the shared bag'), 'success');
+  savePartyStorage(); savePartyInventory(); renderParty(); renderPartyInventory(); renderCvLoot(); cvUpdateHeader(); if (window.cloudSaveNow) window.cloudSaveNow();
+}
+
 // A player tapped a corpse on the map and grabbed an item (or its gold).
 function processPickupLoot(req) {
+  if (req.idx === 'gather') { var by = party.find(function(p) { return p.id === req.pcId; }); if (by) gatherLoot(by.name); return; }
   // "Share out the gold": everything on the ground, split evenly, odd coins to the first in line
   if (req.idx === 'share') {
-    var pot = battlefieldLoot.filter(function(x) { return x.gp && !x.gpGiven; }), sum = pot.reduce(function(n, x) { return n + x.gp; }, 0), each = Math.floor(sum / (party.length || 1));
-    if (!sum || !party.length) return;
-    party.forEach(function(p, i) { p.gold = (p.gold || 0) + each + (i < sum % party.length ? 1 : 0); });
-    pot.forEach(function(x) { x.gpGiven = 'everyone'; });
+    var sum = shareGold(); if (!sum) return;
     logCombat('The party shared out ' + sum + ' gold', 'info'); showToast('The party shared out ' + sum + ' gold', 'success');
     savePartyStorage(); renderParty(); renderCvLoot(); cvUpdateHeader(); if (window.cloudSaveNow) cloudSaveNow(); return;
   }

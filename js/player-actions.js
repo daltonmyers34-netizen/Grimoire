@@ -928,7 +928,7 @@ function snapshotBeforeAction(label, withMap) {
     undoStack.push({ label: label || 'the last action', data: JSON.stringify({
       combatants: combatants, tokens: mapState.tokens || {}, props: (mapState.props || []),
       party: party, round: round, currentTurn: currentTurn, combatActive: combatActive,
-      loot: battlefieldLoot, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null, scenes: withMap && typeof sceneMarks === 'function' ? sceneMarks() : null
+      loot: battlefieldLoot, stash: partyInventory, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null, scenes: withMap && typeof sceneMarks === 'function' ? sceneMarks() : null
     }) });
     if (undoStack.length > 15) undoStack.shift();
     renderUndo();
@@ -962,7 +962,7 @@ function undoLastAction() {
   if (s.scenes) sceneUnmark(s.scenes); if (step.flag) sceneFlagBack(step.flag);
   // Journals may have been written since: keep the newer text
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
-  party = s.party; battlefieldLoot = s.loot; pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;
+  party = s.party; battlefieldLoot = s.loot; if (s.stash) { partyInventory = s.stash; renderPartyInventory(); } pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;
   if (typeof stage !== 'undefined' && s.stage) { stage = s.stage; if (typeof renderDirector === 'function') renderDirector(); }
   ['lastActionResult', 'pendingSave', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite'].forEach(function(k) { window[k] = null; });
   window.saveQueue = []; if (typeof _stageFoes !== 'undefined') _stageFoes = {};
@@ -2476,15 +2476,12 @@ function processStashTake(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; });
   var entry = partyInventory.find(function(e) { return String(e.id) === String(req.stashId); });
   if (!pc || !entry) return;
-  var item = entry.item ? Object.assign({}, entry.item, { id: uniqueId(), equipped: false }) : (typeof resolveItemFromName === 'function') ? resolveItemFromName(entry.name)
-    : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: entry.name, qty: 1, slot: 'gear', equipped: false };
-  bagIt(pc, item);
-  partyInventory = partyInventory.filter(function(e) { return String(e.id) !== String(req.stashId); });
+  var coin = !entry.item && String(entry.name).match(/^([\d,]+)\s*(gp|gold)$/i), item = unstash(entry, !!req.all); if (coin) pc.gold = (pc.gold || 0) + parseInt(coin[1].replace(/,/g, '')); else bagIt(pc, item);
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   if (typeof savePartyStorage === 'function') savePartyStorage();
   if (typeof renderPartyInventory === 'function') try { renderPartyInventory(); } catch (e) {}
   if (typeof renderParty === 'function') renderParty();
-  showToast(pc.name + ' took ' + entry.name + ' from the shared bag', 'info');
+  showToast(pc.name + ' took ' + item.name + (item.qty > 1 ? ' (' + item.qty + ')' : '') + ' from the shared bag', 'info');
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -2494,7 +2491,7 @@ function processStashContribute(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; });
   var item = pc && (pc.inventory || []).find(function(i) { return i.id === req.itemId; });
   if (!pc || !item) return;
-  partyInventory.push({ id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: item.name + ((item.qty || 1) > 1 ? ' (' + item.qty + ')' : ''), desc: item.desc || '', value: item.value || '', date: '', item: JSON.parse(JSON.stringify(item)) });
+  stashIt(JSON.parse(JSON.stringify(item)));
   pc.inventory = pc.inventory.filter(function(i) { return i.id !== req.itemId; });
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   if (typeof savePartyStorage === 'function') savePartyStorage();
