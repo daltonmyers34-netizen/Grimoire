@@ -519,13 +519,6 @@ function computeAttackContext(attacker, target, action) {
   return { cover: cover, net: net, autoCrit: autoCrit, isMelee: isMelee, notes: notes };
 }
 
-// Class saving-throw proficiencies (PHB) — every plus that should apply, applies
-var SAVE_PROFICIENCIES = {
-  Barbarian: ['str','con'], Bard: ['dex','cha'], Cleric: ['wis','cha'], Druid: ['int','wis'],
-  Fighter: ['str','con'], Monk: ['str','dex'], Paladin: ['wis','cha'], Ranger: ['str','dex'],
-  Rogue: ['dex','int'], Sorcerer: ['con','cha'], Warlock: ['wis','cha'], Wizard: ['int','wis']
-};
-
 // Ability mod for saves: PCs use their sheet + save proficiency; monsters estimate +1
 function saveBonusFor(combatant, ability) {
   if (ability === 'luck') return 0; // a bare d20 (Blink)

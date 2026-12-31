@@ -52,14 +52,19 @@ function grown(pc, cls) {
   var n = Object.assign({}, pc, { level: hLevel(pc) + 1 }); if (!cls || cls === pc.cls) return n;
   var a = pc.also && pc.also.cls === cls ? pc.also : { cls: cls, lv: 0, sub: '' }; n.also = Object.assign({}, a, { lv: a.lv + 1 }); return n;
 }
+// The saves each class is good at
+var SAVE_PROFICIENCIES = { Barbarian: ['str','con'], Bard: ['dex','cha'], Cleric: ['wis','cha'], Druid: ['int','wis'], Fighter: ['str','con'], Monk: ['str','dex'], Paladin: ['wis','cha'], Ranger: ['str','dex'], Rogue: ['dex','int'], Sorcerer: ['con','cha'], Warlock: ['wis','cha'], Wizard: ['int','wis'] };
 // What a second class asks for: 13 or more in these, for the new class and the old one
 var SECOND_NEEDS = { Barbarian: ['str'], Bard: ['cha'], Cleric: ['wis'], Druid: ['wis'], Fighter: ['str|dex'], Monk: ['dex', 'wis'], Paladin: ['str', 'cha'], Ranger: ['dex', 'wis'], Rogue: ['dex'], Sorcerer: ['cha'], Warlock: ['cha'], Wizard: ['int'] };
 function canLearn(pc, cls) { return [pc.cls, cls].every(function(c) { return (SECOND_NEEDS[c] || []).every(function(k) { return k.split('|').some(function(x) { return (parseInt(pc[x], 10) || 10) >= 13; }); }); }); }
 function secondClasses(pc) { return pc.also && pc.also.cls ? [pc.also.cls] : CLASSES[pc.cls] ? Object.keys(CLASSES).filter(function(c) { return c !== pc.cls && canLearn(pc, c); }) : []; }
 
-function raceUps(ch) { var r = HERO_RACES[ch.race], up = {}; if (!r || ch.counted) return up; Object.keys(r.up).forEach(function(k) { up[k] = r.up[k]; }); if (r.pick) (ch.picks || []).slice(0, r.pick).forEach(function(k) { if (HERO_AB[k] && !r.up[k]) up[k] = 1; }); return up; }
+// A human may take +1 in two scores, a skill and a feat instead of +1 in everything
+function featHuman(ch) { return ch.race === 'Human' && !!ch.feated; }
+function heroFeat(ch) { return featHuman(ch) && ch.feat && FEATS[ch.feat.name] ? ch.feat : null; }
+function raceUps(ch) { var r = HERO_RACES[ch.race], up = {}; if (!r || ch.counted) return up; if (featHuman(ch)) { (ch.picks || []).slice(0, 2).forEach(function(k) { if (HERO_AB[k]) up[k] = 1; }); var f = heroFeat(ch); if (f && HERO_AB[f.ab] && (FEATS[f.name].raise || []).indexOf(f.ab) >= 0) up[f.ab] = (up[f.ab] || 0) + 1; return up; } Object.keys(r.up).forEach(function(k) { up[k] = r.up[k]; }); if (r.pick) (ch.picks || []).slice(0, r.pick).forEach(function(k) { if (HERO_AB[k] && !r.up[k]) up[k] = 1; }); return up; }
 function heroScores(ch) { var up = raceUps(ch), s = {}; Object.keys(HERO_AB).forEach(function(k) { var v = parseInt((ch.roll || {})[k], 10); s[k] = Math.max(1, Math.min(30, (v > 0 ? v : 10) + (up[k] || 0))); }); return s; }
-function heroHP(ch) { var c = CLASSES[ch.cls], lv = hLevel(ch), die = c ? c.die : 8, con = hMod(heroScores(ch).con); return Math.max(lv, die + con + (lv - 1) * Math.max(1, die / 2 + 1 + con) + (ch.race === 'Hill dwarf' ? lv : 0) + (ch.cls === 'Sorcerer' && /draconic/i.test(ch.sub || '') ? lv : 0)); }
+function heroHP(ch) { var c = CLASSES[ch.cls], lv = hLevel(ch), die = c ? c.die : 8, con = hMod(heroScores(ch).con); return Math.max(lv, die + con + (lv - 1) * Math.max(1, die / 2 + 1 + con) + (ch.race === 'Hill dwarf' ? lv : 0) + (heroFeat(ch) ? (FEATS[ch.feat.name].hpEach || 0) * lv : 0) + (ch.cls === 'Sorcerer' && /draconic/i.test(ch.sub || '') ? lv : 0)); }
 function heroKit(ch) { var c = CLASSES[ch.cls], k = c && ch.kit !== 'none' && c.kits[ch.kit || 0]; return k ? k.slice(1) : []; }
 // AC with nothing worn. Barbarians and monks have their own way
 function bareAC(cls, s) { return 10 + hMod(s.dex) + (cls === 'Barbarian' ? Math.max(0, hMod(s.con)) : cls === 'Monk' ? Math.max(0, hMod(s.wis)) : 0); }
@@ -70,7 +75,7 @@ function heroAC(ch) {
 }
 // How many of everything this hero may choose
 function heroLimits(ch) {
-  var c = CLASSES[ch.cls], lv = hLevel(ch), s = heroScores(ch), i = lv - 1, r = HERO_RACES[ch.race] || {}, L = { skills: (c ? c.skills[0] : 2) + 2 + (r.pick ? 2 : 0), twice: ch.cls === 'Rogue' ? (lv >= 6 ? 4 : 2) : ch.cls === 'Bard' ? (lv >= 10 ? 4 : lv >= 3 ? 2 : 0) : 0, given: [], cantrips: 0, spells: 0, top: 0 };
+  var c = CLASSES[ch.cls], lv = hLevel(ch), s = heroScores(ch), i = lv - 1, r = HERO_RACES[ch.race] || {}, L = { skills: (c ? c.skills[0] : 2) + 2 + (r.pick ? 2 : featHuman(ch) ? 1 : 0), twice: ch.cls === 'Rogue' ? (lv >= 6 ? 4 : 2) : ch.cls === 'Bard' ? (lv >= 10 ? 4 : lv >= 3 ? 2 : 0) : 0, given: [], cantrips: 0, spells: 0, top: 0 };
   (r.traits || []).forEach(function(t) { if (t === 'Keen Senses') L.given.push('perception'); if (t === 'Menacing') L.given.push('intimidation'); });
   if (!CASTS_WITH[ch.cls]) return L;
   var half = ch.cls === 'Paladin' || ch.cls === 'Ranger', mod = hMod(s[CASTS_WITH[ch.cls]]); L.top = half ? (lv < 2 ? 0 : Math.ceil(lv / 4)) : Math.min(ch.cls === 'Warlock' ? 5 : 9, Math.ceil(lv / 2));
@@ -109,6 +114,10 @@ function buildHero(ch) {
   Object.keys(HERO_AB).forEach(function(k) { pc[k] = s[k]; });
   L.given.forEach(function(k) { pc.skills[k] = 1; }); var twice = 0;
   Object.keys(ch.skills || {}).filter(function(k) { return HERO_SKILLS[k]; }).slice(0, L.skills + L.given.length).forEach(function(k) { pc.skills[k] = ch.skills[k] === 2 && twice++ < L.twice ? 2 : 1; });
+  var ft = heroFeat(ch); if (ft) { // its score and HP are already in the numbers above
+    var plain = heroScores(Object.assign({}, ch, { feat: null })), g = makeFeat(Object.assign({}, pc, ch.counted ? {} : plain), ft); pc.gifts = [g];
+    (g.skills || []).forEach(function(k) { pc.skills[k] = pc.skills[k] || 1; }); if (g.double) pc.skills[g.double] = 2;
+  }
   pc.features = engineFeatures(cls, lv); if (STYLE_FROM[cls] && lv >= STYLE_FROM[cls][0] && STYLE_FROM[cls].indexOf(ch.style) > 0) pc.features.push(ch.style);
   if (/Tiefling/.test(ch.race)) pc.resist.push('fire'); if (/dwarf|stout/i.test(ch.race)) pc.resist.push('poison');
   // The kit, with armor on and the first weapon in hand
@@ -145,8 +154,8 @@ function openHeroMaker(o) {
   var KEY = o.only ? '' : 'hero_draft', ch = o.only && o.only.ch, step = 0, box = document.createElement('div'), before = document.activeElement; if (KEY) try { ch = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (!ch || typeof ch !== 'object') ch = {}; ch = Object.assign({ name: '', player: '', cls: '', race: '', level: o.level || 1, roll: {}, picks: [], skills: {}, kit: 0, style: '', sub: '', spells: [], hp: '' }, ch);
   box.className = 'mk'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Make a character'); document.body.appendChild(box);
-  var steps = function() { return o.only ? [o.only.page] : ['who', 'scores', 'skills', 'gear'].concat(CASTS_WITH[ch.cls] && (heroLimits(ch).cantrips || heroLimits(ch).spells) ? ['spells'] : [], ['done']); };
-  var TITLE = { who: 'Who are you?', scores: 'Ability scores', skills: 'What are you good at?', gear: 'What do you carry?', spells: 'Your spells', done: 'Ready' };
+  var steps = function() { return o.only ? [o.only.page] : ['who', 'scores', 'skills'].concat(featHuman(ch) ? ['feat'] : [], ['gear'], CASTS_WITH[ch.cls] && (heroLimits(ch).cantrips || heroLimits(ch).spells) ? ['spells'] : [], ['done']); };
+  var TITLE = { who: 'Who are you?', scores: 'Ability scores', skills: 'What are you good at?', feat: 'Your feat', gear: 'What do you carry?', spells: 'Your spells', done: 'Ready' };
   var keep = function() { if (KEY) try { localStorage.setItem(KEY, JSON.stringify(ch)); } catch (e) {} };
   var close = function() { box.remove(); removeEventListener('keydown', esc1); if (before && before.focus) before.focus(); }, esc1 = function(e) { if (e.key === 'Escape') close(); }; addEventListener('keydown', esc1);
   var chip = function(on, act, v, t, small) { return '<button type="button" class="mk-o" aria-pressed="' + !!on + '" data-' + act + '="' + hEsc(v) + '">' + (small ? '<b>' + hEsc(t) + '</b><small>' + hEsc(small) + '</small>' : hEsc(t)) + '</button>'; };
@@ -170,14 +179,19 @@ function openHeroMaker(o) {
       var up = raceUps(ch), s = heroScores(ch), r = HERO_RACES[ch.race], ord = c().order;
       return '<p>Roll four d6 and drop the lowest. Do it six times, then put each total where you want it. ' + ({ a: 'An ', e: 'An ', i: 'An ', o: 'An ', u: 'An ' }[ch.cls[0].toLowerCase()] || 'A ') + ch.cls.toLowerCase() + ' needs ' + HERO_AB[ord[0]] + ' most, then ' + HERO_AB[ord[1]] + '.</p><button type="button" class="mk-b" data-std="1">Or use 15, 14, 13, 12, 10 and 8</button>' +
         '<div class="mk-s">' + Object.keys(HERO_AB).map(function(k) { return '<label><span>' + HERO_AB[k] + '</span><input type="number" inputmode="numeric" min="3" max="20" data-roll="' + k + '" value="' + hEsc(ch.roll[k] || '') + '"><i data-up="' + k + '">' + (up[k] ? '+' + up[k] : '') + '</i><b data-sum="' + k + '">' + (ch.roll[k] ? s[k] + ' <small>' + hSigned(hMod(s[k])) + '</small>' : '') + '</b></label>'; }).join('') + '</div>' +
-        (r && r.pick && !ch.counted ? '<h3>A half-elf also gets +1 in two others</h3><div class="mk-r">' + Object.keys(HERO_AB).filter(function(k) { return !r.up[k]; }).map(function(k) { return chip(ch.picks.indexOf(k) >= 0, 'pick', k, HERO_AB[k]); }).join('') + '</div>' : '') +
+        (ch.race === 'Human' ? '<h3>What a human gets</h3><div class="mk-g">' + chip(!ch.feated, 'human', '', '+1 to everything', 'Simple and solid') + chip(ch.feated, 'human', '1', 'A feat', 'With +1 in two scores and one more skill') + '</div>' : '') +
+        (r && (r.pick || featHuman(ch)) && !ch.counted ? '<h3>' + (r.pick ? 'A half-elf also gets +1 in two others' : 'Which two get +1?') + '</h3><div class="mk-r">' + Object.keys(HERO_AB).filter(function(k) { return !r.pick || !r.up[k]; }).map(function(k) { return chip(ch.picks.indexOf(k) >= 0, 'pick', k, HERO_AB[k]); }).join('') + '</div>' : '') +
         (r ? '<button type="button" class="mk-t" aria-pressed="' + !!ch.counted + '" data-counted="1">My numbers already include what a ' + hEsc(ch.race.toLowerCase()) + ' gets</button>' : '<p>Add what your race gives you to the numbers yourself.</p>') +
         (hLevel(ch) >= 4 ? '<p>At level ' + hLevel(ch) + ' you have also raised your scores by 2 points, ' + ['', 'once', 'twice', 'three times', 'four times', 'five times', 'six times', 'seven times'][[4, 8, 12, 16, 19].filter(function(l) { return l <= hLevel(ch); }).length + (ch.cls === 'Fighter' ? [6, 14] : ch.cls === 'Rogue' ? [10] : []).filter(function(l) { return l <= hLevel(ch); }).length] + '. Count that in.</p>' : '');
     },
     skills: function() {
       var L = heroLimits(ch), s = heroScores(ch), pb = 2 + Math.floor((hLevel(ch) - 1) / 4), own = c().skills.slice(1), got = Object.keys(ch.skills).length, two = Object.keys(ch.skills).filter(function(k) { return ch.skills[k] === 2; }).length;
       var row = function(k) { var g = L.given.indexOf(k) >= 0, v = g ? 1 : ch.skills[k] || 0; return '<button type="button" class="mk-l" aria-pressed="' + !!v + '" data-skill="' + k + '"' + (g ? ' disabled' : '') + '><span>' + words(k) + '<small>' + (g ? 'From your race' : v === 2 ? 'Twice as good' : HERO_AB[HERO_SKILLS[k]]) + '</small></span><b>' + hSigned(hMod(s[HERO_SKILLS[k]]) + pb * v) + '</b></button>'; };
-      return '<p>' + (L.skills - 2) + ' from your class and 2 from your life before.' + (L.twice ? ' Tap one twice to be twice as good at it, up to ' + L.twice + ' (' + two + ' so far).' : '') + '</p><div class="mk-c"><b>' + got + ' of ' + L.skills + '</b><button type="button" class="mk-b" data-auto="skills">Pick for me</button></div><h3>' + ch.cls + ' skills</h3>' + own.map(row).join('') + (own.length < 18 ? '<h3>Everything else</h3>' + Object.keys(HERO_SKILLS).filter(function(k) { return own.indexOf(k) < 0; }).map(row).join('') : '');
+      return '<p>' + c().skills[0] + ' from your class, 2 from your life before' + (L.skills - 2 > c().skills[0] ? ' and ' + (L.skills - 2 - c().skills[0]) + ' for being ' + (ch.race === 'Human' ? 'a human' : 'a half-elf') : '') + '.' + (L.twice ? ' Tap one twice to be twice as good at it, up to ' + L.twice + ' (' + two + ' so far).' : '') + '</p><div class="mk-c"><b>' + got + ' of ' + L.skills + '</b><button type="button" class="mk-b" data-auto="skills">Pick for me</button></div><h3>' + ch.cls + ' skills</h3>' + own.map(row).join('') + (own.length < 18 ? '<h3>Everything else</h3>' + Object.keys(HERO_SKILLS).filter(function(k) { return own.indexOf(k) < 0; }).map(row).join('') : '');
+    },
+    feat: function() {
+      var now = heroFeat(ch), them = Object.assign({ cls: ch.cls, level: hLevel(ch), skills: Object.assign({}, ch.skills), sheet: { saveProf: SAVE_PROFICIENCIES[ch.cls] || [] } }, heroScores(Object.assign({}, ch, { feat: null }))); heroLimits(ch).given.forEach(function(k) { them.skills[k] = 1; });
+      return '<p>One thing you do better than anyone. Tap one to see what it asks.</p><div class="mk-g one">' + Object.keys(FEATS).map(function(n) { var on = now && now.name === n; return on ? '<div class="mk-on">' + chip(true, 'feat', n, n) + featAsks(n, them) + '</div>' : chip(false, 'feat', n, n, FEATS[n].line); }).join('') + '</div>';
     },
     gear: function() {
       var st = STYLE_FROM[ch.cls], list = function(k) { return k.slice(1).map(function(n) { var q = n.split('*'); return q[1] ? q[1] + ' ' + q[0].toLowerCase().replace(/(knife|[^s])$/, '$1s') : q[0].toLowerCase(); }).join(', '); };
@@ -192,17 +206,24 @@ function openHeroMaker(o) {
       return h;
     },
     done: function() {
-      var s = heroScores(ch), hp = heroHP(ch), sk = Object.keys(ch.skills).concat(heroLimits(ch).given).map(words), kit = heroKit(ch).map(function(n) { return n.split('*')[0]; });
+      var s = heroScores(ch), hp = heroHP(ch), sk = Object.keys(ch.skills).concat(heroLimits(ch).given, (heroFeat(ch) || {}).skills || []).map(words), kit = heroKit(ch).map(function(n) { return n.split('*')[0]; });
       return '<div class="mk-sum"><h2>' + hEsc(ch.name) + '</h2><p>' + hEsc((ch.race === 'Other' ? ch.raceName || '' : ch.race) + ' ' + ch.cls.toLowerCase() + ', level ' + hLevel(ch)) + '</p><div class="mk-big"><div><b>' + (parseInt(ch.hp, 10) || hp) + '</b>HP</div><div><b>' + heroAC(ch) + '</b>AC</div><div><b>' + hSigned(hMod(s.dex)) + '</b>Initiative</div></div></div>' +
-        '<dl><dt>Good at</dt><dd>' + (sk.join(', ') || 'Nothing picked') + '</dd><dt>Carries</dt><dd>' + (kit.join(', ') || 'Nothing') + '</dd>' + (ch.spells.length ? '<dt>Spells</dt><dd>' + hEsc(ch.spells.join(', ')) + '</dd>' : '') + '</dl>' +
+        '<dl><dt>Good at</dt><dd>' + (sk.join(', ') || 'Nothing picked') + '</dd><dt>Carries</dt><dd>' + (kit.join(', ') || 'Nothing') + '</dd>' + (heroFeat(ch) ? '<dt>Feat</dt><dd>' + hEsc(ch.feat.name) + '</dd>' : '') + (ch.spells.length ? '<dt>Spells</dt><dd>' + hEsc(ch.spells.join(', ')) + '</dd>' : '') + '</dl>' +
         '<label class="mk-f">Full HP, if yours is different<input type="number" inputmode="numeric" data-in="hp" value="' + hEsc(ch.hp) + '" placeholder="' + hp + '"></label><p>' + (o.dm ? 'You can change anything later on the character sheet.' : 'You can design how you look once you\'re in. Your DM can change anything later.') + '</p>';
     }
   };
-  var missing = function() { var k = steps()[step]; if (k === 'who') return !ch.name.trim() ? 'Type a name first' : (o.names || []).some(function(n) { return low2(n) === low2(ch.name); }) ? 'Somebody is already called that' : !ch.cls ? 'Choose a class' : !ch.race ? 'Choose a race' : ''; if (k === 'scores') return Object.keys(HERO_AB).some(function(a) { return !(parseInt(ch.roll[a], 10) > 0); }) ? 'Fill in all six' : ''; return ''; };
+  var missing = function() { var k = steps()[step]; if (k === 'who') return !ch.name.trim() ? 'Type a name first' : (o.names || []).some(function(n) { return low2(n) === low2(ch.name); }) ? 'Somebody is already called that' : !ch.cls ? 'Choose a class' : !ch.race ? 'Choose a race' : ''; if (k === 'scores') return Object.keys(HERO_AB).some(function(a) { return !(parseInt(ch.roll[a], 10) > 0); }) ? 'Fill in all six' : ''; if (k === 'feat') return heroFeat(ch) ? featOpen(ch.feat) : 'Pick a feat'; return ''; };
   var draw = function(top) {
     var S = steps(), k = S[step], old = box.querySelector('.mk-body'), y = old && !top ? old.scrollTop : 0;
     box.innerHTML = '<div class="mk-in"><div class="mk-top"><h2>' + TITLE[k] + '</h2><span>' + (o.only ? '' : (step + 1) + ' of ' + S.length) + '</span><button type="button" class="mk-b" data-close="1">Close</button></div><div class="mk-body">' + PAGE[k]() + '</div><div class="mk-foot"><p role="status"></p>' + (step ? '<button type="button" class="mk-b" data-go="-1">Back</button>' : '') + '<button type="button" class="mk-b go" data-go="1">' + (o.only ? 'Save' : k === 'done' ? (o.dm ? 'Add to the party' : 'Join the party') : 'Next') + '</button></div></div>';
-    box.querySelector('.mk-body').scrollTop = y; keep();
+    box.querySelector('.mk-body').scrollTop = y; if (k === 'feat' && heroFeat(ch)) fillFeat(); keep();
+  };
+  // The feat's own questions keep their answers when the page is drawn again
+  var fillFeat = function() {
+    var f = ch.feat, put = function(id, v) { var e = document.getElementById(id); if (e && v) e.value = v; if (e && e.selectedIndex < 0) e.selectedIndex = 0; };
+    put('gf-ab', f.ab); put('gf-type', f.type); put('gf-twice', f.twice); (f.skills || []).forEach(function(v, i) { put('gf-sk-' + i, v); }); (f.spells || []).forEach(function(v, i) { put('gf-sp-' + i, v); });
+    readFeat();
+  }, readFeat = function() { var n = ch.feat.name, one = FEATS[n].raise || []; ch.feat = featPicked(n); if (!ch.feat.ab && one.length === 1) ch.feat.ab = one[0];
   };
   var say = function(t) { box.querySelector('.mk-foot p').textContent = t; };
   // What is missing is often off the screen: go there
@@ -212,11 +233,13 @@ function openHeroMaker(o) {
   };
   // Choices they may skip, but should know about: said once, the next tap goes on
   var nudged = '', unpicked = function() {
-    var k = steps()[step], L = heroLimits(ch), n = k === 'skills' ? L.skills - Object.keys(ch.skills).length : 0, z = k === 'spells' ? Math.max(0, L.cantrips - count(true)) : 0, sp = k === 'spells' ? Math.max(0, L.spells - count(false)) : 0;
+    var k = steps()[step], L = heroLimits(ch), n = k === 'skills' ? L.skills - Object.keys(ch.skills).length : 0, up = k === 'scores' && !ch.counted && (featHuman(ch) || (HERO_RACES[ch.race] || {}).pick) ? 2 - Object.keys(HERO_AB).filter(function(x) { return ch.picks.indexOf(x) >= 0 && (featHuman(ch) || !HERO_RACES[ch.race].up[x]); }).length : 0, z = k === 'spells' ? Math.max(0, L.cantrips - count(true)) : 0, sp = k === 'spells' ? Math.max(0, L.spells - count(false)) : 0;
+    if (up > 0) return 'You can add 1 to ' + (up > 1 ? 'two scores' : 'one more score') + '. Tap again to go on without.';
     if (n > 0) return 'You can pick ' + n + ' more. Tap again to go on without.';
     return z || sp ? 'You can pick ' + [z ? z + (z > 1 ? ' cantrips' : ' cantrip') : '', sp ? sp + (sp > 1 ? ' spells' : ' spell') : ''].filter(Boolean).join(' and ') + ' more. Tap again to go on without.' : '';
   };
   box.addEventListener('input', function(e) {
+    if (/^gf-/.test(e.target.id)) { readFeat(); say(''); return keep(); }
     var d = e.target.dataset; if (d.in) ch[d.in] = e.target.value;
     if (d.roll) { ch.roll[d.roll] = e.target.value; var s = heroScores(ch); box.querySelector('[data-sum="' + d.roll + '"]').innerHTML = e.target.value ? s[d.roll] + ' <small>' + hSigned(hMod(s[d.roll])) + '</small>' : ''; }
     say(''); keep();
@@ -234,7 +257,7 @@ function openHeroMaker(o) {
     if (d.lv) ch.level = Math.max(1, Math.min(20, hLevel(ch) + +d.lv));
     if (d.std) c().order.forEach(function(k, i) { ch.roll[k] = [15, 14, 13, 12, 10, 8][i]; });
     if (d.pick) { var i = ch.picks.indexOf(d.pick); if (i >= 0) ch.picks.splice(i, 1); else { ch.picks.push(d.pick); if (ch.picks.length > 2) ch.picks.shift(); } }
-    if (d.counted) ch.counted = !ch.counted;
+    if (d.counted) ch.counted = !ch.counted; if (d.human !== undefined) ch.feated = !!d.human; if (d.feat && !(ch.feat && ch.feat.name === d.feat)) ch.feat = { name: d.feat };
     if (d.kit) ch.kit = d.kit === 'none' ? 'none' : +d.kit; if (d.style) ch.style = ch.style === d.style ? '' : d.style;
     if (d.skill) {
       L = heroLimits(ch); var v = ch.skills[d.skill] || 0, two = Object.keys(ch.skills).filter(function(k) { return ch.skills[k] === 2; }).length;

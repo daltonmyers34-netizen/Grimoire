@@ -88,7 +88,7 @@ function featAsks(name, pc) {
   return h;
 }
 function featPicked(name) {
-  var F = FEATS[name] || {}, v = function(id) { var e = document.getElementById(id); return e ? String(e.value).trim() : ''; }, o = { name: name, ab: v('gf-ab'), type: v('gf-type'), twice: v('gf-twice'), skills: [], spells: [] };
+  var F = FEATS[name] || {}, v = function(id) { var e = document.getElementById(id); return e ? String(e.value).trim() : ''; }, o = { name: name, ab: v('gf-ab'), type: v('gf-type'), twice: v('gf-twice'), skills: [], spells: [] }, tw = document.getElementById('gf-twice'); o.left = !!tw && tw.options.length > 1 && !tw.value;
   for (var i = 0; i < (F.train || 0); i++) if (v('gf-sk-' + i)) o.skills.push(v('gf-sk-' + i)); (F.learn || []).forEach(function(l, n) { o.spells.push(v('gf-sp-' + n)); });
   return o;
 }
@@ -96,6 +96,7 @@ function featPicked(name) {
 function featOpen(o) {
   var F = FEATS[o.name], low1 = function(t) { return String(t).toLowerCase(); }; if (!F) return '';
   if (F.train && o.skills.filter(function(k, i, a) { return a.indexOf(k) === i; }).length < F.train) return F.train > 1 ? 'Pick ' + F.train + ' different skills' : 'Pick a skill';
+  if (o.left) return 'Pick what to be twice as good at';
   var bad = (F.learn || []).findIndex(function(l, n) { return !Object.keys(SPELL_LISTS).some(function(s) { return low1(s) === low1(o.spells[n]) && spellRank(s) === l; }); });
   return bad < 0 ? '' : F.learn[bad] ? 'Pick a level ' + F.learn[bad] + ' spell' : 'Pick a cantrip';
 }
