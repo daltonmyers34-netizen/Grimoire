@@ -202,7 +202,7 @@ const SPELL_DB = [
   {"name": "Hallucinatory Terrain", "level": 4, "kind": "buff", "dice": "", "range": 300, "aoeFt": 150},
   {"name": "Ice Storm", "level": 4, "kind": "save", "saveAbility": "dex", "dice": "2d8", "upcastDice": "1d8", "damageType": "bludgeoning", "range": 300, "aoeFt": 20},
   {"name": "Locate Creature", "level": 4, "kind": "buff", "dice": "", "range": 0, "concentration": true},
-  {"name": "Phantasmal Killer", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "4d10", "damageType": "psychic", "range": 120, "concentration": true, "applyCondition": "Frightened", "upcastDice": "1d10", "halfOnSave": false},
+  {"name": "Phantasmal Killer", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "", "damageType": "psychic", "range": 120, "concentration": true, "applyCondition": "Frightened", "halfOnSave": false},
   {"name": "Polymorph", "level": 4, "kind": "save", "saveAbility": "wis", "range": 60, "concentration": true, "dice": ""},
   {"name": "Private Sanctum", "level": 4, "kind": "buff", "dice": "", "range": 120, "aoeFt": 100},
   {"name": "Resilient Sphere", "level": 4, "kind": "save", "saveAbility": "dex", "dice": "", "range": 30, "concentration": true, "applyCondition": "Incapacitated"},

@@ -463,7 +463,7 @@ function rowHTML(c, i) {
   return html + '<div class="c-more">' +
     (turn && !down ? turnChips(c) : '') +
     (dying ? '<div class="c-left" style="display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;"><span>Death saves: made ' + pips('success', c.deathSuccess || 0) + '</span><span>failed ' + pips('fail', c.deathFail || 0) + '</span></div>' : '') +
-    '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' + (turn && packOf(c).length > 1 ? '<button class="btn btn-ghost btn-sm" onclick="openPack(' + id + ')">All ' + packOf(c).length + ' at once</button>' : '') +
+    '<div class="c-btns"><button class="btn btn-sm ' + (turn && combatantCanAct(c).ok ? 'btn-gold' : 'btn-ghost') + '" onclick="dmOpenActMenu(' + id + ')">Act</button>' + (turn && packOf(c).length > 1 ? '<button class="btn btn-ghost btn-sm" onclick="openPack(' + id + ')">' + (packOf(c).length === 2 ? 'Both' : 'All ' + packOf(c).length) + ' at once</button>' : '') +
       '<button class="btn btn-ghost btn-sm" onclick="openHPModal(' + id + ')">Damage or heal</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="openCondModal(' + id + ')">Conditions</button>' +
       '<button class="btn btn-ghost btn-sm" onclick="dmRequestCheck(' + id + ')">Ask for a roll</button></div>' +

@@ -429,7 +429,7 @@ function dmSuggestTactics(combatantId, quiet) {
       if (!best || s0 > best.score) best = { score: s0, i: i, a: a, n: aim.foes, t: foes.find(function(t) { return aim.hit.indexOf(t.id) >= 0; }), why: ['catches ' + (aim.foes === 1 ? 'one of them' : aim.foes + ' of them')] };
       return;
     }
-    var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgDiceExpr(a.dice) || 8) * (melee ? mult : 1);
+    var melee = (a.range || 5) <= 10 && !a.spell, exp = (avgHit(a) || 8) * (melee ? mult : 1);
     foes.forEach(function(t) {
       if (whyNotThem(c, a, t) || a.only && a.only !== t.id || !a.dice && hasCond(t, a.applyCondition)) return;
       var d = dist(t), near = d === null || d <= (a.thrown || a.range || 5), ctx = a.forcesSave ? { net: 0 } : computeAttackContext(c, t, a);

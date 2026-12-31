@@ -17,20 +17,30 @@ function packOf(c) {
 var _pack = null;
 function packAttacks(c) { return (c.actions || []).filter(function(a) { return a.kind === 'attack' && !a.forcesSave && !a.noDamage && ['bonus', 'legendary', 'reaction'].indexOf(a.cost) < 0 && !spentWhy(c, a); }); }
 function packWho(id) { return combatants.find(function(c) { return c.id === id; }); }
-function packAvg(a) { var m = String(a.dice || '').match(/(\d*)d(\d+)\s*([+-]\s*\d+)?/), n = m ? (parseInt(m[1]) || 1) * (+m[2] + 1) / 2 + (parseInt(String(m[3] || 0).replace(/\s/g, '')) || 0) : 0; return n + (a.riderDamage || []).reduce(function(t, r) { return t + packAvg(r); }, 0); }
 // What an attack is worth against somebody ordinary: how hard, how likely, and what else it does
-function packWorth(a) { return packAvg(a) * Math.max(1, 7 + (parseInt(a.bonus) || 0)) * (a.applyCondition || a.onHitSave ? 1.4 : 1); }
+function packWorth(a) { return avgHit(a) * Math.max(1, 7 + (parseInt(a.bonus) || 0)) * (a.applyCondition || a.onHitSave ? 1.4 : 1); }
+// The same on this very target: a bow next to somebody is no good
+function packOn(c, a, t) { var n = computeAttackContext(c, t, a).net; return packWorth(a) * (n > 0 ? 1.3 : n < 0 ? 0.6 : 1); }
+// The set of swings that does most from where it stands, best first
+function packPlan(c) {
+  var M = multiOf(c), did = c === combatants[currentTurn] && (c.turnUsed || {}).swung || {}, best = null; if (!M || !M.ways) return null;
+  var worth = {}; packAttacks(c).forEach(function(a) { worth[plainName(a.name)] = Math.max.apply(null, inReach(c, a).map(function(t) { return packOn(c, a, t); }).concat(0)); });
+  waysLeft(M, did).forEach(function(w) { var l = []; Object.keys(w).forEach(function(k) { for (var i = did[k] || 0; i < w[k]; i++) l.push(k); }); var v = l.reduce(function(n, k) { return n + (worth[k] || 0); }, 0); if (!best || v > best.v) best = { v: v, l: l.sort(function(a, b) { return (worth[b] || 0) - (worth[a] || 0); }) }; });
+  return best && best.v ? best.l : null;
+}
 // Everything one of them could do from where it stands: [{ a, t }], best guess first
 function packChoices(c, swing) {
-  var list = packAttacks(c), multi = low((statsFor(c) || {}).multiText || ''), named = list.filter(function(a) { return multi.indexOf(low(a.name).replace(/s$/, '')) >= 0; }).sort(function(a, b) { return multi.indexOf(low(a.name).replace(/s$/, '')) - multi.indexOf(low(b.name).replace(/s$/, '')); }), want = named[Math.min(swing, named.length - 1)], out = [];
-  list.slice().sort(function(a, b) { return (b === want) - (a === want) || packWorth(b) - packWorth(a); }).forEach(function(a) { inReach(c, a).forEach(function(t) { out.push({ a: a, t: t }); }); });
-  return out;
+  var list = packAttacks(c), multi = low((statsFor(c) || {}).multiText || ''), named = list.filter(function(a) { return multi.indexOf(low(a.name).replace(/s$/, '')) >= 0; }).sort(function(a, b) { return multi.indexOf(low(a.name).replace(/s$/, '')) - multi.indexOf(low(b.name).replace(/s$/, '')); }), plan = packPlan(c), out = [];
+  var want = plan ? list.find(function(a) { return plainName(a.name) === plan[Math.min(swing, plan.length - 1)]; }) : named[Math.min(swing, named.length - 1)];
+  list.forEach(function(a) { inReach(c, a).forEach(function(t, i) { out.push({ a: a, t: t, i: i, w: packOn(c, a, t) }); }); });
+  var top = {}; out.forEach(function(o) { top[o.a.name] = Math.max(top[o.a.name] || 0, o.w); });
+  return out.sort(function(x, y) { return (y.a === want) - (x.a === want) || top[y.a.name] - top[x.a.name] || list.indexOf(x.a) - list.indexOf(y.a) || x.i - y.i; });
 }
 
 function openPack(id) {
   var c = packWho(id), all = c ? packOf(c) : []; if (all.length < 2) return; _pack = { ids: all.map(function(o) { return o.id; }), rows: [] };
   all.forEach(function(o) {
-    var used = o === c ? o.turnUsed || {} : {}, n = o === c && !actionAvailable(o, 'action') && !used.attacksMade ? 0 : attacksPerActionFor(o) - (used.attacksMade || 0); if (!combatantCanAct(o).ok) n = 0;
+    var used = o === c ? o.turnUsed || {} : {}, n = o === c && !actionAvailable(o, 'action') && !used.attacksMade ? 0 : attacksPerActionFor(o) - (used.attacksMade || 0), plan = packPlan(o); if (plan && n > 0) n = plan.length; if (!combatantCanAct(o).ok) n = 0;
     for (var k = 0; k < n; k++) _pack.rows.push({ id: o.id, swing: k, pick: 0, roll: '' });
   });
   drawPack();

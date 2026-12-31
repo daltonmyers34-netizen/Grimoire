@@ -40,6 +40,17 @@ function runAway(id) {
   mapState.tokens[id] = { x: p.x, y: p.y }; dragAlong(c, at); logCombat(c.name + ' ran for it', 'info', p.ft + ' ft'); mapNeedsSync = true; renderCombatants(); renderMap();
   mapFinalizeTokenDrop({ id: id, fromX: at.x, fromY: at.y });
 }
+// Phantasmal Killer and Weird: no save to shake it off, but one at the start of every turn. Fail and it hurts, make it and it's over
+function nightmare(m, o) {
+  var s = o.link && low(o.link.spell); if (s !== 'phantasmal killer' && s !== 'weird') return;
+  m.night = moreDice('4d10', '1d10', s === 'weird' ? 0 : o.link.up || 0); m.nightDC = o.dc || 15; delete m.saveAbility; delete m.saveDC;
+}
+function nightTerror(c) {
+  var m = hasCond(c, 'Frightened') && (c.condMeta || {}).Frightened; if (!m || !m.night || c.hp <= 0) return; var hero = heroOf(c);
+  hurtLine.push({ title: c.name + '\'s worst fear', dice: m.night, type: 'psychic', ids: [c.id], ask: !hero && !resistLeft(c.id) && !lostSave(c, 'wis', m.nightDC),
+    zone: { ab: 'wis', dc: m.nightDC, half: false, by: m.linkedCaster, meta: { source: m.linkedSpell, magic: true, leave: { kind: 'dawn' }, prompt: 'Your worst fear comes for you. Roll a d20.' } },
+    note: 'Wisdom save, DC ' + m.nightDC + '. ' + m.night + ' psychic on a bad save, and it\'s over on a good one.' + (hero ? ' ' + c.name + '\'s phone asks for the save.' : '') });
+}
 // "Fails by 5 or more: also paralyzed" (a mummy's glare)
 function worseStill(c, by, source, total, dc) {
   var a = by && ((statsFor(by) || {}).actions || []).find(function(x) { return x.name === source; }), m = a && /by 5 or more[^.]*?(paralyzed|unconscious|stunned)/i.exec(a.text || ''); if (!m || total > dc - 5 || c.hp <= 0) return;

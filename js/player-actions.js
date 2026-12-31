@@ -281,12 +281,11 @@ function rollDiceExpr(str) {
 
 // Average result of a dice expression — used by the tactics hint to weigh
 // which attack lands the biggest (or killing) blow.
+// Everything a hit does, the extra dice too (a vampire's bite is mostly the draining)
+function avgHit(a) { return (avgDiceExpr(a.dice) || 0) + (a.riderDamage || []).reduce(function(n, r) { return n + (r.vsType || r.onCrit ? 0 : avgDiceExpr(r.dice) || 0); }, 0); }
 function avgDiceExpr(str) {
-  var m = String(str || '').trim().match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/i);
-  if (!m) return 0;
-  var count = parseInt(m[1]) || 1, sides = parseInt(m[2]);
-  var mod = m[3] ? parseInt(m[3].replace(/\s/g, '')) : 0;
-  return count * (sides + 1) / 2 + mod;
+  var s = String(str || '').replace(/\s/g, ''); if (!/\dd\d|^d\d/i.test(s)) return 0;
+  return (s.match(/[+-]?[^+-]+/g) || []).reduce(function(n, p) { var m = p.match(/^([+-]?)(\d*)d(\d+)$/i), v = m ? (parseInt(m[2]) || 1) * (parseInt(m[3]) + 1) / 2 * (m[1] === '-' ? -1 : 1) : parseInt(p) || 0; return n + v; }, 0);
 }
 
 function rollD20WithAdvState(advState) {
@@ -1269,7 +1268,7 @@ function sufferCondition(c, cond, o) {
   if (o.ability && o.dc && n !== 1 && SHAKE_OFF.indexOf(cond) >= 0) { m.saveAbility = o.ability; m.saveDC = o.dc; }
   if (o.link) { m.linkedCaster = o.link.caster; m.linkedSpell = o.link.spell; }
   if (cond === 'Charmed') charmMeta(m, o);
-  if (/^(Frightened|Turned)$/.test(cond)) { var scary = o.by && byId(o.by) || o.link && combatants.find(function(x) { return x.name === o.link.caster; }); if (scary && scary !== c) m.by = scary.id; if (/^(fear|eyebite)$/.test(low(o.spell || ''))) m.run = true; }
+  if (/^(Frightened|Turned)$/.test(cond)) { var scary = o.by && byId(o.by) || o.link && combatants.find(function(x) { return x.name === o.link.caster; }); if (scary && scary !== c) m.by = scary.id; if (/^(fear|eyebite)$/.test(low(o.spell || ''))) m.run = true; nightmare(m, o); }
   c.condMeta = c.condMeta || {}; if (Object.keys(m).length) c.condMeta[cond] = m; else delete c.condMeta[cond];
   return true;
 }
@@ -2567,7 +2566,7 @@ function spellAttackBonus(pc, spell) {
 // A spell the way THIS hero casts it: cantrips grow with level, healing adds their modifier, some spells send several rays
 function cantripStep(lv) { return lv >= 17 ? 4 : lv >= 11 ? 3 : lv >= 5 ? 2 : 1; }
 // A bigger slot changes something the dice don't show
-var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph)$/;
+var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph|phantasmal killer)$/;
 function castReady(pc, s) {
   var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, mindOf(pc, s)));
   if (known) Object.keys(known).forEach(function(k) { if (o[k] === undefined || o[k] === null || o[k] === '') o[k] = known[k]; }); // a sheet may hold no more than the name
@@ -2740,7 +2739,7 @@ function processCastSpell(req) {
   var typed = parseInt(req.damageRoll) > 0, oneRoll = typed ? parseInt(req.damageRoll) : rollDiceExpr(dice).total;
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
   var mix = spell.mix ? { amount: parseInt(req.mixRoll, 10) > 0 ? parseInt(req.mixRoll, 10) : rollDiceExpr(mixDice(spell.mix, extraLevels)).total, type: spell.mix.type } : null;
-  var link = spell.concentration ? { caster: caster.name, spell: spell.name } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
+  var link = spell.concentration ? { caster: caster.name, spell: spell.name, up: extraLevels } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
   if (spell.pool) { feed.targets = poolSpell(spell.name, targets, oneRoll, workOf(spell.name).rounds, caster); targets = []; feed.at = null; }
   var diceMod = null, shared = {}; // Bless and the like, once for the whole spell
   targets.forEach(function(t) {
@@ -2854,7 +2853,7 @@ function processCastSpell(req) {
         if (slip) dd2.notes.push(slip); entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
         learnDefense(t, spell.damageType, def2.notes);
         if (spell.applyCondition && !saved && t.hp > 0 && CONDITION_EFFECTS[spell.applyCondition] !== undefined &&
-            sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, by: caster.id, spell: spell.name, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;
+            sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, by: caster.id, spell: spell.name, link: link })) entry.appliedCondition = spell.applyCondition;
         if (def2.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def2.taken);
         if (!saved && low(spell.name) === 'polymorph') askPolymorph(t, link);
         if (!saved) entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: dc, link: link, taken: def2.taken }) || entry.buffed;
@@ -3199,7 +3198,7 @@ function aoeTargetsFor(spell, origin, aim, allCombatants) {
 var leaving = null; // { id, moverId, mover, heroes: [{ id, name }] }
 function swingsAt(c, ft) { // what they could hit with at that distance, hardest first
   var pc = heroOf(c), list = pc ? effectiveActions(pc) : c.actions || [];
-  return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.cost !== 'bonus' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return (avgDiceExpr(b.dice) || 0) - (avgDiceExpr(a.dice) || 0); });
+  return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.cost !== 'bonus' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return avgHit(b) - avgHit(a); });
 }
 function checkOpportunityAttacks(mover, fromPos, toPos) {
   if (!combatActive || !fromPos || !toPos || mover.type === 'neutral') return; // nobody swings at a bystander running for the door

@@ -40,9 +40,28 @@ function theirTurn(c) { var up = combatants[currentTurn]; return !!up && (up ===
 // "one with its bite and two with its claws" → {bite: 1, claw: 2}. null when the text leaves
 // a choice, or when the DM changed the number: then only the number of attacks counts.
 function plainName(s) { return low(String(s).trim()).replace(/s$/, ''); }
+// Creatures with a choice in their multiattack: every set of swings one action buys. `2 longsword` is two of them
+var WAYS = {
+  'sahuagin': 'bite, claw / bite, spear', 'merrow': 'bite, claw / bite, harpoon', 'wight': '2 longsword / longsword, life drain / 2 longbow', 'medusa': 'snake hair, 2 shortsword / 2 longbow',
+  'manticore': 'bite, 2 claw / 3 tail spike', 'chimera': 'bite, horn, claw', 'wyvern': 'bite, stinger / claw, stinger / bite, claw', 'tarrasque': 'bite, 2 claw, horn, tail', 'grick': 'tentacle, beak', 'werewolf': 'bite, claw',
+  'werebear': '2 claw / 2 greataxe', 'weretiger': '2 scimitar / 2 longbow / 2 claw', 'dragon turtle': 'bite, 2 claw / bite, tail', 'roper': '4 tendril, bite', 'nalfeshnee': 'bite, 2 claw',
+  'horned devil': '2 fork, tail / 2 fork, hurl flame / fork, tail, hurl flame / fork, 2 hurl flame / tail, 2 hurl flame / 3 hurl flame', 'efreeti': '2 scimitar / 2 hurl flame', 'bandit captain': '2 scimitar, dagger / 2 dagger',
+  'veteran': '2 longsword, shortsword', 'half-red dragon veteran': '2 longsword, shortsword', 'centaur': 'pike, hoove / 2 longbow', 'drider': '3 longsword / 3 longbow / bite, 2 longsword / bite, 2 longbow',
+  'lamia': 'claw, dagger / claw, intoxicating touch', 'oni': '2 claw (oni form only) / 2 glaive', 'scout': '2 shortsword / 2 longbow'
+};
+function waysOf(s) {
+  var name = Object.keys(MONSTER_STATS).find(function(k) { return MONSTER_STATS[k] === s; }), w = WAYS[low(name || '')];
+  return w && w.split(' / ').map(function(t) { var o = {}; t.split(', ').forEach(function(x) { var m = /^(\d) (.+)$/.exec(x); o[m ? m[2] : x] = m ? +m[1] : 1; }); return o; });
+}
+function waySize(w) { return Object.keys(w).reduce(function(n, k) { return n + w[k]; }, 0); }
+// The sets that still go with what it has done this turn, and with this one more
+function waysLeft(M, did, name) { return M.ways.filter(function(w) { var d = Object.assign({}, did); if (name) d[name] = (d[name] || 0) + 1; return Object.keys(d).every(function(k) { return d[k] <= (w[k] || 0); }); }); }
+function sayWay(w) { return sayNames(Object.keys(w).map(function(k) { var n = k.replace(/ \(.*/, ''); return w[k] > 1 ? ['', '', 'two ', 'three ', 'four '][w[k]] + n + 's' : /^[aeiou]/.test(n) ? 'an ' + n : 'a ' + n; })); }
 function multiOf(c) {
   var s = c.type === 'ally' && heroOf(c) || shapeOf(c) ? null : statsFor(c), t = s && low(s.multiText || ''), out = {}, m;
   if (!t || (c.multiattack || 1) !== s.multi) return null;
+  var W = waysOf(s), has = W && (c.actions || []).map(function(a) { return plainName(a.name); });
+  if (W && W.every(function(w) { return Object.keys(w).every(function(k) { return has.indexOf(k) >= 0; }); })) { W.forEach(function(w) { Object.keys(w).forEach(function(k) { out[k] = Math.max(out[k] || 0, w[k]); }); }); return { most: out, only: true, ways: W }; }
   if ((m = /only one of which can be (?:an? |with its )(\w+)/.exec(t))) { out[plainName(m[1])] = 1; return { most: out }; }
   if (/makes \w+ melee attacks\.?$/.test(t)) return { most: {}, melee: true }; // a knight's crossbow isn't part of it
   t = t.replace(/^.*?(frightful presence|horror nimbus if it can)\. /, '').replace(/ it can't make both attacks.*$/, '');
@@ -61,7 +80,11 @@ function readSwings(t) {
   return out;
 }
 // How many swings this attack shares its action with
-function swingsWith(c, a) { var per = attacksPerActionFor(c), M = per > 1 ? multiOf(c) : null; return M && a.name !== 'Grapple' && (M.only && !M.most[plainName(a.name)] || M.melee && !a.melee && (parseInt(a.range, 10) || 5) > 15) ? 1 : per; }
+function swingsWith(c, a) {
+  var per = attacksPerActionFor(c), M = per > 1 ? multiOf(c) : null, fit = M && M.ways && waysLeft(M, (c.turnUsed || {}).swung || {}, plainName(a.name));
+  if (fit && fit.length) return Math.max.apply(null, fit.map(waySize));
+  return M && a.name !== 'Grapple' && (M.only && !M.most[plainName(a.name)] || M.melee && !a.melee && (parseInt(a.range, 10) || 5) > 15) ? 1 : per;
+}
 
 // ── What the rules say about it ──────────────────────────────
 function brokenRules(c, a) {
@@ -79,7 +102,8 @@ function brokenRules(c, a) {
   if (cost === 'free' || a.withAttacks || a.flurry && tu.flurry > 0) return out;
   if (cost === 'bonus') { if (tu.bonus) out.push(c.name + ' has used its bonus action.'); return out; }
   var swing = a.kind === 'attack' && !a.forcesSave && !a.spell, per = swing ? swingsWith(c, a) : 1, M = per > 1 && multiOf(c), most = M && M.most[plainName(a.name)], did = (tu.swung || {})[plainName(a.name)] || 0;
-  if (per > 1 && tu.attacksMade) { if (most && did >= most) out.push('Its multiattack has only ' + (['', 'one', 'two', 'three', 'four', 'five', 'six'][most]) + ' ' + low(a.name) + (most > 1 && !/s$/.test(a.name) ? 's' : '') + '.'); }
+  if (per > 1 && tu.attacksMade && M && M.ways && M.ways.length > 1) { if (!waysLeft(M, tu.swung || {}, plainName(a.name)).length) out.push('That isn\'t one multiattack. It\'s ' + M.ways.map(sayWay).join(', or ') + '.'); }
+  else if (per > 1 && tu.attacksMade) { if (most && did >= most) out.push('Its multiattack has only ' + (['', 'one', 'two', 'three', 'four', 'five', 'six'][most]) + ' ' + low(a.name) + (most > 1 && !/s$/.test(a.name) ? 's' : '') + '.'); }
   else if (!actionAvailable(c, 'action')) out.push(tu.attacksMade ? c.name + ' has started its multiattack. ' + a.name + ' isn\'t part of it.' : c.name + ' has used its action.');
   return out;
 }

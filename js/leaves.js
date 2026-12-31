@@ -44,8 +44,8 @@ function obey(c) {
   showToast(c.name + ' has to ' + ORDERS[k].says.replace('you hold', 'they hold'), 'warn', 6000);
 }
 // Sheets from before these numbers were put right
-var OLD_NUMBERS = { 'disintegrate': '10d6', 'finger of death': '7d8' };
+var OLD_NUMBERS = { 'phantasmal killer': '4d10', 'disintegrate': '10d6', 'finger of death': '7d8' };
 function rightNumbers(o, n, known) {
-  if (!known) return; if (OLD_NUMBERS[n] && o.dice === OLD_NUMBERS[n]) { o.dice = known.dice; o.aoeFt = known.aoeFt || 0; o.halfOnSave = known.halfOnSave; }
+  if (!known) return; if (OLD_NUMBERS[n] && o.dice === OLD_NUMBERS[n]) { o.dice = known.dice; if (!known.dice) o.upcastDice = ''; o.aoeFt = known.aoeFt || 0; o.halfOnSave = known.halfOnSave; }
   if (known.sure && o.kind === 'save') { o.kind = 'attack'; o.sure = true; }
 }
