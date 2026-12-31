@@ -286,7 +286,7 @@ function stageApplyHit(none) {
   if (!none) { snapshotBeforeAction(st.title.toLowerCase()); s.hit.ids.forEach(function(id) {
     var c = combatants.find(function(x) { return x.id === id; }), f = s.fates[id] || 'hit'; if (!c || f === 'safe' || (f === 'saved' && !st.half)) return;
     var def = applyDamageWithDefenses(c, f === 'saved' ? Math.floor(n / 2) : n, st.type), res = applyHpDamage(c, def.taken, {}); if (def.taken > 0) checkConcentration(c, def.taken);
-    var notes = def.notes.concat(res.notes); logCombat(c.name + ' took ' + def.taken + ' ' + st.type + (f === 'saved' ? ', after a good save' : '') + also(notes), 'damage'); }); }
+    var notes = def.notes.concat(res.notes); logCombat(c.name + ' took ' + (def.taken || 'no') + ' ' + st.type + (f === 'saved' ? ', after a good save' : '') + also(notes), 'damage'); }); }
   s.hit.done = true; renderCombatants(); stageRefresh();
 }
 function momentHTML(s) {

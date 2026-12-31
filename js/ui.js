@@ -7,7 +7,7 @@ function monsterAutocomplete(val) {
   const dd = document.getElementById('ac-dropdown');
   acSelectedIdx = -1;
   if (!val || val.length < 2) { dd.classList.remove('open'); return; }
-  const q = val.toLowerCase();
+  const q = countedName(val).name.toLowerCase();
   const matches = MONSTER_DB.filter(m => m.name.toLowerCase().includes(q)).slice(0, 10);
   if (!matches.length) { dd.classList.remove('open'); return; }
   dd.innerHTML = matches.map((m,i) => {
@@ -20,6 +20,7 @@ function monsterAutocomplete(val) {
 }
 
 function selectMonster(m) {
+  const n = countedName(document.getElementById('new-name').value).n; if (n) document.getElementById('new-count').value = n; // "3 wol", then a tap
   document.getElementById('new-name').value = m.name;
   document.getElementById('new-hp').value = m.hp; setTimeout(renderOdds);
   document.getElementById('new-ac').value = m.ac;

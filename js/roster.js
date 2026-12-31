@@ -29,6 +29,13 @@ function knownMonster(name) {
   return MONSTER_DB.find(function(m) { return m.name.toLowerCase() === base; }) || null;
 }
 
+// "3 wolves" in the name box means three of them. Gives { n, name }
+function countedName(raw) {
+  var m = String(raw).trim().match(/^(\d{1,2})\s+(\S.*)$/); if (!m) return { n: 0, name: String(raw).trim() };
+  var w = m[2], one = [w, w.replace(/men$/i, 'man'), w.replace(/ves$/i, 'f'), w.replace(/ies$/i, 'y'), w.replace(/es$/i, ''), w.replace(/s$/i, '')].filter(knownMonster)[0];
+  return { n: Math.min(12, Math.max(1, parseInt(m[1], 10))), name: one ? knownMonster(one).name : w };
+}
+
 // Every creature the DM adds goes through here: unique id, readable name, real attacks.
 function addCreature(c, opts) {
   opts = opts || {};

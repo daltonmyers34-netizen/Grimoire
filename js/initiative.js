@@ -47,10 +47,10 @@ function syncCombatState() {
 }
 
 function addCombatant() {
-  var val = function(id) { return document.getElementById(id).value.trim(); }, name = val('new-name');
+  var val = function(id) { return document.getElementById(id).value.trim(); }, counted = countedName(val('new-name')), name = counted.name;
   if (!name) { document.getElementById('new-name').focus(); return; }
   var db = knownMonster(name) || (val('new-type') === 'enemy' && statsFor(name)), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
-  var n = Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
+  var n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
   snapshotBeforeAction('adding ' + (n > 1 ? n + ' ' : '') + name);
   for (var i = 0; i < n; i++) addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: val('new-type') }, { batch: true });
   finishRosterChange();
@@ -936,7 +936,7 @@ function guessCR(hp) { hp = parseInt(hp) || 10; var at = [[6, 0], [14, 0.125], [
 function renderOdds() {
   var box = document.getElementById('fight-odds'); if (!box || document.getElementById('side-add').hidden) return;
   var val = function(id) { return document.getElementById(id).value.trim(); }, foes = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0; }).map(function(c) { return { name: c.name, hp: c.maxHp, cr: c.cr }; }), now = fightRank(foes);
-  var name = val('new-name'), kind = knownMonster(name) ? low(name) : name, n = Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), next = -1;
+  var counted = countedName(val('new-name')), name = counted.name, kind = knownMonster(name) ? low(name) : name, n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), next = -1;
   if (name && val('new-type') === 'enemy' && (knownMonster(name) || val('new-hp'))) next = fightRank(foes.concat(Array.from({ length: n }, function() { return { name: name, hp: val('new-hp') }; })));
   var say = function(k) { return '<b' + (k > 3 ? ' class="foe"' : '') + '>' + FIGHT_SAYS[k][0] + '</b>'; };
   box.innerHTML = next >= 0 ? 'With ' + esc(n > 1 ? n + ' ' + (foes.some(function(f) { return low(baseCreatureName(f.name)) === low(name); }) ? 'more ' : '') + manyOf(kind) : knownMonster(name) ? anA(kind) : name) + ': ' + say(next) + '. ' + FIGHT_SAYS[next][1] : now >= 0 ? 'This fight is ' + say(now) + '. ' + FIGHT_SAYS[now][1] : '';

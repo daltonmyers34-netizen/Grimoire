@@ -565,7 +565,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
     var hdd = applyHpDamage(c, hd.taken, {}); if (slip) hdd.notes.push('Evasion');
     learnDefense(c, meta.half.type, hd.notes);
     if (hd.taken > 0) checkConcentration(c, hd.taken);
-    logCombat((meta.source || 'It') + ' hit ' + c.name + ' for ' + hd.taken + (meta.half.type ? ' ' + low(meta.half.type) : '') + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
+    logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
     showToast(c.name + (passed ? ' saved and took ' : ' failed and took ') + hd.taken, passed ? 'info' : 'warn');
     window.lastActionResult = { id: uniqueId(), kind: 'spell', after: !!meta.half.after, caster: meta.half.caster || meta.source, spellName: meta.source, slotLevel: 0, damageType: meta.half.type,
       targets: [{ name: c.name, type: c.type, save: { ability: ability.toUpperCase(), dc: dc, total: total, saved: passed }, taken: hd.taken, defNotes: hd.notes.concat(hdd.notes) }], notes: [], ts: new Date().toISOString() };
@@ -699,7 +699,7 @@ function processPlayerRoll(req) {
   if (owed) { processPlayerSaveRoll({ saveId: owed.id, combatantId: c.id, roll: req.roll, extra: req.extra }); return; }
   if (!save) req.roll = reliable(pc, key, req.roll);
   var who = c || { name: pc.name, conditions: [] }, b = (save ? saveBonusFor(who, save) : checkBonusFor(who, key)) + addTableDice(c, save ? 'save' : 'check', req.extra), name = save ? ABILITY[save] + ' save' : SKILL_ABILITY[key] ? checkLabel(key) : ABILITY[key];
-  logCombat(pc.name + ' rolled ' + name, 'info', (req.roll + b) + ', a ' + req.roll + ' on the die');
+  logCombat(pc.name + ' rolled ' + name, 'info', (req.roll + b) + ', ' + (/^(8|11|18)$/.test(req.roll) ? 'an ' : 'a ') + req.roll + ' on the die');
   showToast(pc.name + ' rolled ' + (req.roll + b) + ' on ' + name, 'info', 9000);
   if (window.cloudSave) window.cloudSave();
 }
@@ -869,6 +869,8 @@ function pvLogTime() {
 // text is what everyone reads; detail is the numbers behind it and stays with the DM
 function low(s) { return String(s || '').toLowerCase(); }
 function also(notes) { return (notes || []).length ? '. ' + notes.map(cap).join('. ') : ''; }
+function saidHeal(n) { return n > 0 ? ' and healed ' + n : ', who was already at full health'; }
+function saidHit(who, n, type) { return n > 0 ? ' hit ' + who + ' for ' + n + (type ? ' ' + low(type) : '') : ' did nothing to ' + who; }
 function logCombat(text, type, detail) {
   var e = { round: currentRound || 0, text: text, type: type || 'info', time: pvLogTime() };
   if (detail) e.detail = detail;
@@ -1091,8 +1093,8 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     if (prev === 0 && target.hp > 0) {
       result.notes.push(target.name + ' wakes up');
     }
-    logCombat(attacker.name + ' healed ' + target.name + ' for ' + result.amount + ' with ' + a.name + also(result.notes), 'heal', prev + ' to ' + target.hp + ' HP');
-    showToast(attacker.name + ' healed ' + target.name + ' for ' + result.amount, 'success');
+    logCombat(attacker.name + ' used ' + a.name + ' on ' + target.name + saidHeal(result.amount) + also(result.notes), 'heal', prev + ' to ' + target.hp + ' HP');
+    showToast(target.name + (result.amount ? ' healed ' + result.amount : ' was already at full health'), 'success');
   }
 
   window.lastActionResult = result;
@@ -1315,7 +1317,7 @@ function processPlayerReaction(req) {
       var amt = saved ? Math.floor(dmg / 2) : dmg;
       var def = applyDamageWithDefenses(attacker, amt, 'fire');
       var ddHR = applyHpDamage(attacker, def.taken, {});
-      logCombat('Hellish Rebuke hit ' + attacker.name + ' for ' + def.taken + ' fire' + (saved ? ', after a good save' : '') + also(def.notes.concat(ddHR.notes)), 'damage', total + ' against DC ' + dc);
+      logCombat('Hellish Rebuke' + saidHit(attacker.name, def.taken, 'fire') + (saved ? ', after a good save' : '') + also(def.notes.concat(ddHR.notes)), 'damage', total + ' against DC ' + dc);
       window.lastActionResult = { id: Date.now(), kind: 'spell', caster: target.name, spellName: 'Hellish Rebuke', slotLevel: 1,
         targets: [{ name: attacker.name, type: attacker.type, save: { ability: 'DEX', dc: dc, roll: results.r || 10, bonus: sb, total: total, saved: saved }, taken: def.taken, defNotes: def.notes }],
         notes: [], ts: new Date().toISOString() };
@@ -2581,7 +2583,7 @@ function processCastSpell(req) {
       if (prev === 0 && t.hp > 0) {
         feed.notes.push(t.name + ' wakes up');
       }
-      logCombat(caster.name + ' healed ' + t.name + ' for ' + entry.healed + ' with ' + spell.name, 'heal');
+      logCombat(caster.name + ' cast ' + spell.name + ' on ' + (t === caster ? 'themselves' : t.name) + saidHeal(entry.healed), 'heal');
       if (t !== caster && slotLevel > 0 && caster.hp < caster.maxHp && knows(pc, 'Blessed Healer') && !feed.blessed) { feed.blessed = true; logCombat(caster.name + ' heals ' + healCreature(caster, 2 + slotLevel) + ' too', 'heal'); }
     } else if (spell.kind === 'attack') {
       var roll = spell.sure ? 10 : req.roll ? Math.max(1, Math.min(20, parseInt(req.roll))) : rollD20WithAdvState(0);
