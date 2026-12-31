@@ -100,7 +100,7 @@ function whileDown(c) {
 function knocksDown(c, t, a) {
   var tr = chargeOf(c, t, a), m = tr && tr.text.match(/DC (\d+) Strength/), tu = c.turnUsed; if (!m || tu.bowled) return; tu.bowled = t.id;
   if (hasCond(t, 'Prone')) return;
-  promptSave(t, 'str', +m[1], { source: c.name + '\'s charge', condition: 'Prone', push: /pushed up to 10/.test(tr.text) ? { by: c.id, ft: 10 } : null, prompt: 'It slams into you. Roll a d20.' });
+  promptSave(t, 'str', +m[1], { source: c.name + '\'s charge', condition: 'Prone', push: /pushed up to \d+/.test(tr.text) ? { by: c.id, ft: +tr.text.match(/pushed up to (\d+)/)[1] } : null, prompt: 'It slams into you. Roll a d20.' });
 }
 
 // ── Too hot to touch ─────────────────────────────────────────

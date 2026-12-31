@@ -244,7 +244,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  zoneTurn(c, 'end'); digest(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; zoneTurn(c, 'end'); digest(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -586,14 +586,14 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
   } else if (meta.half) {
     // Damage with a save: full on a failure, half (or none) on a success
     // Evasion: nothing on a good Dexterity save, half on a bad one
-    var slip = low(ability) === 'dex' && meta.half.onSave !== 'none' && knows(heroOf(c), 'Evasion') && combatantCanAct(c).ok, share = function(n) { return slip ? (passed ? 0 : Math.floor(n / 2)) : passed ? (meta.half.onSave === 'none' ? 0 : Math.floor(n / 2)) : n; };
+    var slip = meta.half.onSave !== 'none' && slipsAway(c, ability), share = function(n) { return slip ? (passed ? 0 : Math.floor(n / 2)) : passed ? (meta.half.onSave === 'none' ? 0 : Math.floor(n / 2)) : n; };
     var dmg = share(meta.half.amount);
     var hd = applyDamageWithDefenses(c, dmg, meta.half.type);
     (meta.half.more || []).forEach(function(x) { // a second kind of damage in the same blast
       var d2 = applyDamageWithDefenses(c, share(x.amount), x.type);
       hd.taken += d2.taken; hd.notes = hd.notes.concat(d2.notes);
     });
-    var hdd = applyHpDamage(c, hd.taken, {}); if (slip) hdd.notes.push('Evasion');
+    var hdd = applyHpDamage(c, hd.taken, {}); if (slip) hdd.notes.push(slip);
     learnDefense(c, meta.half.type, hd.notes);
     if (hd.taken > 0) checkConcentration(c, hd.taken);
     logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
@@ -2829,12 +2829,13 @@ function processCastSpell(req) {
         var saved = sTotal >= dc;
         if (!saved && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(t, ability)) saved = true;
         entry.save = { ability: ability, dc: dc, roll: sRoll, bonus: sb, total: sTotal, saved: saved };
-        var amt2 = saved && spell.halfOnSave !== false ? Math.floor(sp.baseDamage / 2) : (saved ? 0 : sp.baseDamage);
+        var slip = spell.halfOnSave !== false && slipsAway(t, spell.saveAbility || 'dex'), part = function(n) { return slip ? saved ? 0 : Math.floor(n / 2) : !saved ? n : spell.halfOnSave !== false ? Math.floor(n / 2) : 0; };
+        var amt2 = part(sp.baseDamage);
         var def2 = applyDamageWithDefenses(t, amt2, spell.damageType, pc), first = def2.taken;
-        if (mix) { var more2 = applyDamageWithDefenses(t, saved ? spell.halfOnSave !== false ? Math.floor(mix.amount / 2) : 0 : mix.amount, mix.type, pc); learnDefense(t, mix.type, more2.notes); def2.taken += more2.taken; def2.notes = def2.notes.concat(more2.notes); if (more2.taken) entry.mixed = true; }
+        if (mix) { var more2 = applyDamageWithDefenses(t, part(mix.amount), mix.type, pc); learnDefense(t, mix.type, more2.notes); def2.taken += more2.taken; def2.notes = def2.notes.concat(more2.notes); if (more2.taken) entry.mixed = true; }
         var dd2 = applyHpDamage(t, def2.taken, {});
         entry.taken = def2.taken;
-        entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
+        if (slip) dd2.notes.push(slip); entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
         learnDefense(t, spell.damageType, def2.notes);
         if (spell.applyCondition && !saved && t.hp > 0 && CONDITION_EFFECTS[spell.applyCondition] !== undefined &&
             sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, spell: spell.name, link: spell.concentration ? { caster: caster.name, spell: spell.name } : null })) entry.appliedCondition = spell.applyCondition;

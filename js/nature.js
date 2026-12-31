@@ -1,10 +1,17 @@
 // What monsters do by nature: the traits in their stat block that change a fight and are easy to forget.
 // The text in monster-stats.js is the truth; numbers are read out of it. The rest is listed in the Act menu.
-var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption)/;
+var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility)/;
 function natural(c, name) {
   var s = c && c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null;
   return (s && (s.traits || []).find(function(t) { return t.name.indexOf(name) === 0; })) || null;
 }
+// Hard to hit by nature: a displacer beast (until something hits it), a quickling
+function blurs(t) {
+  var tr = natural(t, 'Displacement') || natural(t, 'Blurred Movement');
+  return tr && !t.gaveAway && combatantCanAct(t).ok && combatantSpeedFt(t, parseInt(t.speed, 10) || 30) > 0 ? tr.name : '';
+}
+// Half the damage on a save: these take none, and half when they fail
+function slipsAway(c, ability) { return combatantCanAct(c).ok && (low(ability) === 'dex' && (knows(heroOf(c), 'Evasion') || natural(c, 'Evasion')) ? 'Evasion' : natural(c, 'Avoidance') ? 'Avoidance' : ''); }
 function numIn(t, re) { var m = t && t.text.match(re); return m ? m[1] : null; }
 // Somebody on c's side, up and able, right next to t
 function friendBeside(c, t) {
@@ -75,7 +82,7 @@ function lastBreath(c) {
   var m = t.text.match(/within (\d+) (?:ft|feet)[\s\S]*?DC (\d+) (\w+)/), hurt = t.text.match(/\((\d+d\d+)\) (\w+) damage/); if (!m) return;
   var near = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== c && x.hp > 0 && !x.hidden && p && gapFt(at, p) <= +m[1]; });
   logCombat(c.name + ' bursts as it dies', 'damage'); if (!near.length) return;
-  var amount = hurt ? rollDiceExpr(hurt[1]).total : 0, o = hurt ? { half: { amount: amount, type: hurt[2], onSave: /half as much/.test(t.text) ? 'half' : 'none' } } : /blinded/.test(t.text) ? { condition: 'Blinded', duration: 10 } : null; if (!o) return;
+  var amount = hurt ? rollDiceExpr(hurt[1]).total : 0, o = hurt ? { half: { amount: amount, type: hurt[2], onSave: /half as much/.test(t.text) ? 'half' : 'none' } } : /blinded|restrained/.test(t.text) ? { condition: /blinded/.test(t.text) ? 'Blinded' : 'Restrained', duration: /its next turn/.test(t.text) ? 1 : 10 } : null; if (!o) return;
   near.forEach(function(x) { promptSave(x, low(m[3]).slice(0, 3), +m[2], Object.assign({ source: c.name + ' bursts', prompt: c.name + ' bursts right next to you. Roll a d20.' }, o)); });
 }
 

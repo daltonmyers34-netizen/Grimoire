@@ -111,6 +111,7 @@ function tookFree(c, t) { var x = (c.turnUsed || {}).extra; if (!x) return; x.id
 // After every attack somebody made, hit or not
 function afterSwing(c, t, a, hit, crit) {
   if (!combatActive) return; var tu = ensureTurnUsed(c), pc = heroOf(c);
+  if (hit && natural(t, 'Displacement') && !t.gaveAway) { t.gaveAway = true; showToast('Now they see where ' + t.name + ' really is', 'info'); }
   if (hit && t.type === 'ally') t.hitBy = { id: c.id, at: round + '/' + currentTurn };
   if (!pc) return; if (hit && isMeleeAttack(c, t, a)) tu.struck = t.id; giftSwung(c, pc, t, a, hit, crit);
   if (hit && a.flurry && knows(pc, 'Open Hand Technique')) { tu.palms = tu.palms || {}; tu.palms[t.id] = (tu.palms[t.id] || 0) + 1; }

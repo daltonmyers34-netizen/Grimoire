@@ -171,12 +171,12 @@ function shareHealing(pc, c, pool, say) {
 }
 function turnable(pc, c) {
   var kinds = classLv(pc, 'Paladin') ? /undead|fiend/i : /undead/i;
-  return combatants.filter(function(x) { return x.type !== 'ally' && x.hp > 0 && kinds.test(x.creatureType || inferCreatureType(x.name) || '') && (!c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || gapFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
+  return combatants.filter(function(x) { return x.type !== 'ally' && x.hp > 0 && !natural(x, 'Turn Immunity') && kinds.test(x.creatureType || inferCreatureType(x.name) || '') && (!c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || gapFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
 }
 function turnUnholy(pc, c) {
   var lv = classLv(pc, 'Cleric'), dc = spellSaveDC(pc, {}), crMax = lv ? [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]].filter(function(x) { return lv >= x[0]; })[0] : null;
   var who = turnable(pc, c); logCombat(pc.name + ' held up a holy symbol', 'info');
-  requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: saveAdvFor(x, true, 'wis'), save: { id: x.id, dc: dc, bonus: saveBonusFor(x, 'wis') } }; }), function(res) {
+  requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: Math.min(1, saveAdvFor(x, true, 'wis') + (natural(x, 'Turn Resistance') || natural(x, 'Turn Defiance') ? 1 : 0)), save: { id: x.id, dc: dc, bonus: saveBonusFor(x, 'wis') } }; }), function(res) {
     who.forEach(function(x) {
       var r = res['t' + x.id]; if (r === undefined || r === null) return; var total = r + saveBonusFor(x, 'wis'), d = total + ' against DC ' + dc;
       if (total >= dc || maybeLegendaryResist(x)) { logCombat(x.name + ' stood its ground', 'info', d); return; }

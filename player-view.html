@@ -280,6 +280,7 @@ function pvAttackContext(attacker, target, action) {
   if (attacker.pack && toks[target.id] && folk.some(c => c.id !== attacker.id && c.type === attacker.type && up(c) && pvCanAct(c).ok && gapFt(toks[target.id], toks[c.id]) <= 5)) { adv = true; notes.push('the pack has it surrounded'); }
   murkEdges(latestData.mapState, toks[attacker.id], toks[target.id], attacker.keen, target.keen).forEach(e => { if (e.n > 0) adv = true; else dis = true; notes.push(e.why); });
   const lift = (attacker.buffs || []).find(b => b.effects && b.effects.advAttack); if (lift) { adv = true; notes.push(lift.name); }
+  if (target.blurs) { dis = true; notes.push(low(target.blurs)); }
   if ((attacker.exhaustion || 0) >= 3) { dis = true; notes.push('you are exhausted'); }
   const net = (adv && dis) ? 0 : adv ? 1 : dis ? -1 : 0;
   return { net, notes };

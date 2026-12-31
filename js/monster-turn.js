@@ -37,6 +37,7 @@ function learnStats(c) {
   [['resist', s.resist], ['immune', s.immune], ['vuln', s.vuln], ['conditionImmune', s.noCond]].forEach(function(k) { if (k[1] && !(c[k[0]] || []).length) c[k[0]] = k[1].slice(); });
   if (s.speed && !c.speed) c.speed = Math.max.apply(null, (s.speed.match(/\d+/g) || [30]).map(Number));
   if (s.cr && !c.cr) c.cr = s.cr;
+  if ((s.traits || []).some(function(t) { return t.name === 'Invisibility'; }) && (c.conditions || []).indexOf('Invisible') < 0) c.conditions = (c.conditions || []).concat('Invisible');
   return true;
 }
 function crGuess(c) { var s = statsFor(c), n = crToNumber((s && s.cr) || c.cr || '1'); return n < 1 ? 0 : n < 5 ? 2 : n < 9 ? 4 : n < 13 ? 6 : n < 17 ? 8 : 10; }
