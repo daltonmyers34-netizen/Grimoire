@@ -48,7 +48,7 @@ function leavesBehind(c, t, a, result) {
 function leaveAfter(c, o, passed, total, dc) {
   if (o.kind === 'calm') { if (passed) { c.calm = c.calm || []; c.calm.push(o.id); } return; }
   if (o.kind === 'spit') { var who = byId(o.id); if (!passed && who) letOut(who, c.name + ' spits ' + who.name + ' out'); return; }
-  if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: 'con', saveDC: dc, stone: true, wait: 1 }; } return; }
+  if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: o.ab || 'con', saveDC: dc, stone: true, wait: 1 }; } return; }
   if (!passed) leave(c, o);
 }
 function leave(t, o) {

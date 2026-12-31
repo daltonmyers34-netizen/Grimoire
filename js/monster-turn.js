@@ -106,6 +106,7 @@ function actionLine(a) {
   var bits = [];
   if (a.cost === 'legendary') { if (a.legCost > 1) bits.push('costs ' + a.legCost); } else if (a.cost === 'bonus') bits.push('bonus action'); else if (a.cost === 'reaction') bits.push('reaction');
   if (a.kind === 'heal') bits.push('heals ' + (a.dice || ''));
+  else if (a.says) bits.push(a.says);
   else if (a.kind === 'other') { var full = a.spell ? spellText(findSpell(a.name) || {}) : ''; if (full) bits.push(full); }
   else {
     if (a.forcesSave) bits.push((ABILITY[low(a.saveAbility)] || a.saveAbility) + ' save, DC ' + a.saveDC); else if (!a.auto) bits.push(signed(a.bonus) + ' to hit');
@@ -135,7 +136,7 @@ function dmOpenActMenu(combatantId) {
   if (!c) return;
   var pc = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
   if (!pc && (!c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; }))) learnStats(c); // creatures from before the stat blocks
-  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), all = own.concat(pc ? [] : whileDown(c), spells);
+  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), eyes = pc ? null : rayAction(c), all = (eyes ? [eyes] : []).concat(own, pc ? [] : whileDown(c), spells);
   if (!all.length && !(pc && heroSpells(pc).length)) { dmEditActions(combatantId); return; }
   window.__dmActActions = all;
   var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
@@ -154,7 +155,7 @@ function dmOpenActMenu(combatantId) {
   popup('dm-act-modal', 540, 2600, '<div class="fold-row" style="align-items:center;margin-bottom:10px;"><h3 class="grow" style="margin:0;">' + esc(c.name) + '</h3>' +
     (pc ? '' : '<button class="btn btn-ghost btn-sm" onclick="shut(\'dm-act-modal\');dmEditActions(' + combatantId + ')">Edit</button>') + '</div>' +
     (combatActive && theirTurn(c) ? turnChips(c, true) + '<div class="note" style="margin:-4px 0 10px;">Tap one of these to mark it used, or to give it back.</div>' : '') + (info.length || s && s.multiText && mine ? '<div class="note" style="margin-bottom:10px;">' + esc(info.concat(s && s.multiText && mine ? s.multiText : []).join('. ')) + '</div>' : '') +
-    '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary'; }) + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') + natureNotes(c) +
+    '<div id="dm-tactics-box"></div>' + (mine || !combatActive ? '' : leg) + rows(function(a) { return !a.spell && a.cost !== 'legendary' && !(eyes && / Ray$/.test(a.name)); }) + (eyes ? '<details class="act-spells"><summary>One ray by hand</summary>' + rows(function(a) { return / Ray$/.test(a.name) && a.cost !== 'legendary'; }) + '</details>' : '') + book + (pc ? heroSpellRows(c, pc) : '') + (mine || !combatActive ? leg : '') + natureNotes(c) +
     (combatActive ? '<div class="chips mt-3">' + ((c.conditions || []).indexOf('Grappled') >= 0 ? '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'escape\')">Break free</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'grapple\')">Grab</button><button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'shove\')">Shove</button>' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
       : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].concat(natural(c, 'Reckless') ? [['Reckless', 'Advantage on its attacks this turn, and on attacks against it']] : []).map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
     '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" id="suggest-btn" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
@@ -166,6 +167,7 @@ function dmRunAction(id, i, targetId) {
   var a = (window.__dmActActions || [])[i], c = combatants.find(function(x) { return x.id === id; }); if (!a || !c) return;
   if (a.only) targetId = a.only;
   askFair(c, brokenRules(c, a), function() {
+    if (a.rays || a.name === 'Eye Ray') return openRays(id, !a.rays);
     if (a.kind === 'other') return dmUseOther(c, a);
     if (a.forcesSave) return dmAimArea(id, i, targetId);
     if (targetId) return dmExecuteAction(id, targetId, i);
@@ -275,19 +277,23 @@ function dmFireArea() {
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
   shut('dm-act-modal');
+  letLoose(c, a, who, amount, A.at);
+}
+// Paid for and aimed: what it looks like, then the saves
+function letLoose(c, a, who, amount, at) {
   if (a.spell && a.concentration) startConcentrating(c, a.name);
   var tok = mapState.tokens || {}, from = tok[c.id], shape = a.area ? a.area.shape : '';
-  if (a.area && from && A.at) { var W = a.spell ? workOf(a.name) : {}; settleZone(markBlast(shape, from, A.at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '', { long: Math.min(60, a.area.ft), solid: W.solid, hot: W.hot }), c,
+  if (a.area && from && at) { var W = a.spell ? workOf(a.name) : {}; settleZone(markBlast(shape, from, at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '', { long: Math.min(60, a.area.ft), solid: W.solid, hot: W.hot }), c,
     { name: a.spell ? a.name : '', dc: a.saveDC, ab: a.saveAbility, dice: a.dice, type: a.damageType, half: a.saveHalf, cond: a.applyCondition, push: W.push }, who); }
   logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who.length ? ' on ' + sayNames(who.map(function(t) { return t.name; })) : ''), who.length ? 'damage' : 'info', !who.length ? '' : a.pool ? 'enough for ' + amount + ' HP' : a.dice ? amount + (a.damageType ? ' ' + a.damageType : '') + ' before saves' : '');
   // The table sees it land first, then the saves decide what it did
   window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
-    aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && A.at ? A.at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
+    aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && at ? at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
   if (a.pool) { window.lastActionResult.targets = poolSpell(a.name, who, amount, workOf(a.name).rounds); window.lastActionResult.at = null; }
   renderCombatants(); renderMap();
   if (a.pool) { if (window.cloudSave) window.cloudSave(); return; }
   if (!who.length) { window.lastActionResult.buff = true; window.lastActionResult.at = null; if (window.cloudSave) window.cloudSave(); return; }
-  askSaves(who, a, amount, c, a.area && !a.area.self && /^(sphere|)$/.test(shape) && A.at || from);
+  askSaves(who, a, amount, c, a.area && !a.area.self && /^(sphere|)$/.test(shape) && at || from);
 }
 // Heroes roll on their phones, everyone else in the DM's roll box
 function askSaves(who, a, amount, c, from) {
@@ -295,7 +301,7 @@ function askSaves(who, a, amount, c, from) {
   var meta = function() {
     var m = { from: from || null, source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, by: c.id, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
     if (a.spell && workOf(a.name).push) m.push = { by: c.id, ft: workOf(a.name).push };
-    if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
+    if (a.leave) m.leave = a.leave; if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
     if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: also };
     return m;
   };
@@ -402,7 +408,10 @@ function dmSuggestTactics(combatantId, quiet) {
   var acts = window.__dmActActions || [], pos = (mapState.tokens || {})[combatantId], mult = Math.max(1, c.multiattack || 1), best = null;
   var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
   var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? gapFt(pos, p) + (wallIn(pos, p) ? 500 : 0) : null; }; // behind a wall is as good as miles away
+  var eyes = acts[0] && acts[0].rays && theirTurn(c) && !brokenRules(c, acts[0]).length && rayTargets(c, 120);
+  if (eyes && eyes.length) { if (quiet) document.getElementById('suggest-btn').hidden = true; box.innerHTML = '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>Eye rays</b><small>' + esc(cap(sayNames(eyes.slice(0, 4).map(function(t) { return t.name; }))) + (eyes.length === 1 ? ' is' : ' are') + ' in sight') + '</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',0)">Do it</button></div>'; var same = box.nextElementSibling; if (same && same.querySelector('b') && same.querySelector('b').textContent === 'Eye rays') same.hidden = true; return true; }
   acts.forEach(function(a, i) {
+    if (acts[0].rays && / Ray$/.test(a.name)) return;
     if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || brokenRules(c, a).length && theirTurn(c) || spentWhy(c, a)) return;
     if (a.area) {
       var aim = areaAims(c, a)[0]; if (!aim || aim.far || !aim.foes) return;

@@ -339,3 +339,4 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; } input[
 .scene-next { display: flex; gap: 8px; align-items: center; padding: 2px 2px 2px 12px; } .scene-next .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .somebody .pick-row span { display: block; color: var(--dim); } .somebody .pick-row b { font-weight: 500; }
 .road-say { font-size: 19px; line-height: 1.45; }
+.ray-row { padding: 10px 12px; margin-bottom: 8px; } .ray-row select { flex: 1 1 0; min-width: 0; } .ray-row .note { margin: 8px 0 0; } .ray-row .fold-row + .note + .fold-row { margin-top: 8px; }

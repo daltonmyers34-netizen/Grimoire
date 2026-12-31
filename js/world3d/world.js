@@ -8,7 +8,7 @@ import { Effects, Mist, Weather, Lurker, TINT } from './effects.js';
 import { Director } from './camera.js';
 import { Hud } from './hud.js';
 import { voyage, warmWorld } from './voyage.js';
-import { fly, touch, blast, sweep, bless, lookOf, Zones } from './spells.js';
+import { fly, touch, blast, sweep, bless, lookOf, beam, rayOf, Zones } from './spells.js';
 // Firestore gives objects back with their keys in another order: compare what they say, not how they are written
 const same = o => JSON.stringify(o || null, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort((a, b) => (a[0] < b[0] ? -1 : 1))) : v);
 
@@ -260,20 +260,20 @@ export class World {
     if (a && first && !(ts[0] && ts[0][0] === a && !area) && !r.self) a.face(first);
     const out = area && a && (r.shape === 'cone' || r.shape === 'line' || r.shape === 'cube'), breath = /breath/i.test(name), wall = r.shape === 'wall' || r.shape === 'ring'; let hits = 0.5;
     if (a) { if (a.rig) hits = a.attack(out || breath ? 'breath' : undefined); else a.play(r.buff || r.self ? 'Spellcast_Raise' : 'Spellcast_Shoot'); }
-    if (r.spell && name) this.hud.title(name, a ? a.c.name : '', 2.6, 'spell');
+    const ray = rayOf(name); if ((r.spell || ray) && name) this.hud.title(name, a ? a.c.name : '', 2.6, 'spell');
     if (area) {
       const at = a ? a.pos.clone().lerp(spot, out ? 0.6 : 0.75) : spot.clone(); at.y = 1; this.dir.cue('look', 3.6, { at, el: 0.26, dist: clamp((a && !r.self ? a.pos.distanceTo(spot) : 0) + R * 1.5, 13, 34), az: 0.25 });
       if (out) { const end = spot.clone().sub(a.pos).setY(0); if (!end.lengthSq()) end.set(0, 0, 1); end.normalize().multiplyScalar(R).add(a.pos).setY(0.7); this.after(hits, () => sweep(this, kind, a, end, r.shape === 'line')); hits += kind === 'lightning' ? 0.1 : clamp(R / 26, 0.25, 0.9); }
       else if (wall) hits += 0.3; // the wall comes up by itself (spellwalls.js)
       else if (r.self || !a || kind === 'lightning' || kind === 'radiant' || kind === 'psychic' || kind === 'vines' || kind === 'tendrils' || kind === 'fog' || kind === 'dark') this.after(hits, () => blast(this, kind, spot, R));
       else { const secs = clamp(a.pos.distanceTo(spot) / 30, 0.2, 0.6); this.after(hits, () => fly(this, kind, a.hand(new T.Vector3()), spot, secs, () => blast(this, kind, spot, R))); hits += secs; }
-    } else (r.at || []).map(by).filter(Boolean).forEach(f => this.after(hits, () => touch(this, kind, f)));
+    } else (r.at || []).map(by).filter(Boolean).forEach(f => this.after(hits, () => ray && a ? beam(this, a, f, ray, () => touch(this, kind, f, ray)) : touch(this, kind, f)));
     // Everyone caught in it ducks while the dice are out
     (r.at || []).map(by).filter(f => f && !f.isDown()).forEach((f, i) => this.after(hits + 0.05 + i * 0.05, () => f.play('Block_Hit', 0.9)));
     ts.forEach(([f, t], i) => {
       if (area) { this.after(hits + 0.12 + i * 0.07, () => show(f, t)); return; }
-      const land = () => { if (t.healed === undefined && !t.buffed && !r.buff && t.hit !== false) touch(this, kind, f); show(f, t); };
-      this.after((a ? hits : 0.1) + i * 0.14, () => { if (!a || a === f || t.healed !== undefined || t.buffed || r.buff) land(); else fly(this, kind, a.hand(new T.Vector3()), f.center(new T.Vector3()), clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), land); });
+      const land = () => { if (t.healed === undefined && !t.buffed && !r.buff && t.hit !== false) touch(this, kind, f, ray); show(f, t); };
+      this.after((a ? hits : 0.1) + i * 0.14, () => { if (!a || a === f || t.healed !== undefined || t.buffed || r.buff) land(); else if (ray) beam(this, a, f, ray, land); else fly(this, kind, a.hand(new T.Vector3()), f.center(new T.Vector3()), clamp(a.pos.distanceTo(f.pos) / 26, 0.18, 0.7), land); });
     });
     if (r.buff && !ts.length && a) this.after(0.5, () => bless(this, a));
   }

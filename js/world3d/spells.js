@@ -99,8 +99,22 @@ export function fly(W, kind, from, to, secs, done) {
   const size = kind === 'cold' ? 1 : kind === 'fire' ? 0.24 : 0.2, d = from.distanceTo(to), arc = kind === 'acid' || kind === 'poison' ? 0.16 : 0.04, a = from.clone(), b = to.clone(); if (kind === 'cold') solidOne.quaternion.setFromUnitVectors(UP, v.subVectors(b, a).normalize());
   add(W, solidOne, secs, k => { v.lerpVectors(a, b, k); v.y += Math.sin(k * Math.PI) * d * arc; solidOne.position.copy(v); if (kind === 'cold') solidOne.scale.set(0.3, 1.3, 0.3); else solidOne.scale.setScalar(size); for (let i = 0; i < 3; i++) G.add({ x: v.x + rnd(-0.1, 0.1), y: v.y + rnd(-0.1, 0.1), z: v.z + rnd(-0.1, 0.1), vy: kind === 'fire' ? rnd(0, 0.9) : 0, life: rnd(0.25, 0.55), s0: 0.5, s1: 0.04, r: c.r * 1.3, gr: c.g * 1.3, b: c.b * 1.3, a: 0.6 }); if (kind === 'necrotic') W.fx.dust.add({ x: v.x, y: v.y, z: v.z, life: 0.6, s0: 0.5, s1: 0.9, a: 0.6, r: 0.06, gr: 0.03, b: 0.1 }); }, done);
 }
-export function touch(W, kind, f) {
-  const p = f.center(new T.Vector3()), foot = at(W, f.root.position.x, f.root.position.z), c = COLOR[kind] || COLOR[''], R = f.radius; foot.y = f.root.position.y;
+// A ray: thin, straight, there at once, out of whichever eye it comes from
+const RAYS = { charm: 0xff8fc8, paralyzing: 0xffe14a, fear: 0xff7a30, slowing: 0x6fa8ff, enervation: 0x9a5cff, telekinetic: 0xbfe6ff, sleep: 0x6a74ff, petrification: 0xc4bba8, disintegration: 0x7dff4a, disintegrate: 0x7dff4a, death: 0xff2a3c, confusion: 0xff7ad9, wounding: 0xe0303a, dazing: 0xffd36a, frost: 0x9fe4ff, shove: 0xd08bff };
+export const rayOf = name => { const m = /^(\w+) ray$|^(disintegrate)$/i.exec(name || ''); return m && RAYS[(m[1] || m[2]).toLowerCase()] || 0; };
+export function beam(W, a, f, color, done) {
+  const eyes = a.rig && a.rig.stalks, tip = eyes && eyes[Object.values(RAYS).indexOf(color) % eyes.length].tip, from = new T.Vector3(), to = new T.Vector3(), dir = new T.Vector3(), g = new T.Group(), geo = new T.CylinderGeometry(1, 1, 1, 10, 1, true).translate(0, 0.5, 0);
+  const core = new T.Mesh(geo, light(0xffffff)), glow = new T.Mesh(geo, light(color)), halo = new T.Mesh(geo, light(color)), end = new T.Sprite(new T.SpriteMaterial({ map: softDot(), color, blending: T.AdditiveBlending, depthWrite: false, fog: false })), eye = new T.Sprite(end.material); g.add(core, glow, halo); W.scene.add(g);
+  const c = new T.Color(color); add(W, new T.Group().add(end, eye), 0.85, k => {
+    if (tip) tip.getWorldPosition(from); else a.hand(from); f.center(to); dir.subVectors(to, from); const d = dir.length(), on = smooth(k / 0.1) * (1 - smooth((k - 0.68) / 0.32)), hum = 1 + 0.18 * Math.sin(k * 90);
+    g.position.copy(from); g.quaternion.setFromUnitVectors(UP, dir.normalize()); const L = d * smooth(k / 0.12); core.scale.set(0.035 * on, L, 0.035 * on); glow.scale.set(0.1 * on * hum, L, 0.1 * on * hum); halo.scale.set(0.24 * on, L, 0.24 * on); core.material.opacity = on; glow.material.opacity = on * 0.6; halo.material.opacity = on * 0.16;
+    end.position.copy(from).addScaledVector(dir, L); end.scale.setScalar(1.9 * on * hum); eye.position.copy(from); eye.scale.setScalar(1.3 * on); end.material.opacity = on;
+    if (on > 0.5) W.fx.glow.add({ x: end.position.x, y: end.position.y, z: end.position.z, vx: rnd(-3, 3), vy: rnd(0, 3.5), vz: rnd(-3, 3), g: 7, life: rnd(0.25, 0.6), s0: 0.16, s1: 0.02, r: c.r * 1.7, gr: c.g * 1.7, b: c.b * 1.7 });
+  }, () => { W.scene.remove(g); geo.dispose(); [core, glow, halo].forEach(m => m.material.dispose()); });
+  W.fx.flash(f.center(to), color, 70, 0.8); if (done) W.after(0.14, done);
+}
+export function touch(W, kind, f, tint) {
+  const p = f.center(new T.Vector3()), foot = at(W, f.root.position.x, f.root.position.z), c = tint || COLOR[kind] || COLOR[''], R = f.radius; foot.y = f.root.position.y;
   if (kind === 'fire') { for (let i = 0; i < 9; i++) { const m = new T.Mesh(ROCK, flame()), x = rnd(-1, 1) * R * 0.7, z = rnd(-1, 1) * R * 0.7, big = rnd(0.35, 0.7) * Math.max(1, R), life = rnd(0.45, 0.8); add(W, m, life, k => { m.position.set(p.x + x, p.y - 0.5 + k * 1.8, p.z + z); m.scale.setScalar(Math.max(0.001, big * smooth(k / 0.2) * (1 - smooth((k - 0.4) / 0.6)))); burnAt(m.material, k + 0.08); }); } W.fx.burst(p, c, 22, 4.5, 0.2); }
   else if (kind === 'cold') { spikes(W, foot, R * 1.5, 7, 0xb9e6fb, f.height * 0.5, 1.7); W.fx.puff(p, 8, 1.2, 0.9, 0xdff2fb, 0.35); }
   else if (kind === 'lightning') { for (let i = 0; i < 4; i++) W.after(i * 0.09, () => zap(W, new T.Vector3(p.x + rnd(-1, 1) * R, foot.y + f.height * 1.05, p.z + rnd(-1, 1) * R), new T.Vector3(p.x + rnd(-1, 1) * R, foot.y + 0.1, p.z + rnd(-1, 1) * R), 0.14, 0.05, 0)); W.fx.burst(p, c, 20, 6, 0.14); }
