@@ -204,7 +204,7 @@ function savePartyInventory() {
 function stashIt(item) {
   const it = Object.assign({}, item, { equipped: false, qty: Math.max(1, parseInt(item.qty) || 1) }), like = i => stableJson(Object.assign({}, i, { id: 0, qty: 0, equipped: false, price: 0, per: 0 }));
   let e = partyInventory.find(x => x.item && like(x.item) === like(it));
-  if (e) e.item.qty += it.qty; else partyInventory.push(e = { id: uniqueId(), desc: it.desc || '', value: it.value || '', date: '', item: it });
+  if (e) e.item.qty = (parseInt(e.item.qty) || 1) + it.qty; else partyInventory.push(e = { id: uniqueId(), desc: it.desc || '', value: it.value || '', date: '', item: it });
   e.name = it.name + (e.item.qty > 1 ? ' (' + e.item.qty + ')' : '');
 }
 // Take it out again: one of a pile, unless they want all of it. Arrows always come as a bundle
