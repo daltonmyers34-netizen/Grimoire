@@ -34,7 +34,7 @@ function findIndex() {
       .concat(powerIndex())
       .concat(RULES.map(function(r) { return { k: 'Rule', name: r.name, sub: '', o: r }; }));
   }
-  return party.map(function(p) { return { k: 'Hero', name: p.name, sub: 'Level ' + p.level + ' ' + (p.cls || ''), o: p }; })
+  return party.map(function(p) { return { k: 'Hero', name: p.name, sub: 'Level ' + p.level + ' ' + classSays(p), o: p }; })
     .concat(npcs.map(function(n) { return { k: 'Person', name: n.name, sub: n.role || '', o: n }; }))
     .concat(locations.map(function(l) { return { k: 'Place', name: l.name, sub: l.type || '', o: l }; }))
     .concat(quests.map(function(q) { return { k: 'Quest', name: q.title, sub: q.status === 'active' ? '' : 'Finished', o: q }; }))

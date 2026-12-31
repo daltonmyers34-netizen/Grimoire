@@ -1376,10 +1376,10 @@ function renderRoot(d) {
   if (xp && lastXP.id === pc.id && xp > lastXP.xp && !tableMode) note('You got ' + (xp - lastXP.xp).toLocaleString() + ' XP');
   lastXP = { id: pc.id, xp };
   // The DM called a short rest: anyone hurt can roll their Hit Dice
-  const nap = d.pendingRest, hd = nap && limits(pc).find(p => p.key === 'hd');
+  const nap = d.pendingRest, hd = nap && (l => l.find(p => p.left) || l[0])(limits(pc).filter(p => /^hd/.test(p.key)));
   if (hd && !tableMode && store.get('rest') !== String(nap.id) && !document.querySelector('.pv-overlay')) {
     store.set('rest', String(nap.id)); const me2 = myCombatant(d), hurt = me2 ? me2.hp < me2.maxHp : typeof pc.currentHp === 'number' && pc.currentHp < pc.maxhp;
-    if (hurt && hd.left) startPower('hd', 'hd'); else note('You took a short rest');
+    if (hurt && hd.left) startPower(hd.key, 'hd'); else note('You took a short rest');
   }
   // The story so far, once, when everyone sits down
   if (d.recap && !d.combatActive && !tableMode && store.get('recap') !== String(d.recap.id) && !document.querySelector('.pv-overlay')) {
@@ -1442,7 +1442,7 @@ window._pvRead = key => { const d = latestData, pc = myPC(d); store.set(key, key
 // ── Who are you? ─────────────────────────────────────────────
 function renderSelectionScreen(party) {
   return '<h1 style="font-size:25px;text-align:center;margin:18px 0;">Who are you playing?</h1>' + party.map(pc =>
-    '<button type="button" class="pv-do" onclick="_pvSelectChar(' + pc.id + ')">' + face(pc, 54) + '<span><b class="name" style="font-size:19px;">' + esc(pc.name) + '</b><small>' + esc([pc.race, pc.cls].filter(Boolean).join(' ')) + ', level ' + (pc.level || 1) + (pc.player ? '. Played by ' + esc(pc.player) : '') + '</small></span></button>').join('') +
+    '<button type="button" class="pv-do" onclick="_pvSelectChar(' + pc.id + ')">' + face(pc, 54) + '<span><b class="name" style="font-size:19px;">' + esc(pc.name) + '</b><small>' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + ', level ' + (pc.level || 1) + (pc.player ? '. Played by ' + esc(pc.player) : '') + '</small></span></button>').join('') +
     (party.length ? '' : '<p class="sub" style="text-align:center;">Nobody is here yet. Make your character and your DM gets it straight away.</p>') + btn('Make a new character', '_pvNewHero()', party.length ? 'wide' : 'wide go');
 }
 window._pvNewHero = () => {
@@ -1452,7 +1452,13 @@ window._pvNewHero = () => {
     store.set('new', low(ch.name.trim())); note('Sent to your DM. You\'ll be in as soon as their app is open.', 9000);
   } });
 };
-window._pvSpells = () => { const pc = myPC(latestData); openHeroMaker({ only: { page: 'spells', ch: heroChoices(pc) }, onDone: async ch => { if (!await ask('setSpells', { pcId: pc.id, names: ch.spells })) return false; note('Your spells are changed.'); } }); };
+// The classes this hero has spells to choose from
+const casting = pc => halves(pc).filter(h => LIST_LETTER[h.cls] && (l => l.top || l.cantrips)(heroLimits(heroChoices(h))));
+window._pvSpells = cls => {
+  const pc = myPC(latestData), all = casting(pc), h = all.find(x => x.cls === cls) || all[0]; if (!h) return;
+  if (all.length > 1 && !cls) { showOverlay(head('Which spells?') + all.map(x => pick('data-of="' + x.cls + '"', x.cls + ' spells', 'Level ' + x.level)).join('') + btn('Cancel', CLOSE, 'wide')); onPick('of', k => { closeOverlay(); _pvSpells(k); }); return; }
+  openHeroMaker({ only: { page: 'spells', ch: heroChoices(h) }, onDone: async ch => { if (!await ask('setSpells', { pcId: pc.id, cls: h.cls, names: ch.spells })) return false; note('Your spells are changed.'); } });
+};
 
 // ── You ──────────────────────────────────────────────────────
 function renderYou(d, pc) {
@@ -1464,7 +1470,7 @@ function renderYou(d, pc) {
   if (parseInt(pc.inspiration) > 0) h += '<button type="button" class="strip" onclick="_pvInspiration()"><span class="grow"><b>You have inspiration' + (pc.inspiration > 1 ? ', ' + parseInt(pc.inspiration) + ' of them' : '') + '</b><small>Trade it for advantage on one roll</small></span><span class="gold">Use it</span></button>';
   if (n.xpNext && n.xp >= n.xpNext) h += d.combatActive ? '' : '<button type="button" class="strip" onclick="_pvLevelUp()"><span class="grow"><b>Level ' + (lv + 1) + ' is yours</b><small>Roll for HP and see what you get</small></span><span class="gold">Level up</span></button>';
   if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';
-  if (store.get('lv' + pc.id) == null) store.set('lv' + pc.id, lv); else if (store.get('lv' + pc.id) < lv) h += '<button type="button" class="strip" onclick="_pvLevel()"><span class="grow"><b>You\'re level ' + lv + '</b><small>See what\'s new</small></span><span class="gold">Look</span></button>';
+  if (store.get('lv' + pc.id) == null) sawLevel(pc); else if (store.get('lv' + pc.id) < lv) h += '<button type="button" class="strip" onclick="_pvLevel()"><span class="grow"><b>You\'re level ' + lv + '</b><small>See what\'s new</small></span><span class="gold">Look</span></button>';
   const open = limits(pc).flatMap(p => p.ways.filter(w => w.ask === 'pick' && w.picked.length < w.count).map(w => ({ p, w })))[0]; // a choice their class still owes them
   if (open) h += '<button type="button" class="strip" onclick="_pvChoose(\'' + open.p.key + '\', \'' + open.w.id + '\')"><span class="grow"><b>' + esc(open.w.name) + '</b><small>' + esc(open.w.text) + '</small></span><span class="gold">Pick</span></button>';
   if (!pc.avatar && !d.combatActive) h += '<button type="button" class="strip look-btn" onclick="_pvDesign()"><span class="grow"><b>Design your 3D look</b><small>How you appear on the big screen</small></span><span class="gold">Start</span></button>';
@@ -1478,13 +1484,13 @@ function renderYou(d, pc) {
     (slots.length ? '<div class="slots">' + slots.map(x => '<span>Level ' + x.lv + ' ' + dots(x.s.max - x.s.used, x.s.max) + '</span>').join('') + '</div>' : '') +
     [...new Set(spells.map(x => x.s.level || 0))].sort((a, b) => a - b).map(l => '<p class="group">' + (l ? 'Level ' + l : 'Cantrips') + '</p><div class="rows">' + spells.filter(x => (x.s.level || 0) === l).map(({ s, i }) => '<div class="row"><button type="button" class="grow" onclick="_pvSpell(' + i + ')"><b>' + esc(s.name) + (s.cost === 'bonus' || s.cost === 'reaction' ? ' <span class="dim">' + s.cost + '</span>' : '') + '</b><small>' + spellText(s) + '</small></button>' +
       ((quiet(d) ? s.cost !== 'reaction' && (s.level > 0 || s.kind === 'heal' || s.kind === 'buff' || s.free) && !pc.shape : s.cost === 'reaction' ? me && !me.reactionUsed && me.hp > 0 : turn && (free(s.cost, true) || raysLeft(me) && low(raysLeft(me).name) === low(s.name))) && (slotFor(pc, s) || quiet(d) && s.ritual) && !ON_A_HIT.test(s.name) ? '<button type="button" class="' + (quiet(d) ? 'b' : 'use') + '" onclick="castNo(' + i + ')">Cast</button>' : '') + '</div>').join('') + '</div>').join('') + (d.combatActive || !LIST_LETTER[pc.cls] ? '' : btn('Change your spells', '_pvSpells()', 'wide')) + '</div>';
-  else if (LIST_LETTER[pc.cls] && heroLimits(heroChoices(pc)).top && !d.combatActive) h += '<div class="sec"><h3>Spells</h3>' + btn('Pick your spells', '_pvSpells()', 'wide') + '</div>';
+  else if (casting(pc).length && !d.combatActive) h += '<div class="sec"><h3>Spells</h3>' + btn('Pick your spells', '_pvSpells()', 'wide') + '</div>';
 
   if (limits(pc).length) h += '<div class="sec"><h3>Uses left</h3><div class="rows">' + limits(pc).map(p => '<button type="button" class="row" onclick="_pvPowerUse(\'' + p.key + '\')"><span class="grow"><b>' + esc(p.name) + '</b><small>' + (p.line ? esc(p.line) : backWhen(p)) + '</small></span>' + (p.max === 99 ? '' : p.max <= 6 ? dots(p.left, p.max) : '<b>' + p.left + '<span class="dim"> of ' + p.max + '</span></b>') + '</button>').join('') + '</div></div>';
   h += '<div class="sec"><h3>Abilities<span>Tap to roll</span></h3><div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" onclick="_pvScore(\'' + k + '\')"><small>' + ABILITY[k] + '</small><b>' + fmtMod(mod(n.score[k])) + '</b><small class="dim">' + n.score[k] + (n.saveProf.includes(k) ? ', good save' : '') + '</small></button>').join('') + '</div></div>';
   h += '<div class="sec"><h3>Skills<span>Tap to roll</span></h3><div class="skills">' + Object.keys(SKILLS).map(k => '<button type="button" class="skill' + ((pc.skills || {})[k] ? ' p' : '') + '" onclick="_pvRoll(\'' + k + '\')">' + skillName(k) + '<b>' + fmtMod(n.check[k]) + '</b></button>').join('') + '</div></div>';
   const fact = (v, label) => '<div><b>' + v + '</b>' + label + '</div>';
-  h += '<div class="sec"><div class="facts">' + fact(fmtMod(n.init === undefined ? parseInt(pc.initBonus) || 0 : n.init), 'Initiative') + fact(n.speed + ' ft', 'Speed') + fact(10 + n.check.perception + (n.seen || 0), 'Passive perception') + fact(lv, esc([pc.race, pc.cls].filter(Boolean).join(' '))) + fact(fmtMod(n.prof), 'Proficiency') + (n.xpNext ? fact((n.xpNext - n.xp > 0 ? n.xpNext - n.xp : 0).toLocaleString(), 'XP to level ' + (lv + 1)) : '') + '</div></div>';
+  h += '<div class="sec"><div class="facts">' + fact(fmtMod(n.init === undefined ? parseInt(pc.initBonus) || 0 : n.init), 'Initiative') + fact(n.speed + ' ft', 'Speed') + fact(10 + n.check.perception + (n.seen || 0), 'Passive perception') + fact(lv, esc([pc.race, classSays(pc)].filter(Boolean).join(' '))) + fact(fmtMod(n.prof), 'Proficiency') + (n.xpNext ? fact((n.xpNext - n.xp > 0 ? n.xpNext - n.xp : 0).toLocaleString(), 'XP to level ' + (lv + 1)) : '') + '</div></div>';
   const powers = heroPowers(pc), feats = (pc.features || []).filter(f => f && !powers.some(p => p.name.startsWith(f))), moves = String(pc.moves || '').split('\n').map(x => x.trim()).filter(Boolean);
   if ((n.gifts || []).length) h += '<div class="sec"><h3>Feats and gifts</h3>' + n.gifts.map(g => '<p style="margin-top:8px;overflow-wrap:anywhere;"><b>' + esc(g.name) + '</b>' + (g.says ? '. ' + esc(cap(g.says)) : '') + '</p>').join('') + '</div>';
   if (powers.length || feats.length || moves.length) h += '<div class="sec"><h3>What you can do<span>Tap to read</span></h3><div class="rows">' + powers.map((p, i) => '<button type="button" class="row" onclick="_pvPower(' + i + ')"><span class="grow"><b>' + esc(p.name) + '</b><small>' + esc(p.from) + '</small></span></button>').join('') + '</div>' + (feats.length ? '<p style="margin-top:8px;">' + feats.map(f => '<b>' + esc(f) + '</b>' + (FIGHT_STYLES[f] ? '. ' + FIGHT_STYLES[f] : '')).join('<br>') + '</p>' : '') + moves.map(m => { const [a, ...b] = m.split(/ ?[—–] ?|: /); return '<p style="margin-top:8px;overflow-wrap:anywhere;"><b>' + esc(a) + '</b>' + (b.length ? '. ' + esc(cap(b.join(', '))) : '') + '</p>'; }).join('') + '</div>';
@@ -1492,27 +1498,33 @@ function renderYou(d, pc) {
 }
 window._pvPower = async i => { const p = heroPowers(myPC(latestData))[i], t = await readPower(p.key); showOverlay(head(esc(p.name), esc(p.from)) + '<div class="spell-text">' + (powerHTML(t) || '<p>Ask your DM about this one.</p>') + '</div>' + btn('Close', CLOSE, 'wide')); };
 // A new level: what came with it
-window._pvLevel = () => { const pc = myPC(latestData), was = store.get('lv' + pc.id) || pc.level, old = heroPowers(Object.assign({}, pc, { level: was })).map(p => p.name), all = heroPowers(pc); store.set('lv' + pc.id, pc.level); const seen = document.querySelector('[onclick="_pvLevel()"]'); if (seen) seen.remove(); const L = heroLimits(heroChoices(pc)), got = heroChoices(pc).spells.length, can = L.cantrips + L.spells - got;
+// What this phone last saw of the hero's levels, to tell what's new
+function sawLevel(pc) { store.set('lv' + pc.id, pc.level || 1); store.set('also' + pc.id, pc.also ? pc.also.cls + ':' + pc.also.lv : null); }
+const seenHero = pc => { const a = (store.get('also' + pc.id) || '').split(':'); return Object.assign({}, pc, { level: store.get('lv' + pc.id) || pc.level, also: a[0] ? { cls: a[0], lv: +a[1], sub: (pc.also || {}).sub } : null }); };
+window._pvLevel = () => { const pc = myPC(latestData), old = heroPowers(seenHero(pc)).map(p => p.name), all = heroPowers(pc); sawLevel(pc); const seen = document.querySelector('[onclick="_pvLevel()"]'); if (seen) seen.remove(); const can = casting(pc).reduce((n, h) => { const L = heroLimits(heroChoices(h)); return n + Math.max(0, L.cantrips + L.spells - heroChoices(h).spells.length); }, 0);
   showOverlay(head('Level ' + pc.level) + '<div class="rows">' + (all.map((p, i) => old.includes(p.name) ? '' : '<button type="button" class="row" onclick="_pvPower(' + i + ')"><span class="grow"><b>' + esc(p.name) + '</b><small>Tap to read</small></span></button>').join('') || '<p>More HP, and everything you do gets a little better.</p>') + '</div>' + (can > 0 ? '<p style="margin-top:12px;">You can pick ' + can + ' more spell' + (can > 1 ? 's' : '') + '.</p>' : '') + btns(btn('Close', CLOSE), can > 0 ? btn('Pick spells', '_pvPickSpells()', 'go') : '')); };
 // Reaching a new level: roll the hit die, make the choices it brings
-window._pvLevelUp = () => {
-  const d = latestData, pc = myPC(d), n = nums(pc), a = levelAsks(pc, (parseInt(pc.level) || 1) + 1), up = {}, got = { roll: 0, sub: '', style: '', twice: [] }, con = Math.floor((n.score.con - 10) / 2);
+window._pvLevelUp = cls => {
+  const d = latestData, pc = myPC(d), n = nums(pc), a = levelAsks(pc, cls), more = secondClasses(pc), up = {}, got = { cls: a.cls, roll: 0, sub: '', style: '', skill: '', twice: [] }, con = Math.floor((n.score.con - 10) / 2);
   const chips = (key, list, name, small) => list.map(k => pick('data-' + key + '="' + esc(k) + '" aria-pressed="false"', esc(name(k)), small ? small(k) : '')).join(''), sec = (t, sub, html) => '<h3 class="lv-h">' + t + '</h3>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + html;
-  showOverlay(head('Level ' + a.level) + sec('Roll a d' + a.die + ' for HP', 'Tap what it shows. Constitution (' + fmtMod(con) + ') is added for you.', '<div class="pad" style="grid-template-columns:repeat(' + ({ 8: 4, 10: 5 }[a.die] || 6) + ',1fr);">' + Array.from({ length: a.die }, (_, i) => '<button type="button" data-hp="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>' + '<button type="button" class="b wide" data-hp="' + (a.die / 2 + 1) + '">Don\'t roll, take ' + (a.die / 2 + 1) + '</button>') +
+  showOverlay(head('Level ' + a.level) + (more.length ? '<label class="fld">In which class?<select id="lv-cls">' + [pc.cls].concat(more).map(c => '<option value="' + c + '"' + (c === a.cls ? ' selected' : '') + '>' + c + (classLv(pc, c) ? ', now ' + classLv(pc, c) : ', a second class') + '</option>').join('') + '</select></label>' : '') + sec('Roll a d' + a.die + ' for HP', 'Tap what it shows. Constitution (' + fmtMod(con) + ') is added for you.', '<div class="pad" style="grid-template-columns:repeat(' + ({ 8: 4, 10: 5 }[a.die] || 6) + ',1fr);">' + Array.from({ length: a.die }, (_, i) => '<button type="button" data-hp="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>' + '<button type="button" class="b wide" data-hp="' + (a.die / 2 + 1) + '">Don\'t roll, take ' + (a.die / 2 + 1) + '</button>') +
     (a.raise ? sec('Raise your scores', '<span id="lv-left"></span>', '<div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" data-raise="' + k + '"><small>' + ABILITY[k] + '</small><b></b></button>').join('') + '</div><label class="fld" style="margin-top:12px;">Or take a feat instead<select id="lv-feat"><option value="">No, raise my scores</option>' + Object.keys(FEATS).filter(k => !(n.gifts || []).some(g => g.name === k)).map(k => '<option>' + k + '</option>').join('') + '</select></label><div id="lv-asks"></div>') : '') +
     (a.sub ? sec('Pick your ' + low(a.sub), 'Tap one or write your own.', chips('sub', [a.known], k => k) + '<input id="lv-sub" maxlength="40" placeholder="Another one your DM allows" aria-label="' + esc(a.sub) + '">') : '') +
     (a.styles.length ? sec('How do you fight?', '', chips('style', a.styles, k => k, k => FIGHT_STYLES[k])) : '') +
+    (a.skill.length ? sec('Learn a skill', '', chips('skill', a.skill, skillName)) : '') +
     (a.twice ? sec('Get twice as good', 'Pick ' + a.twice + ' of your skills.', chips('twice', Object.keys(pc.skills || {}).filter(k => pc.skills[k] === 1), skillName)) : '') +
     (a.news.length ? sec('What you get', '', '<div class="rows">' + a.news.map(p => '<div class="row"><span class="grow"><b>' + esc(p.name) + '</b></span></div>').join('') + '</div>') : '') +
     '<div style="height:14px;"></div>' + btns(btn('Not now', CLOSE), '<button type="button" class="b go" id="lv-go" disabled>Level up</button>'));
   const on = (key, val) => document.querySelectorAll('.pv-overlay [data-' + key + ']').forEach(b => { const yes = [].concat(val).map(String).includes(b.dataset[key]); b.classList.toggle('on', yes); b.setAttribute('aria-pressed', yes); });
   const feat = () => el('lv-feat') ? el('lv-feat').value : '';
-  const spent = () => Object.values(up).reduce((x, y) => x + y, 0), ready = () => { el('lv-go').disabled = !got.roll || a.styles.length && !got.style || got.twice.length < a.twice; };
+  const spent = () => Object.values(up).reduce((x, y) => x + y, 0), ready = () => { el('lv-go').disabled = !got.roll || a.styles.length && !got.style || a.skill.length && !got.skill || got.twice.length < a.twice; };
   const scores = () => { if (!a.raise) return; const left = 2 - spent(); el('lv-left').textContent = feat() ? 'You\'re taking a feat, so these stay as they are.' : left ? 'Tap to add ' + left + ' more.' : 'Done. Tap one again to start over.'; document.querySelectorAll('.pv-overlay [data-raise]').forEach(b => { const k = b.dataset.raise; b.querySelector('b').textContent = (parseInt(pc[k]) || 10) + (up[k] || 0); b.classList.toggle('p', !!up[k]); }); };
   onPick('hp', v => { got.roll = +v; on('hp', v); ready(); });
   onPick('raise', k => { if (feat()) return; if (spent() > 1) Object.keys(up).forEach(x => delete up[x]); else if ((parseInt(pc[k]) || 10) + (up[k] || 0) < 20) up[k] = (up[k] || 0) + 1; scores(); });
   onPick('sub', k => { got.sub = k; el('lv-sub').value = ''; on('sub', k); });
   if (a.sub) el('lv-sub').addEventListener('input', e => { got.sub = e.target.value.trim(); on('sub', got.sub); });
+  if (more.length) el('lv-cls').addEventListener('change', e => _pvLevelUp(e.target.value));
+  onPick('skill', k => { got.skill = k; on('skill', k); ready(); });
   onPick('style', k => { got.style = k; on('style', k); ready(); });
   onPick('twice', k => { got.twice = got.twice.includes(k) ? got.twice.filter(x => x !== k) : got.twice.length < a.twice ? got.twice.concat(k) : got.twice; on('twice', got.twice); ready(); });
   scores(); if (a.raise) el('lv-feat').addEventListener('change', () => { Object.keys(up).forEach(x => delete up[x]); el('lv-asks').innerHTML = featAsks(feat(), pc); scores(); });
@@ -1597,7 +1609,7 @@ function renderTable(d, hasMap) {
 // ── The party ────────────────────────────────────────────────
 function heroesHTML(d) {
   return '<div class="sec"><h3>The party</h3>' + (d.party || []).map(p => { const { c, hp, max } = health(d, p);
-    return '<div class="hero">' + face(p, 42) + '<div class="grow"><div class="line"><span class="name grow">' + esc(p.name) + '</span><span>' + (hp <= 0 && max ? (c && c.isDead ? 'Dead' : 'Down') : hp + ' of ' + max) + '</span></div><div class="line"><small class="dim" style="font-size:15px;">' + esc(p.cls) + ' ' + (p.level || 1) + '</small>' + bar(hp, max) + '</div>' + tags(c, true) + '</div></div>'; }).join('') + '</div>';
+    return '<div class="hero">' + face(p, 42) + '<div class="grow"><div class="line"><span class="name grow">' + esc(p.name) + '</span><span>' + (hp <= 0 && max ? (c && c.isDead ? 'Dead' : 'Down') : hp + ' of ' + max) + '</span></div><div class="line"><small class="dim" style="font-size:15px;">' + esc(p.also ? classSays(p) : (p.cls || '') + ' ' + (p.level || 1)) + '</small>' + bar(hp, max) + '</div>' + tags(c, true) + '</div></div>'; }).join('') + '</div>';
 }
 let stashQuery = '';
 const stashRows = d => (d.partyInventory || []).filter(e => low(e.name + ' ' + (e.desc || '')).includes(low(stashQuery))).map(e => '<div class="row"><span class="grow"><b>' + esc(e.name) + '</b>' + (e.desc ? '<small>' + esc(e.desc) + '</small>' : '') + '</span>' + (e.item && e.item.qty > 1 && e.item.slot !== 'ammo' ? btn('Take one', '_pvStashTake(\'' + esc(e.id) + '\')') + btn('All', '_pvStashTake(\'' + esc(e.id) + '\',1)') : btn('Take', '_pvStashTake(\'' + esc(e.id) + '\')')) + '</div>').join('') || '<p class="empty">Nothing by that name.</p>';

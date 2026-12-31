@@ -42,44 +42,46 @@ function breathWays(pc) {
   return s ? [{ id: 'breathe', cost: 'action', spell: s, name: 'Breathe ' + s.damageType, text: s.aoeFt + ' ft ' + s.aoeShape + ', ' + s.dice + ' ' + s.damageType + '. ' + ABILITY[s.saveAbility] + ' save, DC ' + s.saveDC + ', for half.' }, pick] : [pick];
 }
 function limitedPowers(pc) {
-  var lv = parseInt(pc.level, 10) || 1, cls = pc.cls, out = [], f = pc.features || [], spent = pc.spent || {}, race = String(pc.race || '').toLowerCase();
+  var lv = heroLv(pc), as = function(k) { lv = heroLv(pc, k); return classLv(pc, k) > 0; }, out = [], f = pc.features || [], spent = pc.spent || {}, race = String(pc.race || '').toLowerCase();
   var mod = function(k) { return Math.floor((effectiveAbility(pc, k) - 10) / 2); }, step = function(list) { return list.reduce(function(n, x) { return lv >= x[0] ? x[1] : n; }, 0); };
   var add = function(key, name, max, per, ways, line) { if (max > 0) out.push(Object.assign({ key: key, name: name, max: max, left: Math.max(0, max - (spent[key] || 0)), per: per, ways: ways }, line ? { line: line } : {})); }, given = givenSpells(pc), picked = function(list, keys) { return keys.map(function(k) { return list[k] && list[k].name; }).filter(Boolean).join(', '); };
-  if (cls === 'Barbarian' || f.indexOf('Rage') >= 0) add('rage', 'Rage', step([[1, 2], [3, 3], [6, 4], [12, 5], [17, 6], [20, 99]]), 'long', []);
+  // as('Monk') asks if they are one, and from there lv counts only those levels
+  if (as('Barbarian') || f.indexOf('Rage') >= 0) add('rage', 'Rage', step([[1, 2], [3, 3], [6, 4], [12, 5], [17, 6], [20, 99]]), 'long', []);
+  var fights = as('Fighter');
   if (f.indexOf('Second Wind') >= 0) add('wind', 'Second Wind', 1, 'short', []);
   if (f.indexOf('Action Surge') >= 0) add('surge', 'Action Surge', lv >= 17 ? 2 : 1, 'short', []);
-  if (cls === 'Fighter') add('indomitable', 'Indomitable', step([[9, 1], [13, 2], [17, 3]]), 'long', []);
-  if (f.indexOf('Bardic Inspiration') >= 0) add('bardic', 'Bardic Inspiration', Math.max(1, mod('cha')), lv >= 5 ? 'short' : 'long', []);
-  if (cls === 'Monk') add('ki', 'Ki', lv >= 2 ? lv : 0, 'short', [
+  if (fights) add('indomitable', 'Indomitable', step([[9, 1], [13, 2], [17, 3]]), 'long', []);
+  as('Bard'); if (f.indexOf('Bardic Inspiration') >= 0) add('bardic', 'Bardic Inspiration', Math.max(1, mod('cha')), lv >= 5 ? 'short' : 'long', []);
+  if (as('Monk')) add('ki', 'Ki', lv >= 2 ? lv : 0, 'short', [
     { id: 'flurry', cost: 'bonus', name: 'Flurry of Blows', text: 'Two unarmed strikes. Do it after you attack.' },
     { id: 'dodge', cost: 'bonus', name: 'Patient Defense', text: 'Dodge as a bonus action.' },
     { id: 'dash', cost: 'bonus', name: 'Step of the Wind: dash', text: 'Move your whole speed again.' },
     { id: 'slip', cost: 'bonus', name: 'Step of the Wind: disengage', text: 'Walk away without anyone swinging at you.' }].concat(
     lv >= 18 ? [{ id: 'empty', deed: true, cost: 'action', n: 4, name: 'Empty Body', text: 'Invisible for a minute, and half damage from everything but force. Takes 4.' }] : [], lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Something else', text: 'Spend ki on another power.' }]));
-  if (cls === 'Cleric' || cls === 'Paladin') {
-    var pal = cls === 'Paladin', oath = low(pc.sub || ''), ways = [{ id: 'turn', cost: 'action', name: pal ? 'Turn the Unholy' : 'Turn Undead', text: 'Undead' + (pal ? ' and fiends' : '') + ' within 30 ft save or flee from you.' }];
+  if (as('Cleric') || as('Paladin')) {
+    var pal = !classLv(pc, 'Cleric'), oath = low(subOf(pc, 'Cleric')), ways = [{ id: 'turn', cost: 'action', name: pal ? 'Turn the Unholy' : 'Turn Undead', text: 'Undead' + (pal ? ' and fiends' : '') + ' within 30 ft save or flee from you.' }];
     if (/life/.test(oath)) ways.push({ id: 'life', cost: 'action', name: 'Preserve Life', text: 'Heal everyone hurt within 30 ft, ' + lv * 5 + ' HP shared out, up to half their HP.' });
-    if (pal) ways.push({ id: 'weapon', cost: 'action', name: 'Sacred Weapon', text: signed(Math.max(1, mod('cha'))) + ' to hit for a minute.' });
+    if (classLv(pc, 'Paladin') >= 3) ways.push({ id: 'weapon', cost: 'action', name: 'Sacred Weapon', text: signed(Math.max(1, mod('cha'))) + ' to hit for a minute.' });
     ways.push({ id: 'note', cost: 'action', name: 'Something else', text: 'Another power your DM allows.' });
     add('channel', 'Channel Divinity', pal ? (lv >= 3 ? 1 : 0) : step([[2, 1], [6, 2], [18, 3]]), 'short', ways);
   }
-  if (cls === 'Paladin') {
+  if (as('Paladin')) {
     add('hands', 'Lay on Hands', lv * 5, 'long', [{ id: 'heal', cost: 'action', ask: 'friend', amount: true, name: 'Heal with a touch', text: 'As many HP as you like, from what\'s left.' }, { id: 'cure', cost: 'action', ask: 'friend', n: 5, name: 'Cure poison or disease', text: 'Takes 5.' }]);
     add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'sense', deed: true, cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft.' }]);
   }
-  if (cls === 'Druid') add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
-  if (cls === 'Sorcerer') add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat([{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]));
-  if (cls === 'Wizard') add('recovery', 'Arcane Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
+  if (as('Druid')) add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
+  if (as('Sorcerer')) add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat([{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]));
+  if (as('Wizard')) add('recovery', 'Arcane Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
   if (/dragonborn/.test(race)) add('breath', 'Breath Weapon', 1, 'short', breathWays(pc));
-  if (cls === 'Sorcerer' && knows(pc, 'Dragon Ancestor') && !/dragonborn/.test(race)) add('ancestor', 'Dragon Ancestor', 99, 'long', breathWays(pc), dragonOf(pc) ? cap(dragonOf(pc)) + ' dragon' : 'Not picked yet');
-  if (cls === 'Warlock' && lv >= 2) add('pacts', 'Invocations', 99, 'long', pactWays(pc), picked(PACTS, pc.pacts || []) || 'Not picked yet');
+  if (as('Sorcerer') && knows(pc, 'Dragon Ancestor') && !/dragonborn/.test(race)) add('ancestor', 'Dragon Ancestor', 99, 'long', breathWays(pc), dragonOf(pc) ? cap(dragonOf(pc)) + ' dragon' : 'Not picked yet');
+  if (as('Warlock') && lv >= 2) add('pacts', 'Invocations', 99, 'long', pactWays(pc), picked(PACTS, pc.pacts || []) || 'Not picked yet');
   if (knows(pc, 'Hunter\'s Prey')) add('prey', 'Hunter\'s Prey', 99, 'long', [pickWay('prey', PREY, 1, pc.prey ? [pc.prey] : [], pc.prey ? 'Change how you hunt' : 'Pick how you hunt', 'What you learned about fighting.')], picked(PREY, [pc.prey]) || 'Not picked yet');
   deedPowers(pc, add); giftPowers(pc, add);
   Object.keys(given).forEach(function(n) { if (/^born/.test(given[n])) add(given[n], n, 1, 'long', [], 'Once a day without a slot'); });
   if (/half-?orc/.test(race)) add('endure', 'Relentless Endurance', 1, 'long', []);
-  var die = HIT_DIE[cls] || 8, con = mod('con');
-  var song = songFor(pc);
-  add('hd', 'Hit Dice', lv, 'half', [{ id: 'hd', song: song || undefined, cost: 'free', ask: 'dice', peace: true, die: die, con: con, name: 'Rest and heal', text: 'Each is a d' + die + signedOrNot(con) + '. Roll them on a short rest.' }]);
+  // One pile for each class: a fighter's d10s and a rogue's d8s
+  var con = mod('con'), song = songFor(pc), piles = halves(pc);
+  piles.forEach(function(h, i) { var die = HIT_DIE[h.cls] || 8; add(i ? 'hd2' : 'hd', piles.length > 1 ? 'Hit Dice, d' + die : 'Hit Dice', heroLv(h), 'half', [{ id: 'hd', song: song || undefined, cost: 'free', ask: 'dice', peace: true, die: die, con: con, name: 'Rest and heal', text: 'Each is a d' + die + signedOrNot(con) + '. Roll them on a short rest.' }]); });
   return out;
 }
 function signedOrNot(n) { return n ? (n > 0 ? '+' : '-') + Math.abs(n) : ''; }
@@ -96,7 +98,7 @@ function restPowers(rest) {
     var had = pc.spent || {}, now = {};
     limitedPowers(pc).forEach(function(p) {
       var s = had[p.key] || 0; if (!s) return;
-      if (p.key === 'hd') s = rest === 'long' ? Math.max(0, s - Math.max(1, Math.floor(p.max / 2))) : s; else if (rest === 'long' || p.per === 'short') s = 0;
+      if (/^hd/.test(p.key)) s = rest === 'long' ? Math.max(0, s - Math.max(1, Math.floor(p.max / 2))) : s; else if (rest === 'long' || p.per === 'short') s = 0;
       if (s) now[p.key] = s;
     });
     if (rest === 'short' && now.sorcery && knows(pc, 'Sorcerous Restoration')) now.sorcery = Math.max(0, now.sorcery - 4);
@@ -148,10 +150,10 @@ function processUsePower(req) {
   else if (w.id === 'cure') { if (fc) { fc.conditions = (fc.conditions || []).filter(function(x) { return x !== 'Poisoned' && x !== 'Diseased'; }); if (fc.condMeta) delete fc.condMeta.Poisoned; } say(pc.name + ' cured ' + (friend === pc ? 'themselves' : friend.name)); }
   else if (w.id === 'hd') { var each = Math.max(0, Math.min(n * w.die, parseInt(req.roll, 10) || 0) + (w.song ? Math.max(0, Math.min(w.song.die, parseInt(req.song, 10) || 0)) : 0)) + n * w.con, up = healHero(pc, Math.max(0, each)); if (w.song && req.song) pc.sang = restAsk.id; say(pc.name + ' rested and healed ' + up + (w.song && req.song ? ', to ' + (w.song.by === pc.name ? 'their own' : w.song.by + '\'s') + ' music' : ''), n + ' Hit ' + (n > 1 ? 'Dice' : 'Die')); }
   else if (w.id === 'slot') { var s = (pc.spellSlots || [])[level - 1]; if (!s || !s.used) { undoLastSilently(); no('You have no spent level ' + level + ' slot'); return; } s.used--; say(pc.name + ' turned sorcery points into a level ' + level + ' slot'); }
-  else if (w.id === 'recover') { var left = Math.ceil((parseInt(pc.level, 10) || 1) / 2), any = 0; for (var l = Math.min(5, left); l > 0; l--) { var sl = (pc.spellSlots || [])[l - 1]; while (sl && sl.used > 0 && left >= l) { sl.used--; left -= l; any++; } } if (!any) { undoLastSilently(); no('You haven\'t spent any slots yet'); return; } say(pc.name + ' got ' + any + ' spell slot' + (any > 1 ? 's' : '') + ' back'); }
+  else if (w.id === 'recover') { var left = Math.ceil((classLv(pc, 'Wizard') || heroLv(pc, 'Druid')) / 2), any = 0; for (var l = Math.min(5, left); l > 0; l--) { var sl = (pc.spellSlots || [])[l - 1]; while (sl && sl.used > 0 && left >= l) { sl.used--; left -= l; any++; } } if (!any) { undoLastSilently(); no('You haven\'t spent any slots yet'); return; } say(pc.name + ' got ' + any + ' spell slot' + (any > 1 ? 's' : '') + ' back'); }
   else if (w.id === 'flurry') { if (c) ensureTurnUsed(c).flurry = 2; say(pc.name + ' used Flurry of Blows'); }
   else if (w.id === 'weapon') { if (c) giveEffect(c, 'Sacred Weapon', 10, { attack: Math.max(1, Math.floor((effectiveAbility(pc, 'cha') - 10) / 2)) }); say(pc.name + '\'s weapon shines with holy light'); }
-  else if (w.id === 'life') shareHealing(pc, c, (parseInt(pc.level, 10) || 1) * 5, say);
+  else if (w.id === 'life') shareHealing(pc, c, heroLv(pc, 'Cleric') * 5, say);
   else if (w.id === 'beast') { takeShape(pc, req.beast, 'wild'); say(pc.name + ' turned into ' + anA(req.beast)); }
   else if (w.id === 'turn') turnUnholy(pc, c);
   else if (w.id === 'stun') promptSave(foe, 'con', 8 + getProfBonus(parseInt(pc.level, 10) || 1) + Math.floor((effectiveAbility(pc, 'wis') - 10) / 2), { condition: 'Stunned', duration: 1, source: 'Stunning Strike' });
@@ -168,11 +170,11 @@ function shareHealing(pc, c, pool, say) {
   say(pc.name + ' used Preserve Life' + (row.length ? '. ' + row.map(function(r) { return r.p.name + ' healed ' + (r.hp - r.was); }).join(', ') : ', but nobody was below half'));
 }
 function turnable(pc, c) {
-  var kinds = pc.cls === 'Paladin' ? /undead|fiend/i : /undead/i;
+  var kinds = classLv(pc, 'Paladin') ? /undead|fiend/i : /undead/i;
   return combatants.filter(function(x) { return x.type !== 'ally' && x.hp > 0 && kinds.test(x.creatureType || inferCreatureType(x.name) || '') && (!c || !(mapState.tokens || {})[c.id] || !(mapState.tokens || {})[x.id] || gapFt(mapState.tokens[c.id], mapState.tokens[x.id]) <= 30); });
 }
 function turnUnholy(pc, c) {
-  var lv = parseInt(pc.level, 10) || 1, dc = spellSaveDC(pc, {}), crMax = pc.cls === 'Cleric' ? [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]].filter(function(x) { return lv >= x[0]; })[0] : null;
+  var lv = classLv(pc, 'Cleric'), dc = spellSaveDC(pc, {}), crMax = lv ? [[17, 4], [14, 3], [11, 2], [8, 1], [5, 0.5]].filter(function(x) { return lv >= x[0]; })[0] : null;
   var who = turnable(pc, c); logCombat(pc.name + ' held up a holy symbol', 'info');
   requestRolls(pc.name + ' turns them: Wisdom save', who.map(function(x) { return { id: 't' + x.id, label: x.name, sub: 'DC ' + dc + ', ' + signed(saveBonusFor(x, 'wis')), adv: saveAdvFor(x, true, 'wis'), save: { id: x.id, dc: dc, bonus: saveBonusFor(x, 'wis') } }; }), function(res) {
     who.forEach(function(x) {
@@ -190,22 +192,24 @@ function shortRest() {
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   if (combatActive) { showToast('End the fight first', 'info'); return; }
   snapshotBeforeAction('the short rest');
-  party.forEach(function(pc) { if (pc.cls === 'Warlock' && pc.spellSlots) pc.spellSlots.forEach(function(s) { s.used = 0; }); pc.lastRest = 'short'; });
+  party.forEach(function(pc) { restPact(pc); pc.lastRest = 'short'; });
   restPowers('short'); restoreItemCharges('short');
   passTime(60, { inside: true, hush: true, why: 'The party took a short rest' }); window.restAsk = { id: uniqueId() };
   savePartyStorage(); renderParty(); renderCombatants(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow();
   showRest(true);
 }
+// The Hit Dice to roll next: with two classes there are two piles
+function diceLeft(pc) { var l = limitedPowers(pc).filter(function(x) { return /^hd/.test(x.key); }); return l.find(function(x) { return x.left > 0; }) || l[0]; }
 function showRest(open) {
   if (!open && !document.getElementById('rest-modal')) return;
   var rows = party.map(function(pc) {
-    var hp = typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, p = limitedPowers(pc).find(function(x) { return x.key === 'hd'; }), hurt = hp < pc.maxhp;
+    var hp = typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, p = diceLeft(pc), hurt = hp < pc.maxhp;
     return '<div class="item-row"><div class="grow"><b>' + esc(pc.name) + '</b><div class="dim">' + (hurt ? hp + ' of ' + pc.maxhp + ' HP. ' + p.left + ' of ' + p.max + ' Hit Dice left, d' + p.ways[0].die : 'Not hurt') + '</div></div>' + (hurt && p.left ? '<button class="btn btn-ghost btn-sm" onclick="restFor(' + pc.id + ')">Roll for them</button>' : '') + '</div>';
   }).join('');
   popup('rest-modal', 440, 2500, '<h3>Short rest</h3><p class="note">Anyone who\'s hurt can roll Hit Dice on their phone now. Their HP goes up here as they do.</p>' + rows + '<div class="modal-btns"><button class="btn btn-gold" onclick="shut(\'rest-modal\')">Done</button></div>');
 }
 // One Hit Die at a time for somebody without a phone
 function restFor(id) {
-  var pc = party.find(function(p) { return p.id === id; }), w = limitedPowers(pc).find(function(x) { return x.key === 'hd'; }).ways[0];
-  askText('A Hit Die for ' + pc.name, { number: true, ok: 'Heal', note: 'Type what the d' + w.die + ' shows.' + (w.con ? ' Constitution (' + signed(w.con) + ') is added for you.' : '') }, function(v) { if (parseInt(v, 10) > 0) processUsePower({ pcId: id, key: 'hd', way: 'hd', n: 1, roll: v }); });
+  var pc = party.find(function(p) { return p.id === id; }), w = diceLeft(pc).ways[0];
+  askText('A Hit Die for ' + pc.name, { number: true, ok: 'Heal', note: 'Type what the d' + w.die + ' shows.' + (w.con ? ' Constitution (' + signed(w.con) + ') is added for you.' : '') }, function(v) { if (parseInt(v, 10) > 0) processUsePower({ pcId: id, key: diceLeft(pc).key, way: 'hd', n: 1, roll: v }); });
 }

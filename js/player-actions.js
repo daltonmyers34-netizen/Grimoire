@@ -65,7 +65,7 @@ var FEATURE_TOGGLES = {
 };
 
 // Rogues (level 2+) may Dash, Disengage or Hide as a bonus action
-function hasCunningAction(pc) { return !!pc && /rogue/i.test(pc.cls || '') && (parseInt(pc.level, 10) || 1) >= 2; }
+function hasCunningAction(pc) { return classLv(pc, 'Rogue') >= 2; }
 var CUNNING = { Dash: 1, Disengage: 1, Hide: 1 };
 // Spells the rules cast as a bonus action
 var BONUS_SPELLS = /^(mass )?healing word$|^misty step$|^spiritual weapon$|^shield of faith$|^hex$|^hunter.s mark$|^sanctuary$|^divine favor$|^expeditious retreat$|^magic weapon$|^flame blade$|^shillelagh$|^(branding|searing|thunderous|wrathful|blinding|staggering|banishing) smite$|^ensnaring strike$|^hail of thorns$|^zephyr strike$|^holy weapon$|^compelled duel$|^kinetic jaunt$|^dragon.s breath$/i;
@@ -89,7 +89,7 @@ function attacksPerActionFor(c) {
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
   if (pc && pc.shape) return Math.max(shapeStats(pc.shape).multi || 1, pc.shape.kind === 'wild' && (pc.features || []).indexOf('Extra Attack') >= 0 ? 2 : 1);
   if (pc && hasPact(pc, 'thirsting')) return 2;
-  if (pc && (pc.features || []).indexOf('Extra Attack') >= 0) return pc.cls === 'Fighter' ? pc.level >= 20 ? 4 : pc.level >= 11 ? 3 : 2 : 2;
+  if (pc && (pc.features || []).indexOf('Extra Attack') >= 0) return classLv(pc, 'Fighter') >= 20 ? 4 : classLv(pc, 'Fighter') >= 11 ? 3 : 2;
   // An item can grant Extra Attack (e.g. a Scimitar of Speed's flavor, homebrew gear)
   if (pc && typeof equipmentMods === 'function' && equipmentMods(pc).extraAttack) return 2;
   if (c.multiattack > 1) return c.multiattack;
@@ -1086,7 +1086,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       if (ctx.isMelee) {
         (attacker.conditions || []).forEach(function(cn) {
           var bmd = (CONDITION_EFFECTS[cn] || {}).bonusMeleeDamage;
-          if (bmd && cn === 'Raging') { var rager = party.find(function(p) { return p.name === attacker.name; }), rl = rager ? parseInt(rager.level, 10) || 1 : 1; bmd = rl >= 16 ? 4 : rl >= 9 ? 3 : 2; }
+          if (bmd && cn === 'Raging') { var rager = party.find(function(p) { return p.name === attacker.name; }), rl = rager ? heroLv(rager, 'Barbarian') : 1; bmd = rl >= 16 ? 4 : rl >= 9 ? 3 : 2; }
           if (bmd) { amount += bmd; result.notes.push(bmd + ' of it from rage'); }
         });
       }
@@ -1829,10 +1829,11 @@ function inferDamageType(name) {
 function processPlayerSetSpells(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); if (!pc || !Array.isArray(req.names)) return;
   if (combatActive && c) { rejectPlayer(c, 'Change your spells after the fight'); return; }
-  var L = heroLimits(heroChoices(pc)), can = classSpells(pc.cls, L.top), left = [L.cantrips, L.spells], had = pc.spells || [], by = function(n) { return had.find(function(s) { return low(s.name) === low(n); }); };
+  var h = halfOf(pc, String(req.cls || '')) || halves(pc)[0], two = halves(pc).length > 1, L = heroLimits(heroChoices(h)), can = classSpells(h.cls, L.top), left = [L.cantrips, L.spells], had = pc.spells || [], by = function(n) { return had.find(function(s) { return low(s.name) === low(n); }); };
   var names = req.names.map(String), pick = can.filter(function(n) { return names.some(function(m) { return low(cleanText(n, 400)) === low(m); }) && left[spellLevel(n) ? 1 : 0]-- > 0; });
   snapshotBeforeAction(pc.name + '\'s spells');
-  pc.spells = had.filter(function(s) { return !can.some(function(n) { return low(n) === low(s.name); }); }).concat(pick.map(function(n) { return by(n) || Object.assign({}, findSpell(n)); }));
+  pc.spells = had.filter(function(s) { return two && whose(pc, s) !== h.cls || !can.some(function(n) { return low(n) === low(s.name); }); });
+  pc.spells = pc.spells.concat(pick.filter(function(n) { return !pc.spells.some(function(s) { return low(s.name) === low(n); }); }).map(function(n) { return Object.assign({}, by(n) || findSpell(n), two ? { of: h.cls } : {}); }));
   savePartyStorage(); renderParty(); showToast(pc.name + ' changed their spells', 'info'); if (window.cloudSaveNow) window.cloudSaveNow();
 }
 function processPlayerAddCharacter(req) {
@@ -1949,7 +1950,7 @@ function processToggleFeature(req, costs) { // costs: a monk pays Dodge or Dash 
     if (!usesLeft(heroOf(c), 'wind')) { showToast(c.name + ' has no Second Wind left until a rest', 'warn'); rejectPlayer(c, 'Second Wind comes back on a rest'); return; }
     if (combatActive && !actionAvailable(c, 'bonus')) { showToast(c.name + ' has used their bonus action', 'warn'); rejectPlayer(c, 'Already used your bonus action'); return; }
     var swPc = party.find(function(p) { return p.name === c.name; });
-    var heal = (parseInt(req.roll) > 0 ? Math.min(10, parseInt(req.roll)) : rollDiceExpr('1d10').total) + ((swPc && swPc.level) || 1);
+    var heal = (parseInt(req.roll) > 0 ? Math.min(10, parseInt(req.roll)) : rollDiceExpr('1d10').total) + (swPc ? heroLv(swPc, 'Fighter') : 1);
     var prevSW = c.hp;
     healCreature(c, heal);
     spendUse(swPc, 'wind');
@@ -2203,7 +2204,7 @@ function wornArmor(pc) { return (pc.inventory || []).filter(function(i) { return
 // The number before gear. With acAuto it follows Dexterity, and heavy armor stops counting it; otherwise it's what the DM typed
 function baseAC(pc) {
   if (!pc.acAuto) return pc.ac || 10;
-  var s = {}, armor = wornArmor(pc); ['dex', 'con', 'wis'].forEach(function(k) { s[k] = effectiveAbility(pc, k); }); if (!armor) return Math.max(bareAC(pc.cls, s), knows(pc, 'Draconic Resilience') ? 13 + hMod(s.dex) : 0);
+  var s = {}, armor = wornArmor(pc); ['dex', 'con', 'wis'].forEach(function(k) { s[k] = effectiveAbility(pc, k); }); if (!armor) return Math.max(Math.max.apply(null, halves(pc).map(function(h) { return bareAC(h.cls, s); })), knows(pc, 'Draconic Resilience') ? 13 + hMod(s.dex) : 0);
   var most = armorDex(armor.name); if (most === 2 && hasGift(pc, 'limber')) most = 3; return 10 + (most ? Math.min(hMod(s.dex), most) : 0);
 }
 
@@ -2251,7 +2252,7 @@ function migratePartyWeapons() {
 function bothHands(it) { return /great(axe|sword|club)|maul|halberd|glaive|\bpike\b|\bstaff\b|quarterstaff/i.test((it && it.name) || ''); }
 function isLight(it) { return /dagger|shortsword|short sword|scimitar|handaxe|light hammer|sickle|\bclub|kukri|knife/i.test((it && it.name) || '') && !/greatclub/i.test(it.name); }
 // Light blades can use Dexterity. Characters typed in by hand keep the better of the two, as they always have
-function quickHands(pc, it) { return !pc.acAuto || it.finesse || pc.cls === 'Monk' && !/great|maul|halberd|glaive|pike|lance/i.test(it.name || '') || /dagger|short ?sword|rapier|scimitar|whip|dart|kukri|knife|stiletto/i.test(it.name || ''); }
+function quickHands(pc, it) { return !pc.acAuto || it.finesse || classLv(pc, 'Monk') && !/great|maul|halberd|glaive|pike|lance/i.test(it.name || '') || /dagger|short ?sword|rapier|scimitar|whip|dart|kukri|knife|stiletto/i.test(it.name || ''); }
 function isThrown(it) { return /dagger|handaxe|javelin|spear|trident|light hammer/i.test((it && it.name) || ''); } // thrown with the same arm you stab with
 function weaponToAction(pc, item, offHand) {
   hydrateWeaponStats(item); // ensure a "+1 Longsword" carries 1d8 + its magic bonus
@@ -2311,12 +2312,12 @@ function effectiveActions(pc) {
   if (pc.shape) return shapeActions(pc);
   var acts = (pc.actions || []).slice();
   // A monk's fists: an attack, and one more as the bonus action (two after Flurry of Blows)
-  if (pc.cls === 'Monk' && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
-    var mlv = parseInt(pc.level, 10) || 1, hand = Math.max(effectiveAbility(pc, 'dex'), effectiveAbility(pc, 'str')), fm = Math.floor((hand - 10) / 2), gear = equipmentMods(pc);
-    var fist = { name: 'Unarmed strike', kind: 'attack', range: 5, bonus: fm + getProfBonus(mlv) + (gear.attack || 0), dice: '1d' + (mlv >= 17 ? 10 : mlv >= 11 ? 8 : mlv >= 5 ? 6 : 4) + signedOrNot(fm), damageType: 'Bludgeoning' };
+  if (classLv(pc, 'Monk') && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
+    var mlv = heroLv(pc, 'Monk'), hand = Math.max(effectiveAbility(pc, 'dex'), effectiveAbility(pc, 'str')), fm = Math.floor((hand - 10) / 2), gear = equipmentMods(pc);
+    var fist = { name: 'Unarmed strike', kind: 'attack', range: 5, bonus: fm + getProfBonus(heroLv(pc)) + (gear.attack || 0), dice: '1d' + (mlv >= 17 ? 10 : mlv >= 11 ? 8 : mlv >= 5 ? 6 : 4) + signedOrNot(fm), damageType: 'Bludgeoning' };
     acts.push(fist, Object.assign({}, fist, { name: 'Extra unarmed strike', cost: 'bonus', flurry: true }));
   }
-  if (pc.cls !== 'Monk' && hasGift(pc, 'brawl') && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
+  if (!classLv(pc, 'Monk') && hasGift(pc, 'brawl') && !acts.some(function(a) { return /unarmed/i.test(a.name); })) {
     var sm = Math.floor((effectiveAbility(pc, 'str') - 10) / 2); acts.push({ name: 'Unarmed strike', kind: 'attack', range: 5, bonus: sm + getProfBonus(heroLv(pc)) + (equipmentMods(pc).attack || 0), dice: '1d4' + signedOrNot(sm), damageType: 'Bludgeoning' });
   }
   // Two-weapon fighting: a second equipped melee weapon becomes an off-hand
@@ -2525,14 +2526,14 @@ var CASTING_ABILITY = { Wizard: 'int', Cleric: 'wis', Druid: 'wis', Ranger: 'wis
 function spellSaveDC(pc, spell) {
   if (spell.saveDC) return spell.saveDC;
   var gear = equipmentMods(pc).spell;
-  var ability = mindOf(pc);
+  var ability = mindOf(pc, spell);
   var mod = Math.floor((effectiveAbility(pc, ability) - 10) / 2);
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
   return 8 + prof + mod + gear;
 }
 
-function spellAttackBonus(pc) {
-  var ability = mindOf(pc);
+function spellAttackBonus(pc, spell) {
+  var ability = mindOf(pc, spell);
   var mod = Math.floor((effectiveAbility(pc, ability) - 10) / 2);
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
   return prof + mod + equipmentMods(pc).spell;
@@ -2543,7 +2544,7 @@ function cantripStep(lv) { return lv >= 17 ? 4 : lv >= 11 ? 3 : lv >= 5 ? 2 : 1;
 // A bigger slot changes something the dice don't show
 var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph)$/;
 function castReady(pc, s) {
-  var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, mindOf(pc)));
+  var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, mindOf(pc, s)));
   if (known) Object.keys(known).forEach(function(k) { if (o[k] === undefined || o[k] === null || o[k] === '') o[k] = known[k]; }); // a sheet may hold no more than the name
   if (n === 'magic missile') { o.sure = true; if (!o.dice || o.dice === '3d4') { o.dice = '3d4+3'; o.upcastDice = '1d4+1'; } }
   else if (n === 'scorching ray') { o.rays = 3; if (!o.dice || o.dice === '6d6') { o.dice = '2d6'; o.upcastDice = ''; } }
@@ -2635,7 +2636,7 @@ function processCastSpell(req) {
   if (!req.dm && !req.waited && !kept && !more && !breath && !spell.itemId) { var again = function(by) { req.waited = true; req.countered = by; processCastSpell(req); }; if (mayBeCountered(caster, spell.name, slotLevel, again, again)) return; }
 
   if (!req.dm && !req.answered && spell.kind === 'attack' && !spell.sure && req.roll && req.targetId) {
-    var aimed = combatants.find(function(x) { return x.id === req.targetId; }), d0 = parseInt(req.roll, 10) || 1, plus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + conditionAttackMod(caster) + Object.keys(req.extra || {}).reduce(function(n, k) { return n + (parseInt(req.extra[k], 10) || 0); }, 0);
+    var aimed = combatants.find(function(x) { return x.id === req.targetId; }), d0 = parseInt(req.roll, 10) || 1, plus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc, spell), 10) || 0) + conditionAttackMod(caster) + Object.keys(req.extra || {}).reduce(function(n, k) { return n + (parseInt(req.extra[k], 10) || 0); }, 0);
     if (d0 > 1 && foeAnswers(caster, aimed, { spell: true, range: spell.range }, d0, d0 + plus, function() { req.answered = true; processCastSpell(req); })) return;
   }
 
@@ -2715,7 +2716,7 @@ function processCastSpell(req) {
     var entry = { name: t.name, type: t.type }, baseDamage = oneRoll;
     t.conditions = t.conditions || [];
     var had = (t.buffs || []).map(function(b) { return b.id; });
-    var got = gives && gives(t, { caster: caster, pc: pc, spell: spell, choice: spell.choice, dc: spellSaveDC(pc, spell), all: shared, up: extraLevels, amount: oneRoll, link: link, mod: hMod(effectiveAbility(pc, mindOf(pc))) });
+    var got = gives && gives(t, { caster: caster, pc: pc, spell: spell, choice: spell.choice, dc: spellSaveDC(pc, spell), all: shared, up: extraLevels, amount: oneRoll, link: link, mod: hMod(effectiveAbility(pc, mindOf(pc, spell))) });
     if (bend === 'extended') (t.buffs || []).forEach(function(b) { if (had.indexOf(b.id) < 0 && b.rounds) b.rounds *= 2; });
     if (got) {
       if (got.no) { feed.notes.push(got.no); logCombat(caster.name + ' cast ' + spell.name + '. ' + got.no, 'info'); return; }
@@ -2743,7 +2744,7 @@ function processCastSpell(req) {
     } else if (spell.kind === 'attack') {
       var roll = spell.sure ? 10 : req.roll ? Math.max(1, Math.min(20, parseInt(req.roll))) : rollD20WithAdvState(0);
       if (diceMod === null) diceMod = conditionAttackMod(caster) + addTableDice(caster, 'attack', req.extra);
-      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + diceMod, cov = coverOf(caster, t, { range: spell.range || 60, sure: spell.sure, spell: true }), tAC = (t.ac || 10) + conditionACMod(t) + (cov ? cov.n : 0);
+      var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc, spell), 10) || 0) + diceMod, cov = coverOf(caster, t, { range: spell.range || 60, sure: spell.sure, spell: true }), tAC = (t.ac || 10) + conditionACMod(t) + (cov ? cov.n : 0);
       var total = roll + bonus;
       var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= tAC;
       if (spell.sure) entry.sure = true;
@@ -3339,7 +3340,7 @@ function processPlayerInspire(req) {
   spendUse(heroOf(bard), 'bardic');
   target.conditions = target.conditions || [];
   if (target.conditions.indexOf('Bardic Die') < 0) target.conditions.push('Bardic Die');
-  var bLv = (heroOf(bard) || {}).level || 1; target.bardicDie = bLv >= 15 ? 12 : bLv >= 10 ? 10 : bLv >= 5 ? 8 : 6;
+  var bLv = heroOf(bard) ? heroLv(heroOf(bard), 'Bard') : 1; target.bardicDie = bLv >= 15 ? 12 : bLv >= 10 ? 10 : bLv >= 5 ? 8 : 6;
   logCombat(bard.name + ' inspired ' + target.name + ', who can add that die to one roll', 'heal');
   showToast(target.name + ' has a Bardic Inspiration die', 'success');
   renderCombatants();

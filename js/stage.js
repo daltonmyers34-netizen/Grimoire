@@ -247,7 +247,7 @@ function stageApplyFall() {
   snapshotBeforeAction('the fall');
   rows.forEach(function(r) {
     var c = combatants.find(function(x) { return String(x.id) === r[0]; }), n = Math.max(0, parseInt(r[1], 10) || 0); if (!c) return;
-    if (n && knows(heroOf(c), 'Slow Fall') && !c.reactionUsed && combatantCanAct(c).ok) { n = Math.max(0, n - 5 * heroLv(heroOf(c))); c.reactionUsed = true; logCombat(c.name + ' slows the fall', 'info'); }
+    if (n && knows(heroOf(c), 'Slow Fall') && !c.reactionUsed && combatantCanAct(c).ok) { n = Math.max(0, n - 5 * heroLv(heroOf(c), 'Monk')); c.reactionUsed = true; logCombat(c.name + ' slows the fall', 'info'); }
     var def = applyDamageWithDefenses(c, n, 'bludgeoning'), res = applyHpDamage(c, def.taken, {});
     if (def.taken > 0) checkConcentration(c, def.taken);
     if (n > 0) { c.conditions = c.conditions || []; if (c.conditions.indexOf('Prone') < 0) c.conditions.push('Prone'); }

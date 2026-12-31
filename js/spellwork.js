@@ -159,7 +159,7 @@ function sneakDice(attacker, target, a, ctx) {
     var tok = mapState.tokens || {}, at = tok[target.id];
     if (!combatants.some(function(c) { return c.id !== attacker.id && c.id !== target.id && c.type !== target.type && c.type !== 'neutral' && c.hp > 0 && combatantCanAct(c).ok && (!at || tok[c.id] && gapFt(at, tok[c.id]) <= 5); })) return '';
   }
-  return Math.ceil((parseInt(pc.level, 10) || 1) / 2) + 'd6';
+  return Math.ceil(heroLv(pc, 'Rogue') / 2) + 'd6';
 }
 
 // ── The DM casts for a hero (their phone is dead, or the player is late) ──
@@ -217,7 +217,7 @@ function castForGo(sure) {
 // ── Casting between fights ───────────────────────────────────
 // Given ten more minutes, these need no slot (SRD 5.1)
 var RITUALS = ['Alarm', 'Animal Messenger', 'Augury', 'Commune', 'Commune With Nature', 'Comprehend Languages', 'Contact Other Plane', 'Detect Magic', 'Detect Poison and Disease', 'Divination', 'Find Familiar', 'Floating Disk', 'Forbiddance', 'Gentle Repose', 'Identify', 'Illusory Script', 'Instant Summons', 'Locate Animals or Plants', 'Magic Mouth', 'Meld Into Stone', 'Phantom Steed', 'Purify Food and Drink', 'Silence', 'Speak with Animals', 'Telepathic Bond', 'Tiny Hut', 'Unseen Servant', 'Water Breathing', 'Water Walk'];
-function asRitual(pc, s) { return /^(Bard|Cleric|Druid|Wizard)$/.test(pc.cls) && !s.itemId && RITUALS.indexOf(s.name) >= 0; }
+function asRitual(pc, s) { return halves(pc).some(function(h) { return /^(Bard|Cleric|Druid|Wizard)$/.test(h.cls); }) && !s.itemId && RITUALS.indexOf(s.name) >= 0; }
 // Nobody has to be in the turn order for a healing word. The phone names heroes as 'pc:<id>'
 function processQuietCast(req) {
   withHeroes(function() {

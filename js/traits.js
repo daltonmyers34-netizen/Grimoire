@@ -9,9 +9,9 @@ function raceTraits(pc) {
 }
 // Does this hero have it at their level? Class, subclass or race
 function knows(pc, name) {
-  return !!pc && (raceTraits(pc).indexOf(name) >= 0 || heroPowers(pc).some(function(p) { return p.name.replace(/ \(.*\)$/, '') === name; }) || pc.last && pc.cls === 'Ranger' && LAST_GUARDS[pc.last] && LAST_GUARDS[pc.last].name === name && heroLv(pc) >= 15);
+  return !!pc && (raceTraits(pc).indexOf(name) >= 0 || heroPowers(pc).some(function(p) { return p.name.replace(/ \(.*\)$/, '') === name; }) || pc.last && LAST_GUARDS[pc.last] && LAST_GUARDS[pc.last].name === name && classLv(pc, 'Ranger') >= 15);
 }
-function heroLv(pc) { return parseInt(pc.level, 10) || 1; }
+function heroLv(pc, cls) { return cls && classLv(pc, cls) || parseInt(pc.level, 10) || 1; } // with a class: only the levels in that one
 function addFlat(dice, n) { var m = String(dice).match(/^(.*?)([+-]\d+)?$/), t = (parseInt(m[2], 10) || 0) + n; return m[1] + (t ? signed(t) : ''); }
 
 // ── Advantage on saves and checks, and why ───────────────────
@@ -60,7 +60,7 @@ function auraFrom(c, name) {
   return party.filter(function(pc) {
     if (!knows(pc, name)) return false; if (pc.name === c.name) return c.id === undefined || c.hp > 0;
     var p = c.type === 'ally' && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }), at = mapState.tokens || {};
-    return p && p.hp > 0 && combatantCanAct(p).ok && at[p.id] && at[c.id] && apartFt(p, c) <= (heroLv(pc) >= 18 ? 30 : 10);
+    return p && p.hp > 0 && combatantCanAct(p).ok && at[p.id] && at[c.id] && apartFt(p, c) <= (heroLv(pc, 'Paladin') >= 18 ? 30 : 10);
   });
 }
 function auraSave(c) { return auraFrom(c, 'Aura of Protection').reduce(function(n, pc) { return Math.max(n, 1, hMod(effectiveAbility(pc, 'cha'))); }, 0); }
@@ -79,7 +79,7 @@ function shrugsOff(c, cond) {
 // Weapon dice on a crit: doubled, and one more for half-orcs and angry barbarians
 function critDiceFor(c, a, crit) {
   var d = critDiceExpr(a.dice, crit), pc = crit && a.melee ? heroOf(c) : null; if (!pc) return d;
-  var lv = heroLv(pc), n = (knows(pc, 'Savage Attacks') ? 1 : 0) + (knows(pc, 'Brutal Critical') ? lv >= 17 ? 3 : lv >= 13 ? 2 : 1 : 0);
+  var lv = heroLv(pc, 'Barbarian'), n = (knows(pc, 'Savage Attacks') ? 1 : 0) + (knows(pc, 'Brutal Critical') ? lv >= 17 ? 3 : lv >= 13 ? 2 : 1 : 0);
   return n ? d.replace(/^(\d+)d/, function(x, k) { return +k + n + 'd'; }) : d;
 }
 function alwaysRiders(c, t, a) {
@@ -87,12 +87,12 @@ function alwaysRiders(c, t, a) {
   if (!pc) natureRiders(c, t, a, once); if (!pc || pc.shape || !a.fromItem) return out;
   if (a.melee && knows(pc, 'Improved Divine Smite')) out.push({ dice: '1d8', type: 'radiant' });
   if (pc.prey === 'colossus' && t.hp > 0 && t.hp < t.maxHp) once('slayer', { dice: '1d8', type: a.damageType || '', label: 'Colossus Slayer' });
-  if (knows(pc, 'Divine Strike')) once('strike', { dice: (heroLv(pc) >= 14 ? 2 : 1) + 'd8', type: 'radiant', label: 'Divine Strike' });
+  if (knows(pc, 'Divine Strike')) once('strike', { dice: (heroLv(pc, 'Cleric') >= 14 ? 2 : 1) + 'd8', type: 'radiant', label: 'Divine Strike' });
   return out;
 }
 function onKill(c, t) {
   var pc = heroOf(c); if (!pc || !t || t.hp > 0 || t.type === 'ally' || !knows(pc, 'Dark One\'s Blessing')) return;
-  var n = Math.max(1, hMod(effectiveAbility(pc, 'cha')) + heroLv(pc)); if ((c.tempHp || 0) >= n) return; grantTempHp(c, n); logCombat(c.name + ' gets ' + n + ' temporary HP from their patron', 'heal');
+  var n = Math.max(1, hMod(effectiveAbility(pc, 'cha')) + heroLv(pc, 'Warlock')); if ((c.tempHp || 0) >= n) return; grantTempHp(c, n); logCombat(c.name + ' gets ' + n + ' temporary HP from their patron', 'heal');
 }
 // Repelling Blast: straight back, as far as there is room
 function blastBack(c, t, ft) {
@@ -146,18 +146,18 @@ var PREY = {
   giant: { name: 'Giant Killer', line: 'When something big swings at you up close, you can swing back.' },
   horde: { name: 'Horde Breaker', line: 'Once a turn, one more attack on someone next to your target.' }
 };
-function hasPact(pc, k) { return pc.cls === 'Warlock' && (pc.pacts || []).indexOf(k) >= 0; }
+function hasPact(pc, k) { return classLv(pc, 'Warlock') > 0 && (pc.pacts || []).indexOf(k) >= 0; }
 function pickWay(id, list, count, picked, name, text) {
   return { id: id, cost: 'free', ask: 'pick', count: count, picked: picked, peace: picked.length >= count, name: name, text: text, picks: Object.keys(list).map(function(k) { return { id: k, name: list[k].name, line: list[k].line }; }) };
 }
 function pactWays(pc) {
-  var lv = heroLv(pc), most = lv >= 18 ? 8 : lv >= 15 ? 7 : lv >= 12 ? 6 : lv >= 9 ? 5 : lv >= 7 ? 4 : lv >= 5 ? 3 : 2, can = {}; Object.keys(PACTS).forEach(function(k) { if ((PACTS[k].lv || 2) <= lv) can[k] = PACTS[k]; });
+  var lv = heroLv(pc, 'Warlock'), most = lv >= 18 ? 8 : lv >= 15 ? 7 : lv >= 12 ? 6 : lv >= 9 ? 5 : lv >= 7 ? 4 : lv >= 5 ? 3 : 2, can = {}; Object.keys(PACTS).forEach(function(k) { if ((PACTS[k].lv || 2) <= lv) can[k] = PACTS[k]; });
   var mine = (pc.pacts || []).filter(function(k) { return can[k]; }); return [pickWay('pacts', can, most, mine, mine.length >= most ? 'Change your invocations' : 'Pick your invocations', 'You know ' + most + '. They work by themselves.')];
 }
 // Spells that come from somewhere else than a spell list: { name: 'free' or the once-a-day power that pays for it }
 function givenSpells(pc) {
   var out = {}, lv = heroLv(pc), t = raceTraits(pc), dark = /dark elf|drow/i.test(pc.race || '');
-  if (pc.cls === 'Warlock') (pc.pacts || []).forEach(function(k) { if (PACTS[k] && PACTS[k].spell) out[PACTS[k].spell] = 'free'; });
+  if (classLv(pc, 'Warlock')) (pc.pacts || []).forEach(function(k) { if (PACTS[k] && PACTS[k].spell) out[PACTS[k].spell] = 'free'; });
   chosenSpells(pc).forEach(function(x) { var n = (pc.chosen || {})[x.key]; if (n) out[n] = x.per === 'free' ? 'free' : x.key; });
   if (t.indexOf('Infernal Legacy') >= 0) { out.Thaumaturgy = 'free'; if (lv >= 3) out['Hellish Rebuke'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   if (dark) { out['Dancing Lights'] = 'free'; if (lv >= 3) out['Faerie Fire'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
@@ -184,8 +184,10 @@ function spellTraits(pc, o) {
   if (k && (given[k] === 'free' || !(pc.spent || {})[given[k]])) {
     o.atWill = true; o.paidBy = given[k]; if (given[k] !== 'free' && n === 'hellish rebuke') o.castAt = 2;
     var pact = (pc.pacts || []).map(function(x) { return PACTS[x]; }).find(function(x) { return x && x.spell === k; }); if (pact && pact.self) o.range = 0;
-    if (!CASTING_ABILITY[pc.cls]) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
+    if (!halves(pc).some(function(h) { return CASTING_ABILITY[h.cls]; })) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
   }
+  // Two classes, two minds: each spell keeps its own numbers
+  if (pc.also && mindOf(pc, o) !== mindOf(pc) && !o.saveDC) { o.saveDC = spellSaveDC(pc, o); if (o.bonus === undefined) o.bonus = spellAttackBonus(pc, o); }
   if (n === 'eldritch blast') { if (hasPact(pc, 'agonizing') && cha > 0) o.dice = addFlat(o.dice, cha); if (hasPact(pc, 'spear')) o.range = 300; }
   if (o.kind === 'attack' && o.range > 5 && hasGift(pc, 'farSpell')) o.range *= 2;
   if (o.kind === 'heal' && o.level > 0 && o.dice && knows(pc, 'Disciple of Life')) { o.dice = addFlat(o.dice, 2 + o.level); if (o.upcastDice) o.upcastDice = addFlat(o.upcastDice, 1); }

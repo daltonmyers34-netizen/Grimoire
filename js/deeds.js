@@ -19,14 +19,14 @@ function heroOut(pc) { return combatants.find(function(x) { return x.type === 'a
 
 // Spells they picked once and can cast without a slot: { key, lv, name, per }
 function chosenSpells(pc) {
-  var lv = heroLv(pc), out = [];
-  if (pc.cls === 'Warlock') [[11, 6], [13, 7], [15, 8], [17, 9]].forEach(function(x) { if (lv >= x[0]) out.push({ key: 'arc' + x[1], lv: x[1], name: 'Level ' + x[1] + ' arcanum', per: 'long' }); });
-  if (pc.cls === 'Wizard' && lv >= 18) out.push({ key: 'mast1', lv: 1, name: 'Level 1 spell you\'ve mastered', per: 'free' }, { key: 'mast2', lv: 2, name: 'Level 2 spell you\'ve mastered', per: 'free' });
-  if (pc.cls === 'Wizard' && lv >= 20) out.push({ key: 'sig1', lv: 3, name: 'Signature spell', per: 'short' }, { key: 'sig2', lv: 3, name: 'Second signature spell', per: 'short' });
+  var lv = classLv(pc, 'Warlock'), wiz = classLv(pc, 'Wizard'), out = [];
+  [[11, 6], [13, 7], [15, 8], [17, 9]].forEach(function(x) { if (lv >= x[0]) out.push({ key: 'arc' + x[1], lv: x[1], name: 'Level ' + x[1] + ' arcanum', per: 'long' }); });
+  if (wiz >= 18) out.push({ key: 'mast1', lv: 1, name: 'Level 1 spell you\'ve mastered', per: 'free' }, { key: 'mast2', lv: 2, name: 'Level 2 spell you\'ve mastered', per: 'free' });
+  if (wiz >= 20) out.push({ key: 'sig1', lv: 3, name: 'Signature spell', per: 'short' }, { key: 'sig2', lv: 3, name: 'Second signature spell', per: 'short' });
   return out;
 }
 function spellPicks(pc, c) { // a warlock takes any from the list, a wizard one they know
-  var names = pc.cls === 'Warlock' ? Object.keys(SPELL_LISTS).filter(function(n) { return SPELL_LISTS[n].charAt(0) === String(c.lv) && SPELL_LISTS[n].indexOf('L') > 0; }) : (pc.spells || []).filter(function(s) { return s.level === c.lv; }).map(function(s) { return s.name; });
+  var names = /^arc/.test(c.key) ? Object.keys(SPELL_LISTS).filter(function(n) { return SPELL_LISTS[n].charAt(0) === String(c.lv) && SPELL_LISTS[n].indexOf('L') > 0; }) : (pc.spells || []).filter(function(s) { return s.level === c.lv; }).map(function(s) { return s.name; });
   var taken = chosenSpells(pc).filter(function(x) { return x.key !== c.key; }).map(function(x) { return (pc.chosen || {})[x.key]; }), o = {};
   names.filter(function(n) { return taken.indexOf(n) < 0; }).sort().forEach(function(n) { o[n] = { name: n, line: SPELL_SAYS[n] || '' }; }); return o;
 }
@@ -40,19 +40,19 @@ function deedPowers(pc, add) {
   if (k('Frenzy') && c && hasCond(c, 'Raging')) always('frenzy', 'Frenzy', c.frenzy ? [] : [{ id: 'frenzy', deed: true, cost: 'free', name: 'Go into a frenzy', text: 'One more swing every turn, as your bonus action, for as long as you rage. After that you\'re one level exhausted.' }], c.frenzy ? 'One more swing as your bonus action' : 'Only while you rage');
   if (k('Countercharm')) always('calm', 'Countercharm', [{ id: 'calm', deed: true, cost: 'action', name: 'Play against fear and charm', text: 'You and friends within 30 ft have advantage on those saves until the end of your next turn.' }]);
   if (k('Cleansing Touch')) add('cleanse', 'Cleansing Touch', Math.max(1, hMod(effectiveAbility(pc, 'cha'))), 'long', [{ id: 'cleanse', deed: true, cost: 'action', ask: 'friend', name: 'End a spell with a touch', text: 'On you or a friend next to you.' }]);
-  if (k('Wholeness of Body')) add('whole', 'Wholeness of Body', 1, 'long', [{ id: 'whole', deed: true, cost: 'action', name: 'Heal yourself', text: lv * 3 + ' HP.' }]);
+  if (k('Wholeness of Body')) add('whole', 'Wholeness of Body', 1, 'long', [{ id: 'whole', deed: true, cost: 'action', name: 'Heal yourself', text: heroLv(pc, 'Monk') * 3 + ' HP.' }]);
   if (k('Stillness of Mind') && c && (hasCond(c, 'Charmed') || hasCond(c, 'Frightened'))) always('still', 'Stillness of Mind', [{ id: 'still', deed: true, cost: 'action', name: 'Clear your head', text: 'You stop being charmed or frightened.' }]);
   if (k('Intimidating Presence')) always('scare', 'Intimidating Presence', [{ id: 'scare', deed: true, cost: 'action', ask: 'foe', ft: 30, name: 'Scare someone', text: 'Within 30 ft. A Wisdom save, or they\'re frightened of you for a turn.' }]);
   if (k('Additional Fighting Style')) {
     var has = (pc.features || []).filter(function(f) { return FIGHT_STYLES[f]; }), left = {}; Object.keys(FIGHT_STYLES).forEach(function(s) { if (has.indexOf(s) < 0) left[s] = { name: s, line: FIGHT_STYLES[s] }; });
     if (has.length < 2) always('style2', 'Fighting style', [choice('style2', left, 'Something new to be good at.', '', '', has.length ? 'Pick a second fighting style' : 'Pick a fighting style')], 'Not picked yet');
   }
-  if (k('Divine Intervention')) add('plea', 'Divine Intervention', 1, 'long', [lv >= 20 ? { id: 'plea', deed: true, cost: 'action', name: 'Ask your god for help', text: 'They answer. Your DM says how.' } : { id: 'plea', deed: true, cost: 'action', ask: 'roll', die: '1d100', go: 'Pray', name: 'Ask your god for help', text: 'Roll percentile dice. ' + lv + ' or less and they answer.' }]);
-  if (k('Natural Recovery')) add('recovery', 'Natural Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
+  if (k('Divine Intervention')) add('plea', 'Divine Intervention', 1, 'long', [heroLv(pc, 'Cleric') >= 20 ? { id: 'plea', deed: true, cost: 'action', name: 'Ask your god for help', text: 'They answer. Your DM says how.' } : { id: 'plea', deed: true, cost: 'action', ask: 'roll', die: '1d100', go: 'Pray', name: 'Ask your god for help', text: 'Roll percentile dice. ' + heroLv(pc, 'Cleric') + ' or less and they answer.' }]);
+  if (k('Natural Recovery')) add('recovery', 'Natural Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(heroLv(pc, 'Druid') / 2) + ' level' + (heroLv(pc, 'Druid') > 2 ? 's' : '') + ' of slots.' }]);
   if (k('Dark One\'s Own Luck')) add('luck', 'Dark One\'s Own Luck', 1, 'short', []);
   if (k('Fiendish Resilience')) { var types = {}; BODY_TYPES.forEach(function(t) { types[t] = { name: cap(t), line: 'Half damage from it.' }; }); always('tough', 'Fiendish Resilience', [choice('tough', types, 'You can change it after a rest.', pc.tough, 'Change what you shrug off', 'Pick what you shrug off')], pc.tough ? 'Half damage from ' + pc.tough : 'Not picked yet'); }
   [['guard', 'Defensive Tactics', GUARDS], ['sweep', 'Multiattack', SWEEPS], ['last', 'Superior Hunter\'s Defense', LAST_GUARDS]].forEach(function(x) {
-    if (pc.cls !== 'Ranger' || !k(x[1])) return; var mine = x[2][pc[x[0]]], ways = [choice(x[0], x[2], 'What you learned about fighting.', pc[x[0]], 'Pick another', 'Pick your ' + x[1])];
+    if (!classLv(pc, 'Ranger') || !k(x[1])) return; var mine = x[2][pc[x[0]]], ways = [choice(x[0], x[2], 'What you learned about fighting.', pc[x[0]], 'Pick another', 'Pick your ' + x[1])];
     if (x[0] === 'sweep' && mine) ways.unshift(pc.sweep === 'volley' ? { id: 'volley', deed: true, cost: 'action', ask: 'foe', ft: 150, who: 'Who\'s in the middle of it?', name: 'Volley', text: 'Then one shot at everybody within 10 ft of them.' } : { id: 'whirl', deed: true, cost: 'action', name: 'Whirlwind Attack', text: 'Then one swing at everybody next to you.' });
     always(x[0], mine ? mine.name : x[1], ways, mine ? mine.line.replace(/\.$/, '') : 'Not picked yet');
   });
@@ -89,10 +89,10 @@ function doDeed(pc, c, w, foe, req, say, no) {
     combatants.forEach(function(x) { var p = mapState.tokens[x.id]; if (x.type === 'ally' && x.hp > 0 && (x === c || !here || !p || gapFt(here, p) <= 30)) giveEffect(x, 'Countercharm', 2, { calm: pc.name }); }); say(pc.name + ' plays, and fear loosens its grip');
   } else if (w.id === 'cleanse') { if (!foe) return quit('There\'s no spell on them'); var un = unravel(foe, { up: 99, caster: c || foe }); if (un && un.no) return quit(un.no); say(pc.name + ' ended the magic on ' + (foe === c ? 'themselves' : foe.name)); }
   else if (w.id === 'empty') { if (!c) return quit('Only in a fight'); sufferCondition(c, 'Invisible', { duration: 10 }); giveEffect(c, 'Empty Body', 10, { resist: BODY_TYPES.filter(function(t) { return t !== 'force'; }) }); say(pc.name + ' fades from sight'); }
-  else if (w.id === 'whole') { var got = healHero(pc, heroLv(pc) * 3); if (!got) return quit('You\'re not hurt'); say(pc.name + ' healed ' + got + ' with Wholeness of Body'); }
+  else if (w.id === 'whole') { var got = healHero(pc, heroLv(pc, 'Monk') * 3); if (!got) return quit('You\'re not hurt'); say(pc.name + ' healed ' + got + ' with Wholeness of Body'); }
   else if (w.id === 'still') { ['Charmed', 'Frightened'].forEach(function(x) { dropCond(c, x); }); say(pc.name + ' cleared their head'); }
   else if (w.id === 'scare') { logCombat(pc.name + ' stared down ' + foe.name, 'info'); promptSave(foe, 'wis', dc('cha'), { condition: 'Frightened', duration: 1, source: pc.name + '\'s stare' }); }
-  else if (w.id === 'plea') { var r = parseInt(req.roll, 10) || 100, yes = !w.ask || r <= heroLv(pc); say(pc.name + ' called on their god. ' + (yes ? 'Something answers' : 'Nothing happens'), w.ask ? r + ', needed ' + heroLv(pc) + ' or less' : ''); }
+  else if (w.id === 'plea') { var r = parseInt(req.roll, 10) || 100, yes = !w.ask || r <= heroLv(pc, 'Cleric'); say(pc.name + ' called on their god. ' + (yes ? 'Something answers' : 'Nothing happens'), w.ask ? r + ', needed ' + heroLv(pc, 'Cleric') + ' or less' : ''); }
   else if (w.id === 'volley' || w.id === 'whirl') {
     var at = mapState.tokens[w.id === 'whirl' ? c.id : foe.id], ids = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x.type === 'enemy' && x.hp > 0 && !x.hidden && p && at && gapFt(at, p) <= (w.id === 'whirl' ? 5 : 10); }).map(function(x) { return x.id; });
     if (!ids.length) return quit(at ? 'Nobody\'s next to you' : 'That needs a map'); tu.extra = { ids: ids, bow: w.id === 'volley', name: SWEEPS[w.id].name }; say(pc.name + ' used ' + tu.extra.name + ' on ' + ids.length + (ids.length > 1 ? ' targets' : ' target'));
@@ -177,11 +177,11 @@ function askAgain(c, ps, roll) {
 // Song of Rest: one extra die for everybody who rolls Hit Dice, once a rest. { die, by } or null
 function songFor(pc) {
   var ask = window.restAsk; if (!ask || pc.sang === ask.id) return null;
-  var b = party.find(function(p) { return knows(p, 'Song of Rest') && p.currentHp !== 0; }), lv = b && heroLv(b); return b ? { die: lv >= 17 ? 12 : lv >= 13 ? 10 : lv >= 9 ? 8 : 6, by: b.name } : null;
+  var b = party.find(function(p) { return knows(p, 'Song of Rest') && p.currentHp !== 0; }), lv = b && heroLv(b, 'Bard'); return b ? { die: lv >= 17 ? 12 : lv >= 13 ? 10 : lv >= 9 ? 8 : 6, by: b.name } : null;
 }
 // Dice of their own a hero can add to a d20 (tableDice in player-actions.js)
 function ownDice(c) {
-  var pc = heroOf(c), out = []; if (!pc || pc.cls !== 'Warlock' && pc.cls !== 'Bard') return out;
+  var pc = heroOf(c), out = []; if (!pc || !classLv(pc, 'Warlock') && !classLv(pc, 'Bard')) return out;
   if (usesLeft(pc, 'luck')) out.push({ key: 'luck', on: ['save', 'check'], name: 'Your patron\'s luck', die: 10, once: true, spend: 'luck' });
   if (knows(pc, 'Peerless Skill') && usesLeft(pc, 'bardic')) out.push({ key: 'peerless', on: ['check'], name: 'Your own inspiration', die: bardDie(pc), once: true, spend: 'bardic' });
   return out;

@@ -43,7 +43,7 @@ function tidySplits() {
 // What the hurt hero can do about it, next to Shield and the rest
 function moreOffers(t, pc, result, a, by) {
   var out = [], bow = result.hit && !a.spell && result.amount > 0 && (!a.melee && (parseInt(a.range, 10) || 5) > 15 || a.thrown && a.flew);
-  if (bow && knows(pc, 'Deflect Missiles')) out.push({ spell: 'Deflect Missiles', dice: '1d10' + signed(hMod(effectiveAbility(pc, 'dex')) + heroLv(pc)), type: '', go: 'Bat it away', desc: 'Take 1d10' + signed(hMod(effectiveAbility(pc, 'dex')) + heroLv(pc)) + ' less' });
+  if (bow && knows(pc, 'Deflect Missiles')) out.push({ spell: 'Deflect Missiles', dice: '1d10' + signed(hMod(effectiveAbility(pc, 'dex')) + heroLv(pc, 'Monk')), type: '', go: 'Bat it away', desc: 'Take 1d10' + signed(hMod(effectiveAbility(pc, 'dex')) + heroLv(pc, 'Monk')) + ' less' });
   var edge = getProfBonus(heroLv(pc)), blade = !a.spell && !bow && hasGift(pc, 'parry') && (pc.inventory || []).some(function(i) { return i.equipped && i.slot === 'weapon' && /rapier|dagger|short ?sword|scimitar|whip/i.test(i.name); });
   if (blade && result.hit && result.roll !== 20 && result.amount > 0 && result.total < result.targetAC + edge) out.push({ spell: 'Defensive Duelist', go: 'Parry it', desc: '+' + edge + ' AC against this one. That ' + result.total + ' misses and you take none of the ' + result.amount });
   return out.concat(backOffer(t, pc, result, by));
@@ -73,7 +73,7 @@ function wordOffer(x, pc, r, by) {
   else if (r.amount > 0) o.desc = 'Take 1d' + die + ' off the damage'; else return null;
   return o;
 }
-function bardDie(pc) { var l = heroLv(pc); return l >= 15 ? 12 : l >= 10 ? 10 : l >= 5 ? 8 : 6; }
+function bardDie(pc) { var l = heroLv(pc, 'Bard'); return l >= 15 ? 12 : l >= 10 ? 10 : l >= 5 ? 8 : 6; }
 // The answer from the phone. true when it was one of these
 function moreReactions(req, P, me, pc) {
   if (req.spell === 'Defensive Duelist' && (P.offers || []).some(function(x) { return x.spell === req.spell; })) {

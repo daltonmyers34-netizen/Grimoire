@@ -175,7 +175,7 @@ function unravel(t, o) {
   var easy = names.filter(function(n) { return on[n] <= top; }), hard = names.filter(function(n) { return on[n] > top; }); easy.forEach(end);
   var tried = function(n, ok) { if (ok) end(n); logCombat(o.caster.name + (ok ? ' ended ' : ' couldn\'t end ') + n + ' on ' + t.name, 'info'); renderCombatants(); if (window.cloudSave) window.cloudSave(); }, pc = heroOf(o.caster);
   // A hero rolls on their own phone, one spell after the other
-  var ask = function() { var n = hard.shift(); if (!n) return; _countering = function(ok) { tried(n, ok); ask(); }; promptCheck(o.caster, low(mindOf(pc)), 10 + on[n], { label: 'Dispel ' + n, source: 'Dispel Magic', contest: { counter: true } }); };
+  var ask = function() { var n = hard.shift(); if (!n) return; _countering = function(ok) { tried(n, ok); ask(); }; promptCheck(o.caster, low(mindOf(pc, { name: 'Dispel Magic' })), 10 + on[n], { label: 'Dispel ' + n, source: 'Dispel Magic', contest: { counter: true } }); };
   if (hard.length && pc) setTimeout(ask, 0);
   else if (hard.length) setTimeout(function() {
     requestRolls('Stronger magic on ' + t.name, hard.map(function(n) { return { id: n, label: n, sub: o.caster.name + ' rolls, ' + signed(o.mod) + ', needs ' + (10 + on[n]) }; }), function(r) {
@@ -280,7 +280,7 @@ function counterWith(id, slot) {
   var K = counterAsk, x = byId(id), c = K && byId(K.casterId), pc = x && heroOf(x); if (!K || !x || !c) return; counterAsk = null; dmHolds = 0; shut('counter-modal');
   snapshotBeforeAction(x.name + "'s Counterspell"); x.reactionUsed = true;
   if (pc) { slot = burnLowestSlot(pc, slot); savePartyStorage(); } else { var a = foeCounter(x); slot = 3; if (a) markUsed(x, a); }
-  var mod = pc ? hMod(effectiveAbility(pc, mindOf(pc))) : Math.floor(((statsFor(x).ab || [])[AB_KEYS.indexOf((statsFor(x).cast || {}).ability)] - 10) / 2) || 0;
+  var mod = pc ? hMod(effectiveAbility(pc, mindOf(pc, { name: 'Counterspell' }))) : Math.floor(((statsFor(x).ab || [])[AB_KEYS.indexOf((statsFor(x).cast || {}).ability)] - 10) / 2) || 0;
   var end = function(ok, how) {
     logCombat(x.name + (ok ? ' stopped ' + c.name + '\'s ' + K.spell + ' with Counterspell' : ' tried to stop ' + c.name + '\'s ' + K.spell + ', but it was too strong'), ok ? 'heal' : 'info', how);
     window.lastActionResult = { id: uniqueId(), kind: 'spell', caster: x.name, attacker: x.name, spellName: 'Counterspell', spell: true, slotLevel: slot, shape: 'one', stopped: c.name, worked: ok, targets: [], notes: [c.name + '\'s ' + K.spell + (ok ? ' fizzles out' : ' is too strong')], ts: new Date().toISOString() };
@@ -288,7 +288,7 @@ function counterWith(id, slot) {
   };
   if (slot >= K.level) return end(true);
   _countering = function(ok, total) { end(ok, total + ' against ' + (10 + K.level)); };
-  if (pc) return promptCheck(x, low(mindOf(pc)), 10 + K.level, { label: 'Counterspell', source: 'Counterspell', contest: { counter: true } });
+  if (pc) return promptCheck(x, low(mindOf(pc, { name: 'Counterspell' })), 10 + K.level, { label: 'Counterspell', source: 'Counterspell', contest: { counter: true } });
   requestRolls(x.name + ' tries to stop ' + K.spell, [{ id: 'r', label: x.name + '\'s d20', sub: signed(mod) + ', needs ' + (10 + K.level) }], function(r) { var n = (parseInt(r.r, 10) || 1) + mod; end(n >= 10 + K.level, n + ' against ' + (10 + K.level)); });
 }
 function processCounter(req) { // { askId, slot } from a phone. No slot: they let it happen

@@ -17,9 +17,9 @@ function beastList(most) {
     var s = MONSTER_STATS[k]; return s.type === 'beast' && !/swarm/i.test(k) && crToNumber(s.cr) <= most.cr && (most.fly || !/fly/.test(s.speed)) && (most.swim || !/swim/.test(s.speed));
   }).sort(function(a, b) { return crToNumber(MONSTER_STATS[b].cr) - crToNumber(MONSTER_STATS[a].cr) || (a < b ? -1 : 1); });
 }
-function moonDruid(pc) { return /moon/i.test(pc.sub || ''); }
+function moonDruid(pc) { return /moon/i.test(subOf(pc, 'Druid')); }
 function wildLimit(pc) {
-  var lv = parseInt(pc.level, 10) || 1;
+  var lv = heroLv(pc, 'Druid');
   return { cr: moonDruid(pc) ? Math.max(1, Math.floor(lv / 3)) : lv >= 8 ? 1 : lv >= 4 ? 0.5 : 0.25, swim: lv >= 4, fly: lv >= 8 };
 }
 function beastLine(k) {
@@ -86,7 +86,7 @@ function dmChangeShape(id) {
   var c = byId(id); if (!c) return;
   if (shapeOf(c)) { snapshotBeforeAction(c.name + ' changing back'); logCombat(dropShape(c), 'info'); return shapeDone(); }
   pickShape('Turn ' + c.name + ' into what?', 'Its HP takes the damage first. When that runs out, ' + c.name + ' is back.', beastList({ cr: 99, fly: true, swim: true }), function(k) {
-    snapshotBeforeAction('turning ' + c.name + ' into ' + anA(k)); takeShape(c, k, heroOf(c) && heroOf(c).cls === 'Druid' ? 'wild' : 'poly'); logCombat(c.name + ' turned into ' + anA(k), 'info'); shapeDone();
+    snapshotBeforeAction('turning ' + c.name + ' into ' + anA(k)); takeShape(c, k, heroOf(c) && classLv(heroOf(c), 'Druid') ? 'wild' : 'poly'); logCombat(c.name + ' turned into ' + anA(k), 'info'); shapeDone();
   });
 }
 // Polymorph landed: the table says what, the DM picks it

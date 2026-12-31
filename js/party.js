@@ -126,10 +126,9 @@ function restoreAllSlots(pcId) {
 }
 
 function autoFillSpellSlots() {
-  engineFeatures(document.getElementById('pc-class').value, parseInt(document.getElementById('pc-level').value) || 1).forEach(function(f) { Object.keys(PC_FEATS).forEach(function(id) { if (PC_FEATS[id] === f) document.getElementById(id).checked = true; }); });
-  var cls = document.getElementById('pc-class').value;
-  var level = parseInt(document.getElementById('pc-level').value) || 1;
-  var slots = getDefaultSlots(cls, level);
+  var cls = document.getElementById('pc-class').value, level = parseInt(document.getElementById('pc-level').value) || 1, also = readSecond(), them = { cls: cls, level: level, also: also };
+  halves(them).reduce(function(l, h) { return l.concat(engineFeatures(h.cls, h.level)); }, []).forEach(function(f) { Object.keys(PC_FEATS).forEach(function(id) { if (PC_FEATS[id] === f) document.getElementById(id).checked = true; }); });
+  var slots = heroSlots(them);
   for (var i = 1; i <= 9; i++) {
     var el = document.getElementById('pc-ss-' + i);
     if (!el) continue;
@@ -137,6 +136,13 @@ function autoFillSpellSlots() {
     el.value = slot && slot.max ? slot.max : '';
   }
 }
+
+// The second class on the sheet: how many of the levels above are in it
+function readSecond() {
+  var v = function(k) { return document.getElementById('pc-also' + k).value; }, lv = Math.min(parseInt(v('-lv'), 10) || 0, (parseInt(document.getElementById('pc-level').value, 10) || 1) - 1);
+  return v('') && v('') !== document.getElementById('pc-class').value && lv > 0 ? { cls: v(''), lv: lv, sub: v('-sub').trim() } : null;
+}
+function showSecond(a) { a = a || {}; document.getElementById('pc-also').value = a.cls || ''; document.getElementById('pc-also-lv').value = a.lv || 1; document.getElementById('pc-also-sub').value = a.sub || ''; document.getElementById('pc-second').open = !!a.cls; }
 
 function togglePartyInspiration(id) {
   var pc = party.find(function(p) { return p.id === id; });
@@ -214,7 +220,7 @@ function renderParty() {
     var face = pc.portrait || pc.avatarFace, insp = parseInt(pc.inspiration) || 0, id = pc.id, skills = skillLine(pc);
     var hp = typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, moves = (pc.moves || '').split('\n').filter(Boolean), slots = pc.spellSlots || [];
     return '<div class="party-card">' +
-      '<div class="pc-head"><div class="pc-face"' + (face ? ' style="background-image:url(\'' + esc(face) + '\')"' : '') + '>' + (face ? '' : esc((pc.name || '?').charAt(0))) + '</div><div><div class="party-card-name">' + esc(pc.name) + '</div><div class="party-card-class">Level ' + esc(pc.level) + ' ' + esc([pc.race, pc.cls].filter(Boolean).join(' ')) + (pc.player ? ', ' + esc(pc.player) : '') + '</div></div></div>' +
+      '<div class="pc-head"><div class="pc-face"' + (face ? ' style="background-image:url(\'' + esc(face) + '\')"' : '') + '>' + (face ? '' : esc((pc.name || '?').charAt(0))) + '</div><div><div class="party-card-name">' + esc(pc.name) + '</div><div class="party-card-class">Level ' + esc(pc.level) + ' ' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + (pc.player ? ', ' + esc(pc.player) : '') + '</div></div></div>' +
       '<div class="pc-vitals"><span><b>' + hp + '</b>of ' + pc.maxhp + ' HP</span>' + (pc.shape ? '<span><b>' + pc.shape.hp + '</b>HP as ' + esc(anA(pc.shape.name)) + '</span>' : '') + '<span>AC <b>' + effectiveAC(pc) + '</b></span>' + (n.spellDC ? '<span>Spell save <b>' + n.spellDC + '</b></span>' : '') + '<span><b>' + (pc.gold || 0) + '</b>gold</span>' + (insp ? '<span><b>' + insp + '</b>inspiration</span>' : '') + '</div>' +
       '<div class="party-stats-row">' + ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(function(k) { return '<div class="party-stat"><div class="party-stat-val">' + fmt(Math.floor((effectiveAbility(pc, k) - 10) / 2)) + '</div><div class="party-stat-lbl">' + k.toUpperCase() + '</div></div>'; }).join('') + '</div>' +
       '<div class="pc-sec">Passive Perception <b>' + (10 + n.check.perception) + '</b>' + (skills ? '<br>' + skills : '') + '</div>' +
@@ -288,7 +294,7 @@ function openAddPlayerModal() {
   document.getElementById('pc-class').value = 'Fighter';
   document.getElementById('pc-level').value = 1;
   document.getElementById('pc-maxhp').value = '';
-  document.getElementById('pc-acauto').checked = true; document.getElementById('pc-ac').value = ''; document.getElementById('pc-sub').value = ''; acAutoChanged();
+  document.getElementById('pc-acauto').checked = true; document.getElementById('pc-ac').value = ''; document.getElementById('pc-sub').value = ''; showSecond(null); acAutoChanged();
   document.getElementById('pc-init-bonus').value = 0;
   var spReset = document.getElementById('pc-speed'); if (spReset) spReset.value = 30;
   ['str','dex','con','int','wis','cha'].forEach(function(s) { document.getElementById('pc-' + s).value = 10; });
@@ -375,53 +381,58 @@ function collectActions() {
 }
 
 var HIT_DIE = { Barbarian: 12, Fighter: 10, Paladin: 10, Ranger: 10, Sorcerer: 6, Wizard: 6 };
-function levelUp(id) {
+function levelUp(id, cls) {
   var pc = party.find(function(p) { return p.id === id; }); if (!pc) return;
   var old = document.getElementById('levelup-modal'); if (old) old.remove();
-  var lv = (parseInt(pc.level) || 1) + 1, die = HIT_DIE[pc.cls] || 8, con = Math.floor(((pc.con || 10) - 10) / 2), m = document.createElement('div');
+  var a = levelAsks(pc, cls), lv = a.level, die = HIT_DIE[a.cls] || 8, more = pc.also && pc.also.cls ? [pc.also.cls] : CLASSES[pc.cls] ? Object.keys(CLASSES).filter(function(c) { return c !== pc.cls; }) : [], con = Math.floor(((pc.con || 10) - 10) / 2), m = document.createElement('div');
   m.id = 'levelup-modal'; m.className = 'modal-overlay show'; m.style.zIndex = '2500';
   m.innerHTML = '<div class="modal" style="width:420px;"><h3>' + esc(pc.name) + ', level ' + lv + '</h3>' +
-    '<div class="field-group"><label for="lu-hproll">' + (pc.player ? esc(pc.player) + ' rolls' : 'Roll') + ' a d' + die + ' for HP. Constitution (' + (con >= 0 ? '+' : '−') + Math.abs(con) + ') is added for you.</label>' +
+    (more.length ? '<div class="field-group"><label for="lu-cls">In which class?</label><select id="lu-cls" onchange="levelUp(' + id + ',this.value)">' + [pc.cls].concat(more).map(function(c) { var n = classLv(pc, c); return '<option value="' + c + '"' + (c === a.cls ? ' selected' : '') + '>' + c + (n ? ', now ' + n : ', as a second class' + (canLearn(pc, c) ? '' : ' (their scores are too low by the book)')) + '</option>'; }).join('') + '</select></div>' : '') +
+    '<div class="field-group mt-3"><label for="lu-hproll">' + (pc.player ? esc(pc.player) + ' rolls' : 'Roll') + ' a d' + die + ' for HP. Constitution (' + (con >= 0 ? '+' : '−') + Math.abs(con) + ') is added for you.</label>' +
     '<div class="fold-row"><input id="lu-hproll" type="number" min="1" max="' + die + '" inputmode="numeric" style="font-size:22px;text-align:center;"><button class="btn btn-ghost" onclick="document.getElementById(\'lu-hproll\').value=' + (die / 2 + 1) + '">Take the average, ' + (die / 2 + 1) + '</button></div></div>' +
-    '<details class="mt-3"' + ([4, 8, 12, 16, 19].indexOf(lv) >= 0 ? ' open' : '') + '><summary>Raise an ability score</summary><div class="grid-3 mt-2" style="gap:8px;">' +
+    (a.sub ? '<div class="field-group mt-3"><label for="lu-sub">' + esc(a.sub) + '</label><input id="lu-sub" maxlength="40" list="lu-subs" autocomplete="off" placeholder="' + esc(a.known) + ', or any other"><datalist id="lu-subs"><option value="' + esc(a.known) + '"></datalist></div>' : '') +
+    (a.styles.length ? luPick('style', 'Fighting style', a.styles, function(k) { return k + ': ' + low(FIGHT_STYLES[k].charAt(0)) + FIGHT_STYLES[k].slice(1); }) : '') + (a.skill.length ? luPick('skill', 'A new skill', a.skill, function(k) { return cap(k.replace(/_/g, ' ')); }) : '') +
+    '<details class="mt-3"' + (a.raise ? ' open' : '') + '><summary>Raise an ability score</summary><div class="grid-3 mt-2" style="gap:8px;">' +
     ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(function(k) { return '<div class="field-group"><label for="lu-' + k + '">' + ABILITY[k] + '</label><input id="lu-' + k + '" type="number" min="1" max="30" value="' + (pc[k] || 10) + '"></div>'; }).join('') + '</div></details>' +
     '<label class="st-check mt-3"><input type="checkbox" id="lu-feat"> Give them a feat after this</label>' +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="commitLevelUp(' + id + ')">Level up</button><button class="btn btn-ghost" onclick="document.getElementById(\'levelup-modal\').remove()">Not yet</button></div></div>';
   document.body.appendChild(m); document.getElementById('lu-hproll').focus();
 }
 
+function luPick(id, name, list, say) { return '<div class="field-group mt-3"><label for="lu-' + id + '">' + name + '</label><select id="lu-' + id + '"><option value="">Later</option>' + list.map(function(k) { return '<option value="' + esc(k) + '">' + esc(say(k)) + '</option>'; }).join('') + '</select></div>'; }
 function commitLevelUp(id) {
   var pc = party.find(function(p) { return p.id === id; }), el = document.getElementById('lu-hproll'); if (!pc || !el) return;
-  var die = HIT_DIE[pc.cls] || 8, roll = parseInt(el.value), set = {};
+  var cls = (document.getElementById('lu-cls') || {}).value || pc.cls, die = HIT_DIE[cls] || 8, roll = parseInt(el.value), set = {};
   if (!(roll >= 1 && roll <= die)) { el.focus(); showToast('Type the d' + die + ' first, or take the average', 'info'); return; }
   ['str', 'dex', 'con', 'int', 'wis', 'cha'].forEach(function(k) { var v = parseInt(document.getElementById('lu-' + k).value); if (v > 0) set[k] = v; });
-  var feat = document.getElementById('lu-feat').checked; shut('levelup-modal'); applyLevel(pc, { roll: roll, set: set }); if (feat) openGifts(id);
+  var val = function(k) { return ((document.getElementById('lu-' + k) || {}).value || '').trim(); }, feat = document.getElementById('lu-feat').checked, sub = val('sub'), style = val('style'), skill = val('skill'); shut('levelup-modal'); applyLevel(pc, { roll: roll, set: set, cls: cls, sub: sub, style: style, skill: skill }); if (feat) openGifts(id);
 }
-// One more level, by whoever filled it in. o: { roll, set: {str: 16}, sub, style, twice: [skill] }
+// One more level, by whoever filled it in. o: { cls, roll, set: {str: 16}, sub, style, skill, twice: [skill] }
 function applyLevel(pc, o) {
   snapshotBeforeAction(pc.name + '\'s new level');
   var mod = function(v) { return Math.floor(((v || 10) - 10) / 2); }, was = mod(pc.con), lv = (parseInt(pc.level) || 1) + 1;
   Object.assign(pc, o.set || {});
-  if (o.sub) pc.sub = o.sub;
   pc.features = pc.features || []; if (o.style && pc.features.indexOf(o.style) < 0) pc.features.push(o.style);
-  (o.twice || []).forEach(function(k) { pc.skills[k] = 2; });
+  pc.skills = pc.skills || {}; (o.twice || []).forEach(function(k) { pc.skills[k] = 2; }); if (o.skill) pc.skills[o.skill] = 1;
   // A better Constitution counts for every level already gained
   var gain = Math.max(1, o.roll + mod(pc.con)) + (knows(pc, 'Dwarven Toughness') ? 1 : 0) + (knows(pc, 'Draconic Resilience') ? 1 : 0) + giftSum(pc, 'hpEach') + (mod(pc.con) - was) * (lv - 1);
-  var news = heroPowers(Object.assign({}, pc, { level: lv })).filter(function(p) { return !heroPowers(pc).some(function(q) { return q.name === p.name; }); }).map(function(p) { return p.name; });
-  engineFeatures(pc.cls, lv).forEach(function(f) { if (engineFeatures(pc.cls, lv - 1).indexOf(f) < 0 && pc.features.indexOf(f) < 0) pc.features.push(f); });
-  if (pc.cls === 'Barbarian' && lv === 5 || pc.cls === 'Monk' && lv === 2) pc.speed = (parseInt(pc.speed) || 30) + 10; if (pc.cls === 'Monk' && lv > 2 && lv % 4 === 2) pc.speed = (parseInt(pc.speed) || 30) + 5;
-  pc.level = lv; pc.xp = heroXP(pc);
+  var cls = o.cls || pc.cls, next = grown(pc, cls), at = classLv(next, cls), second = cls !== pc.cls; if (o.sub) { if (second) next.also.sub = o.sub; else pc.sub = next.sub = o.sub; }
+  var news = heroPowers(next).filter(function(p) { return !heroPowers(pc).some(function(q) { return q.name === p.name; }); }).map(function(p) { return p.name; });
+  engineFeatures(cls, at).forEach(function(f) { if (engineFeatures(cls, at - 1).indexOf(f) < 0 && pc.features.indexOf(f) < 0) pc.features.push(f); });
+  if (cls === 'Barbarian' && at === 5 || cls === 'Monk' && at === 2) pc.speed = (parseInt(pc.speed) || 30) + 10; if (cls === 'Monk' && at > 2 && at % 4 === 2) pc.speed = (parseInt(pc.speed) || 30) + 5;
+  pc.level = lv; if (second) pc.also = next.also; pc.xp = heroXP(pc);
   pc.maxhp = (parseInt(pc.maxhp) || 10) + gain;
   if (typeof pc.currentHp === 'number' && pc.currentHp > 0) pc.currentHp += gain;
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
   if (c) { c.maxHp += gain; if (c.hp > 0) c.hp += gain; }
   if (o.feat) giveGift(pc, makeFeat(pc, o.feat));
   // New spell slots by the book; anything the DM set higher stays
-  var book = getDefaultSlots(pc.cls, lv) || [], slots = ''; if (!(pc.spellSlots || []).length) { if (!book.some(function(s) { return s.max > 0; }) || !pc.acAuto) book = null; pc.spellSlots = pc.spellSlots || []; }
-  if (book && pc.cls !== 'Warlock') book.forEach(function(s, i) {
+  var pact = pc.also ? classLv(pc, 'Warlock') : pc.cls === 'Warlock', book = heroSlots(pc) || [], slots = ''; if (!(pc.spellSlots || []).length) { if (!book.some(function(s) { return s.max > 0; }) || !pc.acAuto) book = null; pc.spellSlots = pc.spellSlots || []; }
+  if (book && !pact) book.forEach(function(s, i) {
     var have = pc.spellSlots[i];
     if (!have) { pc.spellSlots[i] = s; slots = ' and new spell slots'; } else if (s.max > have.max) { have.max = s.max; slots = ' and new spell slots'; }
   });
+  else if (book && pc.also) { pc.spellSlots = book.map(function(s, i) { return { max: s.max, used: Math.min(s.max, (pc.spellSlots[i] || {}).used || 0) }; }); }
   else if (book) { var used = pc.spellSlots.reduce(function(n, s) { return n + (s.used || 0); }, 0); pc.spellSlots = book; var top = book[book.length - 1]; top.used = Math.min(top.max, used); }
   recomputePcCombat(pc); savePartyStorage(); renderParty(); renderXP(); renderCombatants();
   logCombat(pc.name + ' reached level ' + lv, 'round');
@@ -433,11 +444,11 @@ function processPlayerLevelUp(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; }); if (!pc || !canLevelUp(pc)) return;
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; });
   if (combatActive && c) { rejectPlayer(c, 'Level up after the fight'); return; }
-  var a = levelAsks(pc, (parseInt(pc.level) || 1) + 1), set = {}, left = 2;
+  var into = String(req.cls || pc.cls), a = levelAsks(pc, into === pc.cls || secondClasses(pc).indexOf(into) >= 0 ? into : pc.cls), set = {}, left = 2;
   if (a.raise) Object.keys(ABILITY).forEach(function(k) { var n = Math.max(0, Math.min(left, parseInt((req.raise || {})[k]) || 0)), v = parseInt(pc[k]) || 10; n = Math.min(n, Math.max(0, 20 - v)); if (n) { set[k] = v + n; left -= n; } });
   var fr = req.feat && typeof req.feat === 'object' && a.raise ? req.feat : null, list = function(v) { return (Array.isArray(v) ? v : []).map(String).slice(0, 4); };
   var feat = fr && featName(fr.name) && !giftsOf(pc).some(function(g) { return g.name === featName(fr.name); }) ? { name: featName(fr.name), ab: String(fr.ab || ''), type: String(fr.type || ''), twice: String(fr.twice || ''), skills: list(fr.skills), spells: list(fr.spells) } : null; if (feat) set = {};
-  applyLevel(pc, { feat: feat, roll: Math.max(1, Math.min(a.die, parseInt(req.roll) || 1)), set: set, sub: a.sub ? cleanText(String(req.sub || '').trim(), 40) : '', style: a.styles.indexOf(req.style) >= 0 ? req.style : '',
+  applyLevel(pc, { cls: a.cls, skill: a.skill.indexOf(req.skill) >= 0 ? req.skill : '', feat: feat, roll: Math.max(1, Math.min(a.die, parseInt(req.roll) || 1)), set: set, sub: a.sub ? cleanText(String(req.sub || '').trim(), 40) : '', style: a.styles.indexOf(req.style) >= 0 ? req.style : '',
     twice: (Array.isArray(req.twice) ? req.twice : []).filter(function(k, i, z) { return (pc.skills || {})[k] === 1 && z.indexOf(k) === i; }).slice(0, a.twice) });
 }
 
@@ -454,7 +465,7 @@ function editPlayer(id) {
   document.getElementById('pc-race').value = pc.race || '';
   document.getElementById('pc-level').value = pc.level || 1;
   document.getElementById('pc-maxhp').value = pc.maxhp || '';
-  document.getElementById('pc-acauto').checked = !!pc.acAuto; document.getElementById('pc-ac').value = pc.ac || ''; document.getElementById('pc-sub').value = pc.sub || ''; acAutoChanged();
+  document.getElementById('pc-acauto').checked = !!pc.acAuto; document.getElementById('pc-ac').value = pc.ac || ''; document.getElementById('pc-sub').value = pc.sub || ''; showSecond(pc.also); acAutoChanged();
   document.getElementById('pc-init-bonus').value = pc.initBonus || 0;
   var spEl = document.getElementById('pc-speed'); if (spEl) spEl.value = pc.speed || 30;
   document.getElementById('pc-str').value = pc.str || 10;
@@ -476,7 +487,7 @@ function editPlayer(id) {
       if (el) el.checked = (pc.features || []).indexOf(FEAT_IDS[id]) >= 0;
     });
   })();
-  var existingSlots = pc.spellSlots || getDefaultSlots(pc.cls, pc.level) || [];
+  var existingSlots = pc.spellSlots || heroSlots(pc) || [];
   for (var i = 1; i <= 9; i++) {
     var el = document.getElementById('pc-ss-' + i);
     if (!el) continue;
@@ -501,7 +512,7 @@ function savePlayer() {
     race: document.getElementById('pc-race').value.trim(),
     level: parseInt(document.getElementById('pc-level').value) || 1,
     maxhp: parseInt(document.getElementById('pc-maxhp').value) || 10,
-    ac: parseInt(document.getElementById('pc-ac').value) || 10, acAuto: document.getElementById('pc-acauto').checked, sub: document.getElementById('pc-sub').value.trim(),
+    ac: parseInt(document.getElementById('pc-ac').value) || 10, acAuto: document.getElementById('pc-acauto').checked, sub: document.getElementById('pc-sub').value.trim(), also: readSecond(),
     initBonus: parseInt(document.getElementById('pc-init-bonus').value) || 0,
     speed: parseInt(document.getElementById('pc-speed').value) || 30,
     avatar: existingPC && existingPC.avatar, avatarFace: existingPC && existingPC.avatarFace,
@@ -554,7 +565,7 @@ function savePlayer() {
         var existing = party.find(function(p) { return p.id === parseInt(existingId); });
         if (existing && existing.spellSlots) return existing.spellSlots;
       }
-      return getDefaultSlots(cls, level);
+      return heroSlots({ cls: cls, level: level, also: readSecond() });
     })()
   };
 
@@ -580,6 +591,7 @@ function savePlayer() {
       live.hp = Math.max(0, Math.min(pc.maxhp, live.hp + pc.maxhp - existingPC.maxhp));
       live.maxHp = Math.max(1, pc.maxhp - (live.hpCut || 0));
     }
+    pc.spells.forEach(function(s) { var had = (existingPC.spells || []).find(function(x) { return low(x.name) === low(s.name); }); if (had && had.of) s.of = had.of; });
     pc = Object.assign({}, existingPC, pc);
   }
 

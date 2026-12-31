@@ -51,7 +51,7 @@ function walkUpTo(c, p, what) {
 // Dexterity, plus proficiency for those trained with thieves' tools. null without the tools
 function lockBonus(c) {
   var pc = heroOf(c) || party.find(function(p) { return p.name === c.name; }); if (!pc || !(pc.inventory || []).some(function(i) { return /thie(f|ves)\W*s?\W+tools|lock ?picks/i.test(i.name); })) return null;
-  return checkBonusFor(c, 'dex') + (pc.cls === 'Rogue' ? getProfBonus(pc.level || 1) : 0);
+  return checkBonusFor(c, 'dex') + (classLv(pc, 'Rogue') ? getProfBonus(pc.level || 1) : 0);
 }
 // req: { x, y, how: '' (the handle) | 'pick' | 'force', roll, extra }
 function processDoor(req) {

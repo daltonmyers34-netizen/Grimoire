@@ -29,6 +29,34 @@ var ENGINE_FEATURES = { Barbarian: [[1, 'Rage'], [2, 'Reckless Attack'], [5, 'Ex
 function hMod(v) { return Math.floor(((parseInt(v, 10) || 10) - 10) / 2); }
 function hSigned(n) { return (n < 0 ? '−' : '+') + Math.abs(n); }
 function hLevel(ch) { return Math.max(1, Math.min(20, parseInt(ch.level, 10) || 1)); }
+
+// ── Two classes ──────────────────────────────────────────────
+// pc.also = { cls, lv, sub }: a second class and how many of the hero's levels are in it. pc.cls is the first one and
+// pc.level stays the total. halves() gives each class as a hero of its own, so whatever a class brings is asked per half
+function halves(pc) {
+  var a = pc.also; if (!a || !CLASSES[a.cls] || !(a.lv > 0) || a.cls === pc.cls) return [pc];
+  var view = function(cls, sub, lv) { return Object.assign({}, pc, { cls: cls, sub: sub || '', level: Math.max(1, lv), also: null, spells: (pc.spells || []).filter(function(s) { return whose(pc, s) === cls; }) }); };
+  return [view(pc.cls, pc.sub, hLevel(pc) - a.lv), view(a.cls, a.sub, a.lv)];
+}
+function halfOf(pc, cls) { return halves(pc).filter(function(h) { return h.cls === cls; })[0] || null; }
+function classLv(pc, cls) { var h = pc && halfOf(pc, cls); return h ? hLevel(h) : 0; }
+function subOf(pc, cls) { var h = halfOf(pc, cls); return h && h.sub || ''; }
+// Which of the two classes a spell belongs to
+function whose(pc, s) {
+  var a = pc.also; if (!a || !a.cls) return pc.cls; if (s.of === pc.cls || s.of === a.cls) return s.of;
+  var k = SPELL_LISTS[s.name] || '', on = function(c) { return LIST_LETTER[c] && k.indexOf(LIST_LETTER[c]) > 0; }; return !on(pc.cls) && on(a.cls) || !CASTS_WITH[pc.cls] && CASTS_WITH[a.cls] ? a.cls : pc.cls;
+}
+function classSays(pc) { var h = halves(pc); return h.length > 1 ? h.map(function(x) { return x.cls + ' ' + hLevel(x); }).join(' and ') : pc.cls || ''; }
+// The same hero one level further, in the class they pick
+function grown(pc, cls) {
+  var n = Object.assign({}, pc, { level: hLevel(pc) + 1 }); if (!cls || cls === pc.cls) return n;
+  var a = pc.also && pc.also.cls === cls ? pc.also : { cls: cls, lv: 0, sub: '' }; n.also = Object.assign({}, a, { lv: a.lv + 1 }); return n;
+}
+// What a second class asks for: 13 or more in these, for the new class and the old one
+var SECOND_NEEDS = { Barbarian: ['str'], Bard: ['cha'], Cleric: ['wis'], Druid: ['wis'], Fighter: ['str|dex'], Monk: ['dex', 'wis'], Paladin: ['str', 'cha'], Ranger: ['dex', 'wis'], Rogue: ['dex'], Sorcerer: ['cha'], Warlock: ['cha'], Wizard: ['int'] };
+function canLearn(pc, cls) { return [pc.cls, cls].every(function(c) { return (SECOND_NEEDS[c] || []).every(function(k) { return k.split('|').some(function(x) { return (parseInt(pc[x], 10) || 10) >= 13; }); }); }); }
+function secondClasses(pc) { return pc.also && pc.also.cls ? [pc.also.cls] : CLASSES[pc.cls] ? Object.keys(CLASSES).filter(function(c) { return c !== pc.cls && canLearn(pc, c); }) : []; }
+
 function raceUps(ch) { var r = HERO_RACES[ch.race], up = {}; if (!r || ch.counted) return up; Object.keys(r.up).forEach(function(k) { up[k] = r.up[k]; }); if (r.pick) (ch.picks || []).slice(0, r.pick).forEach(function(k) { if (HERO_AB[k] && !r.up[k]) up[k] = 1; }); return up; }
 function heroScores(ch) { var up = raceUps(ch), s = {}; Object.keys(HERO_AB).forEach(function(k) { var v = parseInt((ch.roll || {})[k], 10); s[k] = Math.max(1, Math.min(30, (v > 0 ? v : 10) + (up[k] || 0))); }); return s; }
 function heroHP(ch) { var c = CLASSES[ch.cls], lv = hLevel(ch), die = c ? c.die : 8, con = hMod(heroScores(ch).con); return Math.max(lv, die + con + (lv - 1) * Math.max(1, die / 2 + 1 + con) + (ch.race === 'Hill dwarf' ? lv : 0) + (ch.cls === 'Sorcerer' && /draconic/i.test(ch.sub || '') ? lv : 0)); }
@@ -57,6 +85,7 @@ function spellLevel(n) { return +(SPELL_LISTS[n] || '0')[0]; }
 // "Path of the Berserker", "Life domain" and "Berserker", "Life" are the same thing
 function subName(t) { return low2(t).replace(/^(the )?((primal )?path|circle|college|oath|way|school) of (the )?|^the | (domain|patron|archetype|bloodline)$/g, '').trim(); }
 function heroPowers(pc) {
+  var two = halves(pc); if (two.length > 1) { var one = heroPowers(two[0]); return one.concat(heroPowers(two[1]).filter(function(p) { return !one.some(function(q) { return q.key === p.key || q.name === p.name; }); })); }
   var c = CLASSES[pc.cls], lv = hLevel(pc), out = [], add = function(list, from, group) {
     list.forEach(function(g) { if (g[0] > lv) return; var b = g[1].replace(/ \([^)]*\)$/, ''), old = out.filter(function(o) { return o.key === group + '/' + b; })[0]; if (old) old.name = g[1]; else out.push({ name: g[1], key: group + '/' + b, from: from }); });
   };
@@ -97,11 +126,12 @@ function buildHero(ch) {
 }
 // The other way round, for changing spells later: an existing character as the maker's choices
 // What reaching level lv asks of a hero: phones build the sheet from it, the DM's app checks the answers with it
-function levelAsks(pc, lv) {
-  var c = CLASSES[pc.cls], now = Object.assign({}, pc, { level: lv }), had = heroPowers(pc).map(function(p) { return p.name; }), st = STYLE_FROM[pc.cls];
-  var twice = heroLimits(Object.assign(heroChoices(pc), { level: lv })).twice - Object.keys(pc.skills || {}).filter(function(k) { return pc.skills[k] === 2; }).length;
-  return { level: lv, die: c ? c.die : 8, raise: [4, 8, 12, 16, 19].concat(pc.cls === 'Fighter' ? [6, 14] : pc.cls === 'Rogue' ? [10] : []).indexOf(lv) >= 0,
-    sub: c && !pc.sub && lv >= c.sub[0] ? c.sub[1] : '', known: c ? c.srd : '',
+function levelAsks(pc, cls) {
+  cls = cls || pc.cls; var now = grown(pc, cls), h = halfOf(now, cls) || now, lv = hLevel(h), c = CLASSES[cls], had = heroPowers(pc).map(function(p) { return p.name; }), st = STYLE_FROM[cls], first = lv === 1 && cls !== pc.cls;
+  var twice = halves(now).reduce(function(n, x) { return n + heroLimits(heroChoices(x)).twice; }, 0) - Object.keys(pc.skills || {}).filter(function(k) { return pc.skills[k] === 2; }).length;
+  return { level: hLevel(now), cls: cls, in: lv, die: c ? c.die : 8, raise: [4, 8, 12, 16, 19].concat(cls === 'Fighter' ? [6, 14] : cls === 'Rogue' ? [10] : []).indexOf(lv) >= 0,
+    skill: first && /^(Rogue|Ranger|Bard)$/.test(cls) ? c.skills.slice(1).filter(function(k) { return !(pc.skills || {})[k]; }) : [],
+    sub: c && !h.sub && lv >= c.sub[0] ? c.sub[1] : '', known: c ? c.srd : '',
     styles: st && lv >= st[0] && !(pc.features || []).some(function(f) { return FIGHT_STYLES[f]; }) ? st.slice(1) : [],
     twice: Math.max(0, Math.min(2, twice, Object.keys(pc.skills || {}).filter(function(k) { return pc.skills[k] === 1; }).length)),
     news: heroPowers(now).filter(function(p) { return had.indexOf(p.name) < 0; }) };
