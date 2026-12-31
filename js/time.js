@@ -100,8 +100,8 @@ function askTrip(name) {
     '</div><p class="note mt-3">A day or more counts as sleeping on the way, so everyone arrives rested.</p><label class="st-check mt-2"><input type="checkbox"' + (roadOn ? ' checked' : '') + ' onchange="setRoad(this.checked)">Something happens on the way</label><div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'trip-modal\');setOff(\'' + esc(String(name).replace(/\\/g, '').replace(/'/g, '\\\'')) + '\')">No time at all</button></div>', function() { shut('trip-modal'); setOff(name); });
 }
 function trip(mins, name) {
-  shut('trip-modal'); setOff(name, mins); snapshotBeforeAction('the trip to ' + name); for (var night = 0; night < Math.min(7, Math.floor(mins / 1440)); night++) restUp();
-  passTime(mins, { inside: true, why: 'The party travelled to ' + name }); if (roadOn && mins >= 360) openRoad(name);
+  shut('trip-modal'); var met = roadOn && mins >= 360; setOff(name, mins, met); snapshotBeforeAction('the trip to ' + name); for (var night = 0; night < Math.min(7, Math.floor(mins / 1440)); night++) restUp();
+  passTime(mins, { inside: true, why: 'The party travelled to ' + name }); if (met) openRoad(name);
 }
 
 // ── Weather ──────────────────────────────────────────────────

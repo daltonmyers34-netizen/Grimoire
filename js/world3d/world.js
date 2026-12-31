@@ -54,7 +54,8 @@ export class World {
   apply(snap) { this.travel(snap); this.next = snap; if (!this.busy) this.busy = this.drain().catch(e => { console.error(e); if (this.onError) this.onError(e); }).finally(() => { this.busy = null; if (this.next) this.apply(this.next); }); return this.busy; }
   // On the way somewhere: over everything, and before the next place is built behind it
   travel(s) {
-    const t = s.trip; if (!this.snap) { this.went = t ? t.id : 0; return warmWorld(s.world); } if (!t) return warmWorld(s.world); if (this.went === t.id || !s.world || s.active) return; this.went = t.id; voyage(this.hud.root, s.world, t);
+    const t = s.trip, up = this.hud.root.querySelector('.w-voyage'); if (up && up.next === undefined && (t ? t.id : 0) !== up.trip) { up.next = t && t.leg === 2 ? t : null; if (up.next) this.went = t.id; }
+    if (!this.snap) { this.went = t ? t.id : 0; return warmWorld(s.world); } if (!t) return warmWorld(s.world); if (this.went === t.id || !s.world || s.active) return; this.went = t.id; voyage(this.hud.root, s.world, t);
   }
   async drain() {
     while (this.next) {

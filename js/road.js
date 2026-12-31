@@ -50,11 +50,12 @@ function openRoad(name) {
   var r = _roadNow = roadPick(), b = function(js, t, gold) { return '<button class="btn ' + (gold ? 'btn-gold' : 'btn-ghost') + '" onclick="' + js + '">' + t + '</button>'; }; window._roadTo = name || '';
   popup('road-modal', 480, 2500, '<h3>' + (name ? 'On the way to ' + esc(name) : 'On the road') + '</h3><p class="road-say">' + esc(r.say) + '</p><p class="note mt-3"><b>Only you know:</b> ' + esc(r.dm) + '</p>' +
     '<div class="chips mt-3">' + (r.foe && party.length ? b('roadFight()', r.sly || !r.job ? 'Put it on the map' : 'It comes to a fight') : '') + (r.job ? b('roadMeet()', 'Who is it?') : '') + '</div>' +
-    '<div class="modal-btns">' + b('shut(\'road-modal\')', 'Go on', true) + b('openRoad(_roadTo)', 'Something else') + '</div>', function() {});
+    '<div class="modal-btns">' + b('shut(\'road-modal\');goOnward()', 'Go on', true) + b('openRoad(_roadTo)', 'Something else') + '</div>', function() {});
 }
 function roadMeet() { openSomebody(_roadNow.job); somebody.story = _roadNow.story; drawSomebody(); }
 // A scene like any other: the table they had is kept, and it stands in Tonight
 function roadFight() {
+  stayHere();
   var r = _roadNow, level = partyLevel(), hard = r.hard || 2, foes = [], list = delveFoes(DELVES[r.foe], hard, hard > 2 ? level + 2 : Math.max(0.5, level * 0.7), hard > 2);
   list.forEach(function(n) { var f = foes.find(function(x) { return x.name === n; }); if (f) f.count++; else foes.push({ name: n, count: 1 }); });
   var s = readPlan('road'); Object.assign(s, { name: window._roadTo ? 'On the way to ' + window._roadTo : 'On the road', text: r.say, map: r.at || 'draw:road', time: 'day', foes: foes, hide: !!r.sly, say: r.say, notes: r.dm }); if (r.at === 'place:ship' || r.at === 'place:crypt') s.step = 0;

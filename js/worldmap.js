@@ -48,11 +48,17 @@ function bindWorld(map) {
 function pinById(id) { return (worldMap.pins || []).filter(function(p) { return String(p.id) === String(id); })[0]; }
 
 // The party's flag. Setting it down on a place means they arrived there.
-var voyage = null, _cameFrom = null; // the trip the TV is showing: { id, from, to, name, mins }. A passing moment, never saved
-function setOff(name, mins) {
+var voyage = null, _cameFrom = null; // the trip the TV is showing: { id, from, to, name, mins, leg } (leg 1 stops halfway, 2 goes on from there). A passing moment, never saved
+var _onward = null; // the second half of a trip that something got in the way of
+function stayHere() { _onward = voyage = null; tvPush(); }
+function goOnward() { var v = _onward; _onward = null; if (v && !combatActive) sendOff(Object.assign({}, v, { id: uniqueId(), leg: 2 })); }
+function setOff(name, mins, halfway) {
   var a = _cameFrom, b = worldMap.party; _cameFrom = null; if (!a || !b || combatActive || Math.hypot(a.x - b.x, a.y - b.y) < 2 || !worldPicture(worldMap)) return;
-  var v = voyage = { id: uniqueId(), from: { x: a.x, y: a.y }, to: { x: b.x, y: b.y }, name: name || '', mins: mins || 0 }; tvPush(); if (window.cloudSaveNow) window.cloudSaveNow();
-  setTimeout(function() { if (voyage === v) voyage = null; }, 20000);
+  var v = { id: uniqueId(), from: { x: a.x, y: a.y }, to: { x: b.x, y: b.y }, name: name || '', mins: mins || 0, leg: halfway ? 1 : 0 }; _onward = halfway ? v : null; sendOff(v);
+}
+function sendOff(v) {
+  voyage = v; tvPush(); if (window.cloudSaveNow) window.cloudSaveNow();
+  setTimeout(function() { if (voyage === v) voyage = null; }, v.leg === 1 ? 900000 : 20000); // halfway, the map stays up until the DM goes on
 }
 function moveParty(p) {
   _cameFrom = worldMap.party || null;

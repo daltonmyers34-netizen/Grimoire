@@ -227,7 +227,7 @@ function newCampaign() {
   battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null; noAttune = false; refreshStrictBtn();
   worldMap = { image: null, name: '' };
   if (typeof stage !== 'undefined') stage = defaultStage();
-  if (typeof story !== 'undefined') { story = defaultStory(); telling = null; storyBaseline(); renderStory(); }
+  if (typeof story !== 'undefined') { story = defaultStory(); telling = null; voyage = _onward = null; storyBaseline(); renderStory(); }
   window.saveQueue = [];
   ['pendingSave','pendingCheck','pendingDamage','pendingReaction','pendingSmite','lastActionResult','lastRejection'].forEach(function(k) { window[k] = null; });
   var gn = document.getElementById('party-notes'); if (gn) gn.value = '';
