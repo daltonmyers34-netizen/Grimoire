@@ -47,6 +47,7 @@ var CONDITION_EFFECTS = {
   'Turned':       { cantAct: true }, // Turn Undead: it can only run. Damage ends it
   'Asleep':       { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true }, // any damage wakes them
   'Blurred':      { attackersDis: true },
+  'Entranced':    { cantAct: true, speedZero: true },   // Hypnotic Pattern: damage or a friend's shake ends it
   'Dancing':      { attackersAdv: true, selfDis: true, speedZero: true }, // Irresistible Dance
   'Outlined':     { attackersAdv: true },                // Faerie Fire: everyone sees them clearly
   'Helped':       { selfAdv: true }                      // Help action granted you advantage on your next attack
@@ -68,7 +69,7 @@ var FEATURE_TOGGLES = {
 function hasCunningAction(pc) { return classLv(pc, 'Rogue') >= 2; }
 var CUNNING = { Dash: 1, Disengage: 1, Hide: 1 };
 // Spells the rules cast as a bonus action
-var BONUS_SPELLS = /^(mass )?healing word$|^misty step$|^spiritual weapon$|^shield of faith$|^hex$|^hunter.s mark$|^sanctuary$|^divine favor$|^expeditious retreat$|^magic weapon$|^flame blade$|^shillelagh$|^(branding|searing|thunderous|wrathful|blinding|staggering|banishing) smite$|^ensnaring strike$|^hail of thorns$|^zephyr strike$|^holy weapon$|^compelled duel$|^kinetic jaunt$|^dragon.s breath$/i;
+var BONUS_SPELLS = /^(mass )?healing word$|^misty step$|^spiritual weapon$|^shield of faith$|^hex$|^hunter.s mark$|^sanctuary$|^divine favor$|^expeditious retreat$|^divine word$|^magic weapon$|^flame blade$|^shillelagh$|^(branding|searing|thunderous|wrathful|blinding|staggering|banishing) smite$|^ensnaring strike$|^hail of thorns$|^zephyr strike$|^holy weapon$|^compelled duel$|^kinetic jaunt$|^dragon.s breath$/i;
 // Cast when something happens, on anyone's turn
 var ON_ANY_TURN = /^(counterspell|feather fall|absorb elements|shield|hellish rebuke)$/i;
 function spellCost(s) { return ON_ANY_TURN.test(String(s.name || '').trim()) ? 'reaction' : s.cost === 'bonus' || (s.cost === undefined && BONUS_SPELLS.test(String(s.name || '').trim())) ? 'bonus' : 'action'; }
@@ -342,7 +343,7 @@ function applyHpDamage(target, taken, opts) {
   taken = Math.max(0, Math.round(taken));
   if (taken > 0 && (target.conditions || []).indexOf('Turned') >= 0) { target.conditions = target.conditions.filter(function(x) { return x !== 'Turned'; }); if (target.condMeta) delete target.condMeta.Turned; }
   if (taken > 0 && hasCond(target, 'Calmed')) { dropCond(target, 'Calmed'); notes.push(target.name + ' isn\'t calm any more'); }
-  if (taken > 0 && (target.conditions || []).indexOf('Asleep') >= 0) { target.conditions = target.conditions.filter(function(x) { return x !== 'Asleep'; }); if (target.condMeta) delete target.condMeta.Asleep; if (target.hp > taken) notes.push(target.name + ' wakes up'); }
+  if (taken > 0 && (hasCond(target, 'Asleep') || hasCond(target, 'Entranced'))) { comeRound(target); if (target.hp > taken) notes.push(target.name + ' wakes up'); }
   var dyingAlly = target.hp <= 0 && target.type === 'ally' && !target.isDead &&
                   (target.conditions || []).indexOf('Stable') < 0;
 
@@ -1133,7 +1134,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition] !== undefined && target.hp > 0) {
         if (a.saveAbility && a.saveDC) {
           result.notes.push(target.name + ' has to save (' + (ABILITY[low(a.saveAbility)] || a.saveAbility) + ', DC ' + a.saveDC + ') or be ' + low(a.applyCondition));
-          promptSave(target, a.saveAbility, a.saveDC, { kind: 'apply', condition: a.applyCondition, source: a.name, duration: a.saveDuration });
+          promptSave(target, a.saveAbility, a.saveDC, { kind: 'apply', condition: a.applyCondition, source: a.name, duration: a.saveDuration, leave: sleepsToo(attacker, a) });
         } else if (sufferCondition(target, a.applyCondition, { duration: a.saveDuration })) {
           result.appliedCondition = a.applyCondition;
           var dcOut = escapeDC(attacker, a);
@@ -1255,7 +1256,7 @@ function sufferCondition(c, cond, o) {
   if ((c.conditionImmune || []).indexOf(cond) >= 0 || buffMods(c).conditionImmune.indexOf(cond) >= 0) {
     logCombat(c.name + ' can\'t be ' + low(cond), 'info'); return false;
   }
-  var shrug = shrugsOff(c, cond); if (shrug) { logCombat(c.name + ' isn\'t ' + low(cond) + ', ' + shrug, 'info'); return false; }
+  var shrug = shrugsOff(c, cond, o.spell); if (shrug) { logCombat(c.name + ' isn\'t ' + low(cond) + ', ' + shrug, 'info'); return false; }
   c.conditions = c.conditions || []; if (c.conditions.indexOf(cond) < 0) c.conditions.push(cond);
   if (c.concentrating && !o.keep && (CONDITION_EFFECTS[cond] || {}).cantAct) { var lost = c.concentrating; c.concentrating = null; dropLinkedConditions(c.name, lost); logCombat(c.name + ' lost concentration on ' + lost, 'info'); }
   var m = {}, n = parseInt(o.duration) || 0, W = workOf(o.spell || (o.link && o.link.spell) || ''); if (W.brief) n = 1; if (W.lasts) o = Object.assign({}, o, { ability: '' });
@@ -2606,6 +2607,7 @@ function processCastSpell(req) {
   var can = combatantCanAct(caster);
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }
 
+  if (combatActive && !req.dm && !spell.itemId && castingTime(spell.name)) { rejectPlayer(caster, spell.name + ' takes ' + castingTime(spell.name) + ' to cast. Not in the middle of a fight'); return; }
   if (!req.dm && !breath && !spell.itemId && silenced(caster)) { rejectPlayer(caster, 'Not a sound comes out. Step out of the Silence first'); return; }
 
   // Validate the slot BEFORE mutating anything (so we can snapshot cleanly)

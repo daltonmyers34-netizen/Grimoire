@@ -210,7 +210,7 @@ export class Figure {
   ghostAt(i, out) { if (!this.twins) return false; this.ghostOff(i, this.world.time || 0, out); out.add(this.root.position); out.y += this.height * 0.5; return true; }
   dropGhosts() { if (!this.twins) return; this.world.scene.remove(this.twins.group); this.twins.sets.forEach(s => s.forEach(m => m.material.dispose())); this.twins = null; }
   frac() { return this.c.maxHp ? clamp(this.c.hp / this.c.maxHp, 0, 1) : 1; }
-  isDown() { return this.c.hp <= 0 || this.has('Unconscious'); }
+  isDown() { return this.c.hp <= 0 || this.has('Unconscious') || this.has('Asleep'); }
   frozen() { return this.has('Petrified') || this.has('Paralyzed'); }
   hand(out) { if (this.rig && this.rig.mouth) return this.rig.mouth.getWorldPosition(out); const b = this.bones && this.bones.handslotr; if (b) return b.getWorldPosition(out); return out.copy(this.root.position).addScaledVector(UP, this.height * 0.6); }
   center(out) { return out.copy(this.root.position).addScaledVector(UP, this.isDown() ? 0.4 : this.height * 0.5); }

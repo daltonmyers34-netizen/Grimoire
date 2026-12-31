@@ -72,6 +72,7 @@ function brokenRules(c, a) {
   if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); return out; }
   if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
   if (!theirTurn(c)) { out.push('It\'s ' + up.name + '\'s turn, not ' + c.name + '\'s.'); return out; }
+  if (a.spell && !a.again && castingTime(a.name)) out.push(a.name + ' takes ' + castingTime(a.name) + ' to cast.');
   if (a.spell && !a.again && twoSpells(c, a.level || 0, cost)) out.push(twoSpells(c, a.level || 0, cost));
   if (cost === 'free' || a.withAttacks || a.flurry && tu.flurry > 0) return out;
   if (cost === 'bonus') { if (tu.bonus) out.push(c.name + ' has used its bonus action.'); return out; }

@@ -34,6 +34,12 @@ function processSteady(req) {
   if (!c || !pc || !t || !requireTurn(c)) return;
   var no = function(why) { rejectPlayer(c, why); }, can = combatantCanAct(c);
   if (!can.ok) return no('You can\'t do that: ' + low(can.reason));
+  if (req.wake) {
+    if (!canWake(t)) return no(t.name + ' is awake already');
+    if (tok[c.id] && tok[t.id] && gapFt(tok[c.id], tok[t.id]) > 5) return no('Get within 5 ft of ' + t.name + ' first');
+    if (combatActive && !actionAvailable(c, 'action')) return no('Already used your action this turn');
+    return shakeAwake(c, t);
+  }
   if (t.hp > 0 || t.isDead || (t.conditions || []).indexOf('Stable') >= 0) return no(t.name + (t.isDead ? ' is gone' : ' isn\'t dying'));
   if (tok[c.id] && tok[t.id] && gapFt(tok[c.id], tok[t.id]) > 5) return no('Get within 5 ft of ' + t.name + ' first');
   if (combatActive && !actionAvailable(c, 'action')) return no('Already used your action this turn');
@@ -50,6 +56,17 @@ function processSteady(req) {
   }
   showToast(combatLog[0].text, 'info'); renderCombatants(); renderParty(); if (window.cloudSaveNow) window.cloudSaveNow();
 }
+// Asleep, or staring at a Hypnotic Pattern: a friend's action brings them round
+function canWake(t) { return t && t.hp > 0 && (hasCond(t, 'Asleep') || hasCond(t, 'Entranced')); }
+function shakeAwake(c, t) {
+  snapshotBeforeAction(c.name + ' waking ' + t.name); if (combatActive) spendActionFor(c, 'action');
+  comeRound(t); logCombat(c.name + ' shook ' + t.name + ' awake', 'heal'); showToast(combatLog[0].text, 'info');
+  renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow();
+}
+function comeRound(t) { dropCond(t, 'Asleep'); dropCond(t, 'Entranced'); }
+// The same for the DM's creatures
+function dmWake(id, tid) { var c = byId(id), t = byId(tid); if (!c || !canWake(t)) return; askFair(c, brokenRules(c, { name: 'Wake', kind: 'other' }), function() { shut('dm-act-modal'); shakeAwake(c, t); }); }
+function sleepersBy(c) { var tok = mapState.tokens || {}; return combatants.filter(function(t) { return t !== c && t.type === c.type && canWake(t) && (!tok[c.id] || !tok[t.id] || gapFt(tok[c.id], tok[t.id]) <= 5); }); }
 function makeStable(t) {
   t.conditions = t.conditions || []; if (t.conditions.indexOf('Stable') < 0) t.conditions.push('Stable');
   t.deathSuccess = 0; t.deathFail = 0;

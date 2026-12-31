@@ -29,10 +29,10 @@ function edgeOn(c, key, o) {
     }
     if (o.magic && hasMagicResistance(c)) good.push('magic resistance'); if (o.magic && o.by && c && hasGift(pc, 'slayer') && byId(o.by) && mapState.tokens[c.id] && mapState.tokens[o.by] && gapFt(mapState.tokens[c.id], mapState.tokens[o.by]) <= 5) good.push('Mage Slayer');
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
-    if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (o.condition === 'Charmed' && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
+    if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (/Charmed|Entranced/.test(o.condition || '') && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
     if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave'); if (o.condition === 'Frightened' && pc && pc.guard === 'steel' && knows(pc, 'Defensive Tactics')) good.push('Steel Will');
-    if (/Frightened|Charmed/.test(o.condition || '') && c && fx(c, 'calm')) good.push(fx(c, 'calm').effects.calm === c.name ? 'your own music' : fx(c, 'calm').effects.calm + '\'s music');
-    if (o.condition === 'Charmed' && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
+    if (/Frightened|Charmed|Entranced/.test(o.condition || '') && c && fx(c, 'calm')) good.push(fx(c, 'calm').effects.calm === c.name ? 'your own music' : fx(c, 'calm').effects.calm + '\'s music');
+    if (/Charmed|Entranced/.test(o.condition || '') && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && pc && (knows(pc, 'Dwarven Resilience') || /stout/i.test(pc.race))) good.push('poison barely touches you');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && (c && c.buffs || []).some(function(b) { return b.effects && b.effects.againstPoison; })) good.push('Antitoxin');
     if (tired >= 3) bad.push('you\'re exhausted'); if (c && sunHurts(c) === 'all') bad.push('the sun hurts it');
@@ -66,12 +66,16 @@ function auraFrom(c, name) {
 }
 function auraSave(c) { return auraFrom(c, 'Aura of Protection').reduce(function(n, pc) { return Math.max(n, 1, hMod(effectiveAbility(pc, 'cha'))); }, 0); }
 // Conditions that never take hold. Says why, or ''
-function shrugsOff(c, cond) {
+// `from`: what did it. Magic can't put an elf to sleep, but poison on a drow's bolt can
+function shrugsOff(c, cond, from) {
   var pc = heroOf(c), raging = (c.conditions || []).indexOf('Raging') >= 0;
   if (cond === 'Frightened' && auraFrom(c, 'Aura of Courage').length) return 'the paladin is close';
-  if (cond === 'Charmed' && auraFrom(c, 'Aura of Devotion').length) return 'the paladin is close';
-  if (/Frightened|Charmed/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
+  if (/Charmed|Entranced/.test(cond) && auraFrom(c, 'Aura of Devotion').length) return 'the paladin is close';
+  if (/Frightened|Charmed|Entranced/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
   if (cond === 'Bleeding' && !living(c)) return 'there\'s nothing to bleed';
+  if (cond === 'Entranced' && (c.conditionImmune || []).indexOf('Charmed') >= 0) return 'nothing charms it';
+  if (cond === 'Asleep' && (!living(c) || (c.conditionImmune || []).indexOf('Unconscious') >= 0)) return 'it never sleeps';
+  if (cond === 'Asleep' && /\bray$|dust$|^slumber|^sleep$/i.test(from || '') && (knows(heroOf(c), 'Fey Ancestry') || natural(c, 'Fey Ancestry'))) return 'magic can\'t put elves to sleep';
   if (cond === 'Burning' && (c.immune || []).indexOf('fire') >= 0) return 'fire does nothing';
   return cond === 'Poisoned' && (knows(pc, 'Purity of Body') || knows(pc, 'Nature\'s Ward')) ? 'poison does nothing' : '';
 }

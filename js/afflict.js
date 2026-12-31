@@ -44,11 +44,17 @@ function leavesBehind(c, t, a, result) {
   if (!save) return leave(t, o);
   promptSave(t, low(save[2]).slice(0, 3), parseInt(save[1], 10), { source: c.name + '\'s ' + low(a.name), leave: o, prompt: { drain: 'It drinks your life.', rot: 'Something foul creeps into the wound.', curse: 'The bite burns.', disease: 'Slime gets into your skin.', bleed: 'The wound won\'t close.', die: 'The arrow looks for your heart.', pull: 'It drags you in.' }[o.kind] + ' Roll a d20.' });
 }
+// Drow bolts, pseudodragon stings: poisoned, and out cold when the save goes badly wrong
+function sleepsToo(c, a) {
+  var text = actText(c, a), m = /by (\d+) or more[^.]*unconscious/.exec(text), n = /result is (\d+) or lower[^.]*unconscious/.exec(text);
+  return !/unconscious/.test(text) ? null : { kind: 'sleep', by: m ? +m[1] : 0, under: n ? +n[1] : 0, rounds: a.saveDuration || 0 };
+}
 // The save is in (from resolveSaveOutcome)
 function leaveAfter(c, o, passed, total, dc) {
   if (o.kind === 'calm') { if (passed) { c.calm = c.calm || []; c.calm.push(o.id); } return; }
   if (o.kind === 'spit') { var who = byId(o.id); if (!passed && who) letOut(who, c.name + ' spits ' + who.name + ' out'); return; }
   if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: o.ab || 'con', saveDC: dc, stone: true, wait: 1 }; } return; }
+  if (o.kind === 'sleep') { if (!passed && hasCond(c, 'Poisoned') && c.hp > 0 && (o.under ? total <= o.under : total <= dc - o.by) && sufferCondition(c, 'Asleep', { duration: o.rounds })) { logCombat(c.name + ' is out cold', 'damage'); showToast(c.name + ' is out cold until something hurts or wakes them', 'warn'); } return; }
   if (!passed) leave(c, o);
 }
 function leave(t, o) {
@@ -183,11 +189,12 @@ function tooClose(c) {
     var at = tok[x.id]; if (x === c || x.type === c.type || x.type === 'neutral' || c.type === 'neutral' || x.hp <= 0 || x.hidden || !at || lurks(x)) return;
     var able = combatantCanAct(x).ok, calm = (c.calm || []).indexOf(x.id) >= 0, ft = gapFt(at, me), near = function(tr) { return ft <= parseInt((tr.text.match(/within (\d+)/) || [])[1], 10); }, dc = function(tr) { return parseInt((tr.text.match(/DC (\d+)/) || [])[1], 10); };
     var no = function(k) { return (c.conditionImmune || []).indexOf(k) >= 0 || shrugsOff(c, k); };
-    var smell = natural(x, 'Stench'), fear = natural(x, 'Fear Aura'), gaze = natural(x, 'Petrifying Gaze');
+    var smell = natural(x, 'Stench'), fear = natural(x, 'Fear Aura'), gaze = natural(x, 'Petrifying Gaze'), daze = natural(x, 'Confusing Gaze');
     if (smell && !calm && near(smell) && !no('Poisoned')) promptSave(c, 'con', dc(smell), { source: x.name + '\'s stench', condition: 'Poisoned', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'The smell is unbearable. Roll a d20.' });
     if (fear && !calm && able && near(fear) && !no('Frightened')) promptSave(c, 'wis', dc(fear), { source: x.name, condition: 'Frightened', duration: 1, leave: { kind: 'calm', id: x.id }, prompt: 'Terror rolls off it. Roll a d20.' });
     if (gaze && able && near(gaze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(c, 'Petrified') && !hasCond(x, 'Blinded') && !(c.condMeta && c.condMeta.Restrained && c.condMeta.Restrained.stone))
       promptSave(c, 'con', dc(gaze), { source: x.name + '\'s gaze', condition: 'Restrained', away: true, leave: { kind: 'stone', deep: /by 5 or more/.test(gaze.text) }, prompt: 'Your eyes meet, and your skin goes hard. Roll a d20.' });
+    if (daze && able && near(daze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(x, 'Blinded') && !no('Incapacitated')) promptSave(c, 'cha', dc(daze), { source: x.name + '\'s gaze', condition: 'Incapacitated', duration: 1, away: true, prompt: 'Too many eyes, and none of them make sense. Roll a d20.' });
   });
 }
 function turnToStone(c) { dropCond(c, 'Restrained'); if (sufferCondition(c, 'Petrified')) { logCombat(c.name + ' turned to stone', 'death'); showToast(c.name + ' turned to stone', 'danger'); } }

@@ -1,6 +1,6 @@
 // What monsters do by nature: the traits in their stat block that change a fight and are easy to forget.
 // The text in monster-stats.js is the truth; numbers are read out of it. The rest is listed in the Act menu.
-var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility)/;
+var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Confusing Gaze|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility)/;
 function natural(c, name) {
   var s = c && c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null;
   return (s && (s.traits || []).find(function(t) { return t.name.indexOf(name) === 0; })) || null;

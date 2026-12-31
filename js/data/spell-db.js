@@ -154,7 +154,7 @@ const SPELL_DB = [
   {"name": "Gaseous Form", "level": 3, "kind": "buff", "dice": "", "range": 5, "concentration": true},
   {"name": "Glyph of Warding", "level": 3, "kind": "buff", "dice": "", "range": 5},
   {"name": "Haste", "level": 3, "kind": "buff", "range": 30, "concentration": true, "applyCondition": "Hastened"},
-  {"name": "Hypnotic Pattern", "level": 3, "kind": "save", "saveAbility": "wis", "range": 120, "concentration": true, "applyCondition": "Incapacitated", "aoeFt": 15, "dice": ""},
+  {"name": "Hypnotic Pattern", "level": 3, "kind": "save", "saveAbility": "wis", "range": 120, "concentration": true, "applyCondition": "Entranced", "aoeFt": 15, "dice": ""},
   {"name": "Lightning Bolt", "level": 3, "kind": "save", "saveAbility": "dex", "dice": "8d6", "upcastDice": "1d6", "damageType": "lightning", "range": 0, "aoeFt": 100, "aoeShape": "line"},
   {"name": "Magic Circle", "level": 3, "kind": "buff", "dice": "", "range": 10, "aoeFt": 10},
   {"name": "Major Image", "level": 3, "kind": "buff", "dice": "", "range": 120, "concentration": true},

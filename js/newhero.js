@@ -108,6 +108,13 @@ function heroPowers(pc) {
   var r = Object.keys(HERO_RACES).filter(function(k) { return low2(k) === low2(pc.race); })[0]; if (r) add(HERO_RACES[r].traits.map(function(t) { return [1, t]; }), r, 'Race');
   return out;
 }
+// Spells nobody finishes in the middle of a fight, by how long they take (SRD). '' for the rest
+var LONG_CASTS = [
+  ['a minute', 'Alarm|Animate Dead|Augury|Commune|Commune With Nature|Conjure Celestial|Conjure Elemental|Conjure Fey|Conjure Minor Elementals|Contact Other Plane|Create Undead|Creation|Dream|Find the Path|Foresight|Geas|Identify|Illusory Script|Imprisonment|Instant Summons|Magic Circle|Magic Jar|Magic Mouth|Magnificent Mansion|Mending|Phantom Steed|Regenerate|Symbol|Teleportation Circle|Tiny Hut|Wind Walk'],
+  ['ten minutes', 'Clairvoyance|Contingency|Control Weather|Fabricate|Find Steed|Forbiddance|Guards and Wards|Hallucinatory Terrain|Heroes\' Feast|Legend Lore|Mirage Arcane|Planar Ally|Prayer of Healing|Private Sanctum|Scrying'],
+  ['an hour', 'Antipathy/Sympathy|Astral Projection|Clone|Find Familiar|Glyph of Warding|Planar Binding|Raise Dead|Reincarnate|Resurrection|True Resurrection'],
+  ['eight hours', 'Awaken'], ['twelve hours', 'Simulacrum'], ['a whole day', 'Hallow']];
+function castingTime(name) { var n = '|' + low2(name) + '|', hit = LONG_CASTS.find(function(x) { return ('|' + x[1].toLowerCase() + '|').indexOf(n) >= 0; }); return hit ? hit[0] : ''; }
 function low2(t) { return String(t || '').trim().toLowerCase(); }
 var _powerText = null;
 function readPower(key) { _powerText = _powerText || fetch('js/data/class-text.json').then(function(r) { return r.json(); }).catch(function() { _powerText = null; return {}; }); return _powerText.then(function(all) { return all[key] || ''; }); }

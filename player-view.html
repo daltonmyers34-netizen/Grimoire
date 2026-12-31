@@ -194,6 +194,7 @@ const PV_CONDITION_EFFECTS = {
   'Hastened':     { extraAction: 1, speedFactor: 2 },
   'Turned':       { cantAct: true },
   'Dancing':      { attackersAdv: true, selfDis: true, speedZero: true },
+  'Entranced':    { cantAct: true, speedZero: true },
   'Asleep':       { attackersAdv: true, autoCritMelee: true, cantAct: true, speedZero: true },
   'Blurred':      { attackersDis: true },
   'Slowed':       { halfSpeed: true },
@@ -481,6 +482,7 @@ const PV_COND_INFO = {
   'Outlined': 'You glow, so attacks against you have advantage.',
   'Prone': 'You can only crawl, at half speed. Attacks from up close have advantage against you, attacks from afar have disadvantage, and so do yours. Standing up costs half your movement.',
   'Poisoned': 'Disadvantage on attacks and ability checks.',
+  'Entranced': 'You can\'t look away from the colours. You can\'t move or act until something hurts you, a friend uses an action to shake you, or the spell ends.',
   'Dancing': 'Your feet won\'t stop. You can\'t go anywhere, your attacks have disadvantage and attacks against you have advantage.',
   'Burning': 'You\'re on fire. 1d4 damage at the start of each of your turns until you put it out: an action, and a Dexterity check of 10 or more.',
   'Bleeding': 'You lose HP at the start of each of your turns. Any healing closes the wound.',
@@ -603,17 +605,18 @@ function openMapAttack(target) {
   const d = latestData, pc = myPC(d), me = activeUnit(d) || myCombatant(d); if (stopped(me)) return;
   const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && blocked(me, target, from, at), no = wall ? esc(wall) : 'too far';
   const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > mostFt(a); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? no : ft > (a.thrown || a.range || 5) ? 'a long shot' : '', far); });
-  if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s)) return; const far = !s.aoeFt && (wall || ft !== null && ft > (s.range || 60)); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? no : '', far)); });
+  if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s) || d.combatActive && tooSlow(s)) return; const far = !s.aoeFt && (wall || ft !== null && ft > (s.range || 60)); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? no : '', far)); });
   showOverlay(head('<span class="foe name">' + esc(target.name) + '</span>', looks(target)[0] + (ft !== null ? ', ' + ft + ' ft away' : '')) + (rows.join('') || '<p class="sub">You have no attacks yet. Ask your DM to add some.</p>') +
     btns('<button type="button" class="b" id="pv-info-btn">What we know</button>', btn('Cancel', CLOSE)));
   onPick('act', i => attackRoll(all[i], me, target));
   onPick('spell', i => { closeOverlay(); castSpell(+i, target); });
   el('pv-info-btn').addEventListener('click', () => showMonsterInfo(target));
 }
+const tooSlow = s => s.itemId ? '' : castingTime(s.name); // a fight is over before it's cast
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
 const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
 const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ', then ' + s.mix.dice + ' ' + s.mix.type + ' around them' : '') : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
-  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
+  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', tooSlow(s) ? 'takes ' + tooSlow(s) : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
 // ── Your turn: Action, Bonus and Move ────────────────────────
 const PV_DO = {
@@ -639,13 +642,13 @@ function pvTurnOptions(d, kind) {
   });
   const rays = raysLeft(me);
   // A long spell list goes by level, with the slots that are left
-  const many = (pc.spells || []).filter(s => s.cost !== 'reaction' && (s.cost === 'bonus') === bonus).length > 7, shelf = s => { const sl = (pc.spellSlots || [])[s.level - 1], n = sl ? sl.max - sl.used : 0; return !many ? 'Cast a spell' : !(s.level > 0) ? 'Cantrips' : 'Level ' + s.level + ' spells' + (sl && sl.max ? '<span>' + (n || 'No') + (n === 1 ? ' slot' : ' slots') + ' left</span>' : ''); };
+  const many = (pc.spells || []).filter(s => s.cost !== 'reaction' && (s.cost === 'bonus') === bonus && !tooSlow(s)).length > 7, shelf = s => { const sl = (pc.spellSlots || [])[s.level - 1], n = sl ? sl.max - sl.used : 0; return !many ? 'Cast a spell' : !(s.level > 0) ? 'Cantrips' : 'Level ' + s.level + ' spells' + (sl && sl.max ? '<span>' + (n || 'No') + (n === 1 ? ' slot' : ' slots') + ' left</span>' : ''); };
   (pc.spells || []).map((s, i) => [s, i]).sort((a, b) => many ? (a[0].level || 0) - (b[0].level || 0) : 0).forEach(([s, i]) => {
     const k = keptSpell(me, s); // already paid for: use it again
     if (k) { if ((s.again === 'bonus') === bonus) out.unshift({ group: s.again === 'free' ? 'Free' : 'Keep going', name: s.name, text: s.mark ? 'Put it on someone new. No slot needed' : 'No slot needed. ' + spellText(s), run: () => castSpell(i), why: s.again === 'free' ? tu['did ' + s.name] ? 'Done this turn' : can.ok ? '' : stop : stop || (s.mark && marked(d, me, s) ? marked(d, me, s).name + ' is still up' : '') }); return; }
-    if ((s.cost === 'bonus') !== bonus || s.cost === 'reaction') return;
+    if ((s.cost === 'bonus') !== bonus || s.cost === 'reaction' || tooSlow(s)) return;
     if (rays && low(rays.name) === low(s.name)) { out.unshift({ group: 'Keep going', name: s.name, text: rays.left + ' more ray' + (rays.left > 1 ? 's' : '') + '. ' + s.dice + ' ' + low(s.damageType) + ' each', run: () => castSpell(i), why: can.ok ? '' : stop }); return; }
-    add(shelf(s), s.name, (bonus ? tu.bigSpell : s.level > 0 && tu.quickSpell) ? 'Your DM has to allow it, you already cast ' + (bonus ? tu.bigSpell : tu.quickSpell) : (many ? '' : (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ') + spellText(s), () => castSpell(i), slotFor(pc, s) ? '' : 'No spell slots left');
+    add(shelf(s), s.name, (bonus ? tu.bigSpell : s.level > 0 && tu.quickSpell) ? 'Your DM has to allow it, you already cast ' + (bonus ? tu.bigSpell : tu.quickSpell) : (many ? '' : (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ') + spellText(s), () => castSpell(i), !slotFor(pc, s) ? 'No spell slots left' : s.name === 'Revivify' && !(d.combatants || []).some(c => c.type === 'ally' && c.isDead) ? 'Nobody is dead' : '');
   });
   limits(pc).forEach(p => p.ways.forEach(w => {
     if (w.peace || w.id === 'note' || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
@@ -680,6 +683,11 @@ function pvTurnOptions(d, kind) {
   if (!bonus) {
     const kit = (pc.inventory || []).find(i => i.kit);
     if ((me.conditions || []).includes('Burning')) out.unshift({ group: 'You\'re on fire', name: 'Put out the fire', text: 'Roll on the ground. A Dexterity check of 10 or more.', run: () => steadyRoll(null), why: stop });
+    const dazed = c => (c.conditions || []).some(k => k === 'Asleep' || k === 'Entranced');
+    (d.combatants || []).filter(c => c.id !== me.id && c.type === 'ally' && c.hp > 0 && dazed(c)).forEach(c => {
+      const far = here && whereIs(d, c) && gapFt(here, whereIs(d, c)) > 5 ? 'Get within 5 ft first' : '';
+      out.unshift({ group: 'Out of it', name: 'Wake ' + c.name, text: 'Shake them until they come round.', run: () => { ask('steady', { combatantId: me.id, targetId: c.id, wake: true }); note('Waking ' + c.name); }, why: stop || far });
+    });
     (d.combatants || []).filter(c => c.id !== me.id && c.type === 'ally' && downed(c)).forEach(c => {
       const far = here && whereIs(d, c) && gapFt(here, whereIs(d, c)) > 5 ? 'Get within 5 ft first' : '', group = c.name + ' is dying';
       out.unshift({ group, name: 'Stop the bleeding', text: 'A Medicine check of 10 or more.', run: () => steadyRoll(c), why: stop || far });
@@ -1518,7 +1526,7 @@ function renderYou(d, pc) {
   const row = (name, small, on, call, word) => '<button type="button" class="row"' + (on ? ' onclick="' + call + '"' : ' disabled') + '><span class="grow"><b>' + name + '</b><small>' + small + '</small></span>' + (on ? '<span class="use">' + word + '</span>' : '') + '</button>';
   let h = '';
   if (downed(me)) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dying</h3><p>' + deathDots(me) + '</p><p class="dim" style="margin-top:8px;">You roll a death save at the start of each of your turns. Only you and your DM see it.</p></div>';
-  if (d.combatActive && me && me.hp > 0 && !can) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (turn ? 'There\'s nothing you can do this turn. Tap End turn.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
+  if (d.combatActive && me && me.hp > 0 && !can) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (turn ? 'There\'s nothing you can do this turn. Tap End turn.' : /Asleep|Entranced/.test(pvCanAct(me).reason) ? 'Until something hurts you, or a friend shakes you awake.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
   if (parseInt(pc.inspiration) > 0) h += '<button type="button" class="strip" onclick="_pvInspiration()"><span class="grow"><b>You have inspiration' + (pc.inspiration > 1 ? ', ' + parseInt(pc.inspiration) + ' of them' : '') + '</b><small>Trade it for advantage on one roll</small></span><span class="gold">Use it</span></button>';
   if (n.xpNext && n.xp >= n.xpNext) h += d.combatActive ? '' : '<button type="button" class="strip" onclick="_pvLevelUp()"><span class="grow"><b>Level ' + (lv + 1) + ' is yours</b><small>Roll for HP and see what you get</small></span><span class="gold">Level up</span></button>';
   if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';
