@@ -65,12 +65,20 @@ function askFair(c, broken, go, no) {
 }
 
 // ── What's left this turn, to see and to change ──────────────
-function turnChips(c) {
+// Beside the turn order they open things, like on the phones. In the Act window (`mark`) a tap changes the count.
+function turnChips(c, mark) {
   if (!combatantCanAct(c).ok) return '<div class="c-left">' + esc(turnLeft(c)) + '</div>';
   var tu = c.turnUsed || {}, left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), per = attacksPerActionFor(c), ft = feetLeft(c);
-  var chip = function(k, name, small, on) { return '<button class="t-chip' + (on ? '' : ' spent') + '" onclick="flipUse(' + c.id + ',\'' + k + '\')" title="' + (on ? 'Mark it as used' : 'Give it back') + '"><b>' + name + '</b><small>' + small + '</small></button>'; };
+  var chip = function(k, name, small, on) { return '<button class="t-chip' + (on ? '' : ' spent') + '" onclick="' + (mark ? 'flipUse(' + c.id + ',\'' + k + '\')' : k === 'move' ? 'showReach(' + c.id + ')' : 'dmOpenActMenu(' + c.id + ')') + '"' + (mark ? ' title="' + (on ? 'Mark it as used' : 'Give it back') + '"' : '') + '><b>' + name + '</b><small>' + small + '</small></button>'; };
   return '<div class="t-chips">' + chip('action', 'Action', tu.attacksMade && left ? per - tu.attacksMade + (per - tu.attacksMade === 1 ? ' attack' : ' attacks') : left > 1 ? left + ' left' : left ? 'ready' : 'used', left) +
     chip('bonus', 'Bonus', tu.bonus ? 'used' : 'ready', !tu.bonus) + chip('move', 'Move', ft >= 5 ? ft + ' ft' : 'used', ft >= 5) + chip('reaction', 'Reaction', c.reactionUsed ? 'used' : 'ready', !c.reactionUsed) + '</div>';
+}
+// Light up where it can still get to, for a few seconds
+var reachShown = null;
+function showReach(id) {
+  var at = mapState.tokens[id]; if (!at) return; if (reachShown) clearTimeout(reachShown.t);
+  reachShown = { ways: dragReach(id, at), t: setTimeout(function() { reachShown = null; renderMap(); }, 5000) }; renderMap();
+  showToast(feetLeft(byId(id)) >= 5 ? 'Drag ' + byId(id).name + ' on the map' : byId(id).name + ' has no movement left', 'info');
 }
 function feetLeft(c) { return Math.max(0, Math.floor((combatantSpeedFt(c, heroBaseSpeed(c)) * dashFactor(c) - ((c.turnUsed || {}).movedFt || 0)) / 5) * 5); }
 // A tap on a chip: something happened at the table that the app didn't see

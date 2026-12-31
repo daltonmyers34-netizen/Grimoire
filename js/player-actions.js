@@ -824,8 +824,8 @@ function renderSaveWaitBar() {
   if (!q.length) return;
   var bar = document.createElement('div');
   bar.id = 'save-wait-bar'; bar.className = 'wait-bar';
-  bar.innerHTML = '<div class="wait-title">Waiting for saves</div>' + q.map(function(s) {
-    return '<div class="wait-row"><span><strong>' + esc(s.pcName) + '</strong> ' + esc(ABILITY[s.ability] || s.ability) + ', DC ' + s.dc + (s.source ? ', ' + esc(s.source) : '') + '</span>' +
+  bar.innerHTML = '<div class="wait-title">Waiting for ' + (q.every(function(s) { return s.kind === 'blink'; }) ? 'a roll' : 'saves') + '</div>' + q.map(function(s) {
+    return '<div class="wait-row"><span><strong>' + esc(s.pcName) + '</strong> ' + (s.kind === 'blink' ? 'Blink, gone on 11 or more' : esc(ABILITY[s.ability] || s.ability) + ', DC ' + s.dc + (s.source ? ', ' + esc(s.source) : '')) + '</span>' +
       '<button class="btn btn-gold btn-sm" onclick="dmRollPendingSave(' + s.id + ')">Roll for them</button>' +
       '<button class="btn btn-ghost btn-sm" aria-label="Cancel this save" onclick="cancelSave(' + s.id + ')">Cancel</button></div>';
   }).join('');

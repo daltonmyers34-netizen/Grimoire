@@ -174,7 +174,7 @@ function renderMap() {
   var s = m.place && liveScene();
   drawBoard(ctx, m, { cuts: stageCuts(), step: s ? s.step || 0 : 0, pic: mapBgImage(m) });
   drawAreas(ctx, m);
-  if (mapDrag && mapDrag.ways) Object.keys(mapDrag.ways).forEach(function(k) { var q = k.split(','); if (k === 'back') return; ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fillRect(q[0] * m.cell, q[1] * m.cell, m.cell, m.cell); });
+  var ways = mapDrag ? mapDrag.ways : reachShown && reachShown.ways; if (ways) Object.keys(ways).forEach(function(k) { var q = k.split(','); if (k === 'back') return; ctx.fillStyle = 'rgba(212,175,55,0.16)'; ctx.fillRect(q[0] * m.cell, q[1] * m.cell, m.cell, m.cell); });
   drawMapTokens(ctx, m, false);
   drawMapFog(ctx, m, false);
   drawMapGrid(ctx, m);
