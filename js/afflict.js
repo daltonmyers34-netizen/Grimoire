@@ -214,7 +214,8 @@ function turnToStone(c) { dropCond(c, 'Restrained'); if (sufferCondition(c, 'Pet
 // Not looking at it: no save, but it's hard to fight something you can't see
 function lookAway(c, ps) { sufferCondition(c, 'Looking away'); logCombat(c.name + ' looks away', 'info', ps.source); renderCombatants(); if (window.cloudSave) window.cloudSave(); }
 function eyesShut(c, t) { // 1: easier to hit, -1: harder
-  return hasCond(c, 'Looking away') && natural(t, 'Petrifying Gaze') ? -1 : hasCond(t, 'Looking away') && natural(c, 'Petrifying Gaze') ? 1 : 0;
+  var stares = function(x) { return natural(x, 'Petrifying Gaze') || natural(x, 'Confusing Gaze'); };
+  return hasCond(c, 'Looking away') && stares(t) ? -1 : hasCond(t, 'Looking away') && stares(c) ? 1 : 0;
 }
 
 // ── What a hero carries home ─────────────────────────────────

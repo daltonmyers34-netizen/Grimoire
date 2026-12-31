@@ -429,7 +429,7 @@ function looks(c) {
   return c.hp <= 0 ? ['Down', 'dim'] : pct > 75 ? ['Healthy', 'good'] : pct > 50 ? ['Wounded', 'gold'] : pct > 25 ? ['Bloodied', 'bad'] : ['Nearly dead', 'bad'];
 }
 const state = c => c.type === 'ally' || c.allKnown ? c.hp + ' of ' + c.maxHp + ' HP' : looks(c)[0];
-const withCond = c => state(c) + ((c.conditions || []).length ? ', ' + esc(c.conditions.slice(0, 2).map(low).join(' and ')) : ''); // "Healthy, asleep"
+const withCond = c => c.isDead ? 'Dead' : state(c) + ((c.conditions || []).length ? ', ' + esc(c.conditions.slice(0, 2).map(low).join(' and ')) : ''); // "Healthy, asleep"
 // The cover somebody has from my shot, in words
 const inCover = (a, c, from, at, range, spell) => { const d = latestData, k = !d.noCover && !knack(a, spell ? 'farSpell' : 'clear') && from && at && (range || 5) > 5 && coverFrom(d.mapState, from, at, a, c, d.combatants); return k ? k.why : ''; };
 const aimedAt = (me, t, a) => { const d = latestData, why = me && inCover(me, t, whereIs(d, me), whereIs(d, t), a.thrown || a.range, a.spell); return why ? ', ' + esc(why) + '. That makes it harder to hit' : ''; };
@@ -453,10 +453,13 @@ function chooseMany(o) { // the same list, but tap up to o.max of them
   go.addEventListener('click', () => { closeOverlay(); o.then((quiet(latestData) ? o.who : latestData.combatants || []).filter(c => on.has(String(c.id)))); }); show();
 }
 const foesOf = (d, me) => (d.combatants || []).filter(c => !c.hidden && c.id !== me.id && c.hp > 0).sort((a, b) => (a.type === 'ally') - (b.type === 'ally'));
+// The dead only need the spells that bring them back, and the living never do
+const RAISES = /^(Revivify|Raise Dead|Reincarnate|(True )?Resurrection)$/;
+const fits = (s, list) => list.filter(c => c.type !== 'ally' || !!c.isDead === RAISES.test(s.name));
 // Between fights nobody has to be in the turn order: then the party itself is who you can pick
 const quiet = d => !d.combatActive;
 const sideOf = c => c.type === 'ally' ? 'ally' : c.type === 'enemy' ? 'foe' : ''; // a bystander is neither
-const partyFolk = d => (d.party || []).map(p => (d.combatants || []).find(c => c.type === 'ally' && c.name === p.name) || { id: 'pc:' + p.id, name: p.name, type: 'ally', conditions: [], hp: typeof p.currentHp === 'number' ? p.currentHp : p.maxhp, maxHp: p.maxhp }).concat((d.combatants || []).filter(c => c.type === 'ally' && !c.hidden && !(d.party || []).some(p => p.name === c.name)));
+const partyFolk = d => (d.party || []).map(p => (d.combatants || []).find(c => c.type === 'ally' && c.name === p.name) || { id: 'pc:' + p.id, name: p.name, type: 'ally', isDead: !!p.dead, conditions: [], hp: typeof p.currentHp === 'number' ? p.currentHp : p.maxhp, maxHp: p.maxhp }).concat((d.combatants || []).filter(c => c.type === 'ally' && !c.hidden && !(d.party || []).some(p => p.name === c.name)));
 const friendsOf = d => (d.combatants || []).filter(c => c.type === 'ally' && !c.hidden);
 function stopped(me) {
   const can = pvCanAct(me);
@@ -836,14 +839,15 @@ function castSpell(i, target, bend) {
 // Not in a fight: pick who, or just say you cast it. The DM hears about it either way
 function quietCast(s, pc) {
   const d = latestData, lvl = s.level || 0, me = partyFolk(d).find(c => c.name === pc.name), aimed = (s.kind === 'heal' || s.kind === 'buff') && !s.free && !s.foe && (s.range || s.aoeFt), own = !aimed && (s.kind === 'heal' || s.kind === 'buff') && !s.free && !s.foe;
-  if (me.hp <= 0) { say(esc(s.name), 'You\'re down. Someone has to help you first.'); return; }
+  if (me.hp <= 0) { say(esc(s.name), pc.dead ? 'You\'re dead. Your friends have to act for you now.' : 'You\'re down. Someone has to help you first.'); return; }
+  if (RAISES.test(s.name) && !fits(s, partyFolk(d)).length) { say(esc(s.name), 'Nobody is dead.'); return; }
   const go = (slot, ritual) => {
     if (s.choose && !s.choice) { askWay(s, slot, x => { s = x; go(slot, ritual); }); return; }
     if (s.go && whereIs(d, activeUnit(d))) { goPick(s, slot); return; }
     if (!aimed) { if (own) finishCast(s, slot, { targetId: me.id, ritual }, me); else { closeOverlay(); ask('castSpell', { pcId: pc.id, spell: s, slotLevel: slot, ritual, choice: s.choice }); note('Casting ' + s.name + '…', 8000); } return; }
     const most = s.aoeFt ? 6 : (s.many || 1) + (s.more || 0) * Math.max(0, slot - lvl);
-    if (most > 1) chooseMany({ title: esc(s.name), sub: 'Pick up to ' + most + '.', who: partyFolk(d), from: me, max: most, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id), ritual }, null, ts.length) });
-    else chooseTarget({ title: esc(s.name), sub: 'On whom?', who: partyFolk(d), from: me, then: t => finishCast(s, slot, { targetId: t.id, ritual }, t) });
+    if (most > 1) chooseMany({ title: esc(s.name), sub: 'Pick up to ' + most + '.', who: fits(s, partyFolk(d)), from: me, max: most, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id), ritual }, null, ts.length) });
+    else chooseTarget({ title: esc(s.name), sub: 'On whom?', who: fits(s, partyFolk(d)), from: me, then: t => finishCast(s, slot, { targetId: t.id, ritual }, t) });
   };
   const rows = []; if (s.ritual) rows.push({ v: 'r', name: 'As a ritual', text: 'Takes ten minutes more and no slot' });
   if (!lvl || s.atWill) rows.unshift({ v: s.castAt || lvl, name: 'Cast it', text: s.itemId ? 'From your ' + esc(s.from) + (s.uses ? '. ' + s.uses + ' left' : '') : 'It costs nothing' });
@@ -871,7 +875,7 @@ function aimSpell(s, slot, target) {
   const reach = (s.many || 1) + (s.more || 0) * Math.max(0, slot - (s.level || 0)) + (bending && bending.id === 'twinned' && s.kind !== 'attack' ? 1 : 0), crowd = s.aoeFt ? 99 : reach; // no map up: name everyone the area catches
   if (target && crowd < 2) { finishCast(s, slot, { targetId: target.id }, target); return; }
   // Bless goes on friends and Hex on a foe, so those spells offer everyone, friends first
-  const who = s.foe ? foesOf(d, me).filter(c => c.type !== 'ally') : s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me);
+  const who = fits(s, s.foe ? foesOf(d, me).filter(c => c.type !== 'ally') : s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me));
   if (crowd > 1) { chooseMany({ title: esc(s.name), sub: s.aoeFt ? 'Who does it catch?' : 'Pick up to ' + reach + '.', who, from: me, range: s.aoeFt ? undefined : s.range || 60, max: crowd, picked: target, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id) }, null, ts.length) }); return; }
   chooseTarget({ title: esc(s.name), sub: !s.foe && (s.kind === 'heal' || s.kind === 'buff') ? 'On whom?' : 'At whom?', who, from: me, range: s.range || 60, shot: s.kind === 'attack' && !s.sure && 'spell', harm: s.kind, then: t => finishCast(s, slot, { targetId: t.id }, t) });
 }
@@ -1193,7 +1197,7 @@ const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
   const blink = ps.kind === 'blink';
-  rollSheet({ title: forWho(who) + (ps.again ? 'Not enough. Roll again?' : blink ? 'Blink' : (ABILITY[low(ps.ability)] || ps.ability) + ' save'), sub: ps.again ? 'You got ' + ps.again.had + ' and need ' + ps.dc + '. Indomitable gives you one more try, and then that\'s the one that counts.' : blink ? 'On 11 or more you\'re gone until your next turn.' : (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ', or you start turning to stone' : ps.condition ? ', or you' + (ps.kind === 'shake' ? ' stay ' : '\'re ') + esc(low(ps.condition)) : '') + '.' + (ps.behind ? ' You\'re ' + esc(ps.behind) + ', and that helps.' : ''),
+  rollSheet({ title: forWho(who) + (ps.again ? 'Not enough. Roll again?' : blink ? 'Blink' : (ABILITY[low(ps.ability)] || ps.ability) + ' save'), sub: ps.again ? 'You got ' + ps.again.had + ' and need ' + ps.dc + '. Indomitable gives you one more try, and then that\'s the one that counts.' : blink ? 'On 11 or more you\'re gone until your next turn.' : (ps.prompt ? esc(ps.prompt.replace(/ Roll a d20\.$/, '')) + ' ' : ps.source && ps.source !== 'DM call' ? esc(ps.source) + '. ' : '') + 'You need ' + ps.dc + (ps.away ? ps.condition === 'Incapacitated' ? ', or you just stand there this turn' : ', or you start turning to stone' : ps.condition ? ', or you' + (ps.kind === 'shake' ? ' stay ' : '\'re ') + esc(low(ps.condition)) : '') + '.' + (ps.behind ? ' You\'re ' + esc(ps.behind) + ', and that helps.' : ''),
     bonus: ps.bonus, adv: Math.sign(ps.adv || 0), why: ps.why || '', go: 'Send it', sticky: true, kind: 'save', counted: true, who, send: (roll, extra, total) => answer('saveRoll', it => ({ saveId: it.id, roll, extra }), 'You rolled ' + total + (blink || !ps.dc ? '' : total >= ps.dc ? '. You made it' : ps.condition ? '. You\'re ' + (ps.kind === 'shake' ? 'still ' : '') + low(ps.condition) : '. Not enough')),
     other: ps.again ? { name: 'Leave it', says: 'Leave it and you keep Indomitable for later.', run: () => answer('saveRoll', it => ({ saveId: it.id, keep: true })) } : ps.away && { name: 'Look away', says: 'Look away and you don\'t have to roll. Until your next turn it\'s harder to hit it, and easier for it to hit you.', run: () => answer('saveRoll', it => ({ saveId: it.id, away: true }), 'You look away') } });
 }
@@ -1427,7 +1431,7 @@ function renderRoot(d) {
   }
   // Just made a character? Pick it as soon as the DM's app has added it
   const waiting = store.get('new');
-  if (!selectedPcId && waiting) { const mine = party.find(p => low(p.name) === waiting); if (mine) { store.set('new', null); closeOverlay(); clearNote(); note('You\'re in.'); selectedPcId = String(mine.id); store.set('hero', selectedPcId); } }
+  if (waiting && (!selectedPcId || (party.find(p => String(p.id) === selectedPcId) || {}).dead)) { const mine = party.find(p => low(p.name) === waiting); if (mine) { store.set('new', null); closeOverlay(); clearNote(); note('You\'re in.'); selectedPcId = String(mine.id); store.set('hero', selectedPcId); } }
   const pc = myPC(d);
   renderTop(d, pc); renderNav(d, pc);
   if (!pc) { root.innerHTML = tableMode ? '<p class="center">No heroes yet. Add them on the DM\'s screen.</p>' : renderSelectionScreen(party); return; }
@@ -1540,8 +1544,8 @@ function renderYou(d, pc) {
   if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';
   if (store.get('lv' + pc.id) == null) sawLevel(pc); else if (store.get('lv' + pc.id) < lv) h += '<button type="button" class="strip" onclick="_pvLevel()"><span class="grow"><b>You\'re level ' + lv + '</b><small>See what\'s new</small></span><span class="gold">Look</span></button>';
   const open = limits(pc).flatMap(p => p.ways.filter(w => w.ask === 'pick' && w.picked.length < w.count).map(w => ({ p, w })))[0]; // a choice their class still owes them
-  if (open) h += '<button type="button" class="strip" onclick="_pvChoose(\'' + open.p.key + '\', \'' + open.w.id + '\')"><span class="grow"><b>' + esc(open.w.name) + '</b><small>' + esc(open.w.text) + '</small></span><span class="gold">Pick</span></button>';
-  if (!pc.avatar && !d.combatActive) h += '<button type="button" class="strip look-btn" onclick="_pvDesign()"><span class="grow"><b>Design your 3D look</b><small>How you appear on the big screen</small></span><span class="gold">Start</span></button>';
+  if (open && !pc.dead) h += '<button type="button" class="strip" onclick="_pvChoose(\'' + open.p.key + '\', \'' + open.w.id + '\')"><span class="grow"><b>' + esc(open.w.name) + '</b><small>' + esc(open.w.text) + '</small></span><span class="gold">Pick</span></button>';
+  if (!pc.avatar && !d.combatActive && !pc.dead) h += '<button type="button" class="strip look-btn" onclick="_pvDesign()"><span class="grow"><b>Design your 3D look</b><small>How you appear on the big screen</small></span><span class="gold">Start</span></button>';
 
   const sh = pc.shape, own = (me && me.own) || { hp: pc.currentHp === undefined ? pc.maxhp : pc.currentHp, maxHp: pc.maxhp };
   if (sh) h += '<div class="strip"><span class="grow"><b>You\'re ' + (/^[aeiou]/i.test(sh.name) ? 'an ' : 'a ') + esc(low(sh.name)) + '</b><small>' + own.hp + ' of ' + own.maxHp + ' HP of your own underneath. ' + (sh.kind === 'wild' ? 'No spells until you change back.' : 'It ends when the caster stops concentrating.') + '</small></span>' + (sh.kind === 'wild' && (!d.combatActive || turn) ? '<button type="button" class="b" onclick="_pvChangeBack()">Change back</button>' : '') + '</div>';
