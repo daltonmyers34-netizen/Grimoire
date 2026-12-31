@@ -11,7 +11,7 @@ function foeAnswers(by, t, a, roll, total, go) {
   var ac = (t.ac || 10) + conditionACMod(t), list = [], s = statsFor(t) || {}, melee = !a.spell && (a.melee || !(parseInt(a.range, 10) > 15)) && apartFt(by, t) <= 15;
   var p = melee && canSee(t, by) && (s.reactions || []).find(function(r) { return r.name === 'Parry'; }), n = p && parseInt((/adds (\d+)/.exec(p.text) || [])[1], 10), sh = !silenced(t) && monsterSpells(t).find(function(x) { return x.name === 'Shield'; });
   if (n && total >= ac && total < ac + n) list.push({ name: 'Parry', n: n, text: signed(n) + ' AC against this one attack' });
-  if (sh && !spentWhy(t, sh) && total >= ac && total < ac + 5) list.push({ name: 'Shield', n: 5, a: sh, text: '+5 AC until its next turn. ' + (sh.slot ? slotsLeft(t, sh.slot) + ' slots of that level left' : 'It can do this any time') });
+  if (sh && !spentWhy(t, sh) && total >= ac && total < ac + 5) list.push({ name: 'Shield', n: 5, a: sh, text: '+5 AC until its next turn. ' + (sh.slot ? slotsLeft(t, slotFor(t, sh.slot)) + ' slots of that level left' : 'It can do this any time') });
   if (!list.length) return false;
   if (by.type === 'ally') holdOnFor(by.id);
   popup('answer-modal', 420, 2750, '<h3>' + esc(t.name) + ' is about to be hit</h3><p class="note" style="margin-bottom:14px;">' + esc(by.name) + '\'s ' + total + ' beats AC ' + ac + '. ' + esc(t.name) + ' can still make it miss with its reaction.</p>' +

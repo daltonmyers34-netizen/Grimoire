@@ -54,12 +54,13 @@ function monsterCheck(c, key) {
 function hasMagicResistance(c) { var s = statsFor(c); return !!(s && (s.traits || []).some(function(t) { return t.name === 'Magic Resistance'; })); }
 
 // ── Its spells, as things it can do ──────────────────────────
-function spellAction(cast, name, ab) {
+function spellAction(cast, name, ab, c) {
   var s = findSpell(name); if (!s) return null;
-  var tier = 1 + ((cast.level || 1) >= 5) + ((cast.level || 1) >= 11) + ((cast.level || 1) >= 17), dice = s.dice || '';
+  var tier = 1 + ((cast.level || 1) >= 5) + ((cast.level || 1) >= 11) + ((cast.level || 1) >= 17), dice = s.dice || '', at = cast.slots && s.level && !(cast.daily && cast.daily[name]) && c ? slotFor(c, s.level) : 0;
+  if (at > s.level && s.upcastDice && dice) dice = moreDice(dice, s.upcastDice, at - s.level); // a warlock's few slots are all big ones
   if (!s.level && dice && s.kind !== 'heal') dice = dice.replace(/^(\d*)d/, function(m, n) { return (parseInt(n) || 1) * tier + 'd'; });
   var a = { name: s.name, spell: true, level: s.level || 0, kind: 'other', range: s.range || 5, dice: dice, damageType: s.damageType || '', concentration: !!s.concentration, cost: /^(Shield|Counterspell|Hellish Rebuke|Feather Fall|Absorb Elements)$/.test(s.name) ? 'reaction' : spellCost(s) };
-  if (cast.daily && cast.daily[name]) a.perDay = cast.daily[name]; else if (cast.slots && a.level) a.slot = a.level;
+  if (cast.daily && cast.daily[name]) a.perDay = cast.daily[name]; else if (cast.slots && a.level) { a.slot = a.level; if (at > a.level) a.from = at; }
   if (s.applyCondition) a.applyCondition = s.applyCondition;
   if (workOf(s.name).pool) { a.pool = true; delete a.applyCondition; a.dice = workOf(s.name).dice || dice; a.damageType = ''; }
   if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile' || s.sure) a.auto = true; }
@@ -73,22 +74,24 @@ function spellAction(cast, name, ab) {
 function monsterSpells(c) {
   var s = statsFor(c); if (!s || !s.cast) return [];
   var ab = s.ab && s.ab[AB_KEYS.indexOf(s.cast.ability)];
-  return s.cast.spells.map(function(n) { return spellAction(s.cast, n, ab); }).filter(Boolean);
+  return s.cast.spells.map(function(n) { return spellAction(s.cast, n, ab, c); }).filter(Boolean);
 }
 function slotsLeft(c, lvl) { var s = statsFor(c), max = s && s.cast && s.cast.slots && s.cast.slots[lvl] || 0; return Math.max(0, max - ((c.castUsed || {})[lvl] || 0)); }
+// The smallest slot that will do: a spell can always be cast from a bigger one
+function slotFor(c, lvl) { for (var l = lvl; l <= 9; l++) if (slotsLeft(c, l)) return l; return 0; }
 
 // Why this one can't be used just now. The DM can press it anyway.
 function spentWhy(c, a) {
   var used = (c.used || {})[a.name] || 0;
   if (a.recharge && used) return a.recharge > 5 ? 'used, a 6 brings it back' : 'used, a ' + a.recharge + ' or more brings it back';
   if (a.perDay && used >= a.perDay) return 'used up for today';
-  if (a.slot && !slotsLeft(c, a.slot)) return 'no level ' + a.slot + ' slots left';
+  if (a.slot && !slotFor(c, a.slot)) return 'no slots left for it';
   if (a.cost === 'legendary' && c.legendary && (c.legendary.used || 0) + (a.legCost || 1) > c.legendary.max) return 'not enough legendary actions left';
   return '';
 }
 function markUsed(c, a) {
   if (a.recharge || a.perDay) { c.used = c.used || {}; c.used[a.name] = (c.used[a.name] || 0) + 1; }
-  if (a.slot) { c.castUsed = c.castUsed || {}; c.castUsed[a.slot] = (c.castUsed[a.slot] || 0) + 1; }
+  if (a.slot) { var l = slotFor(c, a.slot) || a.slot; c.castUsed = c.castUsed || {}; c.castUsed[l] = (c.castUsed[l] || 0) + 1; }
 }
 // Top of its turn: roll to see if the breath weapon is back
 function rechargeRolls(c) {
@@ -154,7 +157,7 @@ function dmOpenActMenu(combatantId) {
   var waits = !!leg && combatActive && !mine; // somebody else's turn: only the legendary ones count now
   var levels = spells.map(function(a) { return a.level; }).filter(function(l, i, z) { return z.indexOf(l) === i; }).sort(), cast = s && s.cast;
   var book = !spells.length ? '' : '<details class="act-spells"' + (own.length < 3 ? ' open' : '') + '><summary>Spells, save DC ' + cast.dc + ', ' + signed(cast.hit) + ' to hit</summary>' + levels.map(function(l) {
-    return '<div class="act-head">' + (l ? 'Level ' + l + (cast.slots && cast.slots[l] ? ', ' + slotsLeft(c, l) + ' of ' + cast.slots[l] + ' slots left' : '') : 'Any time') + '</div>' + rows(function(a) { return a.spell && a.level === l && (a.kind !== 'other' || a.applyCondition); }) +
+    return '<div class="act-head">' + (l ? 'Level ' + l + (cast.slots && cast.slots[l] ? ', ' + slotsLeft(c, l) + ' of ' + cast.slots[l] + ' slots left' + (!slotsLeft(c, l) && slotFor(c, l) ? ', the next one takes a level ' + slotFor(c, l) + ' slot' : '') : cast.slots && slotFor(c, l) && spells.some(function(a) { return a.level === l && a.slot; }) ? ', from its level ' + slotFor(c, l) + ' slots, ' + slotsLeft(c, slotFor(c, l)) + ' left' : '') : 'Any time') + '</div>' + rows(function(a) { return a.spell && a.level === l && (a.kind !== 'other' || a.applyCondition); }) +
       // Light, Mage Hand and the rest: there if needed, out of the way
       '<div class="chips">' + all.map(function(a, i) { return a.spell && a.level === l && a.kind === 'other' && !a.applyCondition ? '<button class="btn btn-ghost btn-sm' + (spentWhy(c, a) ? ' dim' : '') + '" title="' + esc(cap(actionLine(a))) + '" onclick="dmRunAction(' + c.id + ',' + i + ')">' + esc(a.name) + '</button>' : ''; }).join('') + '</div>';
   }).join('') + '</details>';
@@ -304,7 +307,7 @@ function letLoose(c, a, who, amount, at) {
     { name: a.spell ? a.name : '', dc: a.saveDC, ab: a.saveAbility, dice: a.dice, type: a.damageType, half: a.saveHalf, cond: a.applyCondition, push: W.push }, who); }
   logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who.length ? ' on ' + sayNames(who.map(function(t) { return t.name; })) : ''), who.length ? 'damage' : 'info', !who.length ? '' : a.pool ? 'enough for ' + amount + ' HP' : a.dice ? amount + (a.damageType ? ' ' + a.damageType : '') + ' before saves' : '');
   // The table sees it land first, then the saves decide what it did
-  window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
+  window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.from || a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
     aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && at ? at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
   if (a.pool) { window.lastActionResult.targets = poolSpell(a.name, who, amount, workOf(a.name).rounds); window.lastActionResult.at = null; }
   renderCombatants(); renderMap();
@@ -385,7 +388,7 @@ function dmUseOther(c, a, who) {
   logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who ? ' on ' + sayNames(who.map(function(t) { return t === c ? 'itself' : t.name; })) : ''), 'info');
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   showToast(full && full.text ? full.text : notes.length ? cap(notes.join('. ')) : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);
-  if (a.spell) window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, spell: true, slotLevel: a.level || 0, damageType: '', targets: [], notes: [], ts: new Date().toISOString() };
+  if (a.spell) window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, spell: true, slotLevel: a.from || a.level || 0, damageType: '', targets: [], notes: [], ts: new Date().toISOString() };
   renderCombatants(); if (window.cloudSave) window.cloudSave();
 }
 
@@ -439,6 +442,7 @@ function dmSuggestTactics(combatantId, quiet) {
     if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || brokenRules(c, a).length && theirTurn(c) || spentWhy(c, a)) return;
     if (a.area) {
       var aim = areaAims(c, a)[0]; if (!aim || aim.far || !aim.foes) return;
+      if (!a.dice && a.applyCondition && foes.every(function(t) { return aim.hit.indexOf(t.id) < 0 || hasCond(t, a.applyCondition) || shrugsOff(t, a.applyCondition, c); })) return; // they all have it already
       var each = (avgDiceExpr(a.dice) || 12) * 0.75, s0 = 1000 + each * aim.score * 1.3 - (a.level || 0) * 2;
       if (!best || s0 > best.score) best = { score: s0, i: i, a: a, n: aim.foes, t: foes.find(function(t) { return aim.hit.indexOf(t.id) >= 0; }), why: ['catches ' + (aim.foes === 1 ? 'one of them' : aim.foes + ' of them')] };
       return;

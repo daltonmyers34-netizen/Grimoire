@@ -1220,6 +1220,7 @@ function payFor(attacker, a, source) {
   if (a.free) return a.free;
   if (a.flurry && combatActive && ensureTurnUsed(attacker).flurry > 0) { attacker.turnUsed.flurry--; return 'Flurry of Blows'; }
   var waited = cost === 'action' && a.cost !== 'legendary' && a.cost !== 'reaction' && letsGo(attacker); if (waited) { delete attacker.now; note = 'what it had ready'; }
+  if (combatActive && a.withAttacks) { var along = ensureTurnUsed(attacker); (along.along = along.along || {})[a.name] = 1; } // comes free with the attacks, once
   if (combatActive && !waited && a.cost !== 'legendary' && a.cost !== 'reaction' && !a.withAttacks) {
     // Extra Attack and multiattack: several weapon swings to one action
     var per = a.kind === 'attack' && cost === 'action' && !a.forcesSave && !a.spell ? swingsWith(attacker, a) : 1;
@@ -1231,7 +1232,7 @@ function payFor(attacker, a, source) {
     }
     if (a.kind === 'attack' && cost === 'action' && !a.spell) tuE.attacked = true; // a bonus swing (`after`) goes with this
     if (per > 1) {
-      tuE.attacksMade = (tuE.attacksMade || 0) + 1;
+      tuE.multi = true; tuE.attacksMade = (tuE.attacksMade || 0) + 1;
       note = 'attack ' + tuE.attacksMade + ' of ' + per; tuE.swung = tuE.swung || {}; tuE.swung[plainName(a.name)] = (tuE.swung[plainName(a.name)] || 0) + 1;
       if (tuE.attacksMade >= per) { spendActionFor(attacker, cost); tuE.attacksMade = 0; delete tuE.swung; }
     } else spendActionFor(attacker, cost); // spent whether it hits or not

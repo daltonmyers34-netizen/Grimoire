@@ -303,7 +303,7 @@ function processCounter(req) { // { askId, slot } from a phone. No slot: they le
 var _uncountered = null;
 function foeCastWaits(c, a, again) {
   if (!a.spell || _uncountered === a) { _uncountered = null; return false; }
-  return !!c && mayBeCountered(c, a.name, a.level, function() { _uncountered = a; again(); }, function() { payFor(c, a, 'dm'); shut('dm-act-modal'); });
+  return !!c && mayBeCountered(c, a.name, a.from || a.level, function() { _uncountered = a; again(); }, function() { payFor(c, a, 'dm'); shut('dm-act-modal'); });
 }
 
 // What anybody at the table would see on somebody: copies, flames, wings of air, twice the size. For the TV and the maps
