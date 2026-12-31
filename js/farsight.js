@@ -95,7 +95,7 @@ function useSpot(c, spell, p) {
     mapMoved(); return [mapState.walls.indexOf(q.x + ',' + q.y) >= 0 ? 'The wall is thicker than 20 ft here' : 'A passage opens for an hour'];
   }
   var way = spell.spot === 'fly' ? [at].concat(walkSteps(mapState, at, p) || []) : [p], met = lookFrom(way, spell.spot === 'fly' ? 30 : 60); mapMoved();
-  return [met.length ? 'You see ' + sayWho(met) : 'You see nobody there'];
+  return [met.length ? 'You see ' + sayWho(met, true) : 'You see nobody there'];
 }
 function mapMoved() { carveFogAroundParty(); renderMap(); syncMapState(); }
 // Lifts the fog off everything that can be seen from these squares. Returns who was hiding there

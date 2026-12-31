@@ -58,6 +58,11 @@ function slowGround(m, folk, mover) {
   });
   return out;
 }
+// Why somebody can't get there. A door nobody has seen yet is not worth a hint
+function noWaySays(m, from, to, mover, folk) {
+  var open = Object.assign({}, m, { props: (m.props || []).filter(function(p) { return !(p.shut && !p.secret && (m.fog || []).indexOf(p.x + ',' + p.y) < 0 && thingKind(p) === 'door'); }) });
+  return walkFrom(open, from, 1e9, mover, folk)[to.x + ',' + to.y] === undefined ? 'There\'s no way through to there' : 'A shut door is in the way';
+}
 // How far it is to walk to every square, in feet, going around walls: { 'x,y': ft }. Every second diagonal costs 10
 function walkFrom(m, from, most, mover, folk) {
   var ease = mover && mover.ease || {}, slow = ease.air || ease.all ? {} : slowGround(m, folk, mover), S = wallSet(m, mover, folk), start = from.x + ',' + from.y, stuck = ((m && m.walls) || []).indexOf(start) >= 0, seen = {}, out = {}, back = {}, layers = [[{ x: from.x, y: from.y, odd: 0, by: '' }]];

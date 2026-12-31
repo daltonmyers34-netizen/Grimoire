@@ -1540,7 +1540,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   // Movement budget: distance walked accumulates across the whole turn
   var from = mapState.tokens[c.id];
   var ways = from ? walkFrom(mapState, from, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })) : {}, way = from ? ways[x + ',' + y] : 0;
-  if (way === undefined) { rejectPlayer(c, 'There\'s no way through to there'); return; }
+  if (way === undefined) { rejectPlayer(c, noWaySays(mapState, from, { x: x, y: y }, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); }))); return; }
   if (!combatActive && !sure && (mapState.fog || []).indexOf(x + ',' + y) >= 0) { rejectPlayer(c, 'You can\'t see what\'s there yet'); return; }
   var dist = way;
   if (combatActive) {
@@ -1567,7 +1567,7 @@ function processPlayerMove(req, sure) { // sure: the app itself is walking them 
   zoneWalk(c, from, walked.slice(0, walked.indexOf(goal) < 0 ? walked.length : walked.indexOf(goal) + 1));
   dragAlong(c, from); if (req.together && !combatActive) gatherRound(c);
   if (combatActive) carveFogAroundParty(c, walked);
-  var saw = sayNames((met.length ? [sayWho(met)] : []).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
+  var saw = sayNames((met.length ? [sayWho(met, true)] : []).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
   if (saw) { rejectPlayer(c, cap(saw) + (found.length ? '. Tap it to take it apart.' : ''), 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
   if (met.length) renderCombatants();
   if (sprung) { rejectPlayer(c, 'Something clicks under your foot', 'Uh oh'); fireTrap(sprung, c); }
@@ -2923,7 +2923,7 @@ function carveFogAroundParty(who, way) {
   });
   var n = mapState.fog.length; mapState.fog = mapState.fog.filter(function(k) { return !seen[k]; }); if (mapState.fog.length === n) return null;
   var met = before.filter(function(c) { return !fogHides(mapState, c.id); });
-  if (met.length) showToast((who ? who.name + ' sees ' : 'The party sees ') + sayWho(met), 'warn');
+  if (met.length) showToast((who ? who.name + ' sees ' : 'The party sees ') + sayWho(met, true), 'warn');
   var big = met.find(isBoss); if (big) makeEntrance(big.id);
   return { met: met };
 }

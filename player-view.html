@@ -893,6 +893,7 @@ function pvShapeHits(spell, origin, aim, d) {
 
 let pvCastHover = null; // cell under the finger/cursor while aiming a spell
 let pvZoomLevel = 1;    // 1 = the map is as wide as the screen
+let pvFog = null, pvSeen = null; // the fog last time, and what has just come out of it
 let pvMapAuto = true;   // the map frames everyone by itself until you zoom or drag it
 function pvZoom(dir) {
   const c = document.getElementById('pv-map-canvas'), box = document.getElementById('pv-map-scroll');
@@ -919,6 +920,16 @@ function fitPvMap(d) {
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
   const add = (x, y, r, w = r) => { x0 = Math.min(x0, x - w); y0 = Math.min(y0, y - r); x1 = Math.max(x1, x + 1 + w); y1 = Math.max(y1, y + 1 + r); };
   (d.combatants || []).forEach(o => { const p = (m.tokens || {})[o.id]; if (p && !(o.hidden && o.type !== 'ally') && (o.hp > 0 || o.type === 'ally')) add(p.x, p.y, quiet(d) && o.type === 'ally' ? 3.5 : 1.5, Math.max(quiet(d) && o.type === 'ally' ? 3.5 : 1.5, o.name.length * 0.19 - 0.4)); }); // room for the name too, and between fights for a look around
+  // What a door just opened on: in the picture until somebody walks on
+  if (quiet(d)) {
+    const mine = myCombatant(d), at = mine && (m.tokens || {})[mine.id], fog = new Set(m.fog || []), key = m.cols + 'x' + m.rows + m.seed, stand = at ? at.x + ',' + at.y : '';
+    if (pvFog && pvFog.key === key && at) {
+      const fresh = [...pvFog.fog].filter(k => !fog.has(k)).map(k => k.split(',').map(Number)).filter(([x, y]) => Math.hypot(x - at.x, y - at.y) <= 14);
+      if (fresh.length) pvSeen = { stand, fresh };
+    }
+    pvFog = { key, fog };
+    if (pvSeen && pvSeen.stand === stand) pvSeen.fresh.forEach(([x, y]) => add(x, y, 0));
+  } else pvFog = pvSeen = null;
   if (moveSelecting) { // the squares they can really get to, not everything behind the walls too
     const me = activeUnit(d) || myCombatant(d), p = me && (m.tokens || {})[me.id];
     if (p) { if (quiet(d)) add(p.x, p.y, 7); else for (const k in reachable(d, me)) { const [x, y] = k.split(','); add(+x, +y, 0.5); } }
@@ -1332,7 +1343,7 @@ function moveTo(d, x, y, here) {
   if (here.some(c => c.id !== me.id && c.hp > 0)) { note('Someone is standing there'); return; }
   const drop = gorgeBlocks(d.mapState, pvCuts(d), from, x, y, me.ease && me.ease.air); if (drop) { note(drop); return; }
   if (quiet(d) && (d.mapState.fog || []).includes(x + ',' + y)) { note('You can\'t see what\'s there yet'); return; }
-  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note('There\'s no way through to there'); return; } if (ft > left) { note('That\'s ' + ft + ' ft' + (slowOnWay(d.mapState, from, { x, y }, me, d.combatants || []) ? ' through slow ground' : '') + '. You have ' + left + ' left.'); return; }
+  const ft = walkFrom(d.mapState, from, 1e9, me, d.combatants || [])[x + ',' + y], left = quiet(d) ? 1e9 : pvMoveLeft(d, me); if (ft === undefined) { note(noWaySays(d.mapState, from, { x, y }, me, d.combatants || [])); return; } if (ft > left) { note('That\'s ' + ft + ' ft' + (slowOnWay(d.mapState, from, { x, y }, me, d.combatants || []) ? ' through slow ground' : '') + '. You have ' + left + ' left.'); return; }
   const pc = myPC(d);
   ask('move', { combatantId: me.id, x, y, together: bringAll && quiet(d) || undefined, baseSpeed: me.owner ? 30 : parseInt(pc && pc.speed, 10) || 30 });
   // Move the token right away so it feels instant. The DM's app confirms or corrects it.
@@ -1912,7 +1923,6 @@ function drawPlayerMap(d) {
     }
     names.push({ x: cx, y: cy, r: r, name: c.name, gone: dead && c.type === 'enemy', first: d.combatActive && c === (d.combatants || [])[d.currentTurn] });
   });
-  drawTokenNames(ctx, names.filter(n => !n.gone));
 
   // Movement mode: highlight reachable squares + ring your token
   if (moveSelecting && canWalk(d) && !quiet(d)) {
@@ -1943,6 +1953,8 @@ function drawPlayerMap(d) {
     const parts = key.split(',');
     ctx.fillRect(parseInt(parts[0]) * m.cell, parseInt(parts[1]) * m.cell, m.cell, m.cell);
   });
+  const inFog = new Set(m.fog || []); // names on top of the dark, so none is cut in half
+  drawTokenNames(ctx, names.filter(n => !n.gone && !inFog.has(Math.floor(n.x / m.cell) + ',' + Math.floor(n.y / m.cell))));
 
   // Spell aiming ghost (drawn before the grid so lines stay crisp)
   drawCastGhost(ctx, m, d);

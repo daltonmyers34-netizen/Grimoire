@@ -74,6 +74,6 @@ function processDoor(req) {
   } else logCombat(c.name + ' opened a door', 'info');
   var hid = combatants.filter(function(o) { return o.type === 'enemy' && o.hp > 0 && !o.hidden && isSecret(o, mapState); });
   p.shut = false; carveFogAroundParty(); var met = hid.filter(function(o) { return !isSecret(o, mapState); });
-  if (met.length) { var saw = sayWho(met); no(cap(saw), 'Behind the door'); logCombat('Behind it: ' + saw, 'info'); }
+  if (met.length) { var saw = sayWho(met, true); no(cap(saw), 'Behind the door'); logCombat('Behind it: ' + saw, 'info'); }
   showToast(combatLog[met.length ? 1 : 0].text, 'info'); renderCombatants(); doorMoved(p);
 }
