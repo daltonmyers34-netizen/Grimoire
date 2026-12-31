@@ -727,6 +727,27 @@ function dmFireCheck(combatantId) {
   else promptCheck(c, key, dc, {});
 }
 
+// What the phones are being asked right now is not part of the campaign. It is kept in this browser tab,
+// so refreshing the DM's page in the middle of a save or a hit doesn't lose it.
+var ASKING = ['saveQueue', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite', 'restAsk'];
+function keepAsking() {
+  try {
+    var k = { at: Date.now() }; ASKING.forEach(function(n) { if (window[n]) k[n] = window[n]; });
+    sessionStorage.setItem('dm_asking', JSON.stringify(k));
+  } catch (e) {}
+}
+function resumeAsking() {
+  var k = null; try { k = JSON.parse(sessionStorage.getItem('dm_asking')); } catch (e) {}
+  if (!k || Date.now() - k.at > 7200000) return;
+  var here = function(id) { return id === undefined || combatants.some(function(c) { return c.id === id; }); };
+  var fits = function(q) { return q && here(q.combatantId) && here(q.targetId) && here(q.attackerId); };
+  ASKING.forEach(function(n) { window[n] = n === 'saveQueue' ? (k[n] || []).filter(fits) : fits(k[n]) ? k[n] : null; });
+  window.pendingSave = window.saveQueue[0] || null;
+  renderSaveWaitBar(); showCheckWaitBar(); showReactBar();
+  var d = window.pendingDamage, by = d && combatants.find(function(c) { return c.id === d.combatantId; }), at = d && combatants.find(function(c) { return c.id === d.targetId; });
+  if (d) showDamageWaitBar(by, at, d.crit);
+}
+window.addEventListener('pagehide', keepAsking);
 function promptSave(target, ability, dc, meta) {
   meta = meta || {};
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === target.name; });
@@ -999,18 +1020,18 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
         (attacker.conditions || []).forEach(function(cn) {
           var bmd = (CONDITION_EFFECTS[cn] || {}).bonusMeleeDamage;
           if (bmd && cn === 'Raging') { var rager = party.find(function(p) { return p.name === attacker.name; }), rl = rager ? parseInt(rager.level, 10) || 1 : 1; bmd = rl >= 16 ? 4 : rl >= 9 ? 3 : 2; }
-          if (bmd) { amount += bmd; result.notes.push('+' + bmd + ' rage damage'); }
+          if (bmd) { amount += bmd; result.notes.push(bmd + ' of it from rage'); }
         });
       }
       // Timed-buff flat damage (Giant Strength, Rage buff, etc.)
       var bDmg = buffMods(attacker).damage;
-      if (bDmg) { amount += bDmg; result.notes.push('+' + bDmg + ' buff damage'); }
+      if (bDmg) { amount += bDmg; result.notes.push(bDmg + ' of it from a spell'); }
       // Sneak Attack. A player who typed their damage was told to roll these dice with it
       var sneak = opts.sneak || sneakDice(attacker, target, a, ctx);
       if (sneak) {
         ensureTurnUsed(attacker).sneakUsed = true;
         if (opts.sneak) result.notes.push('Sneak Attack');
-        else { var sn = rollDiceExpr(doubled(sneak, result.crit)).total; amount += sn; result.notes.push('+' + sn + ' from Sneak Attack'); }
+        else { var sn = rollDiceExpr(doubled(sneak, result.crit)).total; amount += sn; result.notes.push(sn + ' of it from Sneak Attack'); }
       }
       var dmgType = a.damageType || inferDamageType(a.name);
       var def = applyDamageWithDefenses(target, amount, dmgType);
@@ -2576,10 +2597,11 @@ function processCastSpell(req) {
         var ddSA = applyHpDamage(t, def.taken, { crit: roll === 20, attack: true });
         entry.taken = def.taken;
         entry.defNotes = def.notes.concat(ddSA.notes);
-        var extra = { crit: roll === 20, notes: [] }; if (!spell.sure) applyRiderDamage(t, rolledRiders(ridersFor(caster, t, { spell: true, damageType: spell.damageType }, extra.crit), req.riders), extra); entry.defNotes = entry.defNotes.concat(extra.notes); // Hex
+        var extra = { crit: roll === 20, notes: [], sum: [def.taken + (spell.damageType ? ' ' + low(spell.damageType) : '')] }; if (!spell.sure) applyRiderDamage(t, rolledRiders(ridersFor(caster, t, { spell: true, damageType: spell.damageType }, extra.crit), req.riders), extra); entry.defNotes = entry.defNotes.concat(extra.notes); // Hex
+        if (extra.sum.length > 1) { entry.taken += extra.riderTotal || 0; entry.defNotes.unshift(extra.sum.join(', ')); entry.mixed = true; }
         if (low(spell.name) === 'vampiric touch' && def.taken > 0) { healCreature(caster, Math.floor(def.taken / 2)); entry.defNotes.push(caster.name + ' heals ' + Math.floor(def.taken / 2)); }
         if (def.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def.taken);
-        logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + ' for ' + def.taken + (spell.damageType ? ' ' + spell.damageType.toLowerCase() : '') + also(def.notes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
+        logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + ' for ' + entry.taken + (spell.damageType && !entry.mixed ? ' ' + low(spell.damageType) : '') + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
         onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
       } else {
         logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name, 'info', total + ' against AC ' + entry.ac);

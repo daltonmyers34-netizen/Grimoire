@@ -272,6 +272,7 @@ document.addEventListener('DOMContentLoaded', function() {
       if (s && s.version) applyState(s);
     }
   } catch(e) { console.warn('Auto-restore:', e); }
+  try { resumeAsking(); } catch(e) { console.warn('resumeAsking:', e); }
   // One-time weapon migration: fixes base dice + magic +X on weapons saved before
   // magic-weapon support (covers the localStorage-only boot path, not just cloud/session load).
   try { if (typeof migratePartyWeapons === 'function') migratePartyWeapons(); } catch(e) { console.warn('migratePartyWeapons:', e); }

@@ -521,7 +521,7 @@ const PV_DO = {
   'Help': 'Give a friend advantage on their next attack.', 'Ready': 'Pick something to do later, when a trigger happens.',
   'Rage': 'Hit harder and shrug off weapon damage.', 'Second Wind': 'Heal 1d10 plus your level.', 'Bardic Inspiration': 'Give a friend a bonus die.',
   'Grab': 'Hold someone so they can\'t move. You can drag them along.', 'Shove': 'Knock someone down, or push them 5 ft. Mind the edges.', 'Break free': 'Get out of someone\'s grip.', 'Let go': 'Stop holding them.',
-  'Action Surge': 'Take one more action this turn. Free, once per rest.', 'Reckless Attack': 'Advantage on your attacks, and on attacks against you. Free.'
+  'Action Surge': 'Take one more action this turn. Once per rest.', 'Reckless Attack': 'Advantage on your attacks, and on attacks against you.'
 };
 function pvTurnOptions(d, kind) {
   const pc = myPC(d), me = myCombatant(d), tu = me.turnUsed || {}, bonus = kind === 'bonus', out = [];
@@ -576,10 +576,12 @@ function pvTurnOptions(d, kind) {
 window._pvTurnMenu = kind => {
   const d = latestData; if (!d || !isMyTurn(d) || !myPC(d) || !myCombatant(d)) return;
   if (kind === 'move') { startMove(); return; }
-  const opts = pvTurnOptions(d, kind), groups = [...new Set(opts.map(o => o.group))];
-  showOverlay(head(kind === 'bonus' ? 'Your bonus action' : 'Your action', kind === 'bonus' ? 'One small extra thing this turn.' : 'The main thing you do this turn.') +
+  // Free things come before the everyday ones. When the action is gone, only what's left is listed
+  const all = pvTurnOptions(d, kind), gone = all.find(o => /^(Action used|Bonus action used|You are )/.test(o.why || '')), opts = all.filter(o => !gone || o.why !== gone.why);
+  const last = g => g === 'Something else' ? 2 : /otion|Drink/.test(g) ? 1 : 0, groups = [...new Set(opts.map(o => o.group))].sort((a, b) => last(a) - last(b));
+  showOverlay(head(kind === 'bonus' ? 'Your bonus action' : 'Your action', gone ? esc(gone.why) + '. ' + (opts.some(o => !o.why) ? 'You can still do this.' : 'That\'s all for this turn.') : kind === 'bonus' ? 'One small extra thing this turn.' : 'The main thing you do this turn.') +
     (opts.length ? groups.map(g => '<p class="group">' + g + '</p>' + opts.filter(o => o.group === g).sort((a, b) => !!a.why - !!b.why).map(o => pick('data-do="' + opts.indexOf(o) + '"', esc(o.name), esc(o.why) || o.text, '', o.why)).join('')).join('')
-      : '<p class="sub">You have nothing that uses a bonus action. That\'s normal, most turns don\'t need one.</p>') + btn('Close', CLOSE, 'wide pv-do-close'));
+      : gone ? '' : '<p class="sub">You have nothing that uses a bonus action. That\'s normal, most turns don\'t need one.</p>') + btn('Close', CLOSE, 'wide pv-do-close'));
   onPick('do', i => { closeOverlay(); opts[i].run(); });
 };
 function toggleFeature(f, asBonus) {
@@ -1120,7 +1122,7 @@ function tags(c, small) {
     const held = c.concentrating && (c.buffs || []).find(b => b.name.indexOf(c.concentrating) === 0); // one chip says both
     (c.buffs || []).filter(b => b !== held).forEach(b => out.push('<span class="tag up">' + esc(b.name) + (b.rounds > 60 ? '' : rounds(b.rounds)) + '</span>'));
     if (c.exhaustion > 0) out.push('<button type="button" class="tag" onclick="_pvCond(\'Exhaustion\')">Exhaustion ' + c.exhaustion + '</button>');
-    if (c.concentrating) out.push('<span class="tag up">Concentrating on ' + esc(held ? held.name : c.concentrating) + '</span>');
+    if (c.concentrating) out.push('<span class="tag up">' + esc(held ? held.name + ', concentrating' : 'Concentrating on ' + c.concentrating) + '</span>');
   }
   return out.length ? '<div class="tags">' + out.join('') + '</div>' : '';
 }

@@ -150,6 +150,7 @@ async function loadCloudState(uid, attempt = 0) {
     baseState = null; baseParts = {};
     showToast('Everything you do here saves by itself', 'info');
   }
+  if (typeof resumeAsking === 'function') resumeAsking();
   cloudReady = true;
   hideCloudBanner();
   watchOtherDevices(uid);
@@ -263,6 +264,7 @@ let pvTimer = null, pvBusy = false, pvAgain = false, pvLast = '';
 let stTimer = null, stBusy = false, stAgain = false, stFirstDirty = 0;
 
 function buildPlayerView(state) {
+  if (typeof keepAsking === 'function') keepAsking();
   const pub = projectForPlayers(state);
   return {
     party: (state.party || []).map(publicCharacter),
