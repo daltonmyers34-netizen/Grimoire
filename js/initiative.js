@@ -359,16 +359,18 @@ function prevTurn() {
 // End combat and stop the timer
 function endCombat() {
   if (!combatActive) return;
-  snapshotBeforeAction('ending the fight');
-  combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null;
-  combatants.forEach(function(c) { delete c.ongoing; (c.buffs || []).slice().forEach(function(b) { if (b.rounds <= 100) endEffect(c, b); }); }); // short effects end with the fight
-  combatants.forEach(function(c) { if (c.type === 'ally' && c.pcId) c.init = 0; }); // the next fight is a new roll
-  stopTurnTimer();
+  snapshotBeforeAction('ending the fight'); closeFight();
   renderCombatants();
   syncCombatState();
   // Loot or XP still waiting? Put it in front of the DM.
   if (lootWaiting()) { if (document.body.dataset.area === 'play') playSide('loot'); showToast('The fight is over. There\'s loot or XP to hand out.', 'info'); }
   else showToast('The fight is over', 'info');
+}
+function closeFight() {
+  combatActive = false; currentTurn = -1; round = 0; openRow = null; entrance = null;
+  combatants.forEach(function(c) { delete c.ongoing; (c.buffs || []).slice().forEach(function(b) { if (b.rounds <= 100) endEffect(c, b); }); }); // short effects end with the fight
+  combatants.forEach(function(c) { if (c.type === 'ally' && c.pcId) c.init = 0; }); // the next fight is a new roll
+  stopTurnTimer();
 }
 
 function resetCombat() {
@@ -475,10 +477,10 @@ function renderCombatants() {
   if (!_mapSoon) _mapSoon = requestAnimationFrame(function() { _mapSoon = 0; try { renderMap(); } catch (e) {} });
   rememberHeroHp();
   try { ensureTokensPlaced(); } catch(e) {}
-  updateRoundDisplay();
+  updateRoundDisplay(); if (typeof renderSceneBar === 'function') renderSceneBar();
   var list = document.getElementById('combatant-list'); if (!list) return;
   if (!combatants.length) {
-    list.innerHTML = '<li class="empty-state">Nobody is in the turn order yet.<div class="chips" style="justify-content:center;margin-top:14px;">' + (party.length ? '<button class="btn btn-gold" onclick="addPartyToInitiative()">Add the party</button><button class="btn btn-ghost" onclick="askDelve()">Make a dungeon</button>' : '<button class="btn btn-gold" onclick="openPlayerView()">Invite your players</button><button class="btn btn-ghost" onclick="addCharacter()">Make a character</button>') + '<button class="btn btn-ghost" onclick="playSide(\'add\')">Add a creature</button></div></li>';
+    list.innerHTML = '<li class="empty-state">Nobody is in the turn order yet.<div class="chips" style="justify-content:center;margin-top:14px;">' + (party.length ? '<button class="btn btn-gold" onclick="addPartyToInitiative()">Add the party</button><button class="btn btn-ghost" onclick="askDelve()">Make a dungeon</button>' + (tonight.list.length ? '' : '<button class="btn btn-ghost" onclick="switchTab(\'tonight\')">Plan the evening</button>') : '<button class="btn btn-gold" onclick="openPlayerView()">Invite your players</button><button class="btn btn-ghost" onclick="addCharacter()">Make a character</button>') + '<button class="btn btn-ghost" onclick="playSide(\'add\')">Add a creature</button></div></li>';
     return;
   }
   // A dungeon full of monsters nobody has met yet would bury the fight at hand: those fold away at the bottom

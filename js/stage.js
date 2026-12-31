@@ -31,7 +31,7 @@ function stageCuts() { var s = liveScene(); return s && s.bridge ? s.bridge.cuts
 function stageForPlayers() {
   var s = liveScene();
   var e = entrance && combatants.find(function(c) { return c.id === entrance.id; });
-  return { camera: stage.camera, enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
+  return { camera: stage.camera, place: sceneSign(), enter: e && !e.hidden ? Object.assign({}, entrance) : null, tell: telling && telling.hand ? { id: telling.id, hand: telling.hand } : telling && story.recap && !combatActive ? { id: telling.id, text: story.recap.text } : null, scene: s ? {
     id: s.id, template: s.template, name: s.name, fog: s.fog, time: s.time, weather: s.weather,
     lurker: !!s.lurker, stirs: s.stirs || 0, torches: s.torches !== false, bridge: { cuts: s.bridge.cuts.slice() }, fates: Object.assign({}, s.fates),
     step: s.step || 0, settled: !s.fallen || !!s.fallen.done
@@ -105,14 +105,18 @@ function putMapAway() {
 }
 // Enemies left over from the last place. During a fight they stay unless you say so.
 function oldFoes(d) { return combatants.filter(function(c) { return c.type === 'enemy' && !d.foes.some(function(f) { return f.name.toLowerCase() === baseCreatureName(c.name).toLowerCase(); }); }); }
+// A new place for the world to remember, and it is the one on stage
+function stageRecord(d, text) {
+  var s = { id: 's' + uniqueId(), template: d.template || 'board', name: d.name || '', text: text, fog: d.fog, time: d.time, weather: d.weather,
+    lurker: !!d.lurker, stirs: 0, torches: d.torches, bridge: { cuts: [] }, fates: {}, step: d.step || 0, made: Date.now() };
+  stage.scenes[s.id] = s; stage.liveId = s.id; stage.camera = 'auto'; return s;
+}
 function stageBuild() {
   var d = sceneDraft();
   if (!stageDraft.trim() && !d.template) { showToast('Type a scene first, like "rope bridge over a gorge, heavy fog"', 'info'); return; }
-  snapshotBeforeAction('setting the scene', true); putMapAway();
-  var id = 's' + uniqueId(), s = { id: id, template: d.template || 'board', name: d.name || (PLACES[d.template] ? PLACES[d.template].name : d.template ? 'The Rope Bridge' : 'This Place'), text: stageDraft, fog: d.fog, time: d.time, weather: d.weather,
-    lurker: d.lurker, stirs: 0, torches: d.torches, bridge: { cuts: [] }, fates: {}, step: d.step || 0, made: Date.now() };
-  if (s.template === 'board' && onStage(mapState)) restorePrevMap();
-  stage.scenes[id] = s; stage.liveId = id; stage.camera = 'auto';
+  snapshotBeforeAction('setting the scene', true); if (d.template && sceneById(mapState.sceneId)) sceneStow(); putMapAway();
+  if (!d.template && onStage(mapState)) restorePrevMap();
+  var s = stageRecord(Object.assign({}, d, { name: d.name || (PLACES[d.template] ? PLACES[d.template].name : d.template ? 'The Rope Bridge' : 'This Place') }), stageDraft);
   var old = oldFoes(d); if (d.clear) { combatants = combatants.filter(function(c) { return old.indexOf(c) < 0; }); old.forEach(function(c) { if (mapState.tokens) delete mapState.tokens[c.id]; if (stage.prevMap && stage.prevMap.tokens) delete stage.prevMap.tokens[c.id]; }); }
   if (d.heroes) party.forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
   d.foes.forEach(function(f) {
@@ -132,7 +136,8 @@ function restorePrevMap() {
 }
 function stageGo(id) {
   var s = stage.scenes[id]; if (!s || stage.liveId === id) return;
-  snapshotBeforeAction('going to ' + s.name, true); putMapAway();
+  var planned = tonight.list.find(function(p) { return p.stageId === id && p.kept; }); if (planned) return sceneGo(planned.id); // whoever was there is there too
+  snapshotBeforeAction('going to ' + s.name, true); if (sceneById(mapState.sceneId)) sceneStow(); putMapAway();
   if (s.template !== 'board') { mapState = s.map ? JSON.parse(JSON.stringify(s.map)) : freshStageMap(s.template); mapState.hiddenFromPlayers = false; keepLiveTokens(); placeOnBanks(false); }
   else restorePrevMap();
   stage.liveId = id; stageRefresh();

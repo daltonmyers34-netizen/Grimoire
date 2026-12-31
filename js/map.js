@@ -877,7 +877,7 @@ function mapRandInt(min, max) { return min + Math.floor(Math.random() * (max - m
 
 // The buttons go through here, so Undo brings back the map you had
 var mapExplore = localStorage.getItem('dm_explore') === '1'; // new maps start hidden, kept per device
-function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); delete mapState.start; delete mapState.bgImage; draw(); if (mapExplore) startExploring(); }
+function drawNewMap(draw) { snapshotBeforeAction('drawing a new map', true); delete mapState.sceneId; delete mapState.start; delete mapState.bgImage; draw(); if (mapExplore) startExploring(); if (draw !== mapNewMap) showToast('Not right? Make another.', 'success'); }
 function setMapExplore(on) { mapExplore = on; localStorage.setItem('dm_explore', on ? '1' : '0'); }
 function mapGenDungeon() {
   var m = mapState;
@@ -1061,7 +1061,27 @@ function mapGenForest() {
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast('Not right? Make another.', 'success');
+}
+
+// Out in the open: a road that wanders across, or a field, with trees and stones to hide behind
+function mapGenRoad() { mapGenOutside(true); }
+function mapGenField() { mapGenOutside(false); }
+function mapGenOutside(road) {
+  var m = mapState, used = {}, y = Math.floor(m.rows / 2), x, n = 0;
+  m.ground = 'grass'; m.seed = Math.floor(Math.random() * 100000); m.props = []; m.walls = []; m.tokens = {}; m.fog = []; m.roads = []; m.buildings = [];
+  if (road) for (x = 0; x < m.cols; x++) {
+    [0, 1].forEach(function(k) { m.roads.push(x + ',' + (y + k)); }); used[x] = y;
+    if (x % 4 === 3 && Math.random() < 0.6) { y = Math.max(3, Math.min(m.rows - 5, y + (Math.random() < 0.5 ? -1 : 1))); m.roads.push(x + ',' + y, x + ',' + (y + 1)); }
+  }
+  m.roads = m.roads.filter(function(k, i, a) { return a.indexOf(k) === i; });
+  var put = function(icon, px, py, size) {
+    px = Math.round(px); py = Math.round(py); if (px < 0 || py < 0 || px >= m.cols || py >= m.rows || used[px + ',' + py] || road && py >= used[px] - 1 && py <= used[px] + 2) return;
+    used[px + ',' + py] = 1; m.props.push({ id: uniqueId(), x: px, y: py, icon: icon, size: size }); n++;
+  };
+  // Trees stand together at the edges, a few loose ones farther in
+  for (var c = mapRandInt(5, 7); c > 0; c--) { var top = c % 2, cx = mapRandInt(0, m.cols - 1), cy = top ? mapRandInt(0, 2) : mapRandInt(m.rows - 3, m.rows - 1); for (var i = mapRandInt(3, 5); i > 0; i--) put(Math.random() < 0.6 ? 'tree' : 'pine', cx + mapRandInt(-2, 2), cy + mapRandInt(-1, 1), 0.9); }
+  for (c = mapRandInt(6, 10); c > 0; c--) put(['rock', 'rock', 'bush', 'bush', 'log'][mapRandInt(0, 4)], mapRandInt(1, m.cols - 2), mapRandInt(1, m.rows - 2), 0.75);
+  mapSyncControls(); renderMap(); syncMapState();
 }
 
 // ============================================================
@@ -1075,7 +1095,7 @@ function saveMapAs(name) {
   name = name || 'My map';
   // Everything about the place, how far they've explored it too. Not who stands where: that belongs to the fight at hand
   var snapshot = Object.assign(JSON.parse(JSON.stringify(mapState)), { id: uniqueId(), name: name, savedAt: new Date().toISOString() }), pic = snapshot.bgImage || '';
-  delete snapshot.tokens; delete snapshot.hiddenFromPlayers; snapshot.props = (snapshot.props || []).filter(function(p) { return p.kind !== 'aoe'; });
+  delete snapshot.tokens; delete snapshot.hiddenFromPlayers; delete snapshot.sceneId; snapshot.props = (snapshot.props || []).filter(function(p) { return p.kind !== 'aoe'; });
   if (pic.indexOf('data:') === 0) { snapshot.bgImage = 'own'; mapPics[snapshot.id] = pic; } // a picture gets its own document, the campaign has no room for it
   var existing = savedMaps.findIndex(function(sm) { return sm.name === name; });
   if (existing >= 0) {

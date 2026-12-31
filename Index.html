@@ -160,7 +160,7 @@
     <button data-side="log" onclick="playSide('log')">Log</button>
   </div>
 
-  <div class="side-body" id="side-order"><ul class="combatant-list" id="combatant-list"></ul></div>
+  <div class="side-body" id="side-order"><div id="scene-bar" hidden></div><ul class="combatant-list" id="combatant-list"></ul></div>
 
   <div class="side-body" id="side-add" hidden oninput="renderOdds()">
     <button class="btn btn-gold" id="add-party-btn" style="width:100%;" onclick="addPartyToInitiative()">Add the party</button>
@@ -248,6 +248,8 @@
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTavern)">Tavern</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenForest)">Forest</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenTown)">Town</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenRoad)">Open road</button>
+      <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapGenField)">Field</button>
       <button class="btn btn-ghost btn-sm" onclick="drawNewMap(mapNewMap)">Nothing on it</button>
       <label class="st-check"><input type="checkbox" id="map-explore" onchange="setMapExplore(this.checked)"> Hidden until the heroes walk there</label>
     </div></div>
@@ -267,6 +269,7 @@
     </div></div>
     <div class="set-row"><span>Keep it</span><div>
       <button class="btn btn-ghost btn-sm" onclick="saveCurrentMap()">Save this map</button>
+      <button class="btn btn-ghost btn-sm" onclick="keepTable()">Keep it for later, creatures and all</button>
       <button class="btn btn-ghost btn-sm" id="rename-houses" onclick="mapAIRenameBuildings()">Rename the buildings with AI</button>
     </div></div>
     <div id="saved-maps-grid" class="preset-grid"></div>
@@ -412,6 +415,16 @@
 <!-- ============================================================ -->
 <!--  QUESTS                                                      -->
 <!-- ============================================================ -->
+<div id="tab-tonight" class="section">
+  <div class="page-head"><h1>Tonight</h1><button class="btn btn-ghost" id="tonight-clear" onclick="sceneClear()" hidden>Clear the ones you've been to</button><button class="btn btn-ghost" onclick="keepTable()">Keep the table as it is now</button></div>
+  <ol id="tonight-list"></ol>
+  <form class="panel" onsubmit="sceneAdd(event)">
+    <label for="tonight-new">Add a scene</label>
+    <div class="fold-row mt-2"><input id="tonight-new" autocomplete="off" placeholder="Old mill: forest at night, 6 wolves" oninput="scenePeek()" style="flex:1 1 260px;"><button class="btn btn-gold">Add</button></div>
+    <p class="note mt-2" id="tonight-peek" aria-live="polite"></p>
+  </form>
+</div>
+
 <div id="tab-quests" class="section">
   <div class="page-head">
     <h1>Quests</h1>
@@ -686,6 +699,7 @@
 <script src="js/stage.js"></script>
 <script src="js/story.js"></script>
 <script src="js/handouts.js"></script>
+<script src="js/plan.js"></script>
 
 <!-- Firebase (module - loads after regular scripts) -->
 <script type="module" src="js/firebase.js"></script>

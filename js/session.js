@@ -36,6 +36,7 @@ function collectState() {
     stage: (typeof stage !== 'undefined') ? stage : null,
     story: (typeof story !== 'undefined') ? story : null,
     handouts: handouts,
+    tonight: tonight,
     pvMessages: window.pvMessages || {},
     pvPartyMessage: window.pvPartyMessage || '',
     notes: {
@@ -73,6 +74,7 @@ function applyState(s) {
   if (s.quests && typeof quests !== 'undefined') { quests = s.quests; if (typeof renderQuests === 'function') renderQuests(); }
   if (s.partyNotes !== undefined && typeof partyNotes !== 'undefined') { partyNotes = s.partyNotes; var gn = document.getElementById('party-notes'); if (gn && document.activeElement !== gn) gn.value = s.partyNotes; }
   handouts = s.handouts || []; renderHandouts();
+  tonight = s.tonight && Array.isArray(s.tonight.list) ? s.tonight : { at: 0, list: [] };
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
   if (s.pvPartyMessage !== undefined) { window.pvPartyMessage = s.pvPartyMessage; }
   if (typeof stage !== 'undefined') { stage = migrateStage(s.stage); if (typeof renderMap === 'function') renderMap(); if (typeof renderDirector === 'function') renderDirector(); }
@@ -82,6 +84,7 @@ function applyState(s) {
     var sn = document.getElementById('session-notes'); if(sn) sn.value = s.notes.session||'';
     var pn = document.getElementById('plot-notes');   if(pn) pn.value = s.notes.plot||'';
   }
+  renderTonight(); renderSceneBar(); // after the map and the creatures: a scene is described by who is there
   if (typeof storyBaseline === 'function') storyBaseline(); // what came with the save is not news
 }
 
@@ -216,6 +219,7 @@ function newCampaign() {
   savedEncounters = [];
   quests = [];
   handouts = []; handPics = {}; renderHandouts();
+  tonight = { at: 0, list: [] };
   battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null;
   worldMap = { image: null, name: '' };
   if (typeof stage !== 'undefined') stage = defaultStage();
@@ -233,6 +237,7 @@ function newCampaign() {
   localStorage.removeItem('dm-plot-notes');
 
   // Re-render everything
+  renderTonight(); renderSceneBar();
   ['renderCombatants','renderParty','renderNPCs','renderLocations','renderXP','updateWorldDisplay','renderWeather','renderSavedEncounters','renderPartyInventory','renderMap','renderSavedMaps','renderQuests','renderCombatLog','renderDirector'].forEach(function(fn) {
     try { if (typeof window[fn] === 'function') window[fn](); } catch(e) {}
   });

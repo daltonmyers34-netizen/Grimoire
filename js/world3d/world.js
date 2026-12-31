@@ -61,7 +61,7 @@ export class World {
       if (this.bridge) this.syncBridge(sc, fresh); if (this.place.setStep && fresh) { this.step3 = (sc && sc.step) || 0; this.place.setStep(this.step3, false); }
       await this.syncFigures(s, fresh); this.hud.sync(s, this.figures); if (fresh) await this.warm();
       if (this.place.setStep && !fresh) this.syncStep(sc); this.syncFeed(s, fresh); this.zones.sync(map); if (s.camera && s.camera !== this.dir.mode) { this.dir.mode = s.camera; this.dir.reset(); }
-      if (fresh && sc && sc.name && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sc.name, '', 4.2, 'scene'); }
+      const sign = (sc && sc.name) || s.place; if (fresh && sign && !this.quiet) { this.dir.az = -0.8; this.dir.el = 0.2; this.dir.dist = 48; this.dir.cue('arrive', 6.5); this.hud.title(sign, '', 4.2, 'scene'); }
       this.hud.tell(s.tell); this.hud.rolls(s.rolls); this.syncEnter(s, fresh); this.turnChange(s, fresh); if (this.onReady) { this.onReady(); this.onReady = null; }
     }
   }

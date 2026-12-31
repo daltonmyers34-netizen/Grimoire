@@ -44,7 +44,7 @@ function watchStory() {
   var was = _seen, now = _seen = lookAround(), fight = combatActive ? openFight() : null, changed = 0, add = function(k, f) { changed++; return remember(k, f); };
   // Fights
   if (combatActive && !fight) {
-    var s = liveScene(); fight = add('fight', { foes: {}, dead: {}, place: s && s.template !== 'board' ? s.name : '' });
+    var s = liveScene(); fight = add('fight', { foes: {}, dead: {}, place: s && s.template !== 'board' ? s.name : sceneSign() });
   }
   if (fight) combatants.forEach(function(c) {
     if (c.type !== 'enemy' || c.hidden) return;

@@ -65,7 +65,7 @@ function makeDelve(who, hard) {
   var level = partyLevel(), h = DELVE_HARD[hard] || DELVE_HARD[1];
   if (!DELVES[who]) who = delveAny(false);
   var kind = DELVES[who];
-  snapshotBeforeAction('making a dungeon', true);
+  snapshotBeforeAction('making a dungeon', true); if (sceneById(mapState.sceneId)) sceneStow(); delete mapState.sceneId;
   var gone = combatants.filter(function(c) { return c.type !== 'ally'; }); combatants = combatants.filter(function(c) { return c.type === 'ally'; }); forgetAsking(gone); entrance = null;
   delete mapState.start; delete mapState.bgImage; mapState.cols = 26; mapState.rows = 17;
   party.forEach(function(p) { if (!combatants.some(function(c) { return c.name === p.name; })) addHero(p, 0); });

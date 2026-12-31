@@ -49,7 +49,7 @@ function campaignWeight(s) {
   s = s || {};
   var notes = s.notes || {};
   return (s.party || []).length * 5 + (s.quests || []).length + (s.savedMaps || []).length +
-    (s.combatants || []).length + (s.partyInventory || []).length + (s.savedEncounters || []).length +
+    (s.combatants || []).length + (s.partyInventory || []).length + (s.savedEncounters || []).length + ((s.tonight && s.tonight.list) || []).length +
     ((notes.session || '') + (notes.plot || '')).length / 200;
 }
 function looksWiped(baseState, nowState) {
@@ -123,7 +123,7 @@ function projectForPlayers(state) {
     (ms.fog || []).forEach(function(k) { fogged[k] = 1; });
     var sham = (ms.props || []).filter(function(p) { return p.secret && thingKind(p) === 'door'; }).map(function(p) { return p.x + ',' + p.y; }); // a secret door is just more wall
     out.mapState = Object.assign({}, ms, {
-      tokens: tokens, walls: (ms.walls || []).concat(sham),
+      sceneId: undefined, tokens: tokens, walls: (ms.walls || []).concat(sham),
       props: (ms.props || []).filter(function(p) { return !p.secret && (p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]); })
         .map(function(p) {
           if (p.loot || p.gp || p.mimic) { p = Object.assign({}, p); delete p.loot; delete p.gp; delete p.mimic; } if (thingKind(p) === 'trap') p = { id: p.id, x: p.x, y: p.y, icon: 'trap', size: p.size, done: p.done, name: (TRAPS[p.kind] || TRAPS.darts).name };

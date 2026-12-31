@@ -928,7 +928,7 @@ function snapshotBeforeAction(label, withMap) {
     undoStack.push({ label: label || 'the last action', data: JSON.stringify({
       combatants: combatants, tokens: mapState.tokens || {}, props: (mapState.props || []),
       party: party, round: round, currentTurn: currentTurn, combatActive: combatActive,
-      loot: battlefieldLoot, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null
+      loot: battlefieldLoot, pendingXP: pendingXP, xpLog: xpLog, totalXP: totalXP, stage: typeof stage !== 'undefined' ? stage : null, beats: typeof story !== 'undefined' ? story.beats : [], map: withMap ? mapState : null, scenes: withMap && typeof sceneMarks === 'function' ? sceneMarks() : null
     }) });
     if (undoStack.length > 15) undoStack.shift();
     renderUndo();
@@ -959,6 +959,7 @@ function undoLastAction() {
   var s = JSON.parse(step.data);
   combatants = s.combatants.filter(function(c) { return !c.passing; }); round = s.round; currentTurn = s.currentTurn; combatActive = s.combatActive;
   if (s.map) mapState = s.map; else { mapState.tokens = s.tokens; mapState.props = s.props; }
+  if (s.scenes) sceneUnmark(s.scenes);
   // Journals may have been written since: keep the newer text
   s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
   party = s.party; battlefieldLoot = s.loot; pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;

@@ -37,6 +37,7 @@ function findIndex() {
     .concat(npcs.map(function(n) { return { k: 'Person', name: n.name, sub: n.role || '', o: n }; }))
     .concat(locations.map(function(l) { return { k: 'Place', name: l.name, sub: l.type || '', o: l }; }))
     .concat(quests.map(function(q) { return { k: 'Quest', name: q.title, sub: q.status === 'active' ? '' : 'Finished', o: q }; }))
+    .concat(tonight.list.map(function(s) { return { k: 'Scene', name: sceneTitle(s), sub: '', o: s }; }))
     .concat(handouts.map(function(h) { return { k: 'Handout', name: h.title, sub: '', o: h }; }))
     .concat((homebrewSpells || []).map(function(s) { return { k: 'Spell', name: s.name, sub: 'Yours', o: s }; }))
     .concat(_findAll);
@@ -107,6 +108,7 @@ function findBody(e) {
   if (e.k === 'Hero') return '<div class="chips mt-2">' + go('Sheet', shut + 'editPlayer(' + o.id + ')') + go('Bag', shut + 'openInventoryModal(' + o.id + ')') + '</div>';
   if (e.k === 'Person') return para(o.desc) + para(o.personality) + '<div class="chips mt-2">' + go('Open', shut + 'showNPCDetail(' + o.id + ')') + '</div>';
   if (e.k === 'Place') return para(o.desc) + para(locationSecrets(o)) + '<div class="chips mt-2">' + go('Edit', shut + "switchTab('locations');editLocation(" + o.id + ')') + '</div>';
+  if (e.k === 'Scene') return '<p>' + sceneLine(o) + '</p>' + para(o.say) + para(o.notes) + '<div class="chips mt-2">' + (o.id === tonight.at ? '' : go(o.map === 'stay' ? 'Bring them in' : 'Go there', shut + 'sceneGo(' + o.id + ')')) + go('Edit', shut + "switchTab('tonight');sceneEdit(" + o.id + ')') + '</div>';
   if (e.k === 'Handout') return para(o.text) + para(handWho(o)) + '<div class="chips mt-2">' + go('Hand it out', shut + 'askHand(' + o.id + ')') + go('Edit', shut + 'editHandout(' + o.id + ')') + '</div>';
   return para(o.notes) + '<div class="chips mt-2">' + go('Open', shut + "switchTab('quests');editQuest(" + o.id + ')') + '</div>';
 }
