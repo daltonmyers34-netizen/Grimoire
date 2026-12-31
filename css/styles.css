@@ -184,11 +184,11 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; }
 .pc-face { width: 56px; height: 56px; border-radius: 8px; background: var(--raise) center/cover; display: grid; place-items: center; font: 600 24px var(--display); color: var(--dim); }
 .party-card-name { font: 600 20px/1.2 var(--display); }
 .party-card-class { font-size: 16px; color: var(--soft); }
-.pc-vitals { display: flex; gap: 18px; margin: 12px 0; font-size: 16px; color: var(--soft); flex-wrap: wrap; } .pc-vitals b { font-size: 20px; color: var(--text); margin-right: 4px; }
+.pc-vitals { display: flex; gap: 4px 18px; margin: 12px 0; font-size: 16px; color: var(--soft); flex-wrap: wrap; } .pc-vitals b { font-size: 20px; color: var(--text); margin-right: 4px; }
 .party-stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-bottom: 12px; }
 .party-stat { text-align: center; background: var(--well); border-radius: 6px; padding: 5px 2px; } .party-stat-val { font-size: 18px; font-weight: 700; } .party-stat-lbl { font-size: 14px; color: var(--dim); }
 .pc-sec { border-top: 1px solid var(--line); padding: 10px 0; font-size: 16px; color: var(--soft); } .pc-sec b { color: var(--text); font-weight: 700; }
-.slot-row { display: flex; align-items: center; gap: 8px; min-height: 28px; } .slot-row > span:first-child { width: 34px; color: var(--dim); }
+.slot-row { display: flex; align-items: center; gap: 8px; min-height: 28px; } .slot-row > span:first-child { min-width: 34px; color: var(--dim); } .slot-row > .grow:first-child { color: var(--soft); } .pc-more { display: contents; } .pc-more[hidden] { display: none; }
 .slot-pip { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--water); background: var(--water); padding: 0; } .slot-pip.used { background: none; border-color: #57483a; }
 .pc-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
 

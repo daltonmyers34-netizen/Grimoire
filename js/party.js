@@ -188,6 +188,19 @@ function sendPartyMessage() {
   });
 }
 
+// Rage, Ki, Hit Dice…: what a hero has left, and the DM can tap one back
+function heroPips(pc) {
+  var list = limitedPowers(pc).filter(function(p) { return p.max < 99; }); if (!list.length) return '';
+  return '<div class="pc-sec">' + list.map(function(p) {
+    var go = function(n) { return ' onclick="tapPower(' + pc.id + ',\'' + p.key + '\',' + n + ')"'; };
+    return '<div class="slot-row"><span class="grow">' + esc(p.name) + '</span>' + (p.max > 6 ? '<span>' + p.left + ' of ' + p.max + '</span><button class="btn btn-ghost btn-sm" aria-label="Use one ' + esc(p.name) + '"' + go(1) + '>−</button><button class="btn btn-ghost btn-sm" aria-label="Give one ' + esc(p.name) + ' back"' + go(-1) + '>+</button>' :
+      Array.from({ length: p.max }, function(_, k) { var used = k >= p.left; return '<button class="slot-pip' + (used ? ' used' : '') + '" aria-label="' + (used ? 'Give back' : 'Use') + ' ' + esc(p.name) + '"' + go(used ? -1 : 1) + '></button>'; }).join('')) + '</div>';
+  }).join('') + '</div>';
+}
+function tapPower(id, key, n) {
+  var pc = party.find(function(p) { return p.id === id; }); if (!pc) return;
+  spendUse(pc, key, n); savePartyStorage(); renderParty(); if (window.cloudSave) window.cloudSave();
+}
 function renderParty() {
   if (!combatants.length && document.getElementById('combatant-list')) renderCombatants(); // the empty Play screen offers the next step
   var grid = document.getElementById('party-grid'); if (!grid) return;
@@ -197,21 +210,24 @@ function renderParty() {
   }
   var fmt = function(n) { return n >= 0 ? '+' + n : '−' + Math.abs(n); }, nth = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
   grid.innerHTML = party.map(function(pc) {
+    var cardBtn = function(b) { return '<button class="btn btn-ghost btn-sm" onclick="' + b[0] + '(' + pc.id + ')">' + b[1] + '</button>'; }, n = heroNumbers(pc);
     var face = pc.portrait || pc.avatarFace, insp = parseInt(pc.inspiration) || 0, id = pc.id, skills = skillLine(pc);
     var hp = typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, moves = (pc.moves || '').split('\n').filter(Boolean), slots = pc.spellSlots || [];
     return '<div class="party-card">' +
       '<div class="pc-head"><div class="pc-face"' + (face ? ' style="background-image:url(\'' + esc(face) + '\')"' : '') + '>' + (face ? '' : esc((pc.name || '?').charAt(0))) + '</div><div><div class="party-card-name">' + esc(pc.name) + '</div><div class="party-card-class">Level ' + esc(pc.level) + ' ' + esc([pc.race, pc.cls].filter(Boolean).join(' ')) + (pc.player ? ', ' + esc(pc.player) : '') + '</div></div></div>' +
-      '<div class="pc-vitals"><span><b>' + hp + '</b>of ' + pc.maxhp + ' HP</span>' + (pc.shape ? '<span><b>' + pc.shape.hp + '</b>HP as ' + esc(anA(pc.shape.name)) + '</span>' : '') + '<span>AC <b>' + effectiveAC(pc) + '</b></span><span><b>' + (pc.gold || 0) + '</b>gold</span>' + (canLevelUp(pc) ? '<span style="color:var(--gold-light);">Ready for level ' + ((parseInt(pc.level) || 1) + 1) + '</span>' : '') + (insp ? '<span><b>' + insp + '</b>inspiration</span>' : '') + '</div>' +
+      '<div class="pc-vitals"><span><b>' + hp + '</b>of ' + pc.maxhp + ' HP</span>' + (pc.shape ? '<span><b>' + pc.shape.hp + '</b>HP as ' + esc(anA(pc.shape.name)) + '</span>' : '') + '<span>AC <b>' + effectiveAC(pc) + '</b></span>' + (n.spellDC ? '<span>Spell save <b>' + n.spellDC + '</b></span>' : '') + '<span><b>' + (pc.gold || 0) + '</b>gold</span>' + (insp ? '<span><b>' + insp + '</b>inspiration</span>' : '') + '</div>' +
       '<div class="party-stats-row">' + ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(function(k) { return '<div class="party-stat"><div class="party-stat-val">' + fmt(Math.floor((effectiveAbility(pc, k) - 10) / 2)) + '</div><div class="party-stat-lbl">' + k.toUpperCase() + '</div></div>'; }).join('') + '</div>' +
-      (skills ? '<div class="pc-sec">' + skills + '</div>' : '') +
+      '<div class="pc-sec">Passive Perception <b>' + (10 + n.check.perception) + '</b>' + (skills ? '<br>' + skills : '') + '</div>' +
       (moves.length ? '<details class="pc-sec"><summary>' + moves.length + (moves.length === 1 ? ' ability' : ' abilities') + '</summary>' + moves.map(function(m) { var i = m.indexOf('—'); return '<div style="margin-top:4px;">' + (i > 0 ? '<b>' + esc(m.slice(0, i).trim()) + '.</b> ' + esc(m.slice(i + 1).trim()) : esc(m)) + '</div>'; }).join('') + '</details>' : '') +
       (slots.length ? '<div class="pc-sec"><div style="display:flex;justify-content:space-between;align-items:center;"><b>Spell slots</b><button class="link" onclick="restoreAllSlots(' + id + ')">Refill</button></div>' + slots.map(function(s, i) { if (!s.max) return '';
         var left = s.max - s.used;
         return s.max ? '<div class="slot-row"><span>' + nth[i] + '</span>' + Array.from({ length: s.max }, function(_, k) { var used = k >= left; return '<button class="slot-pip' + (used ? ' used' : '') + '" aria-label="' + (used ? 'Give back' : 'Use') + ' a ' + nth[i] + ' level slot" onclick="' + (used ? 'restoreSpellSlot' : 'useSpellSlot') + '(' + id + ',' + i + ')"></button>'; }).join('') + '</div>' : '';
       }).join('') + '</div>' : '') +
-      '<div class="pc-btns">' +
-        '<button class="btn btn-ghost btn-sm" onclick="editPlayer(' + id + ')">Sheet</button><button class="btn btn-ghost btn-sm" onclick="openInventoryModal(' + id + ')">Bag</button><button class="btn btn-ghost btn-sm" onclick="designHero(' + id + ')">3D look</button><button class="btn btn-ghost btn-sm" onclick="levelUp(' + id + ')">Level up</button>' +
-        '<button class="btn btn-ghost btn-sm" onclick="togglePartyInspiration(' + id + ')">Give inspiration</button><button class="btn btn-ghost btn-sm" onclick="sendPlayerMessage(' + id + ')">Message</button><button class="btn btn-ghost btn-sm" onclick="addPCToInitiative(' + id + ')">Add to the fight</button><button class="btn btn-ghost btn-sm" onclick="deletePlayer(' + id + ')">Remove</button>' +
+      heroPips(pc) +
+      '<div class="pc-btns">' + (canLevelUp(pc) ? '<button class="btn btn-gold btn-sm" onclick="levelUp(' + id + ')">Level up</button>' : '') +
+        [['editPlayer', 'Sheet'], ['openInventoryModal', 'Bag'], ['sendPlayerMessage', 'Message'], ['togglePartyInspiration', 'Inspire']].map(cardBtn).join('') +
+        '<button class="btn btn-ghost btn-sm" onclick="this.hidden=true;this.nextSibling.hidden=false">More</button><span class="pc-more" hidden>' +
+        [['designHero', '3D look'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
       '</div></div>';
   }).join('');
 }

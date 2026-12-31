@@ -30,6 +30,7 @@ function findIndex() {
       .concat(SPELL_DB.map(function(s) { return { k: 'Spell', name: s.name, sub: s.level ? 'Level ' + s.level : 'Cantrip', o: s }; }))
       .concat(ITEM_LIBRARY.map(function(i) { return { k: 'Item', name: i.name, sub: '', o: i }; }))
       .concat(Object.keys(CONDITION_INFO).map(function(c) { return { k: 'Condition', name: c, sub: '', o: CONDITION_INFO[c] }; }))
+      .concat(powerIndex())
       .concat(RULES.map(function(r) { return { k: 'Rule', name: r.name, sub: '', o: r }; }));
   }
   return party.map(function(p) { return { k: 'Hero', name: p.name, sub: 'Level ' + p.level + ' ' + (p.cls || ''), o: p }; })
@@ -38,6 +39,13 @@ function findIndex() {
     .concat(quests.map(function(q) { return { k: 'Quest', name: q.title, sub: q.status === 'active' ? '' : 'Finished', o: q }; }))
     .concat((homebrewSpells || []).map(function(s) { return { k: 'Spell', name: s.name, sub: 'Yours', o: s }; }))
     .concat(_findAll);
+}
+// Everything a class or a race can do. The same name in several classes is one line
+function powerIndex() {
+  var all = {}, put = function(name, who, key) { name = name.replace(/ \([^)]*\)$/, ''); var e = all[name] = all[name] || { k: 'Power', name: name, who: [], o: [] }; if (e.who.indexOf(who) < 0) e.who.push(who); if (e.o.indexOf(key + name) < 0) e.o.push(key + name); };
+  Object.keys(CLASSES).forEach(function(c) { (CLASSES[c].gets || []).concat(CLASSES[c].subGets || []).forEach(function(g) { put(g[1], c, c + '/'); }); });
+  Object.keys(HERO_RACES).forEach(function(r) { (HERO_RACES[r].traits || []).forEach(function(t) { put(t, r, 'Race/'); }); });
+  return Object.keys(all).map(function(n) { var e = all[n]; e.sub = e.who.length > 4 ? e.who.slice(0, 3).join(', ') + ' and more' : sayNames(e.who); return e; });
 }
 function findIn(q) {
   q = q.trim().toLowerCase(); if (!q) return [];
@@ -80,6 +88,14 @@ function findBody(e) {
   var o = e.o, go = function(label, js) { return '<button class="btn btn-ghost btn-sm" onclick="' + js + '">' + label + '</button>'; }, shut = "closeModal('find-modal');";
   if (e.k === 'Rule') return ruleHTML(o);
   if (e.k === 'Condition') return para(o);
+  if (e.k === 'Power') {
+    Promise.all(o.map(readPower)).then(function(t) {
+      var b = document.getElementById('find-power'); if (!b) return;
+      var same = t.every(function(x) { return x === t[0]; }) || o.length === 1;
+      b.innerHTML = same ? powerHTML(t[0]) : t.map(function(x, i) { return x ? '<p><b>' + esc(o[i].split('/')[0]) + '</b></p>' + powerHTML(x) : ''; }).join('') || para('No text for this one.');
+    });
+    return '<div id="find-power"></div>';
+  }
   if (e.k === 'Monster') return para(o.hp + ' HP, AC ' + o.ac + ', CR ' + o.cr + (o.creatureType ? ', ' + o.creatureType : '')) + statBlock(o.name) +
     '<div class="chips mt-2">' + go('Add to the fight', shut + 'findAddMonster(\'' + esc(o.name.replace(/'/g, "\\'")) + '\')') + '</div>';
   if (e.k === 'Spell') {
