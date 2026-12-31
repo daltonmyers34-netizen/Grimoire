@@ -265,9 +265,9 @@ function mapTokenList(forPlayers) {
       } else {
         pos = { x: mapState.cols - 2 - (placedEnemies % (mapState.cols - 2)), y: 1 };
       }
-      var kin = null;
+      var kin = null, lurk = c.type !== 'ally' && mapState.autoReveal && (mapState.fog || []).length, unseen = function(p) { return !lurk || mapState.fog.indexOf(p.x + ',' + p.y) >= 0; };
       // Exploring in the dark: enemies wait where nobody has looked yet, the same kind together
-      if (c.type !== 'ally' && mapState.autoReveal && (mapState.fog || []).length) {
+      if (lurk) {
         kin = cmbs.find(function(o) { return o !== c && o.type !== 'ally' && mapState.tokens[o.id] && fogHides(mapState, o.id) && baseCreatureName(o.name) === baseCreatureName(c.name); });
         var dark = mapState.fog.filter(function(k) { return (mapState.walls || []).indexOf(k) < 0; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1] }; }), roomy = dark.filter(function(q) { return [[1, 0], [0, 1], [1, 1]].every(function(v) { return (mapState.walls || []).indexOf((q.x + v[0]) + ',' + (q.y + v[1])) < 0; }); });
         var lair = kin ? mapState.tokens[kin.id] : (roomy.length ? roomy : dark)[Math.floor(Math.random() * (roomy.length || dark.length))]; if (lair) pos = { x: lair.x, y: lair.y };
@@ -281,12 +281,13 @@ function mapTokenList(forPlayers) {
       // Friends start together: beside each other as you'd walk it, not on the other side of a wall
       var near = c.type === 'ally' ? cmbs.find(function(o) { return o !== c && o.type === 'ally' && mapState.tokens[o.id]; }) : kin, from = near ? mapState.tokens[near.id] : c.type === 'ally' && mapState.start;
       if (from && !open && ((mapState.walls || []).length || mapState.start)) {
-        var W = walkFrom(mapState, from, 1e9), close = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; }).sort(function(p, q) { return p.ft - q.ft; }).find(function(p) { return !blocked(p) && !trapAt(p); });
+        var W = walkFrom(mapState, from, 1e9), close = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; }).sort(function(p, q) { return p.ft - q.ft; }).find(function(p) { return unseen(p) && !blocked(p) && !trapAt(p); }); // friends of theirs stay out of sight too
         if (close) pos = { x: close.x, y: close.y };
       }
       if (blocked(pos)) {
         var all = [], want = pos; for (var ry = 0; ry < mapState.rows; ry++) for (var rx = 0; rx < mapState.cols; rx++) all.push({ x: rx, y: ry });
-        pos = all.sort(function(p, q) { return Math.hypot(p.x - want.x, p.y - want.y) - Math.hypot(q.x - want.x, q.y - want.y); }).find(function(p) { return !blocked(p); }) || want;
+        all.sort(function(p, q) { return Math.hypot(p.x - want.x, p.y - want.y) - Math.hypot(q.x - want.x, q.y - want.y); });
+        pos = all.find(function(p) { return unseen(p) && !blocked(p); }) || all.find(function(p) { return !blocked(p); }) || want;
       }
       mapState.tokens[c.id] = pos;
       mapNeedsSync = true;
