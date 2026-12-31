@@ -1136,12 +1136,12 @@ function showSmitePrompt(ps, who) {
   el('pv-pass').addEventListener('click', () => answer('smite', it => ({ smiteId: it.id, accept: false })));
 }
 function showReactionPrompt(pr, who) {
-  showOverlay(head(forWho(who) + 'React?', esc(pr.attackerName) + ' hit you' + (pr.amount ? ' for ' + pr.amount : '') + '.') +
-    (pr.offers || []).map(o => pick('data-react="' + esc(o.spell) + '"', esc(o.spell), esc(o.desc))).join('') + '<button type="button" class="b wide" id="pv-pass">No, take the hit</button>', true);
+  showOverlay(head(forWho(who) + 'React?', esc(pr.attackerName) + ' hit ' + (pr.hurt ? esc(pr.hurt) : 'you') + (pr.amount ? ' for ' + pr.amount : '') + '.') +
+    (pr.offers || []).map(o => pick('data-react="' + esc(o.spell) + '"', esc(o.spell), esc(o.desc))).join('') + '<button type="button" class="b wide" id="pv-pass">' + (pr.hurt ? 'Let it be' : 'No, take the hit') + '</button>', true);
   onPick('react', spell => {
     const o = pr.offers.find(x => x.spell === spell), go = damage => answer('reaction', it => ({ reactionId: it.id, spell, accept: true, damage }), spell), asked = openPrompt;
     if (!o.dice) return go();
-    amountSheet({ title: esc(spell), sub: 'Roll <b>' + o.dice + '</b> ' + o.type + ' and type the total.', go: 'Burn them', sticky: true, auto: inp => { inp.value = rollDice(o.dice); }, send: go }); openPrompt = asked;
+    amountSheet({ title: esc(spell), sub: 'Roll <b>' + o.dice + '</b>' + (o.type ? ' ' + o.type : '') + ' and type the total.', go: o.go || 'Burn them', sticky: true, auto: inp => { inp.value = rollDice(o.dice); }, send: go }); openPrompt = asked;
   });
   el('pv-pass').addEventListener('click', () => answer('reaction', it => ({ reactionId: it.id, accept: false })));
 }

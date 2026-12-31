@@ -369,7 +369,7 @@ function dmSuggestTactics(combatantId) {
   var foes = combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden; });
   var dist = function(t) { var p = (mapState.tokens || {})[t.id]; return pos && p ? gapFt(pos, p) + (wallIn(pos, p) ? 500 : 0) : null; }; // behind a wall is as good as miles away
   acts.forEach(function(a, i) {
-    if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || spentWhy(c, a)) return;
+    if (a.kind !== 'attack' || !a.dice && !a.applyCondition || a.cost === 'reaction' || (a.cost === 'legendary') === (combatants[currentTurn] === c) || brokenRules(c, a).length && theirTurn(c) || spentWhy(c, a)) return;
     if (a.area) {
       var aim = areaAims(c, a)[0]; if (!aim || aim.far || !aim.foes) return;
       var each = (avgDiceExpr(a.dice) || 12) * 0.75, s0 = 1000 + each * aim.score * 1.3 - (a.level || 0) * 2;
@@ -389,7 +389,7 @@ function dmSuggestTactics(combatantId) {
     var hurt = a.kind === 'heal' && !spentWhy(c, a) && combatants.filter(function(t) { return t.type === c.type && t.hp > 0 && t.hp < t.maxHp * 0.5; }).sort(function(x, y) { return x.hp / x.maxHp - y.hp / y.maxHp; })[0];
     if (hurt && !best) best = { i: i, a: a, t: hurt, why: ['badly hurt, ' + hurt.hp + ' of ' + hurt.maxHp + ' HP'] };
   });
-  box.innerHTML = !best ? '<div class="note" style="margin-bottom:10px;">Nobody to go after.</div>'
+  box.innerHTML = !best ? '<div class="note" style="margin-bottom:10px;">' + (combatActive && theirTurn(c) && !actionAvailable(c, 'action') && !(c.turnUsed || {}).attacksMade ? 'Its action is used. It can still move, or end the turn.' : 'Nobody to go after.') + '</div>'
     : '<div class="item-row" style="border-bottom:0;margin-bottom:8px;"><div class="grow"><b>' + esc(best.a.name + (best.n > 1 ? '' : ' on ' + best.t.name)) + '</b><small>' + esc(cap(best.why.join(', '))) + '</small></div><button class="btn btn-gold btn-sm" onclick="dmRunAction(' + combatantId + ',' + best.i + ',' + best.t.id + ')">Do it</button></div>';
 }
 

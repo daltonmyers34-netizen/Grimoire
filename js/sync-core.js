@@ -220,7 +220,7 @@ function sanitizeRequest(raw, now) {
     var n = parseInt(req[k], 10);
     req[k] = isNaN(n) ? lo : Math.max(lo, Math.min(hi, n));
   };
-  delete req.dm; delete req.waited; delete req.countered; // only the DM's own window may skip the rules
+  delete req.dm; delete req.waited; delete req.countered; delete req.answered; // only the DM's own window may skip the rules
   clamp('roll', 1, 20); clamp('slotLevel', 0, 9);
   clamp('damage', 0, 999); clamp('damageRoll', 0, 999); clamp('baseSpeed', 0, 120);
   return req;

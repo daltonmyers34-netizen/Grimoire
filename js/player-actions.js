@@ -127,7 +127,7 @@ function conditionACMod(c) {
     var eff = CONDITION_EFFECTS[cn];
     if (eff && eff.acMod) m += eff.acMod;
   });
-  return m + buffMods(c).ac;
+  return m + buffMods(c).ac + (_parry && _parry.id === c.id ? _parry.n : 0);
 }
 
 // ─── Timed buffs ─────────────────────────────────────────────
@@ -296,7 +296,7 @@ function rollD20WithAdvState(advState) {
 // Returns {taken, notes[]} applying 5e order: immune → resist → vulnerable.
 function applyDamageWithDefenses(target, amount, dmgType) {
   var drunk = drinksIn(target, amount, dmgType); if (drunk) return drunk;
-  if (amount > 0) hurtWith(target, dmgType);
+  if (amount > 0) { hurtWith(target, dmgType); splitMark(target, dmgType); }
   var notes = [];
   var taken = amount;
   var conds = target.conditions || [];
@@ -1150,7 +1150,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
   }
 
   window.lastActionResult = result;
-  if (result.kind === 'attack' && target.type === 'ally') offerReaction(target, result, attacker);
+  if (result.kind === 'attack' && target.type === 'ally') offerReaction(target, result, attacker, a);
   // Divine Smite: a paladin just connected in melee — offer to burn a slot
   if (result.kind === 'attack' && result.hit && ctx.isMelee && opts.source === 'player' && target.hp > 0) {
     var smitePc = party.find(function(p) { return p.name === attacker.name && (p.features || []).indexOf('Divine Smite') >= 0; });
@@ -1269,12 +1269,11 @@ function showReactBar() {
   bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(p.targetName) + '</strong> can answer with ' + esc(p.offers.map(function(o) { return o.spell; }).join(' or ')) + '</span><button class="btn btn-ghost btn-sm" onclick="clearPendingReaction();cloudSaveNow&&cloudSaveNow()">Don\'t wait</button></div>';
 }
 
-function offerReaction(target, result, attacker) {
-  if (!combatActive || target.reactionUsed) return;
-  var pc = party.find(function(p) { return p.name === target.name; });
-  if (!pc) return;
+function offerReaction(target, result, attacker, a, passed) {
+  if (!combatActive) return;
+  var pc = party.find(function(p) { return p.name === target.name; }), word = null;
   var offers = [];
-  heroSpells(pc).forEach(function(s) {
+  var able = pc && !target.reactionUsed && !passed; if (able) heroSpells(pc).forEach(function(s) {
     if (s.itemId) return;
     var trig = REACTION_SPELLS[s.name];
     if (!trig) return;
@@ -1290,14 +1289,15 @@ function offerReaction(target, result, attacker) {
     }
   });
   // Uncanny Dodge (rogue feature): halve the damage — no slot needed
-  if ((pc.features || []).indexOf('Uncanny Dodge') >= 0 && result.hit && result.amount > 1) {
+  if (able) offers = offers.concat(moreOffers(target, pc, result, a || {}));
+  if (able && (pc.features || []).indexOf('Uncanny Dodge') >= 0 && result.hit && result.amount > 1) {
     offers.push({ spell: 'Uncanny Dodge', desc: 'Take ' + Math.floor(result.amount / 2) + ' instead of ' + result.amount });
   }
-  if (!offers.length) return;
+  if (!offers.length) { word = bardOffer(target, result, attacker); if (!word) return; offers = word.offers; }
   window.pendingReaction = {
-    id: Date.now(), targetId: target.id, targetName: target.name,
+    id: uniqueId(), targetId: word ? word.bard.id : target.id, targetName: word ? word.bard.name : target.name, hurtId: word ? target.id : null, hurt: word ? target.name : '',
     attackerId: attacker.id, attackerName: attacker.name,
-    amount: result.amount || 0, offers: offers,
+    amount: result.amount || 0, offers: offers, was: word ? null : { hit: result.hit, roll: result.roll, total: result.total, targetAC: result.targetAC, amount: result.amount, hpBefore: result.hpBefore, tempBefore: result.tempBefore, failsBefore: result.failsBefore },
     hpBefore: result.hpBefore, tempBefore: result.tempBefore, failsBefore: result.failsBefore, ts: new Date().toISOString()
   };
 }
@@ -1330,7 +1330,7 @@ function processPlayerReaction(req) {
     return;
   }
   clearPendingReaction();
-  if (!req.accept) { if (window.cloudSave) window.cloudSave(); return; }
+  if (!req.accept) { var hurt = !pending.hurtId && byId(pending.targetId), by = byId(pending.attackerId); if (hurt && by && pending.was) offerReaction(hurt, pending.was, by, null, true); if (window.cloudSave) window.cloudSave(); return; } // now the bard may
   var target = combatants.find(function(x) { return x.id === pending.targetId; });
   var attacker = combatants.find(function(x) { return x.id === pending.attackerId; });
   var pc = party.find(function(p) { return target && p.name === target.name; });
@@ -1338,7 +1338,8 @@ function processPlayerReaction(req) {
   snapshotBeforeAction(target.name + "'s reaction");
   target.reactionUsed = true;
 
-  if (req.spell === 'Shield') {
+  if (moreReactions(req, pending, target, pc)) { /* reflex.js */ }
+  else if (req.spell === 'Shield') {
     burnLowestSlot(pc, 1);
     restoreAfterReaction(target, pending, pending.amount);
     target.conditions = target.conditions || [];
@@ -1555,7 +1556,7 @@ function processPlayerCombatAction(req) {
   var apart = target && bellyBetween(attacker, target, combatants); if (apart) { rejectPlayer(attacker, 'You can\'t reach ' + target.name + ': ' + apart); return; }
   strikeWith(attacker, target, a, req);
 }
-function strikeWith(attacker, target, a, req) {
+function strikeWith(attacker, target, a, req, answered) {
   // Attacks: confirm the hit automatically, then the PLAYER rolls their own
   // damage on their phone. Heals and misses resolve straight away.
   if (a.kind !== 'heal' && !a.forcesSave && target) {
@@ -1569,8 +1570,9 @@ function strikeWith(attacker, target, a, req) {
       resolveCombatAction(attacker.id, target ? target.id : req.targetId, a, { roll: req.roll, source: 'player' });
       return;
     }
-    if (req.extra) a = Object.assign({}, a, { rolled: addTableDice(attacker, 'attack', req.extra) });
+    if (req.extra && !answered) a = Object.assign({}, a, { rolled: addTableDice(attacker, 'attack', req.extra) });
     var hr = attackHitResult(attacker, target, a, req.roll);
+    if (hr.hit && !answered && foeAnswers(attacker, target, a, hr.roll, hr.total, function() { strikeWith(attacker, target, a, req, true); })) return;
     if (hr.hit) {
       window.pendingDamage = {
         id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()),
@@ -2577,6 +2579,11 @@ function processCastSpell(req) {
 
   // An enemy mage may have something to say about it
   if (!req.dm && !req.waited && !kept && !more && !breath && !spell.itemId) { var again = function(by) { req.waited = true; req.countered = by; processCastSpell(req); }; if (mayBeCountered(caster, spell.name, slotLevel, again, again)) return; }
+
+  if (!req.dm && !req.answered && spell.kind === 'attack' && !spell.sure && req.roll && req.targetId) {
+    var aimed = combatants.find(function(x) { return x.id === req.targetId; }), d0 = parseInt(req.roll, 10) || 1, plus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc), 10) || 0) + conditionAttackMod(caster) + Object.keys(req.extra || {}).reduce(function(n, k) { return n + (parseInt(req.extra[k], 10) || 0); }, 0);
+    if (d0 > 1 && foeAnswers(caster, aimed, { spell: true, range: spell.range }, d0, d0 + plus, function() { req.answered = true; processCastSpell(req); })) return;
+  }
 
   // Snapshot the pre-cast world, THEN spend resources
   snapshotBeforeAction(caster.name + "'s " + spell.name, !!(spell.spot || spell.prop)); // those change the map itself

@@ -54,6 +54,7 @@ function xpForCR(crValue) {
 // XP a combatant is worth. Uses declared CR; falls back to an HP estimate
 // (matches cvCrNum in combat-view.js) when CR is unknown.
 function combatantXP(c) {
+  if (c.half) return 0; // the other half of a jelly: one creature, one reward
   var crNum = (typeof cvCrNum === 'function') ? cvCrNum(c) : (parseFloat(c.cr) || 1);
   return xpForCR(crNum);
 }
