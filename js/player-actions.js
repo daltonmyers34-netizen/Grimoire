@@ -750,6 +750,7 @@ var ASKING = ['saveQueue', 'pendingCheck', 'pendingDamage', 'pendingReaction', '
 function keepAsking() {
   try {
     var k = { at: Date.now() }; ASKING.forEach(function(n) { if (window[n]) k[n] = window[n]; });
+    if (leaving) k.leaving = leaving; if (counterAsk) k.spell = { c: counterAsk.casterId, name: counterAsk.spell };
     sessionStorage.setItem('dm_asking', JSON.stringify(k));
   } catch (e) {}
 }
@@ -763,6 +764,14 @@ function resumeAsking() {
   renderSaveWaitBar(); showCheckWaitBar(); showReactBar();
   var d = window.pendingDamage, by = d && combatants.find(function(c) { return c.id === d.combatantId; }), at = d && combatants.find(function(c) { return c.id === d.targetId; });
   if (d) showDamageWaitBar(by, at, d.crit);
+  // Somebody leaving, or a readied attack: the same window again
+  var L = k.leaving; if (L && !leaving && combatActive) {
+    L.heroes = L.heroes.filter(function(h) { return byId(h.id); }); var who = L.heroes[0] && byId(L.heroes[0].id), m = L.moverId && byId(L.moverId);
+    if (who && L.ready && who.readied) { leaving = L; readyWindow(who); }
+    else if (who && m) { leaving = L; leaveWindow(m, (L.all || []).map(byId).filter(Boolean), L.heroes.map(function(h) { return byId(h.id); })); }
+  }
+  // A spell that was waiting for Counterspell never happened: nothing was spent, so it is simply cast again
+  var S = k.spell, sc = S && byId(S.c); if (sc && !counterAsk) { delete k.spell; try { sessionStorage.setItem('dm_asking', JSON.stringify(k)); } catch (e) {} if (heroOf(sc)) rejectPlayer(sc, 'The DM\'s page was reloaded in the middle of ' + S.name + '. Nothing is spent, so cast it again', 'Cast it again'); else showToast(sc.name + ' was casting ' + S.name + ' when the page reloaded. Cast it again.', 'info', 8000); }
 }
 // Somebody left the table: nobody is waiting for a roll by them or against them any more
 function forgetAsking(gone) {
@@ -3113,16 +3122,19 @@ function checkOpportunityAttacks(mover, fromPos, toPos) {
   });
   if (!threats.length) return;
   var asked = threats.filter(function(t) { return t.type === 'ally' && (heroOf(t) || t.owner) && swingsAt(t, 5).length; });
-  leaving = asked.length ? { id: uniqueId(), moverId: mover.id, mover: mover.name, heroes: asked.map(function(t) { return { id: t.id, name: t.name }; }) } : null;
+  leaving = asked.length ? { id: uniqueId(), moverId: mover.id, mover: mover.name, heroes: asked.map(function(t) { return { id: t.id, name: t.name }; }), all: threats.map(function(t) { return t.id; }) } : null;
+  leaveWindow(mover, threats, asked);
+  if (asked.length && window.cloudSaveNow) window.cloudSaveNow();
+}
+function leaveWindow(mover, threats, asked) {
   popup('oa-modal', 440, 2680, '<h3>' + esc(mover.name) + ' is leaving their reach</h3><p class="note">An opportunity attack uses their reaction.' + (asked.length ? ' ' + esc(sayNames(asked.map(function(t) { return t.owner || t.name; }))) + ' can answer on the phone.' : '') + '</p>' + threats.map(function(t) {
     var a = swingsAt(t, 5)[0]; return '<div class="item-row" id="oa-row-' + t.id + '"><b class="grow ' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + (a ? ' <span class="note">' + esc(a.name) + '</span>' : '') + '</b><button class="btn ' + (asked.indexOf(t) >= 0 ? 'btn-ghost' : 'btn-gold') + ' btn-sm" onclick="takeOpportunityAttack(' + t.id + ',' + mover.id + ')">' + (asked.indexOf(t) >= 0 ? 'Attack for them' : 'Attack') + '</button></div>';
   }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="letThemGo()">Let them go</button></div>', letThemGo);
-  if (asked.length && window.cloudSaveNow) window.cloudSaveNow();
 }
 function letThemGo() { leaving = null; shut('oa-modal'); if (window.cloudSaveNow) window.cloudSaveNow(); }
 function leaveSettled(id) { // this one has decided
   var row = document.getElementById('oa-row-' + id); if (row) row.remove();
-  if (leaving) { leaving.heroes = leaving.heroes.filter(function(h) { return h.id !== id; }); if (!leaving.heroes.length) leaving = null; }
+  if (leaving) { leaving.heroes = leaving.heroes.filter(function(h) { return h.id !== id; }); leaving.all = (leaving.all || []).filter(function(x) { return x !== id; }); if (!leaving.heroes.length) leaving = null; }
   if (!document.querySelector('#oa-modal .item-row')) shut('oa-modal');
 }
 function takeOpportunityAttack(attackerId, targetId) {
@@ -3365,6 +3377,9 @@ function processPlayerReady(req) {
   if (window.cloudSave) window.cloudSave();
 }
 
+function readyWindow(c) {
+  popup('oa-modal', 420, 2680, '<h3>Now, ' + esc(c.name) + '</h3><p class="note" style="margin-bottom:14px;">' + esc(c.readied.action) + '. ' + esc(c.owner || c.name) + ' can answer on the phone.</p><div class="modal-btns"><button class="btn btn-ghost" onclick="leaving=null;shut(\'oa-modal\');dmOpenActMenu(' + c.id + ')">Attack for them</button><button class="btn btn-ghost" onclick="letThemGo()">Not yet</button></div>', letThemGo);
+}
 // DM (or trigger) resolves / clears a readied action
 function clearReadied(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });
@@ -3372,7 +3387,7 @@ function clearReadied(combatantId) {
   // A hero with an attack ready: their phone asks at whom, and they roll it
   if (c.readied.attack && c.type === 'ally' && !c.reactionUsed && combatantCanAct(c).ok) {
     leaving = { id: uniqueId(), ready: c.readied.attack, when: c.readied.trigger || '', heroes: [{ id: c.id, name: c.name }] };
-    popup('oa-modal', 420, 2680, '<h3>Now, ' + esc(c.name) + '</h3><p class="note" style="margin-bottom:14px;">' + esc(c.readied.action) + '. ' + esc(c.owner || c.name) + ' can answer on the phone.</p><div class="modal-btns"><button class="btn btn-ghost" onclick="leaving=null;shut(\'oa-modal\');dmOpenActMenu(' + c.id + ')">Attack for them</button><button class="btn btn-ghost" onclick="letThemGo()">Not yet</button></div>', letThemGo);
+    readyWindow(c);
     if (window.cloudSaveNow) window.cloudSaveNow(); return;
   }
   logCombat(c.name + ' is done waiting', 'info');

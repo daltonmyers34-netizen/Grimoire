@@ -73,7 +73,7 @@ function hpBandPct(c) {
 function inMurk() { return typeof keenOf === 'function' && (mapState.props || []).some(function(p) { return p.kind === 'aoe' && MURK.test(p.spell || ''); }); }
 function publicCombatant(c) {
   if (c.type === 'ally') {
-    var ally = Object.assign({}, c);
+    var ally = Object.assign({}, c); if (typeof plainToSee === 'function') ally.seen = plainToSee(c);
     delete ally.dropLoot; delete ally.xpBanked;
     if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
     var sh = shapeOf(c); if (sh) { ally.own = { hp: c.hp, maxHp: c.maxHp }; ally.hp = sh.hp; ally.maxHp = sh.maxHp; ally.look = sh.name; }
@@ -84,7 +84,7 @@ function publicCombatant(c) {
   }
   var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
-    flung: c.flung || 0, blinked: c.blinked || 0, keen: inMurk() ? keenOf(c) : undefined,
+    flung: c.flung || 0, blinked: c.blinked || 0, keen: inMurk() ? keenOf(c) : undefined, seen: typeof plainToSee === 'function' ? plainToSee(c) : undefined,
     id: c.id, name: c.name, type: c.type, init: c.init,
     hp: full ? c.hp : hpBandPct(c), maxHp: full ? c.maxHp : 100,
     conditions: (c.conditions || []).slice(),

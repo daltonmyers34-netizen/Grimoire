@@ -169,14 +169,14 @@ export class World {
       if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { if (!fresh && f.c.look !== c.look && f.c.name === c.name) this.morph(f, c); this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); }
       if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
       const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const over = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, g = s.map.gorge, tk = s.map.tokens[c.id], edge = over && !broken && g && (tk.y < g.y0 || tk.y > g.y1), inG = over && (broken || edge), moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
-      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
+      if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { if (f.seen('called')) this.arrive(f); else this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
       else {
         if (inG && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (edge && f.mode === 'stand') this.pushedOff(f, w.clone()); else if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
         if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else if (c.blinked && c.blinked !== was.blinked) { this.blink(f, w); } else if (c.flung && c.flung !== was.flung && f.mode === 'stand') f.fling(w); else f.goTo(w); }
         this.changes(f, was, c);
       }
     }
-    this.figures.forEach((f, id) => { if (!seen.has(id)) { this.fx.puff(f.center(v), 12, 1.6, 1); this.fx.drop(f); f.dispose(); this.figures.delete(id); } });
+    this.figures.forEach((f, id) => { if (!seen.has(id)) { if (f.seen('called')) this.leave(f); else this.fx.puff(f.center(v), 12, 1.6, 1); this.fx.drop(f); f.dispose(); this.figures.delete(id); } });
     if (fresh) await Promise.all(wait);
   }
   // Misty Step: gone in a puff of silver, back in another
@@ -184,12 +184,20 @@ export class World {
     const out = at => { this.fx.flash(at, 0xbcd4ff, 40, 0.5); this.fx.burst(at, 0xcfe0ff, 30, 3.2, 0.18, { g: -1 }); };
     out(f.center(new T.Vector3())); this.fx.puff(f.root.position, 12, 1.5, 1); f.goTo(to, true); this.fx.puff(to, 12, 1.5, 1); out(f.center(new T.Vector3()));
   }
+  // Called from somewhere else: a circle of light on the ground, and there they stand. Sent home the same way
+  arrive(f) {
+    const p = f.root.position.clone(), R = Math.max(1, f.radius * 2.2), col = 0xa9c8ff; p.y += 0.12; f.lean.visible = false; this.fx.circle(p, R, col, 1.9);
+    for (let i = 0; i < 6; i++) this.after(0.12 * i, () => this.fx.column(p, R, col, 10));
+    this.after(0.75, () => { f.lean.visible = true; this.fx.flash(f.center(v), col, 60, 0.6); this.fx.burst(f.center(v), 0xdfe9ff, 26, 3.4, 0.17, { g: -1.4 }); }, f);
+  }
+  leave(f) { const p = f.root.position.clone(), R = Math.max(1, f.radius * 2.2); this.fx.burst(f.center(v), 0xdfe9ff, 30, 2.6, 0.18, { g: -2.5 }); p.y += 0.12; this.fx.circle(p, R, 0xa9c8ff, 1.1); }
   // A druid drops to all fours, an ogre turns into a frog: a flash of light where they stood
   morph(f, c) {
     const at = f.center(new T.Vector3()), wild = c.look && c.type === 'ally'; this.fx.flash(at, 0xc8ffb0, 60, 0.7); this.fx.burst(at, 0xb8f08a, 34, 5, 0.2, { g: -1.5 }); this.fx.shock(v.copy(f.root.position).setY(f.root.position.y + 0.15), 0xb8f08a, f.radius * 6);
     if (c.look) { this.hud.title(c.look, c.name, 2.8, 'spell'); this.dir.bump(wild ? 0.5 : 0.3); this.after(0.5, () => { const g = this.figures.get(c.id); if (g && g.rig && g.attack) g.attack('breath'); }); }
   }
   changes(f, a, b) {
+    const n = (a.seen || {}).copies || 0, left = (b.seen || {}).copies || 0; if (left < n) this.after(0.5, () => { for (let i = left; i < n; i++) if (f.ghostAt(i, v)) this.fx.burst(v, 0xbfd6ff, 22, 3, 0.16); });
     if (b.hp < a.hp) { const lost = a.hp - b.hp, big = lost / (a.maxHp || 1) > 0.25, feed = this.snap.feed, mine = feed && String(feed.id) !== String(this.feedId) && (feed.target === b.name || (feed.targets || []).some(t => t.name === b.name));
       if (!mine) { f.hurt(big); f.center(v); this.fx.burst(v, 0xff4a30, 14, 3.4, 0.15); if (b.type === 'ally') this.hud.float(f, '−' + lost, 'dmg'); } if (b.type === 'ally' && b.hp <= 0 && a.hp > 0) this.after(mine ? 1.1 : 0.2, () => { this.dir.bump(0.6); this.slow(0.35, 0.9); this.hud.title(b.name + ' falls', '', 2.6, 'grim'); }); }
     else if (b.hp > a.hp) { this.fx.heal(f); if (b.type === 'ally') this.hud.float(f, '+' + (b.hp - a.hp), 'heal'); }
@@ -223,9 +231,16 @@ export class World {
     else if (r.kind === 'heal') { const t = by(r.target); if (a && a !== t) { a.face(t ? t.pos : a.pos); a.play('Spellcast_Raise'); } if (t) this.after(0.5, () => this.fx.heal(t)); }
     else if (r.kind === 'spell') this.cast(a, r, by);
   }
+  // Counterspell: a thread of violet, and the other one's magic comes apart in their hands
+  unmake(a, b, r) {
+    a.face(b ? b.pos : a.pos); if (a.rig) a.attack('breath'); else a.play('Spellcast_Shoot'); this.hud.title('Counterspell', a.c.name, 2.6, 'spell'); if (!b) return; this.dir.cue('attack', 2.8, { a, b });
+    const col = 0xb07aff, from = a.hand(new T.Vector3()), to = b.hand(new T.Vector3()); for (let i = 0; i < 5; i++) this.after(0.05 * i, () => this.fx.burst(b.hand(v), 0xffc27a, 6, 1.6, 0.14));
+    this.after(0.45, () => this.fx.bolt(from, to, col, 0.28, () => { if (r.worked) { this.fx.flash(to, col, 70, 0.6); this.fx.burst(to, col, 44, 5.5, 0.2, { g: 6 }); this.fx.shock(v.copy(b.root.position).setY(b.root.position.y + 0.15), col, b.radius * 5); b.hurt(false); this.dir.bump(0.5); } else this.fx.burst(to, col, 12, 2, 0.12); this.hud.float(b, r.worked ? 'Fizzles out' : 'Too strong', 'cond'); }));
+  }
   // What the caster does, how it gets there, and what it does to each of them. A blast the DM is still
   // waiting on saves for lands first (`at`); the results follow on their own (`after`).
   cast(a, r, by) {
+    if (r.stopped && a) return this.unmake(a, by(r.stopped), r);
     const name = r.spellName || r.actionName || '', kind = lookOf(name, r.damageType), ts = (r.targets || []).map(t => [by(t.name), t]).filter(x => x[0]), m = this.map, area = r.aim && m;
     const show = (f, t) => {
       if (t.healed !== undefined) { this.fx.heal(f); return; }

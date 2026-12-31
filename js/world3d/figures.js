@@ -4,7 +4,7 @@ import { castMonster } from './bestiary.js';
 import { makeRig } from './bodies.js';
 import { Rig, addHead, addHorns, batWing, featherWing, poseWings, loft, cone, ball, chain } from './sculpt.js';
 
-const UP = new T.Vector3(0, 1, 0), v = new T.Vector3(), v2 = new T.Vector3(), q = new T.Quaternion(), q2 = new T.Quaternion(), e = new T.Euler();
+const UP = new T.Vector3(0, 1, 0), v = new T.Vector3(), v2 = new T.Vector3(), q = new T.Quaternion(), q2 = new T.Quaternion(), e = new T.Euler(), G4 = new T.Matrix4();
 const S = { n: new T.Vector3(0, 1, 0), y: 0 };
 let clips = null;
 export async function loadClips() { if (!clips) { const g = await load('anims'); clips = {}; g.animations.forEach(a => { clips[a.name] = a; }); } return clips; }
@@ -182,6 +182,33 @@ export class Figure {
   hurt(big) { if (this.isDown()) return; this.play(big ? 'Hit_B' : 'Hit_A', 1.1); this.flashT = 1; }
   dodge() { if (!this.isDown()) this.play(this.look.shield ? 'Block_Hit' : 'Dodge_Backward', 1.2); }
   has(n) { return (this.c.conditions || []).includes(n); }
+  seen(k) { return (this.c.seen || {})[k]; }
+  // Enlarged, shrunk: the whole body, and everything that measures by it
+  grow(dt) {
+    const g = this.seen('grown'), to = g > 0 ? 1.5 : g < 0 ? 0.6 : 1, now = this.grown || 1; if (this.tall === undefined) { this.tall = [this.height, this.radius]; if (to !== 1) this.grown = to; }
+    if (now === to && this.grownSet === to) return; const k = this.grown = Math.abs(now - to) < 0.004 ? to : damp(now, to, 3.2, dt); this.grownSet = k; this.lean.scale.setScalar(k); this.height = this.tall[0] * k; this.radius = this.tall[1] * k;
+  }
+  // Mirror Image and Blur: the same body drawn again beside itself, moving exactly as it does
+  ghosts(dt, t) {
+    const n = this.isDown() || this.mode === 'fall' ? 0 : this.seen('copies') || 0, want = n || (this.has('Blurred') && !this.isDown() ? 2 : 0), near = !n; let G = this.twins;
+    if (!want && !G) return; if (G && (G.near !== near && want || G.look !== this.look)) { this.dropGhosts(); G = null; }
+    if (!G) { G = this.twins = { near, look: this.look, sets: [], spread: 0, group: new T.Group() }; this.world.scene.add(G.group); }
+    G.spread = damp(G.spread, want ? 1 : 0, 3, dt); if (!want && G.spread < 0.03) { this.dropGhosts(); return; }
+    while (G.sets.length > want && want) { const s = G.sets.pop(); s.forEach(m => { G.group.remove(m); m.material.dispose(); }); }
+    while (G.sets.length < want) G.sets.push(this.ghostSet(G.group, near ? 0.3 : 0.46));
+    this.lean.updateWorldMatrix(true, true);
+    G.sets.forEach((s, i) => { this.ghostOff(i, t, v); s.forEach(m => { const o = m.userData.of; G4.makeTranslation(v.x, v.y, v.z); m.matrix.copy(G4).multiply(o.isSkinnedMesh ? o.bindMatrix : o.matrixWorld); m.matrixWorldNeedsUpdate = true; m.visible = o.visible && this.root.visible && this.lean.visible; }); });
+  }
+  ghostSet(group, op) {
+    const out = []; this.lean.traverseVisible(o => {
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return; const mat = o.material.clone(); mat.transparent = true; mat.opacity = op; mat.depthWrite = !this.look.ghostly; if (mat.emissive) { mat.emissive.setHex(0x5a78c8); mat.emissiveIntensity = 0.3; }
+      let m; if (o.isSkinnedMesh) { m = new T.SkinnedMesh(o.geometry, mat); m.bindMode = 'detached'; m.bind(o.skeleton, o.bindMatrix); } else m = new T.Mesh(o.geometry, mat);
+      m.matrixAutoUpdate = false; m.frustumCulled = false; m.userData.of = o; m.renderOrder = 1; group.add(m); out.push(m);
+    }); return out;
+  }
+  ghostOff(i, t, out) { const G = this.twins; if (G.near) return out.set(Math.sin(t * 2.3 + i * 3.14) * 0.22 * this.radius * 2, 0, Math.cos(t * 1.9 + i * 3.14) * 0.14 * this.radius * 2).multiplyScalar(G.spread); const a = i * 2.094 + 0.5 + t * 0.35, R = Math.min(1.15, this.radius * 1.9) * G.spread; return out.set(Math.cos(a) * R, 0, Math.sin(a) * R); }
+  ghostAt(i, out) { if (!this.twins) return false; this.ghostOff(i, this.world.time || 0, out); out.add(this.root.position); out.y += this.height * 0.5; return true; }
+  dropGhosts() { if (!this.twins) return; this.world.scene.remove(this.twins.group); this.twins.sets.forEach(s => s.forEach(m => m.material.dispose())); this.twins = null; }
   frac() { return this.c.maxHp ? clamp(this.c.hp / this.c.maxHp, 0, 1) : 1; }
   isDown() { return this.c.hp <= 0 || this.has('Unconscious'); }
   frozen() { return this.has('Petrified') || this.has('Paralyzed'); }
@@ -195,6 +222,7 @@ export class Figure {
 
   update(dt, t) {
     if (!this.model) return;
+    this.grow(dt); this.lift = damp(this.lift || 0, this.seen('aloft') && !this.isDown() && this.mode === 'stand' ? 1.25 : 0, 2.4, dt); if (this.lift < 0.01) this.lift = 0;
     this.t += dt; const hp = this.frac(), limp = !this.isDown() && hp <= 0.35 ? smooth((0.4 - hp) / 0.25) * 0.6 + 0.4 : 0; this.limp = damp(this.limp || 0, limp, 4, dt);
     // ── Where am I?
     let speed = 0;
@@ -211,7 +239,7 @@ export class Figure {
         if (d - step < 0.04) this.route.shift();
       }
       const sf = this.world.surface(this.pos.x, this.pos.z, S, this.mode); this.pos.y = sf.y;
-      this.root.position.copy(this.pos); if (this.fly) this.root.position.y += Math.sin(Math.PI * this.fly.t / this.fly.s) * this.fly.s * 2.4; v2.copy(sf.n).lerp(UP, 0.55).normalize(); q.setFromUnitVectors(UP, v2); this.root.quaternion.slerp(q, 1 - Math.exp(-dt * 14));
+      this.root.position.copy(this.pos); if (this.lift) this.root.position.y += this.lift + Math.sin(this.t * 1.7) * 0.09 * this.lift; if (this.fly) this.root.position.y += Math.sin(Math.PI * this.fly.t / this.fly.s) * this.fly.s * 2.4; v2.copy(sf.n).lerp(UP, 0.55).normalize(); q.setFromUnitVectors(UP, v2); this.root.quaternion.slerp(q, 1 - Math.exp(-dt * 14));
     } else if (this.mode === 'fall') {
       const b = this.body.translation(), r = this.body.rotation(); q.set(r.x, r.y, r.z, r.w); this.root.quaternion.copy(q); v.set(0, -this.height * 0.5, 0).applyQuaternion(q); this.root.position.set(b.x + v.x, b.y + v.y, b.z + v.z); this.pos.copy(this.root.position);
     } else if (this.mode === 'cling') {
@@ -227,6 +255,7 @@ export class Figure {
       else if (gone) this.setBase(this.wasDown === undefined ? 'Death_A_Pose' : 'Death_A', 0.15);
       else if (prone) this.setBase('Lie_Idle', 0.35);
       else if (this.mode === 'cling') this.setBase('Jump_Idle', 0.2, 0.5);
+      else if (this.lift > 0.4) this.setBase('Idle', 0.3, 0.6);
       else if (speed > 0) this.setBase(this.running ? 'Running_A' : 'Walking_A', 0.18, (speed / (this.running ? 4.6 : 2.6)) / Math.sqrt(this.look.scale));
       else if (this.brace > 0.3) this.setBase('Blocking', 0.2);
       else if (this.c.concentrating && w === 'staff') this.setBase('Spellcasting', 0.4, 0.5);
@@ -239,7 +268,7 @@ export class Figure {
     } else this.poseRig(dt, speed, gone, prone);
     this.wasDown = gone;
     this.brace = Math.max(0, this.brace - dt * 0.45); this.flashT = Math.max(0, this.flashT - dt * 3.5);
-    this.paint(dt, t);
+    this.paint(dt, t); this.ghosts(dt, t);
   }
   // Leans are added on top of the animation, so they are taken off again before the next frame
   keep(n) { const b = this.bones[n]; if (b && !this.kept.has(b)) this.kept.set(b, b.quaternion.clone()); return b; }
@@ -284,5 +313,5 @@ export class Figure {
     }
     const mine = this.active ? 1 : 0; this.ringO = damp(this.ringO || 0, mine, 5, dt); this.ring.visible = this.ringO > 0.01 && this.mode !== 'fall' && this.mode !== 'cling'; this.ring.material.opacity = this.ringO * (0.75 + Math.sin(t * 3) * 0.2); this.ring.position.y = 0.09; this.ring.scale.setScalar(this.radius * (1.75 + Math.sin(t * 3) * 0.05)); this.ring.rotation.y = t * 0.4;
   }
-  dispose() { this.gone = true; if (this.club) this.club.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.root.removeFromParent(); this.ring.material.dispose(); const seen = new Set(); this.root.traverse(o => { if (o.skeleton && !seen.has(o.skeleton)) { seen.add(o.skeleton); o.skeleton.dispose(); } }); if (this.rig) this.rig.dispose(); if (this.kit) this.hung.forEach(j => j.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); })); if (this.mixer) this.mixer.stopAllAction(); (this.mats || []).forEach(m => m.dispose()); if (this.body) { this.world.phys.world.removeRigidBody(this.body); this.body = null; } }
+  dispose() { this.gone = true; this.dropGhosts(); if (this.club) this.club.traverse(o => { if (o.geometry) o.geometry.dispose(); }); this.root.removeFromParent(); this.ring.material.dispose(); const seen = new Set(); this.root.traverse(o => { if (o.skeleton && !seen.has(o.skeleton)) { seen.add(o.skeleton); o.skeleton.dispose(); } }); if (this.rig) this.rig.dispose(); if (this.kit) this.hung.forEach(j => j.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); })); if (this.mixer) this.mixer.stopAllAction(); (this.mats || []).forEach(m => m.dispose()); if (this.body) { this.world.phys.world.removeRigidBody(this.body); this.body = null; } }
 }

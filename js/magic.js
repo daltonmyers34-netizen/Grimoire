@@ -281,7 +281,7 @@ function counterWith(id, slot) {
   var mod = pc ? hMod(effectiveAbility(pc, CASTING_ABILITY[pc.cls] || 'int')) : Math.floor(((statsFor(x).ab || [])[AB_KEYS.indexOf((statsFor(x).cast || {}).ability)] - 10) / 2) || 0;
   var end = function(ok, how) {
     logCombat(x.name + (ok ? ' stopped ' + c.name + '\'s ' + K.spell + ' with Counterspell' : ' tried to stop ' + c.name + '\'s ' + K.spell + ', but it was too strong'), ok ? 'heal' : 'info', how);
-    window.lastActionResult = { id: uniqueId(), kind: 'spell', caster: x.name, attacker: x.name, spellName: 'Counterspell', spell: true, slotLevel: slot, shape: 'one', targets: [], notes: [c.name + '\'s ' + K.spell + (ok ? ' fizzles out' : ' is too strong')], ts: new Date().toISOString() };
+    window.lastActionResult = { id: uniqueId(), kind: 'spell', caster: x.name, attacker: x.name, spellName: 'Counterspell', spell: true, slotLevel: slot, shape: 'one', stopped: c.name, worked: ok, targets: [], notes: [c.name + '\'s ' + K.spell + (ok ? ' fizzles out' : ' is too strong')], ts: new Date().toISOString() };
     if (ok) K.stop(x); else setTimeout(K.go, 1500); // time to read it renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow();
   };
   if (slot >= K.level) return end(true);
@@ -299,4 +299,16 @@ var _uncountered = null;
 function foeCastWaits(c, a, again) {
   if (!a.spell || _uncountered === a) { _uncountered = null; return false; }
   return !!c && mayBeCountered(c, a.name, a.level, function() { _uncountered = a; again(); }, function() { payFor(c, a, 'dm'); shut('dm-act-modal'); });
+}
+
+// What anybody at the table would see on somebody: copies, flames, wings of air, twice the size. For the TV and the maps
+function plainToSee(c) {
+  var out = {}, has = function(n) { return (c.buffs || []).some(function(b) { return b.name === n; }); }, im = fx(c, 'images'), fire = fx(c, 'thorns');
+  if (im) out.copies = im.effects.images;
+  if (has('Enlarged')) out.grown = 1; else if (has('Shrunk')) out.grown = -1;
+  if (fire) out.flames = fire.effects.thorns.type || 'fire';
+  if (has('Flying')) out.aloft = 1;
+  if (has('Shield of Faith') || has('Sanctuary') || has('Holy Aura') || has('Protection from Evil and Good')) out.shell = 1;
+  if (c.summoned) out.called = 1;
+  return Object.keys(out).length ? out : undefined;
 }

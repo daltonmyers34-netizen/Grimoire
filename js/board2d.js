@@ -229,4 +229,6 @@ function drawBoard(ctx, m, o) {
   ctx.drawImage(_board.cv, 0, 0);
 }
 // How far a creature reaches from the middle of its square, in pixels: big ones look big
-function tokenRadius(m, c) { return m.cell * 0.38 * ({ Tiny: 0.8, Large: 1.45, Huge: 2, Gargantuan: 2.6 }[c && c.size] || 1); }
+function tokenRadius(m, c) { return m.cell * 0.38 * ({ Tiny: 0.8, Large: 1.45, Huge: 2, Gargantuan: 2.6 }[c && c.size] || 1) * (grownNow(c) > 0 ? 1.35 : grownNow(c) < 0 ? 0.65 : 1); }
+// Enlarged or shrunk by a spell (phones get it as `seen`)
+function grownNow(c) { return !c ? 0 : c.seen ? c.seen.grown || 0 : (c.buffs || []).some(function(b) { return b.name === 'Enlarged'; }) ? 1 : (c.buffs || []).some(function(b) { return b.name === 'Shrunk'; }) ? -1 : 0; }
