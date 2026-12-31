@@ -188,7 +188,9 @@ export class Figure {
   hand(out) { if (this.rig && this.rig.mouth) return this.rig.mouth.getWorldPosition(out); const b = this.bones && this.bones.handslotr; if (b) return b.getWorldPosition(out); return out.copy(this.root.position).addScaledVector(UP, this.height * 0.6); }
   center(out) { return out.copy(this.root.position).addScaledVector(UP, this.isDown() ? 0.4 : this.height * 0.5); }
 
-  goTo(p, instant) { this.route = instant ? [] : this.world.path(this.pos, p); this.target.copy(p); if (instant) { this.pos.set(p.x, 0, p.z); this.moving = 0; } }
+  goTo(p, instant) { this.fly = null; this.route = instant ? [] : this.world.path(this.pos, p); this.target.copy(p); if (instant) { this.pos.set(p.x, 0, p.z); this.moving = 0; } }
+  // Thrown there: off their feet, backwards, and down in the dust
+  fling(p) { this.route = []; this.target.copy(p); this.fly = { from: this.pos.clone(), to: p.clone(), t: 0, s: clamp(this.pos.distanceTo(p) / 11, 0.25, 0.6) }; this.play('Block_Hit', 0.8); this.yawTo = Math.atan2(this.pos.x - p.x, this.pos.z - p.z); }
   face(p) { this.yawTo = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); }
 
   update(dt, t) {
@@ -197,7 +199,11 @@ export class Figure {
     // ── Where am I?
     let speed = 0;
     if (this.mode === 'stand' || this.mode === 'floor') {
-      const goal = this.route[0];
+      if (this.fly) {
+        const F = this.fly, k = Math.min(1, (F.t += dt) / F.s); this.pos.lerpVectors(F.from, F.to, 1 - (1 - k) * (1 - k));
+        if (k === 1) { this.fly = null; this.world.fx.puff(this.pos, 14, 1.8, 0.9); this.world.dir.bump(0.3); }
+      }
+      const goal = this.fly ? null : this.route[0];
       if (goal && !this.frozen()) {
         v.subVectors(goal, this.pos).setY(0); const d = v.length(), far = this.route.reduce((n, p, i) => n + (i ? p.distanceTo(this.route[i - 1]) : d), 0);
         speed = (far > 9 ? 6.4 : 3.9) * lerp(1, 0.5, this.limp) * (this.look.kind === 'giant' ? 0.95 : 1); this.running = far > 9 && !this.limp;
@@ -205,7 +211,7 @@ export class Figure {
         if (d - step < 0.04) this.route.shift();
       }
       const sf = this.world.surface(this.pos.x, this.pos.z, S, this.mode); this.pos.y = sf.y;
-      this.root.position.copy(this.pos); v2.copy(sf.n).lerp(UP, 0.55).normalize(); q.setFromUnitVectors(UP, v2); this.root.quaternion.slerp(q, 1 - Math.exp(-dt * 14));
+      this.root.position.copy(this.pos); if (this.fly) this.root.position.y += Math.sin(Math.PI * this.fly.t / this.fly.s) * this.fly.s * 2.4; v2.copy(sf.n).lerp(UP, 0.55).normalize(); q.setFromUnitVectors(UP, v2); this.root.quaternion.slerp(q, 1 - Math.exp(-dt * 14));
     } else if (this.mode === 'fall') {
       const b = this.body.translation(), r = this.body.rotation(); q.set(r.x, r.y, r.z, r.w); this.root.quaternion.copy(q); v.set(0, -this.height * 0.5, 0).applyQuaternion(q); this.root.position.set(b.x + v.x, b.y + v.y, b.z + v.z); this.pos.copy(this.root.position);
     } else if (this.mode === 'cling') {

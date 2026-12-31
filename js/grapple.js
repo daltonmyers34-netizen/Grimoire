@@ -113,7 +113,7 @@ function pushBack(c, t, say) {
   var a = mapState.tokens[c.id], b = mapState.tokens[t.id]; if (!a || !b) return say(c.name + ' pushed ' + t.name + ' back 5 ft', 'damage');
   var x = b.x + Math.sign(b.x - a.x), y = b.y + Math.sign(b.y - a.y);
   if (!openSquare(x, y, t)) return say(c.name + ' shoved ' + t.name + ', but there was nowhere to go');
-  mapState.tokens[t.id] = { x: x, y: y };
+  mapState.tokens[t.id] = { x: x, y: y }; t.flung = (t.flung || 0) + 1;
   if (gorgeAt(mapState, x) && !gorgeOnBridge(mapState, x, y) && !gorgeBroken(stageCuts())) return overTheEdge(c, say);
   say(c.name + ' pushed ' + t.name + ' back 5 ft', 'damage');
 }

@@ -16,7 +16,7 @@ var SPELL_WORK = {
   'sleep': { pool: 'Asleep' }, 'color spray': { pool: 'Blinded', rounds: 1, dice: '6d10', up: '2d10' },
   'spiritual weapon': { again: 'bonus' }, 'flaming sphere': { again: 'bonus' }, 'heat metal': { again: 'bonus' }, 'arcane sword': { again: 'bonus' },
   'moonbeam': { again: 'action' }, 'call lightning': { again: 'action' }, 'vampiric touch': { again: 'action' }, 'sunbeam': { again: 'action' }, 'witch bolt': { again: 'action', sureAgain: true },
-  'spirit guardians': { again: 'free', me: true, spare: 'friends' }, 'thunderwave': { spare: 'self' }, 'word of radiance': { me: true, spare: 'friends' }, 'destructive wave': { me: true, spare: 'friends' },
+  'spirit guardians': { again: 'free', me: true, spare: 'friends' }, 'thunderwave': { spare: 'self', shape: 'cube', push: 10 }, 'gust of wind': { spare: 'self', push: 15 }, 'word of radiance': { me: true, spare: 'friends' }, 'destructive wave': { me: true, spare: 'friends' },
   'hex': { again: 'bonus', mark: true }, 'hunter\'s mark': { again: 'bonus', mark: true }
 };
 var A_LONG_TIME = 4800; // rounds. Anything over 60 is shown without a count

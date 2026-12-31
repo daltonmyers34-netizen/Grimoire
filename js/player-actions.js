@@ -588,6 +588,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       if (low(meta.source) === 'polymorph') askPolymorph(c, meta.link);
     }
   }
+  if (!passed && meta.push) { var by = combatants.find(function(x) { return x.id === meta.push.by; }); if (by) { blastBack(by, c, meta.push.ft); renderMap(); syncMapState(); } }
   if (meta.tag && typeof stageSaveOutcome === 'function') stageSaveOutcome(meta.tag, c, passed);
   renderCombatants();
   if (window.cloudSave) window.cloudSave();
@@ -772,7 +773,7 @@ function promptSave(target, ability, dc, meta) {
     window.saveQueue.push({
       id: uniqueId(), combatantId: target.id, pcName: target.name, ability: ability, dc: dc,
       bonus: sb, adv: adv, why: edge.why, kind: meta.kind || 'apply', condition: meta.condition || '',
-      duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, tag: meta.tag || '',
+      duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, push: meta.push || null, tag: meta.tag || '',
       source: meta.source || '', prompt: meta.prompt || ''
     });
     logCombat(target.name + ' has to make a ' + (ABILITY[ability] || ability) + ' save', 'info', 'DC ' + dc);
@@ -2477,7 +2478,8 @@ function castReady(pc, s) {
   if (/^(mass )?(cure wounds|healing word)$|^prayer of healing$|^spiritual weapon$/.test(n) && o.dice && !/[+-]/.test(o.dice) && m) o.dice += (m > 0 ? '+' : '') + m;
   var w = workOf(s.name);
   if (w.many || w.more) { o.many = w.many || 1; o.more = w.more || 0; }
-  ['again', 'spare', 'me', 'mark', 'pool', 'sureAgain'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
+  ['again', 'spare', 'me', 'mark', 'pool', 'sureAgain', 'push'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
+  if (w.shape) { o.aoeShape = w.shape; o.range = 0; }
   if (w.does && !o.applyCondition) o.applyCondition = w.does;
   if (w.pool) { o.applyCondition = ''; o.damageType = ''; if (w.dice) { o.kind = 'save'; o.dice = w.dice; o.upcastDice = w.up; } }
   if (o.kind === 'buff' && !o.applyCondition && !SPELL_GIVES[n] && !SPELL_AIMS[known ? known.name : s.name]) o.free = true; // Light, Detect Magic: nobody to point it at
@@ -2676,7 +2678,7 @@ function processCastSpell(req) {
     var safe = knows(pc, 'Sculpt Spells') && spell.damageType && spell.kind === 'save' ? 1 + slotLevel : 0;
     heroSaves.forEach(function(sp) {
       if (safe > 0 && sp.t !== caster) { safe--; logCombat(caster.name + ' shaped ' + spell.name + ' around ' + sp.t.name, 'info'); return; }
-      var ab = low(spell.saveAbility || 'dex'), meta = { source: spell.name, condition: spell.applyCondition || '', magic: true, link: link, prompt: (sp.t === caster ? 'You\'re caught in your own ' + spell.name : caster.name + ' cast ' + spell.name) + '. Roll a d20.' };
+      var ab = low(spell.saveAbility || 'dex'), meta = { source: spell.name, condition: spell.applyCondition || '', magic: true, link: link, push: workOf(spell.name).push ? { by: caster.id, ft: workOf(spell.name).push } : null, prompt: (sp.t === caster ? 'You\'re caught in your own ' + spell.name : caster.name + ' cast ' + spell.name) + '. Roll a d20.' };
       if (sp.baseDamage) meta.half = { amount: sp.baseDamage, type: low(spell.damageType || ''), onSave: spell.halfOnSave !== false ? 'half' : 'none', caster: caster.name, after: true };
       if (spared > 0 && sp.t !== caster) { spared--; resolveSaveOutcome(sp.t, ab, dc, Math.max(1, dc - saveBonusFor(sp.t, ab)), meta); } else promptSave(sp.t, ab, dc, meta);
     });
@@ -2711,6 +2713,9 @@ function processCastSpell(req) {
         logCombat(caster.name + '\'s ' + spell.name + (def2.taken ? ' hit ' + t.name + ' for ' + def2.taken + (spell.damageType ? ' ' + spell.damageType.toLowerCase() : '') + (saved ? ', after a good save' : '') : saved ? ' did nothing to ' + t.name + ', who saved' : ' worked on ' + t.name) + (entry.appliedCondition ? '. ' + t.name + ' is ' + low(entry.appliedCondition) : '') + also(def2.notes), saved ? 'info' : 'damage', (ABILITY[ability.toLowerCase()] || ability) + ' save ' + sTotal + ' against DC ' + dc);
         feed.targets.push(entry);
       });
+      // Whoever failed is thrown back, the farthest first so they don't bump into each other
+      var push = workOf(spell.name).push, here = (mapState.tokens || {})[caster.id], off = function(sp) { var p = mapState.tokens[sp.t.id]; return here && p ? dmDistFt(here, p) : 0; };
+      if (push) { savePending.filter(function(sp) { return sp.entry.save && !sp.entry.save.saved; }).sort(function(a, b) { return off(b) - off(a); }).forEach(function(sp) { blastBack(caster, sp.t, push); }); renderMap(); syncMapState(); }
       finalizeSpell();
     });
   } else {
@@ -2994,6 +2999,7 @@ function aoeTargetsFor(spell, origin, aim, allCombatants) {
       return;
     }
     if (!origin) return;
+    if (shape === 'cube') { if (inCube(origin, aim, lenFt, pos)) hits.push(c); return; }
     var vx = pos.x - origin.x, vy = pos.y - origin.y;
     var dx = aim.x - origin.x, dy = aim.y - origin.y;
     var dlen = Math.sqrt(dx * dx + dy * dy);

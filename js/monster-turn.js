@@ -100,7 +100,7 @@ function rechargeRolls(c) {
 function freshMonsters() { combatants.forEach(function(c) { delete c.used; delete c.castUsed; }); }
 
 // ── The Act menu ─────────────────────────────────────────────
-function areaText(r) { return !r ? '' : r.shape === 'cone' ? r.ft + ' ft cone' : r.shape === 'line' ? r.ft + ' ft line' : r.self ? 'everyone within ' + r.ft + ' ft' : r.ft + ' ft around a point'; }
+function areaText(r) { return !r ? '' : r.shape === 'cone' ? r.ft + ' ft cone' : r.shape === 'line' ? r.ft + ' ft line' : r.shape === 'cube' ? r.ft + ' ft cube in front of it' : r.self ? 'everyone within ' + r.ft + ' ft' : r.ft + ' ft around a point'; }
 function actionLine(a) {
   var bits = [];
   if (a.cost === 'legendary') { if (a.legCost > 1) bits.push('costs ' + a.legCost); } else if (a.cost === 'bonus') bits.push('bonus action'); else if (a.cost === 'reaction') bits.push('reaction');
@@ -281,6 +281,7 @@ function dmFireArea() {
 function askSaves(who, a, amount, c) {
   var meta = function() {
     var m = { source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
+    if (a.spell && workOf(a.name).push) m.push = { by: c.id, ft: workOf(a.name).push };
     if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
     if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: (a.riderDamage || []).map(function(r) { return { amount: rollDiceExpr(r.dice).total, type: r.type }; }) };
     return m;
@@ -297,7 +298,7 @@ function askSaves(who, a, amount, c) {
 var BLAST_COLORS = { fire: '255,120,30', cold: '140,205,255', lightning: '150,180,255', thunder: '190,190,215', acid: '150,205,60', poison: '110,180,70', necrotic: '130,95,160', radiant: '255,220,120', psychic: '225,120,190', force: '175,150,255' };
 function markBlast(shape, from, at, ft, type, hold) {
   var p = { id: uniqueId(), kind: 'aoe', type: type || '', spell: hold ? hold.split('|')[1] : '', x: at.x, y: at.y, r: Math.max(1, Math.round(ft / 5)), color: BLAST_COLORS[type] || '200,170,120' };
-  if (shape === 'cone' || shape === 'line') { p.shape = shape; p.x = from.x; p.y = from.y; p.tx = at.x; p.ty = at.y; }
+  if (shape === 'cone' || shape === 'line' || shape === 'cube') { p.shape = shape; p.x = from.x; p.y = from.y; p.tx = at.x; p.ty = at.y; }
   if (hold) p.hold = hold; else p.brief = true;
   (mapState.props = mapState.props || []).push(p);
 }
@@ -372,7 +373,7 @@ function statBlock(x) {
 }
 
 // ── The editor ───────────────────────────────────────────────
-var AREA_KINDS = [['', 'One creature'], ['cone', 'Cone'], ['line', 'Line'], ['ball', 'Blast at a point'], ['self', 'All around it']];
+var AREA_KINDS = [['', 'One creature'], ['cone', 'Cone'], ['line', 'Line'], ['cube', 'Cube in front of it'], ['ball', 'Blast at a point'], ['self', 'All around it']];
 function dmEditActions(combatantId) {
   var c = combatants.find(function(x) { return x.id === combatantId; });
   if (!c) return;

@@ -46,6 +46,13 @@ function wallBetween(m, a, b, step) {
     return true;
   }); });
 }
+// A cube of magic in front of someone (Thunderwave): the squares it fills, on the side they point at
+function cubeAt(from, aim, ft) {
+  var n = Math.max(1, Math.round(ft / 5)), dx = aim.x - from.x, dy = aim.y - from.y, flat = Math.abs(dx) >= Math.abs(dy), big = flat ? dx : dy, small = flat ? dy : dx; if (!big) big = 1;
+  var out = big > 0 ? 1 : -n, across = Math.round(Math.max(-1, Math.min(1, small / Math.abs(big))) * (n + 1) / 2) - Math.floor((n - 1) / 2);
+  return { x: from.x + (flat ? out : across), y: from.y + (flat ? across : out), n: n };
+}
+function inCube(from, aim, ft, p) { var q = cubeAt(from, aim, ft); return p.x >= q.x && p.x < q.x + q.n && p.y >= q.y && p.y < q.y + q.n; }
 // Every square someone standing there can see: { 'x,y': 1 }. `ft` is how far their own light or dark eyes reach, `lamps` are lit torches in the room
 function seenFrom(m, from, ft, lamps) {
   var S = wallSet(m), out = {}, homes = m.buildings || [], inside = function(h, x, y) { return x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h; };

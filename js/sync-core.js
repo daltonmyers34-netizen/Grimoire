@@ -82,6 +82,7 @@ function publicCombatant(c) {
   }
   var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
+    flung: c.flung || 0,
     id: c.id, name: c.name, type: c.type, init: c.init,
     hp: full ? c.hp : hpBandPct(c), maxHp: full ? c.maxHp : 100,
     conditions: (c.conditions || []).slice(),

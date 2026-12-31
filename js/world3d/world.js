@@ -172,7 +172,7 @@ export class World {
       if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
       else {
         if (inG && f.mode !== 'fall') { const want = this.fate(c.id) === 'cling' ? 'cling' : this.fate(c.id) === 'hover' ? 'stand' : 'floor'; if (want !== f.mode && !this.jobs.some(j => j.f === f)) { if (want === 'cling') this.cling(f); else if (want === 'floor') { if (edge && f.mode === 'stand') this.pushedOff(f, w.clone()); else if (f.mode === 'stand') this.jump(f, w); else this.drop(f); } } }
-        if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else f.goTo(w); }
+        if (moved && f.mode !== 'fall') { if (f.mode !== 'stand' && !inG) { this.fx.puff(f.root.position, 10, 1.4, 1); f.mode = 'stand'; f.root.quaternion.identity(); f.goTo(w, true); this.fx.puff(w, 10, 1.4, 1); } else if (c.flung && c.flung !== was.flung && f.mode === 'stand') f.fling(w); else f.goTo(w); }
         this.changes(f, was, c);
       }
     }
@@ -231,7 +231,7 @@ export class World {
     if (r.after) { ts.forEach(([f, t], i) => this.after(0.15 + i * 0.12, () => { if (t.taken > 0) this.fx.burst(f.center(v), TINT[kind] || TINT[''], 18, 4, 0.18); show(f, t); })); return; }
     const spot = area ? new T.Vector3((r.aim.x + 0.5) * CELL - m.cols, 0.8, (r.aim.y + 0.5) * CELL - m.rows) : null, R = (r.radius || r.aoeFt || 20) / 5 * CELL, first = spot || (ts[0] && ts[0][0].pos) || ((by((r.at || [])[0]) || {}).pos);
     if (a && first && !(ts[0] && ts[0][0] === a && !area) && !r.self) a.face(first);
-    const out = area && a && (r.shape === 'cone' || r.shape === 'line'), breath = /breath/i.test(name); let hits = 0.5;
+    const out = area && a && (r.shape === 'cone' || r.shape === 'line' || r.shape === 'cube'), breath = /breath/i.test(name); let hits = 0.5;
     if (a) { if (a.rig) hits = a.attack(out || breath ? 'breath' : undefined); else a.play(r.buff || r.self ? 'Spellcast_Raise' : 'Spellcast_Shoot'); }
     if (r.spell && name) this.hud.title(name, a ? a.c.name : '', 2.6, 'spell');
     if (area) {

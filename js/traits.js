@@ -87,12 +87,16 @@ function onKill(c, t) {
   var n = Math.max(1, hMod(effectiveAbility(pc, 'cha')) + heroLv(pc)); if ((c.tempHp || 0) >= n) return; grantTempHp(c, n); logCombat(c.name + ' gets ' + n + ' temporary HP from their patron', 'heal');
 }
 // Repelling Blast: straight back, as far as there is room
-function blastBack(c, t) {
+function blastBack(c, t, ft) {
   var a = mapState.tokens[c.id], b = mapState.tokens[t.id], n = 0; if (!a || !b || t.hp <= 0) return;
+  t.flung = (t.flung || 0) + 1; // the TV throws them instead of letting them walk
   var dx = Math.sign(b.x - a.x) * (Math.abs(b.x - a.x) * 2 >= Math.abs(b.y - a.y) ? 1 : 0), dy = Math.sign(b.y - a.y) * (Math.abs(b.y - a.y) * 2 >= Math.abs(b.x - a.x) ? 1 : 0);
-  while (n < 2) {
-    var x = b.x + dx, y = b.y + dy; if (!openSquare(x, y, t)) break;
-    b = mapState.tokens[t.id] = { x: x, y: y }; n++;
+  while (n < (ft || 10) / 5) {
+    var x = b.x + dx, y = b.y + dy, k = n + 1;
+    // Somebody standing there doesn't stop them if there is room behind; a wall does
+    while (k < (ft || 10) / 5 && !openSquare(x, y, t) && combatants.some(function(o) { var p = mapState.tokens[o.id]; return o.hp > 0 && p && p.x === x && p.y === y; })) { x += dx; y += dy; k++; }
+    if (!openSquare(x, y, t)) break;
+    b = mapState.tokens[t.id] = { x: x, y: y }; n = k;
     if (gorgeAt(mapState, x) && !gorgeOnBridge(mapState, x, y) && !gorgeBroken(stageCuts())) { overTheEdge(c, function(s) { logCombat(s, 'damage'); }); return; }
   }
   if (n) logCombat(t.name + ' was thrown back ' + n * 5 + ' ft', 'damage');

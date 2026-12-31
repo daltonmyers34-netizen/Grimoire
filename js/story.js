@@ -84,6 +84,7 @@ setInterval(watchStory, 2000);
 var COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 function manyOf(n) {
   var of = n.match(/^(\S+)( of .*)$/); if (of) return manyOf(of[1]) + of[2];
+  if (/(duergar|drow|kuo-toa|sheep|deer|fish|undead)$/i.test(n)) return n;
   return /man$/.test(n) ? n.replace(/man$/, 'men') : /[^o]f$/.test(n) ? n.replace(/f$/, 'ves') : /[^aeiou]y$/.test(n) ? n.replace(/y$/, 'ies') : /(s|x|ch|sh)$/.test(n) ? n + 'es' : n + 's';
 }
 function theFoe(n) { return n === low(n) ? 'the ' + n : n; }

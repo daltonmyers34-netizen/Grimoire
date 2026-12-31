@@ -481,7 +481,7 @@ function rowHTML(c, i) {
 }
 // The map shows whose turn it is, who is down and who is hurt, so it follows the list
 var _mapSoon = 0;
-var showLurkers = false;
+var showLurkers = false, showFallen = false;
 function renderCombatants() {
   showReactBar();
   if (!_mapSoon) _mapSoon = requestAnimationFrame(function() { _mapSoon = 0; try { renderMap(); } catch (e) {} });
@@ -495,7 +495,9 @@ function renderCombatants() {
   }
   // A dungeon full of monsters nobody has met yet would bury the fight at hand: those fold away at the bottom
   var away = combatants.filter(lurks); if (away.length < 3) away = [];
-  list.innerHTML = combatants.filter(function(c) { return away.indexOf(c) < 0; }).map(rowHTML).join('') + (away.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showLurkers + '" onclick="showLurkers=!showLurkers;renderCombatants()">' + (showLurkers ? 'Hide the ' + away.length + ' still out of sight' : away.length + ' more still out of sight') + '</button></li>' + (showLurkers || away.some(function(c) { return c.id === openRow; }) ? away.map(rowHTML).join('') : '') : '');
+  // So do the monsters that are down, once there are a few
+  var gone = combatants.filter(function(c, i) { return c.type !== 'ally' && c.hp <= 0 && !(combatActive && i === currentTurn); }); if (gone.length < 3) gone = [];
+  list.innerHTML = combatants.map(function(c, i) { return away.indexOf(c) < 0 && gone.indexOf(c) < 0 ? rowHTML(c, i) : ''; }).join('') + (gone.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showFallen + '" onclick="showFallen=!showFallen;renderCombatants()">' + (showFallen ? 'Hide the ' + gone.length + ' who are down' : gone.length + ' are down') + '</button></li>' + (showFallen || gone.some(function(c) { return c.id === openRow; }) ? gone.map(function(c) { return rowHTML(c, combatants.indexOf(c)); }).join('') : '') : '') + (away.length ? '<li class="waiting"><button class="btn btn-ghost btn-sm" aria-expanded="' + showLurkers + '" onclick="showLurkers=!showLurkers;renderCombatants()">' + (showLurkers ? 'Hide the ' + away.length + ' still out of sight' : away.length + ' more still out of sight') + '</button></li>' + (showLurkers || away.some(function(c) { return c.id === openRow; }) ? away.map(function(c) { return rowHTML(c, combatants.indexOf(c)); }).join('') : '') : '');
   var on = combatActive && combatants[currentTurn], key = on ? round + ':' + on.id : '';
   if (key !== list.dataset.turn) { list.dataset.turn = key; var li = list.querySelector('.active-turn'), box = list.parentNode; if (li && (li.offsetTop - box.offsetTop < box.scrollTop || li.offsetTop - box.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.offsetTop - 60; }
 }

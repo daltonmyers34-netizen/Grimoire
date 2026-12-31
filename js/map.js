@@ -207,13 +207,15 @@ function drawMapAoE(ctx, m) {
     if (p.kind !== 'aoe') return;
     var cx = (p.x + 0.5) * m.cell, cy = (p.y + 0.5) * m.cell;
     var r = p.r * m.cell;
-    if (p.shape === 'cone' || p.shape === 'line') {
+    if (p.shape === 'cone' || p.shape === 'line' || p.shape === 'cube') {
       var ang = Math.atan2((p.ty - p.y), (p.tx - p.x));
       ctx.beginPath();
       if (p.shape === 'cone') {
         ctx.moveTo(cx, cy);
         ctx.arc(cx, cy, r, ang - 0.49, ang + 0.49);
         ctx.closePath();
+      } else if (p.shape === 'cube') {
+        var q = cubeAt(p, { x: p.tx, y: p.ty }, p.r * 5); ctx.rect(q.x * m.cell, q.y * m.cell, q.n * m.cell, q.n * m.cell);
       } else {
         var ex = cx + Math.cos(ang) * r, ey = cy + Math.sin(ang) * r;
         var w = m.cell * 0.5;

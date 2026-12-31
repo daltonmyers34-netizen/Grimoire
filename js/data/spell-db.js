@@ -1,5 +1,5 @@
 // D&D 5e spell database — SRD 5.1 (CC-BY-4.0, via 5e-bits/5e-database)
-// plus curated gameplay riders. aoeShape: cone|line (default sphere).
+// plus curated gameplay riders. aoeShape: cone|line|cube (default sphere).
 const SPELL_DB = [
   {"name": "Acid Splash", "level": 0, "kind": "save", "saveAbility": "dex", "dice": "1d6", "damageType": "acid", "range": 60},
   {"name": "Chill Touch", "level": 0, "kind": "attack", "dice": "1d8", "damageType": "necrotic", "range": 120},
@@ -78,7 +78,7 @@ const SPELL_DB = [
   {"name": "Sleep", "level": 1, "kind": "save", "dice": "5d8", "range": 90, "aoeFt": 20, "upcastDice": "2d8", "saveAbility": "wis"},
   {"name": "Speak with Animals", "level": 1, "kind": "buff", "dice": "", "range": 0},
   {"name": "Tasha's Hideous Laughter", "level": 1, "kind": "save", "saveAbility": "wis", "dice": "", "range": 30, "concentration": true, "applyCondition": "Prone"},
-  {"name": "Thunderwave", "level": 1, "kind": "save", "saveAbility": "con", "dice": "2d8", "upcastDice": "1d8", "damageType": "thunder", "range": 0, "aoeFt": 15},
+  {"name": "Thunderwave", "level": 1, "kind": "save", "saveAbility": "con", "dice": "2d8", "upcastDice": "1d8", "damageType": "thunder", "range": 0, "aoeFt": 15, "aoeShape": "cube"},
   {"name": "Unseen Servant", "level": 1, "kind": "buff", "dice": "", "range": 60},
   {"name": "Hex", "level": 1, "kind": "buff", "dice": "", "range": 90, "concentration": true},
   {"name": "Witch Bolt", "level": 1, "kind": "attack", "dice": "1d12", "upcastDice": "1d12", "damageType": "lightning", "range": 30, "concentration": true},

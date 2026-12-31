@@ -532,7 +532,7 @@ function openMapAttack(target) {
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
 const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.range || 5) + ' ft' + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
 const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
-  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.concentration ? 'concentration' : '', s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
+  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', s.concentration ? 'concentration' : '', s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
 // ── Your turn: Action, Bonus and Move ────────────────────────
 const PV_DO = {
@@ -761,6 +761,7 @@ function pvShapeHits(spell, origin, aim, d) {
     if (spell.spare && origin && (pos.x === origin.x && pos.y === origin.y || spell.spare === 'friends' && c.type === 'ally')) return false; // the caster, or everyone on their side
     if (shape === 'sphere') return distFt(pos, aim) <= lenFt;
     if (!origin) return false;
+    if (shape === 'cube') return inCube(origin, aim, lenFt, pos);
     const vx = pos.x - origin.x, vy = pos.y - origin.y;
     const dx = aim.x - origin.x, dy = aim.y - origin.y;
     const dlen = Math.sqrt(dx * dx + dy * dy);
@@ -835,6 +836,8 @@ function drawCastGhost(ctx, m, d) {
     ctx.beginPath();
     if (shape === 'cone') {
       ctx.moveTo(ox, oy); ctx.arc(ox, oy, rr, ang - 0.49, ang + 0.49); ctx.closePath();
+    } else if (shape === 'cube') {
+      const q = cubeAt(origin, pvCastHover, s.aoeFt); ctx.rect(q.x * m.cell, q.y * m.cell, q.n * m.cell, q.n * m.cell);
     } else {
       const ex = ox + Math.cos(ang) * rr, ey = oy + Math.sin(ang) * rr, w = m.cell * 0.5;
       ctx.moveTo(ox + Math.cos(ang + Math.PI/2) * w, oy + Math.sin(ang + Math.PI/2) * w);
@@ -1339,7 +1342,7 @@ window.useAct = useAction; window.castNo = i => castSpell(i);
 function mapHTML(d) {
   const mine = isMyTurn(d), prone = ((myCombatant(d) || {}).conditions || []).includes('Prone'), me = activeUnit(d), s = pendingCast && pendingCast.spell;
   const stroll = quiet(d) && canWalk(d);
-  const tip = stroll && moveSelecting ? 'Tap where you go.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape === 'cone' || s.aoeShape === 'line' ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
+  const tip = stroll && moveSelecting ? 'Tap where you go.' : !mine ? '' : s && s.power === 'breath' ? 'Tap which way to breathe.' : s ? 'Tap where ' + esc(s.name) + (s.aoeShape ? ' should point.' : ' should land.') : moveSelecting ? 'Tap where ' + (me && me.owner ? esc(me.name) : 'you') + ' should go. ' + pvMoveLeft(d, me) + ' ft left.' : '';
   return '<div class="map">' + (tip ? '<div class="move-bar"><span class="grow">' + tip + '</span>' + (prone && moveSelecting ? btn('Stand up', '_pvStandUp()') : '') + (stroll && moveSelecting && friendsOf(d).length > 1 ? '<button type="button" class="b" aria-pressed="' + bringAll + '" onclick="_pvBring()">Everyone follows</button>' : '') + btn(stroll ? 'Done' : 'Cancel', s ? '_pvCancelCast()' : '_pvCancelMove()') + '</div>' : '') +
     '<div id="pv-map-scroll"><canvas id="pv-map-canvas" style="width:' + pvZoomLevel * 100 + '%;"></canvas></div>' +
     '<div class="map-tools"><button type="button" class="b" aria-label="Zoom out" onclick="_pvZoom(-1)">−</button>' + btn('See everyone', '_pvZoom(0)', 'grow') + '<a class="b" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '">Watch in 3D</a><button type="button" class="b" aria-label="Zoom in" onclick="_pvZoom(1)">+</button></div>' + (stroll && !moveSelecting ? '<div class="map-tools">' + btn('Walk', '_pvWalk()', 'grow') + btn('Search', '_pvSearch()', 'grow') + '</div>' : '') + '</div>';
@@ -1565,7 +1568,7 @@ function drawPlayerMap(d) {
   (m.props || []).forEach(p => {
     if (p.kind !== 'aoe') return;
     const acx = (p.x + 0.5) * m.cell, acy = (p.y + 0.5) * m.cell;
-    if (p.shape === 'cone' || p.shape === 'line') {
+    if (p.shape === 'cone' || p.shape === 'line' || p.shape === 'cube') {
       const rr = p.r * m.cell;
       const ang = Math.atan2((p.ty - p.y), (p.tx - p.x));
       ctx.beginPath();
@@ -1573,6 +1576,8 @@ function drawPlayerMap(d) {
         ctx.moveTo(acx, acy);
         ctx.arc(acx, acy, rr, ang - 0.49, ang + 0.49);
         ctx.closePath();
+      } else if (p.shape === 'cube') {
+        const q = cubeAt(p, { x: p.tx, y: p.ty }, p.r * 5); ctx.rect(q.x * m.cell, q.y * m.cell, q.n * m.cell, q.n * m.cell);
       } else {
         const ex = acx + Math.cos(ang) * rr, ey = acy + Math.sin(ang) * rr;
         const w = m.cell * 0.5;
