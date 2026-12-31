@@ -860,8 +860,8 @@ function conditionAttackMod(c) {
 }
 
 // A player's request got refused — tell THEIR screen, not just the DM's
-function rejectPlayer(c, msg, title) {
-  window.lastRejection = { id: Date.now(), combatantId: (c && c.id) || c, name: (c && c.name) || '', msg: msg, title: title || '', ts: new Date().toISOString() };
+function rejectPlayer(c, msg, title, loot) { // `loot`: show that pile right away
+  window.lastRejection = { id: Date.now(), combatantId: (c && c.id) || c, name: (c && c.name) || '', msg: msg, title: title || '', loot: loot || null, ts: new Date().toISOString() };
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
 
@@ -1355,6 +1355,7 @@ function processPlayerAction(req) {
     else if (req.type === 'steady') processSteady(req);
     else if (req.type === 'douse') processDouse(req);
     else if (req.type === 'door') processDoor(req);
+    else if (req.type === 'thing') processThing(req);
     else if (req.type === 'reaction') processPlayerReaction(req);
     else if (req.type === 'smite') processPlayerSmite(req);
     else if (req.type === 'inspire') processPlayerInspire(req);
@@ -1436,7 +1437,7 @@ function processPlayerMove(req) {
   }
   // Movement budget: distance walked accumulates across the whole turn
   var from = mapState.tokens[c.id];
-  var way = from ? walkFrom(mapState, from, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); }))[x + ',' + y] : 0;
+  var ways = from ? walkFrom(mapState, from, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })) : {}, way = from ? ways[x + ',' + y] : 0;
   if (way === undefined) { rejectPlayer(c, 'There\'s no way through to there'); return; }
   if (!combatActive && (mapState.fog || []).indexOf(x + ',' + y) >= 0) { rejectPlayer(c, 'You can\'t see what\'s there yet'); return; }
   var dist = way;
@@ -1449,16 +1450,23 @@ function processPlayerMove(req) {
     }
   }
   if (combatActive) snapshotBeforeAction(c.name + "'s move"); // strolling about between fights would only push real things off the undo list
-  if (combatActive) ensureTurnUsed(c).movedFt += dist;
-  var goal = { x: x, y: y }, walked = from ? walkSteps(mapState, from, goal) || [goal] : [goal], met = null;
-  // Exploring: look around on the way, and stop where something comes into view
-  if (!combatActive) for (var st = 0; st < walked.length && !met; st++) { var peek = carveFogAroundParty(c, [walked[st]]); if (peek && peek.met.length && !combatants.some(function(o) { var p = o !== c && o.hp > 0 && mapState.tokens[o.id]; return p && p.x === walked[st].x && p.y === walked[st].y; })) { met = peek.met; goal = walked[st]; } }
+  var goal = { x: x, y: y }, walked = from ? walkSteps(mapState, from, goal) || [goal] : [goal], met = [], found = [], sprung = null;
+  // Look around on the way. A hidden trap goes off underfoot; between fights they stop where something comes into view
+  for (var st = 0; st < walked.length; st++) {
+    var sq = walked[st], free = !combatants.some(function(o) { var p = o !== c && o.hp > 0 && mapState.tokens[o.id]; return p && p.x === sq.x && p.y === sq.y; }), trap = free && trapAt(sq);
+    if (trap && (trap.secret || st === walked.length - 1)) { sprung = trap; goal = sq; break; }
+    found = found.concat(spotTraps(c, sq)); if (combatActive) continue;
+    var peek = carveFogAroundParty(c, [sq]); if (peek) met = met.concat(peek.met);
+    if (free && (met.length || found.length)) { goal = sq; break; }
+  }
+  if (combatActive) ensureTurnUsed(c).movedFt += ways[goal.x + ',' + goal.y] || 0;
   mapState.tokens[c.id] = { x: goal.x, y: goal.y };
   if (from) checkOpportunityAttacks(c, from, goal);
   dragAlong(c, from);
   if (combatActive) carveFogAroundParty(c, walked);
-  var saw = met && sayNames(met.map(function(o) { return o.name; }));
-  if (met) { rejectPlayer(c, saw, 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
+  var saw = sayNames(met.map(function(o) { return o.name; }).concat(found.map(function(p) { return 'a trap (' + low((TRAPS[p.kind] || TRAPS.darts).name) + ')'; })));
+  if (saw) { rejectPlayer(c, cap(saw) + (found.length ? '. Tap it to take it apart.' : ''), 'You see something'); logCombat(c.name + ' spotted ' + saw, 'info'); }
+  if (sprung) { rejectPlayer(c, 'Something clicks under your foot', 'Uh oh'); fireTrap(sprung, c); }
   if (typeof renderMap === 'function') renderMap();
   if (combatActive) { logCombat(c.name + ' moved', 'info'); showToast(c.name + ' moved', 'info'); }
   if (window.cloudSave) window.cloudSave();

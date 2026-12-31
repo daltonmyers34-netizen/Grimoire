@@ -283,6 +283,12 @@ function mapTokenList(forPlayers) {
       } else {
         pos = { x: mapState.cols - 2 - (placedEnemies % (mapState.cols - 2)), y: 1 };
       }
+      // Exploring in the dark: enemies wait where nobody has looked yet, the same kind together
+      if (c.type !== 'ally' && mapState.autoReveal && (mapState.fog || []).length) {
+        var kin = cmbs.find(function(o) { return o !== c && o.type !== 'ally' && mapState.tokens[o.id] && fogHides(mapState, o.id) && baseCreatureName(o.name) === baseCreatureName(c.name); });
+        var dark = mapState.fog.filter(function(k) { return (mapState.walls || []).indexOf(k) < 0; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1] }; }), roomy = dark.filter(function(q) { return [[1, 0], [0, 1], [1, 1]].every(function(v) { return (mapState.walls || []).indexOf((q.x + v[0]) + ',' + (q.y + v[1])) < 0; }); });
+        var lair = kin ? mapState.tokens[kin.id] : (roomy.length ? roomy : dark)[Math.floor(Math.random() * (roomy.length || dark.length))]; if (lair) pos = { x: lair.x, y: lair.y };
+      }
       // taken, or a wall: the closest free square to it
       var blocked = function(p) {
         return list.some(function(t){ return t.x === p.x && t.y === p.y; }) ||
@@ -544,6 +550,7 @@ function mapMouseDown(e) {
   else if (mapTool === 'prop') {
     if (pt.x < 0 || pt.y < 0 || pt.x >= mapState.cols || pt.y >= mapState.rows) return;
     var fresh = { id: uniqueId(), x: pt.x, y: pt.y, icon: mapSelectedProp, size: 0.8 }; mapState.props.push(fresh);
+    if (mapSelectedProp === 'trap') Object.assign(fresh, newTrap(pt.x, pt.y));
     if (mapSelectedProp === 'door') { fresh.shut = true; mapState.walls = (mapState.walls || []).filter(function(k) { return k !== pt.x + ',' + pt.y; }); } // a door goes in a wall
     renderMap();
     mapNeedsSync = true;
@@ -647,9 +654,9 @@ function mapMouseUp() {
         return;
       }
     }
-    if (mapDrag && mapDrag.kind === 'prop') { // a click on a door
+    if (mapDrag && mapDrag.kind === 'prop') { // a click on a door, a chest or a trap
       var dr = mapState.props.find(function(p) { return p.id === mapDrag.id; });
-      if (dr && thingKind(dr) === 'door' && dr.x === mapDrag.fromX && dr.y === mapDrag.fromY) { mapDrag = null; mapFogPainting = false; mapNeedsSync = false; doorMenu(dr.id); return; }
+      if (dr && /^(door|chest|trap)$/.test(thingKind(dr)) && dr.x === mapDrag.fromX && dr.y === mapDrag.fromY) { mapDrag = null; mapFogPainting = false; mapNeedsSync = false; thingMenu(dr.id); return; }
     }
     // Occupied square? Snap back.
     if (wasTokenDrag) {
@@ -727,6 +734,7 @@ function mapFinalizeTokenDrop(drag) {
     var newPos = mapState.tokens[drag.id];
     if (moved && newPos && (newPos.x !== drag.fromX || newPos.y !== drag.fromY)) {
       checkOpportunityAttacks(moved, { x: drag.fromX, y: drag.fromY }, newPos);
+      if (moved.type === 'ally' && moved.hp > 0) { var tr = trapAt(newPos); if (tr) fireTrap(tr, moved); else spotTraps(moved, newPos); }
     }
   }
   if (typeof carveFogAroundParty === 'function' && carveFogAroundParty()) renderMap();
@@ -900,17 +908,21 @@ function mapGenDungeon() {
   rooms.forEach(function(r, idx) {
     m.props.push({ id: Date.now() + idx * 7 + 1, x: r.x, y: r.y, icon: 'candle', size: 0.6 });
     if (idx === rooms.length - 1) {
-      m.props.push({ id: Date.now() + idx * 7 + 2, x: r.cx, y: r.cy, icon: 'crate', size: 0.8 });
+      m.props.push({ id: Date.now() + idx * 7 + 2, x: r.cx, y: r.cy, icon: 'chest', size: 0.8 });
     }
     if (Math.random() < 0.4) {
       m.props.push({ id: Date.now() + idx * 7 + 3, x: r.x + r.w - 1, y: r.y + r.h - 1, icon: Math.random() < 0.5 ? 'skull' : 'bones', size: 0.7 });
     }
   });
 
+  // A trap or two in the corridors, where nobody is standing
+  var inRoom = function(x, y) { return rooms.some(function(r) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }); }, halls = shuffleArray(Object.keys(floor).map(function(k) { var p = k.split(','); return { x: +p[0], y: +p[1] }; }).filter(function(p) { return !inRoom(p.x, p.y) && !doors[p.x + ',' + p.y]; })), traps = halls.slice(0, mapRandInt(0, 2));
+  traps.forEach(function(p) { m.props.push(newTrap(p.x, p.y)); });
+
   mapSyncControls();
   renderMap();
   syncMapState();
-  showToast('A dungeon with ' + rooms.length + ' rooms. Not right? Make another.', 'success');
+  showToast(rooms.length + ' rooms, ' + (traps.length ? traps.length === 1 ? 'a hidden trap' : traps.length + ' hidden traps' : 'no traps') + ' and a chest. Click any of them to change it.', 'success');
 }
 
 function mapGenTavern() {

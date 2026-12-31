@@ -168,16 +168,17 @@ export async function buildBoard(scene, map) {
   const wm = new T.InstancedMesh(box, [side, side, top, side, side, side], N); wm.castShadow = wm.receiveShadow = true; wm.frustumCulled = false; wm.count = 0; g.add(wm);
   const tallOnes = [], things = new Map(), lamps = Array.from({ length: 5 }, () => { const l = new T.PointLight(0xff9a48, 0, 18, 1.5); l.position.y = 2; g.add(l); return l; }), rockG = new T.IcosahedronGeometry(0.8, 0), boneG = T.mergeGeometries([[0, 0], [0.5, 1.1], [-0.35, 2.3]].map(([x, a]) => new T.CapsuleGeometry(0.06, 0.6, 3, 6).rotateZ(Math.PI / 2).rotateY(a).translate(x * 0.6, 0.08, x * 0.5)).concat(new T.SphereGeometry(0.17, 9, 7).translate(-0.1, 0.16, 0.36)));
   const make = async (p, o) => { // one prop
-    const kind = thingKind(p), k = p.cells || 1, d = PROP[kind], turn = some(p.x * 9 + p.y) * 6; let m = null;
+    const kind = thingKind(p), k = p.cells || 1, d = PROP[kind], turn = some(p.x * 9 + p.y) * 6; let m = null, turnless = false;
     if (d) { const gl = await load(d[0]).catch(() => null); if (gl) { m = gl.scene.clone(); m.scale.setScalar(d[1] * k); } }
     else if (kind === 'rock') { m = colorMesh(rockG, new T.MeshStandardMaterial({ color: 0x7b736c, flatShading: true, roughness: 1 })); m.position.y = 0.3 * k; m.scale.setScalar(k); }
+    else if (kind === 'trap') { m = new T.Group(); const pit = new T.Mesh(new T.BoxGeometry(1.5, 0.06, 1.5), new T.MeshStandardMaterial({ color: 0x15100d })), steel = new T.MeshStandardMaterial({ color: 0x9a948c, roughness: 0.5, flatShading: true }); pit.position.y = 0.05; m.add(pit); for (const x of [-0.4, 0, 0.4]) for (const z of [-0.4, 0, 0.4]) { const c = new T.Mesh(new T.ConeGeometry(0.1, 0.5, 5), steel); c.position.set(x, 0.3, z); c.castShadow = true; m.add(c); } }
     else if (kind === 'bones' || kind === 'skull') { m = colorMesh(boneG, new T.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.9 })); m.scale.setScalar(k * 1.2); }
     if (kind === 'door') { // two posts and a leaf that swings
       const W = new Set(map.walls || []), up = !W.has((p.x - 1) + ',' + p.y) && !W.has((p.x + 1) + ',' + p.y) && (W.has(p.x + ',' + (p.y - 1)) || W.has(p.x + ',' + (p.y + 1))), wood = new T.MeshStandardMaterial({ color: 0x7a4f2b, roughness: 0.9 }), dark = new T.MeshStandardMaterial({ color: 0x3b2818, roughness: 0.9 }), iron = new T.MeshStandardMaterial({ color: 0x55524f, roughness: 0.6 });
       m = new T.Group(); const part = (to, w, h, d2, x, y, mat) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d2), mat); b.position.set(x, y, 0); b.castShadow = b.receiveShadow = true; to.add(b); }; for (const s of [-1, 1]) part(m, 0.16, 2.1, 0.34, s * 0.92, 1.05, dark); part(m, 2, 0.16, 0.34, 0, 2.14, dark);
       const leaf = new T.Group(); leaf.position.x = -0.84; part(leaf, 1.66, 2, 0.13, 0.83, 1, wood); for (const y of [0.45, 1.5]) part(leaf, 1.5, 0.12, 0.18, 0.8, y, iron); part(leaf, 0.12, 0.12, 0.3, 1.45, 1, iron); m.add(leaf); o.userData.leaf = leaf; leaf.rotation.y = o.userData.shut ? 0 : -1.45; o.add(m); const [wx, wz] = at(p.x, p.y); o.position.set(wx, 0, wz); o.rotation.y = up ? Math.PI / 2 : 0; return;
     }
-    if (!m || o.gone) return; if (/^(tree|pine|house|church)$/.test(kind)) { o.userData = { r: 1.1 * k, h: 5 * k }; tallOnes.push(o); } m.rotation.y = turn; const [wx, wz] = at(p.x, p.y); o.add(m); o.position.set(wx, 0, wz);
+    if (!m || o.gone) return; if (kind === 'trap') turnless = true; if (/^(tree|pine|house|church)$/.test(kind)) { o.userData = { r: 1.1 * k, h: 5 * k }; tallOnes.push(o); } m.rotation.y = turnless ? 0 : turn; const [wx, wz] = at(p.x, p.y); o.add(m); o.position.set(wx, 0, wz);
   };
   const soft = new T.HemisphereLight(0xc4cbe0, 0x4a3a30, 0); g.add(soft);
   const place = { group: g, ground: () => 0, mood: '', steep: 0,

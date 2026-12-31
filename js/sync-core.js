@@ -118,11 +118,13 @@ function projectForPlayers(state) {
     Object.keys(ms.tokens || {}).forEach(function(id) { if (!secret[id]) tokens[id] = ms.tokens[id]; });
     var fogged = {};
     (ms.fog || []).forEach(function(k) { fogged[k] = 1; });
-    var sham = (ms.props || []).filter(function(p) { return p.secret; }).map(function(p) { return p.x + ',' + p.y; }); // a secret door is just more wall
+    var sham = (ms.props || []).filter(function(p) { return p.secret && thingKind(p) === 'door'; }).map(function(p) { return p.x + ',' + p.y; }); // a secret door is just more wall
     out.mapState = Object.assign({}, ms, {
       tokens: tokens, walls: (ms.walls || []).concat(sham),
       props: (ms.props || []).filter(function(p) { return !p.secret && (p.kind === 'aoe' || !fogged[Math.floor(p.x) + ',' + Math.floor(p.y)]); })
-        .map(function(p) { if (p.locked) { p = Object.assign({}, p, { locked: !!p.tried }); if (!p.tried) delete p.locked; } return p.hold ? Object.assign({}, p, { hold: true }) : p; }) // who is keeping it up is the DM's business
+        .map(function(p) {
+          if (p.loot || p.gp) { p = Object.assign({}, p); delete p.loot; delete p.gp; } if (thingKind(p) === 'trap') p = { id: p.id, x: p.x, y: p.y, icon: 'trap', size: p.size, done: p.done, name: (TRAPS[p.kind] || TRAPS.darts).name };
+          if (p.locked) { p = Object.assign({}, p, { locked: !!p.tried }); if (!p.tried) delete p.locked; } return p.hold ? Object.assign({}, p, { hold: true }) : p; }) // who is keeping it up is the DM's business
     });
   }
   return out;

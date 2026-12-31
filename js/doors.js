@@ -30,6 +30,17 @@ function doorDo(id, what) {
   doorMoved(p);
 }
 
+// ── Walking up to something on the map ───────────────────────
+// In a fight you have to be next to it already. Between fights you simply go there. false: you didn't make it
+function walkUpTo(c, p, what) {
+  var at = mapState.tokens[c.id]; if (dmDistFt(at, p) <= 5 && (thingKind(p) === 'door' || !wallIn(at, p))) return true;
+  if (combatActive) { rejectPlayer(c, 'Get next to ' + what + ' first'); return false; }
+  var W = walkFrom(mapState, at, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })), spot = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; })
+    .filter(function(q) { return Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 1 && mapState.fog.indexOf(q.x + ',' + q.y) < 0 && openSquare(q.x, q.y, c) && !wallIn(q, p); }).sort(function(a, b) { return a.ft - b.ft; })[0];
+  if (!spot) { rejectPlayer(c, 'There\'s no way to ' + what + ' from here'); return false; }
+  processPlayerMove({ combatantId: c.id, x: spot.x, y: spot.y }); at = mapState.tokens[c.id]; return at.x === spot.x && at.y === spot.y; // something may have stopped them on the way
+}
+
 // ── A player at the door ─────────────────────────────────────
 // Dexterity, plus proficiency for those trained with thieves' tools. null without the tools
 function lockBonus(c) {
@@ -38,15 +49,9 @@ function lockBonus(c) {
 }
 // req: { x, y, how: '' (the handle) | 'pick' | 'force', roll, extra }
 function processDoor(req) {
-  var c = combatants.find(function(o) { return o.id === req.combatantId; }), p = doorAt(+req.x, +req.y), at = c && mapState.tokens[c.id]; if (!c || c.type !== 'ally' || !at || !p || p.secret || !requireTurn(c)) return;
+  var c = combatants.find(function(o) { return o.id === req.combatantId; }), p = doorAt(+req.x, +req.y); if (!c || c.type !== 'ally' || !mapState.tokens[c.id] || !p || p.secret || !requireTurn(c)) return;
   var no = function(why, title) { rejectPlayer(c, why, title); }, can = combatantCanAct(c), how = req.how; if (!can.ok) return no('You can\'t do that: ' + low(can.reason));
-  if (dmDistFt(at, p) > 5) { // between fights they simply walk up to it
-    if (combatActive) return no('Get next to the door first');
-    var W = walkFrom(mapState, at, 1e9, whoWalks(c), combatants.filter(function(o) { return !isSecret(o, mapState); })), spot = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; })
-      .filter(function(q) { return Math.abs(q.x - p.x) + Math.abs(q.y - p.y) === 1 && mapState.fog.indexOf(q.x + ',' + q.y) < 0 && openSquare(q.x, q.y, c); }).sort(function(a, b) { return a.ft - b.ft; })[0];
-    if (!spot) return no('There\'s no way to that door from here');
-    processPlayerMove({ combatantId: c.id, x: spot.x, y: spot.y }); at = mapState.tokens[c.id]; if (at.x !== spot.x || at.y !== spot.y) return; // something came into view on the way
-  }
+  if (!walkUpTo(c, p, 'the door')) return;
   if (!p.shut) {
     if (combatants.some(function(o) { var t = mapState.tokens[o.id]; return t && t.x === p.x && t.y === p.y; })) return no('Someone is in the doorway');
     p.shut = true; logCombat(c.name + ' shut a door', 'info'); return doorMoved(p);
