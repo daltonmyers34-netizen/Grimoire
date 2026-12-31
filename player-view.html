@@ -1681,7 +1681,7 @@ const stashRows = d => (d.partyInventory || []).filter(e => low(e.name + ' ' + (
 function renderParty(d, pc) {
   const open = (d.quests || []).filter(q => q.status === 'active'), done = (d.quests || []).filter(q => q.status === 'resolved'), stash = d.partyInventory || [];
   let h = heroesHTML(d);
-  h += '<div class="sec"><h3>Quests</h3>' + (open.map(q => '<div class="row"><span class="grow"><b>' + esc(q.title) + '</b>' + (q.giver ? '<small>From ' + esc(q.giver) + '</small>' : '') + (q.notes ? '<span class="msg" style="display:block;margin-top:3px;">' + esc(q.notes) + '</span>' : '') + '</span></div>').join('') || '<p class="empty">Nothing to do yet.</p>') + (done.length ? '<p class="dim" style="margin-top:8px;">Done: ' + esc(done.map(q => q.title).join(', ')) + '</p>' : '') + '</div>';
+  h += '<div class="sec"><h3>Quests</h3>' + (open.map(q => '<div class="row"><span class="grow"><b>' + esc(q.title) + '</b>' + (q.giver && !metBy(d, q.giver) ? '<small>From ' + esc(q.giver) + '</small>' : '') + (q.notes ? '<span class="msg" style="display:block;margin-top:3px;">' + esc(q.notes) + '</span>' : '') + (q.giver ? metLine(d, q.giver, 'From ') : '') + '</span></div>').join('') || '<p class="empty">Nothing to do yet.</p>') + (done.length ? '<p class="dim" style="margin-top:8px;">Done: ' + esc(done.map(q => q.title).join(', ')) + '</p>' : '') + '</div>';
   const folk = d.people || [];
   if (folk.length) h += '<div class="sec"><h3>People you\'ve met</h3>' + (folk.length > 7 ? '<input id="pv-folk-search" type="search" value="' + esc(folkQuery) + '" oninput="_pvFolkSearch(this.value)" placeholder="Search" aria-label="Search the people you\'ve met" style="margin-bottom:6px;">' : '') + '<div class="rows" id="pv-folk-list">' + folkRows(d) + '</div></div>';
   const hands = myHands(d);
@@ -1697,6 +1697,9 @@ function renderParty(d, pc) {
 // Who was that innkeeper again? Everybody the party has met, and what the players wrote about them
 let folkQuery = '', folkAll = false;
 const person = p => ({ name: p.name, portrait: p.pic });
+// A name they know, wherever it turns up: a shop, a quest
+const metBy = (d, name) => (d.people || []).find(p => p.name === name);
+const metLine = (d, name, says) => { const p = metBy(d, name); return p ? '<button type="button" class="met" onclick="_pvPerson(' + p.id + ')">' + face(person(p), 34) + '<span>' + says + esc(p.name) + '</span></button>' : ''; };
 const folkRows = d => { const l = (d.people || []).filter(p => low([p.name, p.as, p.look, p.note].join(' ')).includes(low(folkQuery))), few = folkQuery || folkAll ? l : l.slice(0, 7);
   return few.map(p => '<button type="button" class="row" onclick="_pvPerson(' + p.id + ')">' + face(person(p), 46) + '<span class="grow"><b class="name">' + esc(p.name) + '</b>' + (p.as ? '<small>' + esc(p.as) + '</small>' : '') + (p.note ? '<small class="folk-note">' + esc(p.note) + '</small>' : '') + '</span></button>').join('') + (l.length > few.length ? btn('Show all ' + l.length, '_pvFolkAll()', 'wide') : '') || '<p class="empty">Nobody by that name.</p>'; };
 window._pvFolkSearch = v => { folkQuery = v || ''; el('pv-folk-list').innerHTML = folkRows(latestData); };
@@ -1822,7 +1825,7 @@ function renderShop(d, pc) {
   const shops = d.shops || [], shop = shops.find(s => s.id === pvShopId) || shops[0]; if (!shop) return h;
   pvShopId = shop.id;
   if (shops.length > 1) h += '<div class="picks">' + shops.map(s => btn(esc(s.name), '_pvShop(' + s.id + ')', s.id === shop.id ? 'on' : '')).join('') + '</div>';
-  h += '<div class="sec"><h3><span class="name" style="color:var(--text);font-size:19px;">' + esc(shop.name) + '</span><span class="gold">You have ' + gold.toLocaleString() + ' gold</span></h3>' + (shop.npcName ? '<p class="dim">Run by ' + esc(shop.npcName) + '</p>' : '') +
+  h += '<div class="sec"><h3><span class="name" style="color:var(--text);font-size:19px;">' + esc(shop.name) + '</span><span class="gold">You have ' + gold.toLocaleString() + ' gold</span></h3>' + (shop.npcName ? metLine(d, shop.npcName, 'Run by ') || '<p class="dim">Run by ' + esc(shop.npcName) + '</p>' : '') +
     ((shop.items || []).map(it => { const n = (pvCart.items.find(c => c.id === it.id) || {}).qty || 0; return '<div class="row"><span class="grow"><b>' + esc(it.name) + '</b><small>' + it.price + ' gold' + (it.per > 1 ? ' for ' + it.per : '') + (it.qty > 1 ? ', ' + it.qty + ' left' : '') + '</small></span>' + (n ? '<button type="button" class="b" aria-label="One less" onclick="_pvCart(' + it.id + ',-1)">−</button><b>' + n + '</b>' : '') + (n < (it.qty || 1) ? btn(n ? '+' : 'Add', '_pvCart(' + it.id + ',1)') : '') + '</div>'; }).join('') || '<p class="empty">Sold out.</p>') + '</div>';
   const cart = pvCart.items.map(c => ({ qty: c.qty, item: (shop.items || []).find(i => i.id === c.id) })).filter(c => c.item), sell = (pc.inventory || []).some(i => !i.equipped);
   if (!cart.length && !pvCart.sell) return h + (sell ? btn('Sell something', '_pvSell()', 'wide') : '');

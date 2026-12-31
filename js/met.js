@@ -123,7 +123,13 @@ function publicPeople() {
 // Somebody of yours standing on the table: same face there as on the phones
 function folkOf(c) { return c.type === 'ally' && isHero(c.name) ? null : npcs.find(function(n) { return n.name === c.name || n.met && n.met.name === c.name; }) || null; }
 function tableName(name) { var n = npcs.find(function(x) { return x.name === name && x.met; }); return n ? n.met.name : name; } // the one they gave
-function strangersHere() { return combatants.filter(function(c) { return !c.hidden && c.hp > 0 && !lurks(c); }).map(folkOf).filter(function(n, i, l) { return n && !n.met && l.indexOf(n) === i; }); }
+// On the table or behind an open counter, and the players haven't been introduced
+var _notYet = {}; // the DM said no; asked again next time the app opens
+function strangersHere() {
+  return combatants.filter(function(c) { return !c.hidden && c.hp > 0 && !lurks(c); }).map(folkOf)
+    .concat(shops.filter(function(s) { return s.open && s.npcName; }).map(function(s) { return npcs.find(function(n) { return n.name === s.npcName; }); }))
+    .filter(function(n, i, l) { return n && !n.met && !_notYet[n.id] && l.indexOf(n) === i; });
+}
 // What the players wrote. Two who write at once both keep their words
 function processPersonNote(req) {
   var n = personById(req.id); if (!n || !n.met) return; var text = String(req.text || '').slice(0, 2000), now = n.known || '';

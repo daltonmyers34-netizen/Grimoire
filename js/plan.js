@@ -277,6 +277,6 @@ function renderSceneBar() {
     (sceneOpen ? (s.say ? '<p class="scene-read">' + esc(s.say) + '</p>' : '') + (s.notes ? '<p class="note scene-notes">' + esc(s.notes) + '</p>' : '') + (h ? '<button class="btn btn-ghost btn-sm" onclick="askHand(' + h.id + ')">' + (handGiven(h) ? 'They have ' : 'Hand out ') + esc(h.title) + '</button>' : '') : '') + '</div>';
   // In a fight only more creatures can come next; anywhere else has to wait
   if (next && (!combatActive || next.map === 'stay')) out += '<div class="scene-next"><span class="grow">Next: ' + esc(sceneTitle(next)) + '</span><button class="btn btn-ghost btn-sm" onclick="sceneGo(' + next.id + ')">' + (next.map === 'stay' ? 'Bring them in' : 'Go') + '</button></div>';
-  strangersHere().slice(0, 3).forEach(function(n) { out += '<div class="scene-next"><span class="grow">The players haven\'t met ' + esc(firstName(n)) + '</span><button class="btn btn-ghost btn-sm" onclick="askMeet(' + n.id + ')">They meet</button></div>'; });
+  strangersHere().slice(0, 3).forEach(function(n) { out += '<div class="scene-next"><span class="grow">The players haven\'t met ' + esc(firstName(n)) + '</span><button class="btn btn-ghost btn-sm" onclick="askMeet(' + n.id + ')">They meet</button><button class="btn btn-ghost btn-sm" onclick="_notYet[' + n.id + ']=1;renderSceneBar()">Not yet</button></div>'; });
   box.innerHTML = out; box.hidden = !out;
 }

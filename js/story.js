@@ -111,7 +111,7 @@ function sayBeat(b) {
     case 'joined': return b.who + ' joined the party.';
     case 'level': return b.who + ' reached level ' + b.level + '.';
     case 'got': return b.who + ' got ' + theItem(b.what) + '.';
-    case 'quest': return 'You took on ' + q(b.what) + (b.by ? ' for ' + b.by : '') + '.';
+    case 'quest': return 'You took on ' + q(b.what) + (b.by ? ' for ' + tableName(b.by) : '') + '.';
     case 'done': return 'You finished ' + q(b.what) + '.';
     case 'gaveup': return 'You gave up on ' + q(b.what) + '.';
     default: return b.text.replace(/([^.!?”])$/, '$1.');

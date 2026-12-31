@@ -283,7 +283,7 @@ function buildPlayerView(state) {
     partyNotes: state.partyNotes || '',
     recap: (state.story && state.story.recap) || null,
     quests: (state.quests || []).filter(q => q.status !== 'abandoned')
-      .map(q => ({ id: q.id, title: q.title, giver: q.giver || '', status: q.status, notes: q.notesHidden ? '' : (q.notes || '') })),
+      .map(q => ({ id: q.id, title: q.title, giver: tableName(q.giver || ''), status: q.status, notes: q.notesHidden ? '' : (q.notes || '') })),
     handouts: publicHandouts(), people: publicPeople(),
     pvMessages: state.pvMessages || {},
     pvPartyMessage: state.pvPartyMessage || '',
@@ -302,7 +302,7 @@ function buildPlayerView(state) {
     pendingRest: window.restAsk || null,
     pendingDamage: window.pendingDamage || null,
     battlefieldLoot: (state.battlefieldLoot || []).map(e => ({ id: e.id, from: e.from, items: (e.items || []).slice(), gp: e.gp || 0, given: e.given || {}, gpGiven: !!e.gpGiven })),
-    shops: (state.shops || []).filter(s => s.open).map(s => ({ id: s.id, name: s.name, npcName: s.npcName, buyback: s.buyback, quick: !!s.quick, items: s.items })),
+    shops: (state.shops || []).filter(s => s.open).map(s => ({ id: s.id, name: s.name, npcName: tableName(s.npcName || ''), buyback: s.buyback, quick: !!s.quick, items: s.items })),
     trades: (state.trades || []).filter(t => t.status === 'pending' || t.status === 'awaiting-player' || (Date.now() - (t.ts || 0) < 60000)),
     lastRejection: window.lastRejection || null,
     recentLog: publicLog(),

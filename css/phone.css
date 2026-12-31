@@ -155,3 +155,4 @@ body.table-mode #pv-root { max-width: none; padding: 16px 20px; } body.table-mod
 
 .paper { background: #e8dcc2; color: #2a2017; padding: 18px 16px; border-radius: 3px; font-size: 18px; line-height: 1.5; margin-bottom: 14px; } .hand-pic { display: block; width: 100%; border-radius: 3px; margin-bottom: 14px; }
 .folk { text-align: center; margin: 6px 0 14px; } .folk .face { margin: 0 auto 12px; } .folk-note { display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text) !important; } .folk-say { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 700; margin-bottom: 6px; } .folk-say small { font-weight: 400; font-size: 15px; color: var(--dim); } #pv-folk-note { margin-bottom: 14px; }
+.met { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 4px 0; color: var(--soft, var(--text)); font-size: 16px; }
