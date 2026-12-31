@@ -48,14 +48,14 @@ function limitedPowers(pc) {
   if (cls === 'Barbarian' || f.indexOf('Rage') >= 0) add('rage', 'Rage', step([[1, 2], [3, 3], [6, 4], [12, 5], [17, 6], [20, 99]]), 'long', []);
   if (f.indexOf('Second Wind') >= 0) add('wind', 'Second Wind', 1, 'short', []);
   if (f.indexOf('Action Surge') >= 0) add('surge', 'Action Surge', lv >= 17 ? 2 : 1, 'short', []);
-  if (cls === 'Fighter') add('indomitable', 'Indomitable', step([[9, 1], [13, 2], [17, 3]]), 'long', [{ id: 'note', cost: 'free', name: 'Roll a failed save again', text: 'You have to take the new roll. Tell your DM.' }]);
+  if (cls === 'Fighter') add('indomitable', 'Indomitable', step([[9, 1], [13, 2], [17, 3]]), 'long', []);
   if (f.indexOf('Bardic Inspiration') >= 0) add('bardic', 'Bardic Inspiration', Math.max(1, mod('cha')), lv >= 5 ? 'short' : 'long', []);
   if (cls === 'Monk') add('ki', 'Ki', lv >= 2 ? lv : 0, 'short', [
     { id: 'flurry', cost: 'bonus', name: 'Flurry of Blows', text: 'Two unarmed strikes. Do it after you attack.' },
     { id: 'dodge', cost: 'bonus', name: 'Patient Defense', text: 'Dodge as a bonus action.' },
     { id: 'dash', cost: 'bonus', name: 'Step of the Wind: dash', text: 'Move your whole speed again.' },
     { id: 'slip', cost: 'bonus', name: 'Step of the Wind: disengage', text: 'Walk away without anyone swinging at you.' }].concat(
-    lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Something else', text: 'Spend ki on another power.' }]));
+    lv >= 18 ? [{ id: 'empty', deed: true, cost: 'action', n: 4, name: 'Empty Body', text: 'Invisible for a minute, and half damage from everything but force. Takes 4.' }] : [], lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Something else', text: 'Spend ki on another power.' }]));
   if (cls === 'Cleric' || cls === 'Paladin') {
     var pal = cls === 'Paladin', oath = low(pc.sub || ''), ways = [{ id: 'turn', cost: 'action', name: pal ? 'Turn the Unholy' : 'Turn Undead', text: 'Undead' + (pal ? ' and fiends' : '') + ' within 30 ft save or flee from you.' }];
     if (/life/.test(oath)) ways.push({ id: 'life', cost: 'action', name: 'Preserve Life', text: 'Heal everyone hurt within 30 ft, ' + lv * 5 + ' HP shared out, up to half their HP.' });
@@ -65,7 +65,7 @@ function limitedPowers(pc) {
   }
   if (cls === 'Paladin') {
     add('hands', 'Lay on Hands', lv * 5, 'long', [{ id: 'heal', cost: 'action', ask: 'friend', amount: true, name: 'Heal with a touch', text: 'As many HP as you like, from what\'s left.' }, { id: 'cure', cost: 'action', ask: 'friend', n: 5, name: 'Cure poison or disease', text: 'Takes 5.' }]);
-    add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'note', cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft. Ask your DM.' }]);
+    add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'sense', deed: true, cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft.' }]);
   }
   if (cls === 'Druid') add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
   if (cls === 'Sorcerer') add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat([{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.' }]));
@@ -143,7 +143,7 @@ function processUsePower(req) {
   snapshotBeforeAction(pc.name + '\'s ' + (w.id === 'note' || w.id === 'hd' || w.id === 'beast' ? p.name : w.name));
   if (combatActive && c && w.cost !== 'free') spendActionFor(c, w.cost);
   var say = function(t, detail) { logCombat(t, 'heal', detail || ''); showToast(t, 'success'); };
-  if (w.deed) { if (doDeed(pc, c, w, foe, req, say, no) === false) return; }
+  if (w.deed) { if (doDeed(pc, c, w, foe || fc, req, say, no) === false) return; }
   else if (w.id === 'heal') { var got = healHero(friend, n); if (!got) { undoLastSilently(); no(friend.name + ' isn\'t hurt'); return; } n = got; say(pc.name + ' laid hands on ' + (friend === pc ? 'their own wounds' : friend.name) + ' and healed ' + got); }
   else if (w.id === 'cure') { if (fc) { fc.conditions = (fc.conditions || []).filter(function(x) { return x !== 'Poisoned' && x !== 'Diseased'; }); if (fc.condMeta) delete fc.condMeta.Poisoned; } say(pc.name + ' cured ' + (friend === pc ? 'themselves' : friend.name)); }
   else if (w.id === 'hd') { var each = Math.max(0, Math.min(n * w.die, parseInt(req.roll, 10) || 0) + (w.song ? Math.max(0, Math.min(w.song.die, parseInt(req.song, 10) || 0)) : 0)) + n * w.con, up = healHero(pc, Math.max(0, each)); if (w.song && req.song) pc.sang = restAsk.id; say(pc.name + ' rested and healed ' + up + (w.song && req.song ? ', to ' + (w.song.by === pc.name ? 'their own' : w.song.by + '\'s') + ' music' : ''), n + ' Hit ' + (n > 1 ? 'Dice' : 'Die')); }

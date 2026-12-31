@@ -30,6 +30,7 @@ function edgeOn(c, key, o) {
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
     if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (o.condition === 'Charmed' && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
     if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave'); if (o.condition === 'Frightened' && pc && pc.guard === 'steel' && knows(pc, 'Defensive Tactics')) good.push('Steel Will');
+    if (/Frightened|Charmed/.test(o.condition || '') && c && fx(c, 'calm')) good.push(fx(c, 'calm').effects.calm === c.name ? 'your own music' : fx(c, 'calm').effects.calm + '\'s music');
     if (o.condition === 'Charmed' && knows(pc, 'Fey Ancestry')) good.push('Fey Ancestry');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && pc && (knows(pc, 'Dwarven Resilience') || /stout/i.test(pc.race))) good.push('poison barely touches you');
     if ((o.condition === 'Poisoned' || low(o.type || '') === 'poison') && (c && c.buffs || []).some(function(b) { return b.effects && b.effects.againstPoison; })) good.push('Antitoxin');
@@ -69,7 +70,7 @@ function shrugsOff(c, cond) {
   if (/Frightened|Charmed/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
   if (cond === 'Bleeding' && !living(c)) return 'there\'s nothing to bleed';
   if (cond === 'Burning' && (c.immune || []).indexOf('fire') >= 0) return 'fire does nothing';
-  return cond === 'Poisoned' && knows(pc, 'Purity of Body') ? 'poison does nothing' : '';
+  return cond === 'Poisoned' && (knows(pc, 'Purity of Body') || knows(pc, 'Nature\'s Ward')) ? 'poison does nothing' : '';
 }
 
 // ── Hitting things ───────────────────────────────────────────

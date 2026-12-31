@@ -110,9 +110,10 @@ function wayTo(a, b) { var x = b.x - a.x, y = b.y - a.y, ns = Math.abs(y) * 2 >=
 function feelFor(c, what) {
   var at = mapState.tokens[c.id], near = function(ft) { return (mapState.props || []).filter(function(p) { return at && dmDistFt(at, p) <= ft && !wallIn(at, p); }); }, magic = function(n) { return cvItemTier({ name: n }) > 1 || /\+[1-3]\b/.test(n) || ITEM_LIBRARY.some(function(i) { return low(i.name) === low(n); }); };
   if (what === 'traps') { var t = near(120).filter(function(p) { return thingKind(p) === 'trap' && !p.done; }); return [!t.length ? 'There\'s no trap in sight' : t.length === 1 ? 'There\'s a trap in sight: ' + low(TRAPS[t[0].kind].name) : 'There are ' + t.length + ' traps in sight: ' + sayNames(t.map(function(p) { return low(TRAPS[p.kind].name); }))]; }
-  if (what === 'evil') {
-    var them = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== c && x.hp > 0 && at && p && dmDistFt(at, p) <= 30 && EVIL.split(' ').indexOf(kindOf(x)) >= 0; });
-    return them.length ? them.map(function(x) { var p = mapState.tokens[x.id], k = kindOf(x); return cap(k === 'undead' ? 'something undead' : k === 'fey' ? 'something fey' : anA(k)) + ', ' + dmDistFt(at, p) + ' ft ' + wayTo(at, p); }) : ['Nothing of the kind within 30 ft'];
+  if (what === 'evil' || what === 'divine') {
+    var ft = what === 'evil' ? 30 : 60, kinds = what === 'evil' ? EVIL.split(' ') : ['celestial', 'fiend', 'undead'];
+    var them = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== c && x.hp > 0 && at && p && dmDistFt(at, p) <= ft && kinds.indexOf(kindOf(x)) >= 0; });
+    return them.length ? them.map(function(x) { var p = mapState.tokens[x.id], k = kindOf(x); return cap(k === 'undead' ? 'something undead' : k === 'fey' ? 'something fey' : anA(k)) + ', ' + dmDistFt(at, p) + ' ft ' + wayTo(at, p); }) : ['Nothing of the kind within ' + ft + ' ft'];
   }
   var out = near(30).filter(function(p) { return thingKind(p) === 'chest' && !p.opened && (p.loot || []).some(magic); }).map(function(p) { return 'Something magic in the chest ' + dmDistFt(at, p) + ' ft ' + wayTo(at, p); });
   near(30).forEach(function(p) { if (p.ours) out.push('A magic lock on the ' + thingKind(p)); });

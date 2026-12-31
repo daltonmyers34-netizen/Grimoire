@@ -862,7 +862,13 @@ function processPlayerSaveRoll(req) {
   if (!ps) return;
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   if (req.away && ps.away && c) { lookAway(c, ps); saveQueueChanged(); return; }
-  finishSave(Object.assign({}, ps, { rolled: addTableDice(c, 'save', req.extra) }), c, req.roll);
+  if (ps.again && c) { // Indomitable: they rolled once more, or let the first one stand
+    if (req.keep) { finishSave(Object.assign({}, ps, { rolled: ps.again.rolled }), c, ps.again.roll); return; }
+    spendUse(heroOf(c), 'indomitable'); logCombat(c.name + ' refused to give in and rolled again', 'info');
+  }
+  var now = Object.assign({}, ps, { rolled: addTableDice(c, 'save', req.extra) });
+  if (c && askAgain(c, now, req.roll)) return;
+  finishSave(now, c, req.roll);
 }
 
 // ─── Dice a player adds to their own d20 ─────────────────────
@@ -2315,7 +2321,7 @@ function effectiveActions(pc) {
       if (!acts.some(function(a) { return a.name.toLowerCase() === ga.name.toLowerCase(); })) acts.push(ga);
     });
   });
-  return acts.concat(magicBlades(pc), throwables(pc));
+  return acts.concat(frenzySwing(pc, acts), magicBlades(pc), throwables(pc));
 }
 
 // Build the usable action(s) an item grants (grantAction + grantSpell), tagged with
@@ -3005,6 +3011,7 @@ function equipmentMods(pc) {
     attack: 0, damage: 0, save: 0, skills: {}, critRange: 20, extraAttack: false, critImmune: false
   };
   if (pc.tough && knows(pc, 'Fiendish Resilience')) out.resist.push(pc.tough);
+  if (knows(pc, 'Purity of Body') || knows(pc, 'Nature\'s Ward')) out.immune.push('poison');
   (pc.inventory || []).forEach(function(it) {
     if (!it.equipped) return;
     if (it.critImmune) out.critImmune = true;

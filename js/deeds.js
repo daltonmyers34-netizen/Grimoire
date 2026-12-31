@@ -37,6 +37,9 @@ function deedPowers(pc, add) {
   if (k('Open Hand Technique')) always('open', 'Open Hand', [
     { id: 'trip', deed: true, cost: 'free', ask: 'foe', name: 'Knock them over', text: 'They make a Dexterity save.' }, { id: 'shove', deed: true, cost: 'free', ask: 'foe', ft: 15, name: 'Push them 15 ft', text: 'They make a Strength save.' },
     { id: 'daze', deed: true, cost: 'free', ask: 'foe', name: 'Take their reactions', text: 'None until the end of your next turn. No save.' }], 'Once for every hit from Flurry of Blows');
+  if (k('Frenzy') && c && hasCond(c, 'Raging')) always('frenzy', 'Frenzy', c.frenzy ? [] : [{ id: 'frenzy', deed: true, cost: 'free', name: 'Go into a frenzy', text: 'One more swing every turn, as your bonus action, for as long as you rage. After that you\'re one level exhausted.' }], c.frenzy ? 'One more swing as your bonus action' : 'Only while you rage');
+  if (k('Countercharm')) always('calm', 'Countercharm', [{ id: 'calm', deed: true, cost: 'action', name: 'Play against fear and charm', text: 'You and friends within 30 ft have advantage on those saves until the end of your next turn.' }]);
+  if (k('Cleansing Touch')) add('cleanse', 'Cleansing Touch', Math.max(1, hMod(effectiveAbility(pc, 'cha'))), 'long', [{ id: 'cleanse', deed: true, cost: 'action', ask: 'friend', name: 'End a spell with a touch', text: 'On you or a friend next to you.' }]);
   if (k('Wholeness of Body')) add('whole', 'Wholeness of Body', 1, 'long', [{ id: 'whole', deed: true, cost: 'action', name: 'Heal yourself', text: lv * 3 + ' HP.' }]);
   if (k('Stillness of Mind') && c && (hasCond(c, 'Charmed') || hasCond(c, 'Frightened'))) always('still', 'Stillness of Mind', [{ id: 'still', deed: true, cost: 'action', name: 'Clear your head', text: 'You stop being charmed or frightened.' }]);
   if (k('Intimidating Presence')) always('scare', 'Intimidating Presence', [{ id: 'scare', deed: true, cost: 'action', ask: 'foe', ft: 30, name: 'Scare someone', text: 'Within 30 ft. A Wisdom save, or they\'re frightened of you for a turn.' }]);
@@ -72,7 +75,14 @@ function doDeed(pc, c, w, foe, req, say, no) {
     if (w.id === 'trip') promptSave(foe, 'dex', dc('wis'), { condition: 'Prone', source: pc.name + '\'s open hand' });
     else if (w.id === 'shove') promptSave(foe, 'str', dc('wis'), { kind: 'thrown', push: { by: c.id, ft: 15 }, source: pc.name + '\'s open hand' });
     else { foe.reactionUsed = true; foe.dazedBy = { id: c.id, turns: 2 }; say(foe.name + ' is too rattled to react'); }
-  } else if (w.id === 'whole') { var got = healHero(pc, heroLv(pc) * 3); if (!got) return quit('You\'re not hurt'); say(pc.name + ' healed ' + got + ' with Wholeness of Body'); }
+  } else if (w.id === 'frenzy') { c.frenzy = true; logCombat(pc.name + ' went into a frenzy', 'info'); }
+  else if (w.id === 'sense') { if (!c) return quit('Your DM needs a map up for that'); feelFor(c, 'divine').forEach(function(x) { say(pc.name + ': ' + x); }); }
+  else if (w.id === 'calm') {
+    if (!c) return quit('Only when there\'s something to fear'); var here = mapState.tokens[c.id];
+    combatants.forEach(function(x) { var p = mapState.tokens[x.id]; if (x.type === 'ally' && x.hp > 0 && (x === c || !here || !p || gapFt(here, p) <= 30)) giveEffect(x, 'Countercharm', 2, { calm: pc.name }); }); say(pc.name + ' plays, and fear loosens its grip');
+  } else if (w.id === 'cleanse') { if (!foe) return quit('There\'s no spell on them'); var un = unravel(foe, { up: 99, caster: c || foe }); if (un && un.no) return quit(un.no); say(pc.name + ' ended the magic on ' + (foe === c ? 'themselves' : foe.name)); }
+  else if (w.id === 'empty') { if (!c) return quit('Only in a fight'); sufferCondition(c, 'Invisible', { duration: 10 }); giveEffect(c, 'Empty Body', 10, { resist: BODY_TYPES.filter(function(t) { return t !== 'force'; }) }); say(pc.name + ' fades from sight'); }
+  else if (w.id === 'whole') { var got = healHero(pc, heroLv(pc) * 3); if (!got) return quit('You\'re not hurt'); say(pc.name + ' healed ' + got + ' with Wholeness of Body'); }
   else if (w.id === 'still') { ['Charmed', 'Frightened'].forEach(function(x) { dropCond(c, x); }); say(pc.name + ' cleared their head'); }
   else if (w.id === 'scare') { logCombat(pc.name + ' stared down ' + foe.name, 'info'); promptSave(foe, 'wis', dc('cha'), { condition: 'Frightened', duration: 1, source: pc.name + '\'s stare' }); }
   else if (w.id === 'plea') { var r = parseInt(req.roll, 10) || 100, yes = !w.ask || r <= heroLv(pc); say(pc.name + ' called on their god. ' + (yes ? 'Something answers' : 'Nothing happens'), w.ask ? r + ', needed ' + heroLv(pc) + ' or less' : ''); }
@@ -138,6 +148,24 @@ function gritsTeeth(c, notes) {
 function gritSettled(c, passed, total, dc) {
   delete c.gritting; if (!passed) { applyHpDamage(c, c.hp + (c.tempHp || 0), { sure: true }); checkConcentration(c, 1); }
   logCombat(c.name + (passed ? ' stays up out of pure rage' : ' goes down after all'), passed ? 'heal' : 'damage', total + ' against DC ' + dc);
+}
+// The rage is over, and so is the frenzy. Runs before every draw of the turn order
+function tidyFrenzy() {
+  combatants.forEach(function(c) {
+    if (!c.frenzy || hasCond(c, 'Raging')) return; delete c.frenzy; var pc = heroOf(c); if (c.isDead || !pc) return;
+    c.exhaustion = pc.exhaustion = Math.min(6, exhaustionLevel(c) + 1); logCombat(c.name + ' is worn out after that frenzy', 'info', 'exhaustion ' + c.exhaustion);
+  });
+}
+// The extra swing: whatever they hold, as a bonus action
+function frenzySwing(pc, acts) {
+  var c = heroOut(pc), a = c && c.frenzy && hasCond(c, 'Raging') && acts.find(function(x) { return x.fromItem && x.melee && x.cost !== 'bonus' && x.dice; });
+  return a ? [Object.assign({}, a, { name: a.name + ' (frenzy)', cost: 'bonus' })] : [];
+}
+// Indomitable: a failed save comes back as a new question, roll again or leave it. True: it's waiting
+function askAgain(c, ps, roll) {
+  var pc = heroOf(c); if (ps.again || ps.kind === 'blink' || !usesLeft(pc, 'indomitable')) return false;
+  var had = (parseInt(roll, 10) || 1) + saveBonusFor(c, ps.ability) + (ps.rolled || 0); if (had >= ps.dc) return false;
+  saveQueue.push(Object.assign({}, ps, { id: uniqueId(), rolled: 0, again: { roll: roll, rolled: ps.rolled || 0, had: had } })); saveQueueChanged(); return true;
 }
 // Song of Rest: one extra die for everybody who rolls Hit Dice, once a rest. { die, by } or null
 function songFor(pc) {
