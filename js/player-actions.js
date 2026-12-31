@@ -1456,6 +1456,7 @@ function processPlayerAction(req) {
     else if (req.type === 'damageRoll') processPlayerDamageRoll(req);
     else if (req.type === 'initiative') processInitiativeRoll(req);
     else if (req.type === 'recategorize') processRecategorizeItem(req);
+    else if (req.type === 'study' || req.type === 'attune') processKnowItem(req);
     else if (req.type === 'dropItem') processDropItem(req);
     else if (req.type === 'tradeOffer') processTradeOffer(req);
     else if (req.type === 'tradeAccept') processTradeAccept(req);
@@ -2233,7 +2234,7 @@ function resolveItemFromName(name) {
 function migratePartyWeapons() {
   if (typeof party === 'undefined' || !Array.isArray(party)) return;
   party.forEach(function(pc) {
-    (pc.inventory || []).forEach(function(it) { if (it && it.slot === 'weapon') hydrateWeaponStats(it, true); if (it && it.slot === 'gear' && /^antitoxin$/i.test(it.name)) { it.slot = 'potion'; it.buff = 'Antitoxin'; } });
+    (pc.inventory || []).forEach(function(it) { if (!it || it.truly || it.asleep) return; if (it.attune === undefined && it.equipped && (inLibrary(it.name) || {}).attune) it.attune = it.attuned = true; /* worn since before attuning existed */ if (it.slot === 'weapon') hydrateWeaponStats(it, true); settleMagic(it); if (it && it.slot === 'gear' && /^antitoxin$/i.test(it.name)) { it.slot = 'potion'; it.buff = 'Antitoxin'; } });
     if (typeof recomputePcCombat === 'function') try { recomputePcCombat(pc); } catch(e) {}
   });
 }
@@ -2681,7 +2682,7 @@ function processCastSpell(req) {
   if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
 
   var told = spell.spot ? useSpot(caster, spell, req.center) : spell.feel ? feelFor(caster, spell.feel) : []; told.forEach(function(x) { logCombat(caster.name + ': ' + x, 'info'); });
-  if (spell.go && !spell.spot && req.center) landAt(caster, req.center, spell.see ? null : byId(req.takes)); if (spell.summon) callThem(caster, pc, spell, slotLevel, spell.choice); if (spell.prop) knockOpen(caster);
+  if (spell.go && !spell.spot && req.center) landAt(caster, req.center, spell.see ? null : byId(req.takes)); if (spell.summon) callThem(caster, pc, spell, slotLevel, spell.choice); if (spell.prop) knockOpen(caster); if (low(spell.name) === 'identify') askIdentify(caster);
 
   // Upcast: +upcastDice per level above base
   var dice = spell.dice || '';
@@ -3205,6 +3206,7 @@ function processUseItem(req) {
   if (!item || (item.qty !== undefined && item.qty < 1)) return; // no qty means one
   var c = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
 
+  if (item.slot === 'potion' && item.truly) { processKnowItem({ type: 'study', pcId: pc.id, itemId: item.id }); return; } // a taste first
   if (item.slot === 'potion') {
     // Feeding someone else costs your ACTION and 5 ft reach; drinking it yourself
     // is a bonus action (your table rule) — and only during combat either way

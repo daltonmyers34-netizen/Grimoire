@@ -699,6 +699,7 @@ function openInventoryModal(pcId) {
 var ITEM_KINDS = [['weapon', 'Weapon'], ['armor', 'Armor'], ['shield', 'Shield'], ['wearable', 'Worn'], ['potion', 'Potion'], ['light', 'Light'], ['ammo', 'Ammunition'], ['gear', 'Gear']];
 // "+1, 1d8 slashing, +2d6 fire, crits on 19"
 function itemLine(it) {
+  if (it.truly) { var known = Object.assign({}, it); delete known.truly; return [itemLine(known), 'there\'s magic in it'].filter(Boolean).join(', '); } if (it.asleep) return 'not attuned. ' + cap(itemLine(trueForm(it)));
   var out = [], g = gearSays(it); if (g) return g;
   if (it.magicBonus) out.push('+' + it.magicBonus);
   if (it.dice && !isWand(it)) out.push(it.dice + (it.damageType ? ' ' + it.damageType : ''));
@@ -731,9 +732,10 @@ function renderInventoryModal(pcId) {
     '<div class="fold-row"><input id="inv-new-name" list="all-items-datalist" autocomplete="off" aria-label="Add an item" placeholder="Add an item" style="flex:3 1 200px;" onkeydown="if(event.key===\'Enter\')addInventoryItem(' + pcId + ')"><input id="inv-new-qty" type="number" min="1" value="1" aria-label="How many" style="flex:0 0 70px;">' +
       '<button class="btn btn-gold" onclick="addInventoryItem(' + pcId + ')">Add</button><button class="btn btn-ghost" onclick="openItemLibrary(' + pcId + ',0)">Browse magic items</button></div>' +
     '<div class="mt-3">' + (pc.inventory || []).slice().sort(function(a, b) { return worn(a) - worn(b); }).map(function(it) {
-      var line = itemLine(it), wear = ['weapon', 'armor', 'shield', 'wearable', 'light'].indexOf(it.slot) >= 0, args = pcId + ',' + it.id;
+      var line = it.truly ? 'Really ' + it.truly.name + (itemLine(trueForm(it)) ? '. ' + cap(itemLine(trueForm(it))) : '') : cap(itemLine(it)), wear = ['weapon', 'armor', 'shield', 'wearable', 'light'].indexOf(it.slot) >= 0, args = pcId + ',' + it.id;
       return '<div class="item-row"><div class="grow"><b>' + esc(it.name) + '</b>' + (it.qty > 1 ? ' (' + it.qty + ')' : '') + (line ? '<small>' + esc(line) + '</small>' : it.desc ? '<small>' + esc(it.desc) + '</small>' : '') + '</div>' +
         (wear ? '<button class="btn btn-sm ' + (it.equipped ? 'btn-on' : 'btn-ghost') + '" aria-pressed="' + !!it.equipped + '" onclick="dmToggleEquip(' + args + ')">' + (it.equipped ? (it.slot === 'weapon' || it.slot === 'light' ? 'Held' : 'Worn') : (it.slot === 'weapon' || it.slot === 'light' ? 'Hold' : 'Wear')) + '</button>' : '') +
+        (it.truly ? '<button class="btn btn-ghost btn-sm" onclick="dmReveal(' + args + ')">Tell them</button>' : it.attune && !noAttune ? '<button class="btn btn-sm ' + (it.attuned ? 'btn-on' : 'btn-ghost') + '" aria-pressed="' + !!it.attuned + '" onclick="dmAttune(' + args + ')">' + (it.attuned ? 'Attuned' : 'Attune') + '</button>' : '') +
         '<button class="btn btn-ghost btn-sm" onclick="editItemEffects(' + args + ')">Change</button><button class="x" aria-label="Remove ' + esc(it.name) + '" onclick="deleteInventoryItem(' + args + ')">✕</button></div>';
     }).join('') + '</div>' + ((pc.inventory || []).length ? '' : '<div class="note mt-2">Nothing in here yet.</div>') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="shut(\'inv-modal\')">Done</button><span class="grow"></span>' + ((pc.inventory || []).some(function(i) { return i.equipped; }) ? '<button class="btn btn-ghost" onclick="destroyEquipped(' + pcId + ')">Destroy what they\'re wearing</button>' : '') + '</div>';
@@ -762,9 +764,9 @@ function newItem(name, qty) {
 // Put something in a hero's bag. Things you carry several of go on one pile
 function bagIt(pc, item, qty) {
   qty = Math.max(1, parseInt(qty || item.qty) || 1); pc.inventory = pc.inventory || [];
-  var it = Object.assign({}, item, { id: uniqueId(), qty: qty, equipped: false }); delete it.price; delete it.per;
+  var it = Object.assign({}, item, { id: uniqueId(), qty: qty, equipped: false }); delete it.price; delete it.per; letGoOfItem(it);
   var piles = ['potion', 'light', 'ammo', 'gear'].indexOf(it.slot || 'gear') >= 0 && !it.charges;
-  var pile = piles && pc.inventory.find(function(x) { return x.name.toLowerCase() === it.name.toLowerCase() && (x.slot || 'gear') === (it.slot || 'gear') && !x.charges; });
+  var pile = piles && pc.inventory.find(function(x) { return x.name.toLowerCase() === it.name.toLowerCase() && (x.slot || 'gear') === (it.slot || 'gear') && !x.charges && stableJson(x.truly) === stableJson(it.truly); });
   if (pile) { pile.qty = (parseInt(pile.qty) || 1) + qty; return pile; }
   if (piles || qty === 1) { pc.inventory.push(it); return it; }
   it.qty = 1; pc.inventory.push(it); for (var n = 1; n < qty; n++) pc.inventory.push(Object.assign({}, it, { id: uniqueId() })); // two swords, one for each hand
@@ -946,7 +948,7 @@ function collectSpells() {
 // ITEM EFFECTS EDITOR — make any item magical
 // ══════════════════════════════════════════════════════════════
 // Fields the library stamps onto an item (everything except bookkeeping)
-var ITEM_EFFECT_FIELDS = ['slot','desc','statSet','skillBonus','dice','damageType','magicBonus','toHitBonus','damageBonus','critRange','riderDamage','vsType','onHitSave',
+var ITEM_EFFECT_FIELDS = ['slot','attune','desc','statSet','skillBonus','dice','damageType','magicBonus','toHitBonus','damageBonus','critRange','riderDamage','vsType','onHitSave',
   'acBonus','speedBonus','lightFt','allAttackBonus','allDamageBonus','saveBonus','spellBonus','edge','grantsExtraAttack','statBonuses','skillBonus',
   'grantResist','grantImmune','grantVuln','conditionImmune','grantAction','grantSpell','charges','healDice','range'];
 
@@ -970,7 +972,7 @@ function applyLibraryItem(pcId, itemId, libIndex) {
   var it;
   if (itemId) {
     it = (pc.inventory || []).find(function(i) { return i.id === itemId; });
-    if (!it) return;
+    if (!it) return; delete it.asleep; delete it.truly; delete it.attune;
     Object.keys(fields).forEach(function(k) { it[k] = fields[k]; });
     it.name = tpl.name;
   } else {
@@ -979,6 +981,7 @@ function applyLibraryItem(pcId, itemId, libIndex) {
     pc.inventory.push(it);
   }
   if (typeof hydrateWeaponStats === 'function' && it.slot === 'weapon') hydrateWeaponStats(it);
+  settleMagic(it);
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   savePartyStorage();
   var lm = document.getElementById('item-lib-modal'); if (lm) lm.remove();
@@ -1055,7 +1058,7 @@ function fxReadChips(group) {
 
 function editItemEffects(pcId, itemId) {
   var pc = party.find(function(p) { return p.id === pcId; }), gift = giftsOf(pc).find(function(g) { return g.id === itemId; }), it = gift || pc && (pc.inventory || []).find(function(i) { return i.id === itemId; });
-  if (!it) return;
+  if (!it) return; var seen = it.truly ? it.name : ''; if (!gift) it = trueForm(it);
   var st = it.statBonuses || {}, set = it.statSet || {}, ga = it.grantAction || {}, oh = it.onHitSave || {}, ch = it.charges || {}, sk = it.skillBonus || {}, sks = Object.keys(sk), riders = (it.riderDamage || []).slice(), i;
   while (riders.length < 3) riders.push({});
   var n = function(label, id, v) { return rowField(label, '<input id="' + id + '" type="number" value="' + (v || '') + '">'); }, t = function(label, id, v, ph) { return rowField(label, '<input id="' + id + '" value="' + esc(v || '') + '" placeholder="' + (ph || '') + '">'); };
@@ -1064,6 +1067,7 @@ function editItemEffects(pcId, itemId) {
   popup('item-fx-modal', 580, 2700, '<h3>' + esc(it.name) + '</h3>' +
     (gift ? row(rowField('Name', '<input id="fx-name" maxlength="60" value="' + esc(it.name) + '">')) + row(rowField('What it does, in your words', '<input id="fx-line" maxlength="200" placeholder="The moon watches over you." value="' + esc(it.line || '') + '">')) + '<div class="note mt-2" style="margin-bottom:6px;">Fill in what the app should count. The rest can stay empty.</div>' :
     row(rowField('Name', '<input id="fx-name" value="' + esc(it.name) + '">', 2) + rowField('Kind', '<select id="fx-slot">' + rowOpts(ITEM_KINDS, it.slot || 'gear') + '</select>') + rowField('How many', '<input id="fx-qty" type="number" min="1" value="' + (it.qty || 1) + '">')) +
+    row(rowField('What they think it is, if that\'s a secret', '<input id="fx-seen" maxlength="60" autocomplete="off" placeholder="' + esc(strangeName(it)) + '" value="' + esc(seen) + '">', 2) + '<label class="st-check" style="flex:1 1 180px;align-self:end;"><input id="fx-attune" type="checkbox"' + (it.attune ? ' checked' : '') + '> Needs attuning</label>') +
     '<div class="note mt-2" style="margin-bottom:6px;">All of this works by itself while they have it on. <button class="linkish" onclick="openItemLibrary(' + pcId + ',' + itemId + ')">Copy a known magic item</button></div>' + sec('As a weapon', it.slot === 'weapon', row(t('Dice', 'fx-dice', it.dice, '1d8') + rowField('Damage', types('fx-dtype', it.damageType)) + n('Magic bonus', 'fx-magic', it.magicBonus) + rowField('Crits on', '<select id="fx-crit">' + rowOpts([[20, '20'], [19, '19 or 20'], [18, '18 to 20']], it.critRange || 20) + '</select>')) +
       row(n('Extra to hit', 'fx-tohit', it.toHitBonus) + n('Extra damage', 'fx-dmgbonus', it.damageBonus)) +
       riders.map(function(r, k) { return row(t(k ? 'And also' : 'More dice on every hit', 'fx-rd-dice-' + k, r.dice, '2d6') + rowField('Of', types('fx-rd-type-' + k, r.type)) + '<label class="st-check" style="flex:1 1 90px;"><input id="fx-rd-crit-' + k + '" type="checkbox"' + (r.onCrit ? ' checked' : '') + '> Crits only</label>'); }).join('') +
@@ -1084,7 +1088,7 @@ function editItemEffects(pcId, itemId) {
 function saveItemEffects(pcId, itemId) {
   var pc = party.find(function(p) { return p.id === pcId; });
   var gift = giftsOf(pc).find(function(g) { return g.id === itemId; }), it = gift || pc && (pc.inventory || []).find(function(i) { return i.id === itemId; });
-  if (!it) return; if (gift) snapshotBeforeAction('changing ' + it.name);
+  if (!it) return; snapshotBeforeAction('changing ' + it.name); if (!gift) { if (it.asleep) { delete it.acBonus; Object.assign(it, it.asleep); delete it.asleep; } if (it.truly) { delete it.acBonus; Object.assign(it, it.truly); delete it.truly; } }
   var num = function(id) { var el = document.getElementById(id); return el ? (parseInt(el.value) || 0) : 0; };
   var val = function(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
   var chk = function(id) { var el = document.getElementById(id); return !!(el && el.checked); };
@@ -1149,6 +1153,7 @@ function saveItemEffects(pcId, itemId) {
   var chMax = num('fx-charges'), chPer = val('fx-recharge');
   setDel('charges', chMax ? { max: chMax, left: (it.charges && typeof it.charges.left === 'number' && it.charges.max === chMax) ? it.charges.left : chMax, per: chPer || '' } : null);
 
+  if (!gift) { it.attune = chk('fx-attune'); if (!it.attune) { delete it.attuned; delete it.attuning; } settleMagic(it); if (val('fx-seen')) veil(it, val('fx-seen')); }
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   savePartyStorage();
   renderParty();

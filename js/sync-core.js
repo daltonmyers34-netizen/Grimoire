@@ -154,7 +154,7 @@ function publicCharacter(pc) {
   }
   if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
   if (typeof itemLine === 'function') out.inventory = (pc.inventory || []).map(function(i) {
-    return Object.assign({}, i, { line: itemLine(i), worth: pileValue(i), spot: equipGroupFor(i), kit: (gearOf(i) || {}).kit ? true : undefined });
+    return Object.assign({}, i, { odd: i.truly ? true : undefined, line: itemLine(i), worth: pileValue(i), spot: equipGroupFor(i), kit: (gearOf(i) || {}).kit ? true : undefined });
   });
   return out;
 }

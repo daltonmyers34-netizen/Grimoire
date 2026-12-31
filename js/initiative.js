@@ -172,7 +172,7 @@ function restUp() {
     pc.currentHp = pc.maxhp;
     if (pc.spellSlots) pc.spellSlots.forEach(function(sl) { sl.used = 0; });
   });
-  sleepItOff();
+  sleepItOff(); getToKnow();
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
     if (c.isDead) { var dead = party.find(function(p) { return p.name === c.name; }); if (dead) dead.currentHp = 0; return; }

@@ -117,6 +117,6 @@ function feelFor(c, what) {
   }
   var out = near(30).filter(function(p) { return thingKind(p) === 'chest' && !p.opened && (p.loot || []).some(magic); }).map(function(p) { return 'Something magic in the chest ' + dmDistFt(at, p) + ' ft ' + wayTo(at, p); });
   near(30).forEach(function(p) { if (p.ours) out.push('A magic lock on the ' + thingKind(p)); });
-  battlefieldLoot.forEach(function(e) { (e.items || []).forEach(function(n, k) { if (!(e.given || {})[k] && magic(n)) out.push('The ' + n + ' on the ground is magic'); }); });
+  battlefieldLoot.forEach(function(e) { (e.items || []).forEach(function(n, k) { if (!(e.given || {})[k] && magic((e.veil || {})[k] || n)) out.push('The ' + (/^strange /i.test(n) ? low(n) : n) + ' on the ground is magic'); }); });
   return out.length ? out : ['No magic within 30 ft'];
 }

@@ -191,7 +191,7 @@ function cvCheckEnemyDrops() {
       gp: c.lootGp || 0,
       given: {}, gpGiven: false
     };
-    battlefieldLoot.push(entry);
+    battlefieldLoot.push(veilAll(entry));
     var summary = entry.items.concat(entry.gp ? [entry.gp + ' gold'] : []).join(', ');
     if (typeof logCombat === 'function') logCombat(c.name + ' dropped ' + summary, 'info');
     showToast(c.name + ' dropped ' + summary, 'info');
@@ -210,12 +210,13 @@ function renderCvLoot() {
   var open = battlefieldLoot.slice().reverse(), waiting = open.filter(function(e) { return (e.gp && !e.gpGiven) || e.items.some(function(it, i) { return !(e.given || {})[i]; }); });
   html += '<h3>On the ground</h3>' + (open.length ? '' : '<div class="note">When an enemy dies, whatever it carried lands here and in everyone\'s Bag on their phones.</div>') +
     (lootLeft() > 1 ? '<button class="btn btn-ghost btn-sm" style="margin-top:8px;" onclick="gatherLoot()">Gather it all</button><div class="note" style="margin-top:4px;">Splits the gold and puts the rest in the shared bag.</div>' : '') +
-    '<label class="st-check" style="margin-top:10px;"><input type="checkbox"' + (autoLoot ? ' checked' : '') + ' onchange="setAutoLoot(this.checked)">Fallen enemies drop something by themselves</label>';
+    '<label class="st-check" style="margin-top:10px;"><input type="checkbox"' + (autoLoot ? ' checked' : '') + ' onchange="setAutoLoot(this.checked)">Fallen enemies drop something by themselves</label>' +
+    '<label class="st-check"><input type="checkbox"' + (veilLoot ? ' checked' : '') + ' onchange="setVeilLoot(this.checked)">Magic things are a mystery until someone studies them</label>';
   waiting.concat(open.filter(function(e) { return waiting.indexOf(e) < 0; }).slice(0, 4)).forEach(function(e) {
     html += '<div class="loot-card"><b class="foe">' + esc(e.from) + '</b>';
     e.items.forEach(function(it, i) {
       var g = (e.given || {})[i];
-      html += '<div class="loot-line"><span' + (g ? ' class="done"' : '') + '>' + esc(it) + '</span>' + (g ? '<span class="note">' + esc(g) + '</span>' : '<select aria-label="Who gets the ' + esc(it) + '" id="cv-give-' + e.id + '-' + i + '">' + who + '</select><button class="btn btn-ghost btn-sm" onclick="cvGiveItem(\'' + e.id + '\',' + i + ')">Give</button>') + '</div>';
+      html += '<div class="loot-line"><span' + (g ? ' class="done"' : '') + '>' + esc(it) + ((e.veil || {})[i] ? '<small class="dim" style="display:block;">Really ' + esc(e.veil[i]) + '</small>' : '') + '</span>' + (g ? '<span class="note">' + esc(g) + '</span>' : (isMagicName((e.veil || {})[i] || it) ? '<button class="btn btn-ghost btn-sm" onclick="toggleVeil(\'' + e.id + '\',' + i + ')">' + ((e.veil || {})[i] ? 'Tell them' : 'Keep secret') + '</button>' : '') + '<select aria-label="Who gets the ' + esc(it) + '" id="cv-give-' + e.id + '-' + i + '">' + who + '</select><button class="btn btn-ghost btn-sm" onclick="cvGiveItem(\'' + e.id + '\',' + i + ')">Give</button>') + '</div>';
     });
     if (e.gp) html += '<div class="loot-line"><span' + (e.gpGiven ? ' class="done"' : '') + '>' + e.gp + ' gold</span>' + (e.gpGiven ? '<span class="note">' + esc(e.gpGiven === true ? 'taken' : e.gpGiven) + '</span>' : '<select aria-label="Who gets the gold" id="cv-givegp-' + e.id + '"><option value="split">Split it</option>' + who + '</select><button class="btn btn-ghost btn-sm" onclick="cvGiveGold(\'' + e.id + '\')">Give</button>') + '</div>';
     html += '</div>';
@@ -239,10 +240,7 @@ function cvGiveItem(lootId, idx) {
   var pc = party.find(function(p) { return p.id === parseInt(sel.value); });
   if (!pc) return;
   var name = e.items[idx];
-  // Resolve against the item library first so magic drops keep their full effects.
-  var item = (typeof resolveItemFromName === 'function')
-    ? resolveItemFromName(name)
-    : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, qty: 1, slot: (typeof inferItemSlot === 'function') ? inferItemSlot(name) : 'gear', equipped: false };
+  var item = lootItem(e, idx);
   bagIt(pc, item);
   if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
   e.given[idx] = pc.name;
@@ -263,7 +261,7 @@ function lootLeft() { return battlefieldLoot.reduce(function(n, e) { return n + 
 // Everything on the ground at once: the gold split, the rest in the shared bag
 function gatherLoot(who) {
   if (!lootLeft() || !party.length) return; snapshotBeforeAction('gathering the loot'); var got = [], sum = shareGold();
-  battlefieldLoot.forEach(function(e) { e.items.forEach(function(n, i) { if ((e.given || {})[i]) return; stashIt(resolveItemFromName(n)); (e.given = e.given || {})[i] = 'Shared bag'; got.push(n); }); });
+  battlefieldLoot.forEach(function(e) { e.items.forEach(function(n, i) { if ((e.given || {})[i]) return; stashIt(lootItem(e, i)); (e.given = e.given || {})[i] = 'Shared bag'; got.push(n); }); });
   logCombat((who || 'The party') + ' gathered up everything on the ground', 'info', got.concat(sum ? [sum + ' gold, split'] : []).join(', '));
   showToast((who ? who + ' gathered it all up. ' : '') + (sum ? 'The gold is split' + (got.length ? ', the rest is in the shared bag' : '') : 'It\'s in the shared bag'), 'success');
   savePartyStorage(); savePartyInventory(); renderParty(); renderPartyInventory(); renderCvLoot(); cvUpdateHeader(); if (window.cloudSaveNow) window.cloudSaveNow();
@@ -287,8 +285,7 @@ function processPickupLoot(req) {
     var got = 0;
     (e.items || []).forEach(function(name, i) {
       if ((e.given || {})[i]) return;
-      var it = (typeof resolveItemFromName === 'function') ? resolveItemFromName(name)
-        : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, qty: 1, slot: 'gear', equipped: false };
+      var it = lootItem(e, i);
       bagIt(pc, it);
       e.given = e.given || {}; e.given[i] = pc.name; got++;
     });
@@ -313,8 +310,7 @@ function processPickupLoot(req) {
     var idx = parseInt(req.idx);
     var name = (e.items || [])[idx];
     if (!name || (e.given || {})[idx]) return; // already taken
-    var item = (typeof resolveItemFromName === 'function') ? resolveItemFromName(name)
-      : { id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()), name: name, qty: 1, slot: 'gear', equipped: false };
+    var item = lootItem(e, idx);
     bagIt(pc, item);
     if (typeof recomputePcCombat === 'function') recomputePcCombat(pc);
     e.given = e.given || {}; e.given[idx] = pc.name;

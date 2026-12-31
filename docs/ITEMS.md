@@ -151,3 +151,12 @@ plus a short `desc`. It shows up under **Browse magic items** for everyone.
 ```
 
 Players see what an item does in their bag, and what it does happens by itself when they use it.
+
+## Attunement and secrets
+
+| Field | What it does |
+|---|---|
+| `attune: true` | The magic only works for a hero attuned to it. In the library `NEEDS_ATTUNING` marks them by name |
+| `attuned: true` | The one carrying it is. At most three each |
+| `asleep: {...}` | The powers of an item nobody is attuned to. Set by `settleMagic`, never by hand |
+| `truly: {...}` | What a strange item really is. Set by `veil(item, 'Rusty sword')`, undone by `unveil(item)` |

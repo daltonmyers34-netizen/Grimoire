@@ -184,3 +184,6 @@ var ITEM_LIBRARY = [
 ];
 
 if (typeof window !== 'undefined') window.ITEM_LIBRARY = ITEM_LIBRARY;
+// The ones that only work for somebody attuned to them (SRD 5.1)
+var NEEDS_ATTUNING = /^(Flame Tongue|Frost Brand|Sun Blade|Mace of (Disruption|Terror)|Warhammer of Thunderbolts|Sword of (Wounding|Life|Sharpness)|Trident of|Dwarven Thrower|Vorpal|Nine Lives|Berserker|Scimitar of Speed|Luck Blade|Armor of|Dragon Scale|Spellguard|Demon Armor|Ring of (?!Swimming)|Cloak of (?!the Manta)|Mantle of|Amulet of|Periapt of Wound|Necklace of Adaptation|Scarab|Brooch|Belt of|Gauntlets of|Bracers of|Gloves of|Headband|Helm of|Eyes of|Boots of (?!Elvenkind)|Winged Boots|Wand of (?!Magic Missiles)|Staff of|Rod of)/;
+ITEM_LIBRARY.forEach(function(t) { if (NEEDS_ATTUNING.test(t.name)) t.attune = true; });

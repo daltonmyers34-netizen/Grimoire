@@ -320,7 +320,7 @@ function showOverlay(html, sticky, typing) {
 }
 function closeOverlay() {
   document.querySelectorAll('.pv-overlay').forEach(o => o.remove());
-  openPrompt = null;
+  openPrompt = null; setTimeout(() => { if (latestData) itemNews(latestData); }, 300);
 }
 window.closeOv = closeOverlay;
 // This sheet only makes sense while it's your turn: renderRoot puts it away after that
@@ -1686,7 +1686,7 @@ const SPOTS = { weapon: 'hand', shield: 'shield arm', light: 'light', torso: 'bo
 function renderBag(d, pc) {
   const inv = pc.inventory || [], worn = inv.filter(i => i.equipped), rest = inv.filter(i => !i.equipped);
   const row = it => '<div class="row"><button type="button" class="grow" onclick="_pvItem(' + it.id + ')"><b>' + esc(it.name) + (it.qty > 1 ? ' (' + it.qty + ')' : '') + '</b>' + (it.line || it.desc ? '<small>' + esc(cap(it.line || it.desc)) + '</small>' : '') + '</button>' +
-    (it.slot === 'potion' ? btn('Drink', '_pvUse(' + it.id + ')') : it.spot ? btn(['weapon', 'light', 'shield'].includes(it.spot.key) ? (it.equipped ? 'Put away' : 'Hold') : it.equipped ? 'Take off' : 'Wear', '_pvEquip(' + it.id + ',' + !it.equipped + ')') : '') + '</div>';
+    (it.slot === 'potion' && it.odd ? btn('Taste', '_pvKnow(' + it.id + ',\'study\')') : it.slot === 'potion' ? btn('Drink', '_pvUse(' + it.id + ')') : it.spot ? btn(['weapon', 'light', 'shield'].includes(it.spot.key) ? (it.equipped ? 'Put away' : 'Hold') : it.equipped ? 'Take off' : 'Wear', '_pvEquip(' + it.id + ',' + !it.equipped + ')') : '') + '</div>';
   const part = (name, items) => items.length ? '<div class="sec"><h3>' + name + '</h3>' + items.map(row).join('') + '</div>' : '';
   return groundHTML(d) + '<div class="sec"><h3 style="margin:0;">Your bag<span class="gold">' + (pc.gold || 0).toLocaleString() + ' gold</span></h3>' + (inv.length ? '' : '<p class="empty" style="margin-top:8px;">Nothing in it yet. Loot and gifts land here.</p>') + '</div>' +
     part('On you', worn) + part('Weapons', rest.filter(i => i.slot === 'weapon')) + part('Things to wear', rest.filter(i => ['armor', 'shield', 'wearable'].includes(i.slot))) + part('Potions', rest.filter(i => i.slot === 'potion')) + part('Everything else', rest.filter(i => !['weapon', 'armor', 'shield', 'wearable', 'potion'].includes(i.slot))) +
@@ -1696,8 +1696,19 @@ const itemById = id => ((myPC(latestData) || {}).inventory || []).find(i => i.id
 window._pvItem = id => {
   const it = itemById(id); if (!it) return;
   showOverlay(head(esc(it.name), [esc(cap(it.line)), esc(it.desc)].filter(Boolean).join('. ') || 'Nothing special about it.') +
+    (it.odd ? (it.slot === 'potion' ? pick('onclick="_pvKnow(' + id + ',\'study\')"', 'Taste it', 'A drop on your tongue tells you what it is') : it.studying ? pick('onclick="_pvKnow(' + id + ',\'study\')"', 'You\'re studying it', 'You\'ll know after your next rest. Tap to stop') : pick('onclick="_pvKnow(' + id + ',\'study\')"', 'Study it', 'During a rest. The Identify spell does it at once')) :
+      it.attune && !latestData.noAttune ? (it.attuned ? pick('onclick="_pvKnow(' + id + ',\'attune\')"', 'Let go of it', 'You\'re attuned. Its magic stops working for you') : it.attuning ? pick('onclick="_pvKnow(' + id + ',\'attune\')"', 'You\'re attuning to it', 'It works after your next rest. Tap to stop') : pick('onclick="_pvKnow(' + id + ',\'attune\')"', 'Attune to it', 'During a rest. Its magic works for you from then on. Three things at most')) : '') +
     (it.equipped ? '' : pick('onclick="_pvToStash(' + id + ')"', 'Put it in the shared bag', 'Anyone in the party can take it')) + pick('onclick="_pvDrop(' + id + ')"', '<span class="foe">Throw it away</span>', '') + btn('Close', CLOSE, 'wide'));
 };
+window._pvKnow = (id, type) => { const it = itemById(id); closeOverlay(); if (!it) return; ask(type, { pcId: myPC(latestData).id, itemId: id }); note(type === 'study' ? it.slot === 'potion' ? 'You try a drop' : it.studying ? 'You put it away' : 'You\'ll study it during your next rest' : it.attuned ? 'You let go of ' + it.name : it.attuning ? 'Not this one, then' : 'You\'ll attune to it during your next rest'); };
+// A secret came out, or something started working: that deserves a moment
+function itemNews(d) {
+  const pc = myPC(d); if (!pc || tableMode || document.querySelector('.pv-overlay')) return;
+  const inv = pc.inventory || [], was = (store.get('odd' + pc.id) || '').split(','), out = inv.filter(i => !i.odd && was.includes('o' + i.id)), on = inv.filter(i => i.attuned && was.includes('a' + i.id));
+  store.set('odd' + pc.id, inv.filter(i => i.odd).map(i => 'o' + i.id).concat(inv.filter(i => i.attuning).map(i => 'a' + i.id)).join(','));
+  if (!out.length && !on.length) return; buzz('turn');
+  showOverlay(out.map(i => head(esc(i.name), 'That\'s what it is. ' + ([esc(cap(i.line)), esc(i.desc)].filter(Boolean).join('. ') || 'Nothing more to it.')) + (i.attune && !i.attuned && !d.noAttune ? pick('onclick="_pvKnow(' + i.id + ',\'attune\')"', 'Attune to it', 'During your next rest. Three things at most') : '')).concat(on.map(i => head(esc(i.name), 'You\'re attuned to it. ' + esc(cap(i.line)) + '.'))).join('') + btn('Close', CLOSE, 'wide'));
+}
 window._pvToStash = id => { closeOverlay(); ask('stashContribute', { pcId: myPC(latestData).id, itemId: id }); note('In the shared bag'); };
 window._pvDrop = id => { const it = itemById(id); if (!it) return; showOverlay(head('Throw away ' + esc(it.name) + '?', 'It\'s gone for good.') + btns(btn('Keep it', CLOSE), btn('Throw it away', 'closeOv();_pvDropNow(' + id + ')', 'no'))); };
 window._pvDropNow = id => ask('dropItem', { pcId: myPC(latestData).id, itemId: id });
@@ -1965,7 +1976,7 @@ if (dmUid) {
       lastFeedId = d.actionFeed.id; sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh && selectedPcId) showActionResult(d.actionFeed);
     }
-    if (!refused) { syncPrompts(d); newHands(d); }
+    if (!refused) { syncPrompts(d); newHands(d); itemNews(d); }
     offline(false);
   }, err => { console.error('Snapshot error:', err); offline(true); setTimeout(listen, 4000); });
   listen();

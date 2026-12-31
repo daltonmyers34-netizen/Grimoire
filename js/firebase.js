@@ -289,7 +289,7 @@ function buildPlayerView(state) {
     pvPartyMessage: state.pvPartyMessage || '',
     mapState: pub.mapState,
     worldMap: publicWorld(state.worldMap),
-    noCover: coverRule ? undefined : true,
+    noCover: coverRule ? undefined : true, noAttune: noAttune || undefined,
     actionFeed: publicFeed(window.lastActionResult),
     pendingReaction: window.pendingReaction || null,
     pendingSmite: window.pendingSmite || null,
@@ -323,7 +323,7 @@ async function writePlayerView() {
   pvBusy = true;
   try {
     const snap = buildPlayerView(collectState());
-    const json = JSON.stringify(snap);
+    const json = JSON.stringify(snap, (k, v) => k === 'truly' || k === 'asleep' ? undefined : v); // what a strange item really is stays here
     if (json !== pvLast) {
       await noticed(setDoc(doc(db, 'playerView', currentUid), Object.assign(noNesting(JSON.parse(json)), { updatedAt: new Date().toISOString() })), 'phones');
       pvLast = json;

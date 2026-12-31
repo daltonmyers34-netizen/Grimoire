@@ -82,7 +82,7 @@ function mimicWakes(p, c, noticed) {
 function openChest(p, c) {
   if (p.mimic) return mimicWakes(p, c);
   if (!p.loot && !p.gp) { if (autoLoot) fillChest(p); else p.loot = []; }
-  var l = { id: uniqueId(), from: 'Chest', items: (p.loot || []).slice(), gp: p.gp || 0, given: {}, gpGiven: false }, what = chestSays(p); p.opened = l.id; delete p.loot; delete p.gp; delete p.locked; delete p.tried;
+  var l = { id: uniqueId(), from: 'Chest', items: (p.loot || []).slice(), gp: p.gp || 0, given: {}, gpGiven: false }, what = chestSays({ loot: veilAll(l).items, gp: l.gp }); p.opened = l.id; delete p.loot; delete p.gp; delete p.locked; delete p.tried;
   if (what) battlefieldLoot.push(l); logCombat((c ? c.name + ' opened a chest' : 'The chest is open') + (what ? '. Inside: ' + what : '. It\'s empty'), 'info'); showToast(combatLog[0].text, 'info');
   if (c) { rejectPlayer(c, what || 'It\'s empty', 'The chest is open', what ? l.id : null); }
   renderCvLoot(); renderMap(); syncMapState(); if (window.cloudSaveNow) window.cloudSaveNow();
