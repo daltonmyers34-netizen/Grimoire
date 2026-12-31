@@ -1040,8 +1040,8 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     if (hr.condMod) result.notes.push((hr.condMod > 0 ? '+' : '') + hr.condMod + ' ' + ((attacker.conditions || []).indexOf('Blessed') >= 0 ? 'blessed' : (attacker.conditions || []).indexOf('Baned') >= 0 ? 'baned' : 'buff'));
     if (hr.critBlocked) result.notes.push(target.name + '\'s armor turns the crit into a normal hit'); // Adamantine
     result.roll = roll; result.bonus = bonus; result.total = total;
-    result.targetAC = effAC; result.hit = hit; result.crit = hit && crit;
-    learnFromAttack(target);
+    result.targetAC = effAC; result.hit = hit; result.crit = hit && crit; result.dis = ctx.net < 0; result.auto = !!a.auto;
+    learnFromAttack(target); var untouched = target.type === 'ally' && { saves: (window.saveQueue || []).map(function(q) { return q.id; }), conds: (target.conditions || []).slice(), cut: target.hpCut || 0 };
     if (attacker.type === 'ally') consumeAmmoFor(attacker, a);
     // Attacking reveals a hidden creature and spends a Help advantage
     if ((attacker.conditions || []).indexOf('Hidden') >= 0) {
@@ -1150,7 +1150,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
   }
 
   window.lastActionResult = result;
-  if (result.kind === 'attack' && target.type === 'ally') offerReaction(target, result, attacker, a);
+  if (result.kind === 'attack' && target.type === 'ally') { result.left = whatItLeft(target, untouched); offerReaction(target, result, attacker, a); }
   // Divine Smite: a paladin just connected in melee — offer to burn a slot
   if (result.kind === 'attack' && result.hit && ctx.isMelee && opts.source === 'player' && target.hp > 0) {
     var smitePc = party.find(function(p) { return p.name === attacker.name && (p.features || []).indexOf('Divine Smite') >= 0; });
@@ -1270,11 +1270,11 @@ function showReactBar() {
   bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(p.targetName) + '</strong> can answer with ' + esc(p.offers.map(function(o) { return o.spell; }).join(' or ')) + '</span><button class="btn btn-ghost btn-sm" onclick="clearPendingReaction();cloudSaveNow&&cloudSaveNow()">Don\'t wait</button></div>';
 }
 
-function offerReaction(target, result, attacker, a, passed) {
+function offerReaction(target, result, attacker, a, asked) {
   if (!combatActive) return;
   var pc = party.find(function(p) { return p.name === target.name; }), word = null;
   var offers = [];
-  var able = pc && !target.reactionUsed && !passed; if (able) heroSpells(pc).forEach(function(s) {
+  var able = pc && !target.reactionUsed && !asked; if (able) heroSpells(pc).forEach(function(s) {
     if (s.itemId) return;
     var trig = REACTION_SPELLS[s.name];
     if (!trig) return;
@@ -1294,11 +1294,11 @@ function offerReaction(target, result, attacker, a, passed) {
   if (able && (pc.features || []).indexOf('Uncanny Dodge') >= 0 && result.hit && result.amount > 1) {
     offers.push({ spell: 'Uncanny Dodge', desc: 'Take ' + Math.floor(result.amount / 2) + ' instead of ' + result.amount });
   }
-  if (!offers.length) { word = bardOffer(target, result, attacker); if (!word) return; offers = word.offers; }
+  if (!offers.length) { word = helpOffer(target, result, attacker, asked || []); if (!word) return; offers = word.offers; }
   window.pendingReaction = {
-    id: uniqueId(), targetId: word ? word.bard.id : target.id, targetName: word ? word.bard.name : target.name, hurtId: word ? target.id : null, hurt: word ? target.name : '',
+    id: uniqueId(), targetId: word ? word.who.id : target.id, targetName: word ? word.who.name : target.name, asked: asked || [], hurtId: word ? target.id : null, hurt: word ? target.name : '',
     attackerId: attacker.id, attackerName: attacker.name,
-    amount: result.amount || 0, offers: offers, was: word ? null : { hit: result.hit, roll: result.roll, total: result.total, targetAC: result.targetAC, amount: result.amount, hpBefore: result.hpBefore, tempBefore: result.tempBefore, failsBefore: result.failsBefore },
+    amount: result.amount || 0, offers: offers, was: { left: result.left, crit: !!result.crit, dis: !!result.dis, auto: !!result.auto, hit: result.hit, roll: result.roll, total: result.total, targetAC: result.targetAC, amount: result.amount, hpBefore: result.hpBefore, tempBefore: result.tempBefore, failsBefore: result.failsBefore },
     hpBefore: result.hpBefore, tempBefore: result.tempBefore, failsBefore: result.failsBefore, ts: new Date().toISOString()
   };
 }
@@ -1312,9 +1312,24 @@ function burnLowestSlot(pc, minLevel) {
 }
 
 // Give back only what the blow really took: never more HP than before it landed.
-function restoreAfterReaction(target, pending, undone) {
+// The saves, conditions and drained HP a hit brought with it, so a Shield in time takes those away too
+function whatItLeft(t, was) {
+  var saves = (window.saveQueue || []).filter(function(q) { return q.combatantId === t.id && was.saves.indexOf(q.id) < 0; });
+  return { saves: saves.map(function(q) { return q.id; }), cut: (t.hpCut || 0) - was.cut,
+    conds: (t.conditions || []).concat(saves.map(function(q) { return q.condition; })).filter(function(x) { return x && x !== 'Unconscious' && was.conds.indexOf(x) < 0; }) };
+}
+function takeBackHit(t, P, missed, left) {
+  var L = (P.was || {}).left; if (!L) return;
+  window.saveQueue = (window.saveQueue || []).filter(function(q) {
+    if (L.saves.indexOf(q.id) < 0) return true; if (missed) return false;
+    if (q.kind === 'focus') { if (!left) return false; q.dc = Math.max(10, Math.floor(left / 2)); } return true;
+  });
+  if (missed) { L.conds.forEach(function(x) { dropCond(t, x); }); if (L.cut > 0) { t.maxHp += L.cut; t.hpCut -= L.cut; if (!t.hpCut) delete t.hpCut; } }
+  window.pendingSave = window.saveQueue[0] || null; renderSaveWaitBar();
+}
+function restoreAfterReaction(target, pending, undone, missed) {
   var before = typeof pending.hpBefore === 'number' ? pending.hpBefore : target.maxHp;
-  var left = Math.max(0, pending.amount - undone);
+  var left = Math.max(0, pending.amount - undone); takeBackHit(target, pending, missed, left);
   var temp = pending.tempBefore || 0;
   target.tempHp = Math.max(0, temp - left);
   target.hp = Math.max(target.hp, before - Math.max(0, left - temp));
@@ -1331,7 +1346,7 @@ function processPlayerReaction(req) {
     return;
   }
   clearPendingReaction();
-  if (!req.accept) { var hurt = !pending.hurtId && byId(pending.targetId), by = byId(pending.attackerId); if (hurt && by && pending.was) offerReaction(hurt, pending.was, by, null, true); if (window.cloudSave) window.cloudSave(); return; } // now the bard may
+  if (!req.accept) { var hurt = byId(pending.hurtId || pending.targetId), by = byId(pending.attackerId); if (hurt && by && pending.was) offerReaction(hurt, pending.was, by, null, (pending.asked || []).concat(pending.targetId)); if (window.cloudSave) window.cloudSave(); return; } // now a friend may
   var target = combatants.find(function(x) { return x.id === pending.targetId; });
   var attacker = combatants.find(function(x) { return x.id === pending.attackerId; });
   var pc = party.find(function(p) { return target && p.name === target.name; });
@@ -1342,7 +1357,7 @@ function processPlayerReaction(req) {
   if (moreReactions(req, pending, target, pc)) { /* reflex.js */ }
   else if (req.spell === 'Shield') {
     burnLowestSlot(pc, 1);
-    restoreAfterReaction(target, pending, pending.amount);
+    restoreAfterReaction(target, pending, pending.amount, true);
     target.conditions = target.conditions || [];
     if (target.conditions.indexOf('Shielded') < 0) target.conditions.push('Shielded');
     logCombat(target.name + ' cast Shield and took none of it. +5 AC until their next turn', 'heal', pending.amount + ' damage undone');
@@ -2244,6 +2259,7 @@ function weaponToAction(pc, item, offHand) {
     melee: !isRanged,
     fromItem: true
   };
+  if (!isRanged && !offHand && styles.indexOf('Great Weapon Fighting') >= 0 && bothHands(item)) act.again = true; // roll 1s and 2s once more
   applyWeaponRiders(act, item, critRange);
   return act;
 }
