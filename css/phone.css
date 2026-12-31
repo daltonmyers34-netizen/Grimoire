@@ -22,7 +22,7 @@ textarea { resize: vertical; line-height: 1.5; }
 .b.on { border-color: var(--gold); color: var(--gold-light); }
 .b:disabled { opacity: .45; }
 .b:active:not(:disabled) { filter: brightness(1.2); }
-.wide { width: 100%; }
+.wide { width: 100%; } .wide + .wide { margin-top: 8px; }
 .btns { display: flex; gap: 8px; margin-top: 14px; } .btns .b { flex: 1; }
 .link { color: var(--gold-light); text-decoration: underline; text-underline-offset: 3px; min-height: 44px; padding: 8px; }
 
