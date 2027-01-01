@@ -1613,7 +1613,7 @@ window._pvRead = key => { const d = latestData, pc = myPC(d); store.set(key, key
 // ── Who are you? ─────────────────────────────────────────────
 function renderSelectionScreen(party) {
   return '<h1 style="font-size:25px;text-align:center;margin:18px 0;">Who are you playing?</h1>' + party.map(pc =>
-    '<button type="button" class="pv-do" onclick="_pvSelectChar(' + pc.id + ')">' + face(pc, 54) + '<span><b class="name" style="font-size:19px;">' + esc(pc.name) + '</b><small>' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + ', level ' + (pc.level || 1) + (pc.player ? '. Played by ' + esc(pc.player) : '') + '</small></span></button>').join('') +
+    '<button type="button" class="pv-do" onclick="_pvSelectChar(' + pc.id + ')">' + face(pc, 54) + '<span><b class="name" style="font-size:19px;">' + esc(pc.name) + '</b><small>' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + ', level ' + (pc.level || 1) + (pc.player ? '. Played by ' + esc(pc.player) : '') + '</small>' + (pc.about ? '<small>' + esc(pc.about) + '</small>' : '') + '</span></button>').join('') +
     (party.length ? '' : '<p class="sub" style="text-align:center;">Nobody is here yet. Make your character and your DM gets it straight away.</p>') + btn('Make a new character', '_pvNewHero()', party.length ? 'wide' : 'wide go');
 }
 window._pvNewHero = () => {
@@ -1730,7 +1730,7 @@ function orderHTML(d) {
   const down = d.combatants.filter((c, i) => c.type !== 'ally' && !c.hidden && c.hp <= 0 && !(d.combatActive && i === d.currentTurn));
   return '<div class="sec"><h3>' + (d.combatActive ? 'Turn order<span>Round ' + (d.currentRound || 1) + '</span>' : (at => at ? '<b class="name">' + esc(at) + '</b><span>Who\'s here</span>' : 'Who\'s here')((d.stage && (d.stage.place || (d.stage.scene || {}).name)) || '')) + '</h3>' + d.combatants.map((c, i) => {
     if (c.hidden || down.includes(c)) return ''; const ally = c.type === 'ally', on = d.combatActive && i === d.currentTurn, open = ally || c.allKnown;
-    return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined || !d.combatActive ? '' : c.init) + '</span><span class="grow"><span class="name ' + sideOf(c) + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
+    return '<' + (ally ? 'div' : 'button type="button" onclick="_pvInfo(\'' + c.id + '\')"') + ' class="ord' + (on ? ' now' : '') + '"><span class="n">' + (c.init === undefined || c.type === 'neutral' || !d.combatActive ? '' : c.init) + '</span><span class="grow"><span class="name ' + sideOf(c) + '">' + esc(c.name) + '</span>' + tags(c, true) + '</span>' +
       (open ? '<span>' + c.hp + ' of ' + c.maxHp + '</span>' : '<span class="' + looks(c)[1] + '">' + looks(c)[0] + '</span>') + '</' + (ally ? 'div' : 'button') + '>';
   }).join('') + (down.length ? '<p class="dim" style="padding:6px 10px 0;">Down: ' + esc(down.map(c => c.name).join(', ')) + '</p>' : '') + '</div>';
 }

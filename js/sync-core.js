@@ -157,7 +157,7 @@ function publicCharacter(pc) {
     try { out.computedActions = effectiveActions(pc); out.inBag = bagWeapons(pc); } catch (e) {}
   }
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
-  delete out.avatarFace; if (pc.pets) out.pets = pc.pets.map(function(p) { return { id: p.id, name: p.name, base: p.base || '', hp: p.hp, maxHp: p.maxHp, home: !!p.home, dead: !!p.dead }; });
+  delete out.avatarFace; delete out.faceKey; if (pc.pets) out.pets = pc.pets.map(function(p) { return { id: p.id, name: p.name, base: p.base || '', hp: p.hp, maxHp: p.maxHp, home: !!p.home, dead: !!p.dead }; });
   if (pc.dead) try { out.dead = deadForPlayers(pc); } catch (e) {}
   if (pc.marks && pc.marks.cut) out.maxhp = Math.max(1, (pc.maxhp || 1) - pc.marks.cut);
   if (typeof spellCost === 'function') {

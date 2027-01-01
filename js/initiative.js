@@ -281,6 +281,7 @@ function skipInTurnOrder(c) {
   if (!c) return false;
   if (c.hidden || lurks(c)) return true;
   if (hasCond(c, 'Away') && !ethereal(c) && !((c.condMeta || {}).Away || {}).saveAbility && !((c.condMeta || {}).Away || {}).back) return true; // banished
+  if (c.type === 'neutral') { if ((c.conditions || []).length && c.hp > 0) endTurnProcessing(c); return true; } // on nobody's side: the innkeeper doesn't take turns (Whose side changes that)
   if (runBy(c)) return true; // a summon or pet acts on its owner's turn
   // Surprised creatures lose their whole first turn (round 1 only)
   if (round === 1 && c.surprised) {
@@ -456,7 +457,7 @@ function rowHTML(c, i) {
   var hp = down ? (c.isDead ? 'Dead' : c.type === 'ally' ? (dying ? 'Dying' : 'Stable') : 'Down') : now.hp + '<span class="max"> / ' + now.maxHp + '</span>' + (c.tempHp > 0 ? ' <span class="temp" title="Temporary HP">+' + c.tempHp + '</span>' : '');
   var html = '<li class="combatant' + (turn ? ' active-turn' : '') + (down ? ' dead' : '') + (open ? ' open' : '') + (c.hidden || inTheDark(c) ? ' unseen' : '') + '" data-id="' + id + '">' +
     '<div class="c-top" onclick="rowOpen(' + id + ')">' +
-      '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.init || '–') + '</button>' +
+      '<button class="combatant-init" title="Change initiative" onclick="event.stopPropagation();editInit(' + id + ')" id="init-disp-' + id + '">' + (c.type !== 'neutral' && c.init || '–') + '</button>' +
       '<div class="c-name ' + c.type + '">' + esc(c.name) + '</div>' +
       '<div class="c-nums"><span class="hp-number-wrap" id="hp-num-' + id + '">' + hp + '</span><span class="ac">AC ' + acNow(c) + '</span></div>' +
       '<div class="combatant-hp-bar"><div class="combatant-hp-fill ' + (pct > 50 ? '' : pct > 25 ? 'medium' : 'low') + '" style="width:' + pct + '%"></div></div>' +

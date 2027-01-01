@@ -6,7 +6,7 @@
 // Re-sort by initiative while keeping the turn on the same creature.
 function sortInitiative() {
   var cur = combatActive ? combatants[currentTurn] : null;
-  combatants.sort(function(a, b) { return b.init - a.init; });
+  combatants.sort(function(a, b) { return (a.type === 'neutral') - (b.type === 'neutral') || b.init - a.init; }); // whoever only watches stands at the bottom
   if (cur) currentTurn = combatants.indexOf(cur);
 }
 

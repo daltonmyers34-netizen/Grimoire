@@ -53,10 +53,10 @@ var EVENINGS = [
         job: { title: 'Bring the egg home', giver: 'Skarn', notes: 'To the ledge above the High Bridge, before tomorrow noon. Don\'t drop it.' } },
       { line: 'The High Bridge: rope bridge at dusk, hill giant',
         say: 'The path ends at a gorge, and a rope bridge goes across it. It\'s old, it\'s long, and it\'s moving a little, though there\'s no wind.\n\nOn the far side a boulder scratches its stomach and stands up.\n\n"Egg," it says, very pleased.',
-        notes: 'The hill giant hasn\'t had breakfast, or lunch. It wants the egg and doesn\'t want anything else.\n\nIt\'s easy to trick. A big cheese would do, or a rock in a dish towel. Deception is at advantage.\n\nIt\'s too heavy for the bridge. If it steps on, cut a rope with the scene\'s own button, or let it break.\n\nIf Ansel got the egg, he\'s on the bridge with it when they get here, and the giant has seen him.' },
+        notes: 'The hill giant hasn\'t had breakfast, or lunch. It wants the egg and doesn\'t want anything else.\n\nIt\'s easy to trick. A big cheese would do, or a rock in a dish towel. Deception is at advantage.\n\nIt\'s too heavy for the bridge. If it steps on, a rope snaps: the buttons for that are under Play, 3D table.\n\nIf Ansel got the egg, he\'s on the bridge with it when they get here, and the giant has seen him.' },
       { line: 'Skarn\'s ledge: dragon\'s lair, Skarn', at: { Skarn: ['15,4'] }, props: [['17,2', 'chest', { loot: ['Cloak of Protection'], gp: 400 }]], more: function(s) { s.foes = [{ name: 'Skarn', count: 1, c: { base: 'Young Copper Dragon', look: 'Young Copper Dragon', type: 'neutral', hp: 119, maxHp: 119, ac: 17, cr: '7', size: 'Large' } }]; },
         say: 'The cave is warm, and it smells of hot metal. There\'s gold in it, and also a great many spoons, a weathervane and half a church bell.\n\nIn the corner is a hollow in the coins, just the size of a bucket.\n\nSkarn is lying around it, and doesn\'t look at you. Skarn looks at the egg.',
-        notes: 'If the egg is whole, somebody puts it in the hollow. It rocks. It cracks. A wet copper snout comes out, sneezes acid on the nearest boot, and looks at whoever carried it.\n\n"Oh, wonderful," says Skarn. "Now he likes you."\n\nSkarn opens the chest for them: 400 gold and a cloak. And one favor, any time.\n\nIf the egg broke, or Ansel has it, then it\'s a fight, or a very good apology. Open Skarn\'s row, press Whose side, then start the fight.\n\nIf they fight, the lava and the falling roof are under the scene\'s own button.' } ] }
+        notes: 'If the egg is whole, somebody puts it in the hollow. It rocks. It cracks. A wet copper snout comes out, sneezes acid on the nearest boot, and looks at whoever carried it.\n\n"Oh, wonderful," says Skarn. "Now he likes you."\n\nSkarn opens the chest for them: 400 gold and a cloak. And one favor, any time.\n\nIf the egg broke, or Ansel has it, then it\'s a fight, or a very good apology. Open Skarn\'s row, press Whose side, then start the fight.\n\nIf they fight, you can bring the roof down and the lava up under Play, 3D table.' } ] }
 ];
 // Who comes along if the players bring nobody. The numbers are worked out by the character maker
 var EVENING_HEROES = [
@@ -68,7 +68,7 @@ var EVENING_HEROES = [
 function eveningHero(h, lv) {
   var ch = { name: h.name, race: h.race, cls: h.cls, level: lv, sub: h.sub || lv >= 2 && h.sub2 || lv >= 3 && h.sub3 || '', style: h.style || '', kit: 0, roll: Object.assign({}, h.roll), skills: {} }, top = CLASSES[h.cls].order[0];
   if (lv >= 4) ch.roll[top] += 2; h.skills.forEach(function(k) { ch.skills[k.replace('*', '')] = /\*/.test(k) ? 2 : 1; });
-  ch.spells = pickSpells(h.cls, [], heroLimits(ch)); var pc = buildHero(ch); pc.journal = h.about; pc.avatar = cleanAvatar(h.look); return pc;
+  ch.spells = pickSpells(h.cls, [], heroLimits(ch)); var pc = buildHero(ch); pc.journal = pc.about = h.about; pc.avatar = cleanAvatar(h.look); return pc;
 }
 
 // ── Putting one in the campaign ──────────────────────────────

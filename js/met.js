@@ -63,11 +63,28 @@ async function nextFace() {
   _faceBusy = true; var m = null;
   try { m = await import('./world3d/creator.js'); } catch (e) { console.warn('faces', e); }
   while (_faceQueue.length) {
-    var j = _faceQueue.shift(), n = personById(j.id), url = n ? faceNow(n) : '';
+    var j = _faceQueue.shift(); if (j.hero) { if (m) try { await heroFace(j.hero, m); } catch (e) { console.warn('face', e); _noFaces = true; } await new Promise(function(r) { setTimeout(r, 12); }); continue; }
+    var n = personById(j.id), url = n ? faceNow(n) : '';
     if (n && !url && m) try { url = await m.headShot(folkLook(n), 112); folkFaces[n.id] = { key: faceKey(n), url: url }; showFace(n.id, url); } catch (e) { console.warn('face', e); m = null; }
     j.done(url || ''); await new Promise(function(r) { setTimeout(r, 12); }); // let the page breathe
   }
   if (m) m.headShotDone(); _faceBusy = false; if (_faceQueue.length) nextFace();
+}
+// Heroes without a picture get the head the TV shows, so the map and the phones have a face and not two letters.
+// `pc.faceKey` says it was made here and from what: it's made again when they change, and left alone once a player has designed one
+var _noFaces = false;
+function heroLook(pc) { return pc.avatar ? cleanAvatar(pc.avatar) : guessAvatar(pc); }
+function heroFaces() {
+  if (_noFaces || typeof guessAvatar !== 'function') return;
+  party.forEach(function(pc) {
+    if (pc.portrait || pc.avatarFace && (!pc.faceKey || pc.faceKey === JSON.stringify(heroLook(pc))) || _faceQueue.some(function(j) { return j.hero === pc.id; })) return;
+    _faceQueue.push({ hero: pc.id }); if (!_faceBusy) nextFace();
+  });
+}
+async function heroFace(id, m) {
+  var pc = party.find(function(p) { return p.id === id; }), key = pc && JSON.stringify(heroLook(pc)); if (!pc || pc.portrait || pc.avatarFace && (!pc.faceKey || pc.faceKey === key)) return;
+  var url = await m.headShot(heroLook(pc), 112); pc = party.find(function(p) { return p.id === id; }); if (!pc || pc.portrait || !url) return;
+  pc.avatarFace = url; pc.faceKey = key; savePartyStorage(); renderParty(); renderMap(); if (window.cloudSave) window.cloudSave();
 }
 function showFace(id, url) { document.querySelectorAll('[data-face="' + id + '"]').forEach(function(e) { e.style.backgroundImage = url ? 'url(' + url + ')' : ''; e.textContent = url ? '' : e.textContent; }); }
 function lookChanged(n) {

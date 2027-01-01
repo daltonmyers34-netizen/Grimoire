@@ -995,7 +995,7 @@ function undoLastAction() {
   if (s.map) mapState = s.map; else { mapState.tokens = s.tokens; mapState.props = s.props; }
   if (s.scenes) sceneUnmark(s.scenes); if (step.flag) sceneFlagBack(step.flag);
   // Journals may have been written since: keep the newer text
-  s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; } });
+  s.party.forEach(function(p) { var now = party.find(function(x) { return x.id === p.id; }); if (now) { p.journal = now.journal; p.avatar = now.avatar; p.avatarFace = now.avatarFace; p.faceKey = now.faceKey; } });
   if (s.clock !== undefined) { worldTotalHours = s.clock; weatherNow = s.weather || null; updateWorldDisplay(); renderWeather(); }
   party = s.party; battlefieldLoot = s.loot; if (s.stash) { partyInventory = s.stash; renderPartyInventory(); } pendingXP = s.pendingXP; xpLog = s.xpLog; totalXP = s.totalXP;
   if (typeof stage !== 'undefined' && s.stage) { stage = s.stage; if (typeof renderDirector === 'function') renderDirector(); }
@@ -2525,7 +2525,7 @@ function processDropItem(req) {
 function processSetLook(req) { var pc = party.find(function(p) { return p.id === req.pcId; }); if (pc) setHeroLook(pc, req.avatar, req.face); }
 function setHeroLook(pc, avatar, face) {
   var a = cleanAvatar(avatar); if (!a) return;
-  pc.avatar = a; pc.avatarFace = cleanFace(face) || undefined;
+  pc.avatar = a; pc.avatarFace = cleanFace(face) || undefined; delete pc.faceKey;
   if (typeof savePartyStorage === 'function') savePartyStorage();
   if (typeof renderParty === 'function') renderParty();
   if (typeof renderMap === 'function') renderMap();

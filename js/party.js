@@ -209,6 +209,7 @@ function tapPower(id, key, n) {
 }
 function renderParty() {
   if (!combatants.length && document.getElementById('combatant-list')) renderCombatants(); // the empty Play screen offers the next step
+  heroFaces();
   var grid = document.getElementById('party-grid'); if (!grid) return;
   if (!party.length) {
     grid.innerHTML = '<div class="party-empty">No heroes yet. Add one here, or invite the players and let them make their own on their phones.<div class="chips" style="justify-content:center;margin-top:16px;"><button class="btn btn-gold" onclick="addCharacter()">Add a character</button><button class="btn btn-ghost" onclick="openPlayerView()">Invite players</button></div></div>';
@@ -518,7 +519,7 @@ function savePlayer() {
     ac: parseInt(document.getElementById('pc-ac').value) || 10, acAuto: document.getElementById('pc-acauto').checked, sub: document.getElementById('pc-sub').value.trim(), also: readSecond(),
     initBonus: parseInt(document.getElementById('pc-init-bonus').value) || 0,
     speed: parseInt(document.getElementById('pc-speed').value) || 30,
-    avatar: existingPC && existingPC.avatar, avatarFace: existingPC && existingPC.avatarFace,
+    avatar: existingPC && existingPC.avatar, avatarFace: existingPC && existingPC.avatarFace, faceKey: existingPC && existingPC.faceKey, about: existingPC && existingPC.about,
     portrait: window._pendingPortrait !== undefined ? (window._pendingPortrait || undefined) : (existingPC && existingPC.portrait),
     str: parseInt(document.getElementById('pc-str').value) || 10,
     dex: parseInt(document.getElementById('pc-dex').value) || 10,

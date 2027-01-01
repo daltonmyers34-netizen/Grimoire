@@ -57,13 +57,13 @@ function restPets() { party.forEach(function(pc) { (pc.pets || []).forEach(funct
 function askRuns(id) {
   var c = byId(id); if (!c) return;
   var on = function(k) { return c.type !== 'ally' ? k === c.type : k === (c.owner || 'me'); }, chip = function(k, t, go) { return '<button class="chip" aria-pressed="' + on(k) + '" onclick="' + go + '">' + esc(t) + '</button>'; };
-  popup('runs-modal', 440, 2550, '<h3>Whose side is ' + esc(c.name) + ' on?</h3><div class="chips">' + chip('enemy', 'Against the heroes', 'takeSide(' + id + ',\'enemy\')') + chip('neutral', 'Nobody\'s', 'takeSide(' + id + ',\'neutral\')') + '</div>' +
+  popup('runs-modal', 440, 2550, '<h3>Whose side is ' + esc(c.name) + ' on?</h3><div class="chips">' + chip('enemy', 'Against the heroes', 'takeSide(' + id + ',\'enemy\')') + chip('neutral', 'Nobody\'s', 'takeSide(' + id + ',\'neutral\')') + '</div>' + (c.type === 'neutral' ? '<p class="note mt-2">' + esc(c.name) + ' watches, and takes no turns in a fight.</p>' : '') +
     '<div class="act-head mt-3">With the heroes, and run by</div><div class="chips">' + chip('me', 'Me', 'takeSide(' + id + ',\'ally\')') + aliveHeroes().map(function(p) { return chip(p.name, p.name, 'runsIt(' + id + ',' + p.id + ')'); }).join('') + '</div>' +
     (party.length ? '<p class="note mt-2">When a hero runs it, it acts on their turn, from their phone, and stays with them after the fight.</p>' : '') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'runs-modal\')">Cancel</button></div>');
 }
 function runsIt(id, pcId) {
   var c = byId(id), pc = party.find(function(p) { return p.id === pcId; }); shut('runs-modal'); if (!c || !pc || pc.name === c.owner) return;
-  snapshotBeforeAction(c.name + ' joining ' + pc.name); unbond(c); delete c.summoned; delete c.hidden; bond(pc, c); logCombat(c.name + ' joined ' + pc.name, 'info');
+  snapshotBeforeAction(c.name + ' joining ' + pc.name); unbond(c); delete c.summoned; delete c.hidden; bond(pc, c); sortInitiative(); logCombat(c.name + ' joined ' + pc.name, 'info');
   petsDone(); showToast(pc.name + ' runs ' + c.name + ' now', 'success');
 }
 // Somebody is bribed, betrayed, talked round or has had enough
@@ -72,7 +72,7 @@ function takeSide(id, side) {
   snapshotBeforeAction(c.name + ' changing sides'); unbond(c); delete c.owner; delete c.summoned; c.type = side;
   var said = was === side ? '' : side === 'ally' ? c.name + ' is on your side now' : side === 'enemy' ? c.name + (was === 'ally' ? ' turned on you' : ' is against you now') : was === 'enemy' ? c.name + ' stopped fighting you' : c.name + ' left your side';
   if (said && !c.hidden) { logCombat(said, 'round'); if (isNamed(c)) remember('scene', { text: said }); }
-  petsDone(); showToast(said || 'You run ' + c.name + ' again', 'success');
+  sortInitiative(); petsDone(); showToast(said || 'You run ' + c.name + ' again', 'success');
 }
 // "Corwin Hask" or "Goblin 3"? Only somebody with a name of their own is worth a line in the recap
 function isNamed(c) { var n = low(baseCreatureName(c.name)); return !knownMonster(n) || !!c.base && low(c.base) !== n; }
