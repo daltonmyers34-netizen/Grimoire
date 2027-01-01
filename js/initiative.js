@@ -373,7 +373,7 @@ function endCombat() {
   renderCombatants();
   syncCombatState();
   // Loot or XP still waiting? Put it in front of the DM.
-  if (lootWaiting()) { if (document.body.dataset.area === 'play') playSide('loot'); showToast('The fight is over. There\'s loot or XP to hand out.', 'info'); }
+  if (lootWaiting()) { if (document.body.dataset.area === 'play') playSide('loot'); showToast('The fight is over. There\'s ' + (noXP ? 'loot' : 'loot or XP') + ' to hand out.', 'info'); }
   else showToast('The fight is over', 'info');
 }
 function closeFight() {

@@ -15,6 +15,7 @@ let party = JSON.parse(localStorage.getItem('dm_party') || '[]');
 // Strict Rules mode: when on, the DM runs monsters like a player — only the
 // current-turn creature acts, map moves are limited to its speed, and attacks
 // enforce range. Off by default (god-mode DM tools stay unchanged).
+let noXP = false; // this table levels up when the story says so (world.js)
 let noAttune = false; // magic items work for anybody (mystery.js)
 let slowRule = localStorage.getItem('dm_slow') !== '0'; // water, bushes and webs cost double (walls.js)
 let coverRule = localStorage.getItem('dm_cover') !== '0'; // cover counts by itself (walls.js)

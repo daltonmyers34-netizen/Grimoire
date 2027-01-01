@@ -26,7 +26,7 @@ A D&D 5e companion web app: DM screen + live player views on phones. Vanilla JS,
 
 Classic `<script>` tags in `Index.html` (order matters — see bottom of Index.html). All top-level `let`/`var` in `js/app.js` are shared globals visible to every later script (NOT on `window`); function declarations ARE on `window`. `player-view.html` is one page with one `<script type="module">`; its styles are in `css/phone.css`.
 
-XP is per hero (`pc.xp`, `heroXP`, `canLevelUp`, `giveXP` in world.js). Weather is `weatherNow`, the clock `worldTotalHours` (js/time.js). `logCombat(text, type, detail)`: `text` is plain past tense and players read it; numbers like rolls, AC, DC and HP go in `detail`, which only the DM sees.
+XP is per hero (`pc.xp`, `heroXP`, `canLevelUp`, `giveXP` in world.js); `noXP` (campaign) hides it everywhere and `levelEveryone()` gives a level for the story (check `xpWaiting()`, not `pendingXP.length`). Weather is `weatherNow`, the clock `worldTotalHours` (js/time.js). `logCombat(text, type, detail)`: `text` is plain past tense and players read it; numbers like rolls, AC, DC and HP go in `detail`, which only the DM sees.
 
 Key globals (js/app.js): `party`, `combatants`, `currentTurn`, `round` (NOT `currentRound` — that name only exists in the pvSnap), `combatActive`, `mapState`, `worldMap`, `partyInventory`, `quests`, `savedMaps`, `homebrewSpells`, `battlefieldLoot` (play.js).
 

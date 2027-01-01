@@ -15,7 +15,7 @@ function collectState() {
     presets: battlePresets,
     worldTotalHours: worldTotalHours,
     worldSeason: worldSeason,
-    weatherNow: weatherNow, noAttune: noAttune,
+    weatherNow: weatherNow, noAttune: noAttune, noXP: noXP,
     totalXP: totalXP,
     xpLog: xpLog,
     pendingXP: (typeof pendingXP !== 'undefined') ? pendingXP : [],
@@ -54,7 +54,7 @@ function applyState(s) {
   stage = migrateStage(s.stage);
   if (s.npcs)        { npcs = s.npcs; renderNPCs(); }
   if (s.locations) { locations = s.locations; if(typeof renderLocations==='function') renderLocations(); }
-  noAttune = !!s.noAttune; refreshStrictBtn();
+  noXP = !!s.noXP; noAttune = !!s.noAttune; refreshStrictBtn();
   if (s.party)       { party = s.party; if (typeof migratePartyWeapons === 'function') try { migratePartyWeapons(); party.forEach(fixWarlockSlots); } catch(e){}; try { localStorage.setItem('dm_party', JSON.stringify(party)); } catch(e){}; renderParty(); }
   if (s.presets)     { battlePresets = s.presets; localStorage.setItem('dm_presets', JSON.stringify(s.presets)); renderPresets(); }
   if (s.worldTotalHours !== undefined) { worldTotalHours = s.worldTotalHours; worldSeason = s.worldSeason||0; var ws = document.getElementById('world-season'); if (ws) ws.value = worldSeason; updateWorldDisplay(); }
@@ -212,7 +212,7 @@ function clearTable() {
   quests = [];
   handouts = []; handPics = {}; renderHandouts();
   tonight = { at: 0, list: [] };
-  battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null; noAttune = false; refreshStrictBtn();
+  battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null; noXP = false; noAttune = false; refreshStrictBtn();
   worldMap = { image: null, name: '' };
   if (typeof stage !== 'undefined') stage = defaultStage();
   if (typeof story !== 'undefined') { story = defaultStory(); telling = null; voyage = _onward = null; storyBaseline(); renderStory(); }

@@ -86,6 +86,7 @@
 <div id="tab-party" class="section">
   <div class="section-header-row">
     <h1>The party</h1>
+    <button class="btn btn-ghost" id="level-all" onclick="levelEveryone()" hidden>Everyone goes up a level</button>
     <button class="btn btn-ghost" onclick="openGold()">Gold</button>
     <button class="btn btn-ghost" onclick="sendPartyMessage()">Message everyone</button>
     <button class="btn btn-ghost" onclick="openPlayerView()">Invite players</button>
@@ -564,11 +565,12 @@
 <!--  XP / SESSION TRACKER TAB                                    -->
 <!-- ============================================================ -->
 <div id="tab-xp" class="section">
-  <div class="page-head"><h1>Experience</h1></div>
+  <div class="page-head"><h1 class="grow">Experience</h1><button class="btn btn-ghost" onclick="levelEveryone()">Everyone goes up a level</button></div>
+  <p class="note" id="xp-way" style="margin-bottom:12px;"></p>
   <div id="xp-pending"></div>
   <div class="two-col">
     <div class="panel"><div id="xp-player-list"></div></div>
-    <div class="panel">
+    <div class="panel" id="xp-give">
       <div class="panel-title">Give the party XP</div>
       <div class="fold-row">
         <div class="field-group"><label for="xp-creature">For what</label><input id="xp-creature" list="all-monsters-datalist" autocomplete="off" oninput="xpAutofillFromCreature(this.value)" placeholder="A monster, a quest, a clever plan" onkeydown="if(event.key==='Enter')addXP()"></div>

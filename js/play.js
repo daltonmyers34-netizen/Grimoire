@@ -22,7 +22,7 @@ function playSide(name) {
 function lootWaiting() {
   return battlefieldLoot.reduce(function(n, e) {
     return n + e.items.filter(function(it, i) { return !(e.given || {})[i]; }).length + (e.gp && !e.gpGiven ? 1 : 0);
-  }, 0) + (pendingXP.length ? 1 : 0);
+  }, 0) + (xpWaiting() ? 1 : 0);
 }
 function cvUpdateHeader() { var b = document.getElementById('cv-loot-badge'); if (b) b.textContent = lootWaiting() || ''; }
 
@@ -207,7 +207,7 @@ function cvCheckEnemyDrops() {
 function renderCvLoot() {
   var slot = document.getElementById('cv-slot-loot'); if (!slot) return;
   var who = party.map(function(p) { return '<option value="' + p.id + '">' + esc(p.name) + '</option>'; }).join(''), html = '';
-  if (pendingXP.length) {
+  if (xpWaiting()) {
     var xp = pendingXPTotal();
     html += '<h3>' + xp.toLocaleString() + ' XP earned</h3><div class="note">' + pendingXP.map(function(e) { return esc(e.creature) + ', ' + e.xp; }).join('. ') + '</div>' +
       '<div class="chips" style="margin:8px 0;">' + xpButtons(xp, ' btn-sm') + '<button class="btn btn-ghost btn-sm" onclick="clearPendingXP()">Throw it away</button></div>';

@@ -63,6 +63,7 @@ function combatantXP(c) {
 // Called when an enemy dies (from combat-view.js). Banks XP into the pool.
 // Called when an enemy dies (play.js). Waits in the Loot column until the DM hands it out.
 function bankMonsterXP(c) {
+  if (noXP) return;
   pendingXP.push({ creature: c.name || 'Enemy', xp: combatantXP(c), cr: c.cr });
   renderXP(); cvUpdateHeader();
   if (window.cloudSave) window.cloudSave();
@@ -70,6 +71,24 @@ function bankMonsterXP(c) {
 
 function pendingXPTotal() {
   return pendingXP.reduce(function(n, e) { return n + (e.xp || 0); }, 0);
+}
+
+function xpWaiting() { return !noXP && pendingXP.length > 0; }
+// The end of a chapter: everyone alive may go up one level, whatever their XP says. Each does it on their own phone
+function levelEveryone() {
+  var who = aliveHeroes().filter(function(pc) { return (parseInt(pc.level) || 1) < 20; }), now = who.filter(function(pc) { return !canLevelUp(pc); });
+  if (!who.length) { showToast(party.length ? 'Nobody can go any higher' : 'Add the heroes first, on the Party page', 'info'); return; }
+  if (!now.length) { showToast(sayNames(who.map(function(p) { return p.name; })) + (who.length > 1 ? ' still have' : ' still has') + ' a level to take first', 'info'); return; }
+  snapshotBeforeAction('the new level');
+  now.forEach(function(pc) { pc.xp = LEVEL_XP[parseInt(pc.level) || 1]; });
+  var names = now.length === party.length && party.length > 1 ? 'Everyone' : sayNames(now.map(function(p) { return p.name; })), one = names === 'Everyone' || now.length === 1;
+  logCombat(names + (one ? ' goes' : ' go') + ' up a level', 'round');
+  showToast(names + (one ? ' goes' : ' go') + ' up a level. Each does it on their own phone, or you do it here.', 'success', 6000);
+  renderXP(); renderParty(); savePartyStorage(); if (window.cloudSaveNow) window.cloudSaveNow();
+}
+function toggleXP() {
+  noXP = !noXP; renderXP(); renderCvLoot(); cvUpdateHeader(); renderParty(); if (window.cloudSaveNow) window.cloudSaveNow();
+  showToast(noXP ? 'No more XP. Press Everyone goes up a level when the story has earned it.' : 'Counting XP again. What they had is still there.', 'info', 5000);
 }
 
 // One button: move the whole pending pool into the session XP tracker,
@@ -96,19 +115,22 @@ function clearPendingXP() {
 
 function renderPendingXP() {
   var el = document.getElementById('xp-pending'), total = pendingXPTotal(); if (!el) return;
-  el.innerHTML = !pendingXP.length ? '' : '<div class="panel"><div class="fold-row" style="align-items:center;"><div class="grow"><b>' + total.toLocaleString() + ' XP waiting</b><div class="dim">' + pendingXP.map(function(e) { return esc(e.creature); }).join(', ') + '</div></div>' +
+  el.innerHTML = !xpWaiting() ? '' : '<div class="panel"><div class="fold-row" style="align-items:center;"><div class="grow"><b>' + total.toLocaleString() + ' XP waiting</b><div class="dim">' + pendingXP.map(function(e) { return esc(e.creature); }).join(', ') + '</div></div>' +
     '<button class="btn btn-ghost" onclick="clearPendingXP()">Throw it away</button>' + xpButtons(total) + '</div></div>';
 }
 
 function renderXP() {
   renderPendingXP();
+  const give = document.getElementById('xp-give'), way = document.getElementById('xp-way'), all = document.getElementById('level-all');
+  if (give) give.hidden = noXP; if (all) all.hidden = !noXP;
+  if (way) way.innerHTML = noXP ? 'This table goes up a level when the story says so. <button class="link" onclick="toggleXP()">Count XP instead</button>' : 'Every fight gives XP. <button class="link" onclick="toggleXP()">We don\'t count XP</button>';
   const log = document.getElementById('xp-kills-log'), list = document.getElementById('xp-player-list');
   if (!log || !list) return;
   log.innerHTML = xpLog.slice(0, 12).map(e => `<div class="item-row"><span class="grow">${esc(e.creature)}</span><span class="val">${(e.xp || 0).toLocaleString()} XP</span></div>`).join('');
   list.innerHTML = party.map(pc => {
     const lv = parseInt(pc.level) || 1, xp = heroXP(pc), from = LEVEL_XP[Math.min(lv, 20) - 1], to = LEVEL_XP[lv];
     return `<div class="quest"><div class="fold-row" style="align-items:center;"><h2 class="grow">${esc(pc.name)}</h2>${canLevelUp(pc) ? `<button class="btn btn-gold btn-sm" onclick="levelUp(${pc.id})">Take them to level ${lv + 1}</button>` : `<span class="dim">Level ${lv}</span>`}</div>
-      ${to ? `<div class="xp-bar-wrap"><div class="xp-bar-fill" style="width:${Math.min(100, (xp - from) / (to - from) * 100)}%"></div></div>` : ''}<div class="dim">${xp.toLocaleString()} XP${to ? (xp >= to ? ', enough for level ' + (lv + 1) : ', ' + (to - xp).toLocaleString() + ' to go') : ''}</div></div>`;
+      ${noXP ? '' : (to ? `<div class="xp-bar-wrap"><div class="xp-bar-fill" style="width:${Math.min(100, (xp - from) / (to - from) * 100)}%"></div></div>` : '') + `<div class="dim">${xp.toLocaleString()} XP${to ? (xp >= to ? ', enough for level ' + (lv + 1) : ', ' + (to - xp).toLocaleString() + ' to go') : ''}</div>`}</div>`;
   }).join('') || '<div class="note">Add the heroes on the Party page and their XP shows here.</div>';
 }
 
