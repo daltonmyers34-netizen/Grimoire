@@ -53,3 +53,31 @@ function effectLasts(b, me, them) {
 }
 // A curse, not a gift
 function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.lessOnHit || e.noHeal || e.rattled || e.lit || e.dumb || e.order || e.rooted || e.burns); }
+
+// ── Conditions ───────────────────────────────────────────────
+// The ones the app puts on by itself. The book's own are in CONDITION_INFO
+var COND_SAYS = {
+  Grappling: 'Holding somebody, who comes along at half speed.', Stable: 'At 0 HP but not dying. Any healing wakes them.', 'Clung to': 'Something hangs on to them. An action and a Strength check pulls it off.',
+  Confused: 'No reactions, and a die at the start of each turn says what they do.', Raging: 'Advantage on Strength checks and saves, more damage with Strength attacks, and half damage from weapons.',
+  Reckless: 'Advantage on their Strength attacks, and everybody has advantage against them until their next turn.', Dodging: 'Attacks against them have disadvantage and their Dexterity saves have advantage, until their next turn.',
+  Hastened: 'Double speed, +2 AC, advantage on Dexterity saves and one more action.', Slowed: 'Slower than usual.', Shielded: '+5 AC until their next turn.', Blessed: 'A d4 more on attacks and saves.', Baned: 'A d4 less on attacks and saves.',
+  'Bardic Die': 'A bard\'s die to add to one attack, check or save.', Guided: 'A d4 to add to one check.', Warded: 'A d4 to add to one save.', 'Half Cover': '+2 AC and Dexterity saves.', '3/4 Cover': '+5 AC and Dexterity saves.',
+  Disengaged: 'Nobody gets a swing at them when they walk off, until the turn is over.', Hidden: 'Nobody knows where they are. Advantage on their next attack, and that gives them away.', Turned: 'Has to run from whoever turned it, and can\'t react. Being hurt ends it.',
+  Asleep: 'Fast asleep. Damage wakes them, and so does a friend with an action.', Blurred: 'Attacks against them have disadvantage.', Entranced: 'Can\'t move or act until something hurts them or a friend shakes them awake.', Dancing: 'Can\'t go anywhere. Their attacks have disadvantage, attacks against them have advantage.',
+  Outlined: 'Glowing. Attacks against them have advantage and hiding is no use.', Helped: 'Advantage on their next attack or check.', Away: 'Somewhere else for now. Nobody reaches them, and they reach nobody.', Lifted: 'Hanging 20 ft in the air.', Weakened: 'Their Strength attacks do half damage.',
+  Calmed: 'Doesn\'t feel like fighting until somebody hurts them.', Mist: 'A cloud of mist. Nothing hurts it, and it can only drift.'
+};
+// How it got there and how it ends, in sentences
+function condEnds(c, cond) {
+  var m = (c.condMeta || {})[cond] || {}, by = m.by && byId(m.by), out = [];
+  if (by) out.push((cond === 'Grappled' ? 'Held by ' : 'Because of ') + by.name);
+  if (m.linkedSpell) out.push('It\'s ' + (m.linkedCaster || 'someone') + '\'s ' + m.linkedSpell + ', and ends when they stop concentrating');
+  if (m.saveAbility && m.saveDC) out.push((ABILITY[m.saveAbility] || cap(m.saveAbility)) + ' save, DC ' + m.saveDC + ', at the end of each turn to shake it off');
+  if (typeof m.rounds === 'number') out.push(m.rounds < 2 ? 'Gone after this round' : m.rounds + ' rounds left');
+  return out;
+}
+function showCondition(id, cond) {
+  var c = byId(id); if (!c || (c.conditions || []).indexOf(cond) < 0) return; var says = CONDITION_INFO[cond] || COND_SAYS[cond] || '', ends = condEnds(c, cond), arg = "(" + id + ",'" + esc(cond) + "')";
+  popup('effect-modal', 420, 1000, '<h2>' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond) + '</h2><p class="note">' + esc(c.name) + '</p>' + (says ? '<p>' + esc(says) + '</p>' : '') + ends.map(function(x) { return '<p class="note">' + esc(x) + '.</p>'; }).join('') +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="shut(\'effect-modal\');removeCondition' + arg + '">Take it off</button><button class="btn btn-ghost" onclick="shut(\'effect-modal\')">Close</button></div>');
+}

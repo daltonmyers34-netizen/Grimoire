@@ -136,15 +136,5 @@ function renderXP() {
 
 // CONDITION_INFO declared in data/conditions.js
 
-document.addEventListener('mousemove', e => {
-  try {
-    const tip = document.getElementById('cond-tooltip');
-    if (tip && tip.style.display === 'block') {
-      tip.style.left = Math.min(e.clientX + 12, window.innerWidth - 280) + 'px';
-      tip.style.top  = (e.clientY - 10 + window.scrollY) + 'px';
-    }
-  } catch(err) {}
-});
-
 // Initialize world
 try { renderXP(); } catch(e) { console.warn("renderXP();", e); }

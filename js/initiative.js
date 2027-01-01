@@ -438,8 +438,8 @@ function rowHTML(c, i) {
   var pct = Math.max(0, Math.min(100, now.hp / now.maxHp * 100)), id = c.id, hero = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
   var insp = parseInt(c.inspiration) || 0, ex = exhaustionLevel(c), dying = down && c.type === 'ally' && !c.isDead && c.conditions.indexOf('Stable') < 0;
   var tags = c.conditions.map(function(cond) {
-    var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[cond];
-    return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond === 'Clung to' && clingersOn(c)[0] ? clingersOn(c)[0].name + ' hanging on' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
+    var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = CONDITION_INFO[cond] || COND_SAYS[cond] || '';
+    return '<button class="cond-badge tell" title="' + esc(info) + '" onclick="event.stopPropagation();showCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond === 'Clung to' && clingersOn(c)[0] ? clingersOn(c)[0].name + ' hanging on' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
   }), held = c.concentrating && (c.buffs || []).find(function(b) { return b.name.indexOf(c.concentrating) === 0; }); // one chip says both
   tags = tags.concat((c.buffs || []).filter(function(b) { return b !== held; }).map(function(b) { return '<button class="cond-badge tell' + (badEffect(b) ? '' : ' good') + '" title="' + esc(effectSays(b, true).join('. ')) + '" onclick="event.stopPropagation();showEffect(' + id + ',\'' + esc(b.id) + '\')">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</button>'; }));
   if (sh) tags.push('<span class="cond-badge good">' + esc(sh.name) + ', ' + c.hp + ' of ' + c.maxHp + ' HP underneath</span>');
@@ -735,7 +735,7 @@ function removeCondition(id, cond) {
   var c = combatants.find(function(x) { return x.id === id; });
   if (!c) return;
   snapshotBeforeAction('removing ' + cond + ' from ' + c.name);
-  c.conditions = c.conditions.filter(function(x) { return x !== cond; });
+  dropCond(c, cond);
   renderCombatants();
   syncCombatState();
 }
