@@ -175,6 +175,49 @@ function openGrantItemModal() {
 }
 
 
+// ─── Gold: a reward, a room for the night, a bribe ──
+var _goldSplit = false;
+function openGold() {
+  if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
+  _goldSplit = false; var here = hereHeroes();
+  popup('gold-modal', 440, 2600, '<h3>Gold</h3><div class="fold-row"><div class="field-group" style="flex:0 0 120px;"><label for="gold-n">How much</label><input id="gold-n" type="number" min="1" inputmode="numeric" placeholder="10"></div><div class="field-group" style="flex:1;"><label for="gold-why">What for (if you like)</label><input id="gold-why" maxlength="80" placeholder="A room at the inn"></div></div>' +
+    '<div class="chips mt-2" id="gold-how"><button class="chip" aria-pressed="true" onclick="goldHow(false)">For each of them</button><button class="chip" aria-pressed="false" onclick="goldHow(true)">Shared between them</button></div>' +
+    '<div class="mt-2">' + party.filter(function(p) { return !p.dead; }).map(function(p) { return '<label class="item-row call-who"><input type="checkbox" id="gold-' + p.id + '"' + (here.indexOf(p) >= 0 ? ' checked' : '') + '><span class="grow"><b>' + esc(p.name) + '</b></span><span class="note">has ' + (p.gold || 0).toLocaleString() + '</span></label>'; }).join('') + '</div>' +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="goldGo(1)">They get it</button><button class="btn btn-ghost" onclick="goldGo(-1)">They pay it</button><button class="btn btn-ghost" onclick="shut(\'gold-modal\')">Cancel</button></div>');
+  document.getElementById('gold-n').focus();
+}
+function goldHow(split) { _goldSplit = split; document.querySelectorAll('#gold-how .chip').forEach(function(b, i) { b.setAttribute('aria-pressed', !!i === split); }); }
+function goldGo(way) {
+  var el = document.getElementById('gold-n'), n = Math.max(0, parseInt(el.value, 10) || 0), why = document.getElementById('gold-why').value.trim().replace(/[.\s]+$/, ''), who = party.filter(function(p) { var b = document.getElementById('gold-' + p.id); return b && b.checked; });
+  if (!n) { fillIn(el, 'How much gold?'); return; }
+  if (!who.length) { showToast('Tick who it\'s for', 'info'); return; }
+  var due = who.map(function(p, i) { return _goldSplit ? Math.floor(n / who.length) + (i < n % who.length ? 1 : 0) : n; }), has = who.map(function(p) { return p.gold || 0; }), sum = function(l) { return l.reduce(function(a, b) { return a + b; }, 0); };
+  if (way < 0) {
+    if (_goldSplit) for (var short = 0, i = 0; i < 40; i++) { // whoever has more pays for who can't
+      short = 0; due = due.map(function(d, k) { var pays = Math.min(d, has[k]); short += d - pays; return pays; });
+      var rich = due.map(function(d, k) { return k; }).filter(function(k) { return has[k] > due[k]; }); if (!short || !rich.length) break;
+      rich.forEach(function(k, j) { due[k] += Math.floor(short / rich.length) + (j < short % rich.length ? 1 : 0); });
+    }
+    var poor = _goldSplit ? (sum(has) < n ? who : []) : who.filter(function(p, k) { return has[k] < due[k]; });
+    if (poor.length) { showToast(_goldSplit ? 'They only have ' + sum(has).toLocaleString() + ' gold between them' : sayNames(poor.map(function(p) { return p.name; })) + (poor.length > 1 ? ' don\'t' : ' doesn\'t') + ' have that much', 'warn'); return; }
+  }
+  snapshotBeforeAction(way > 0 ? 'giving gold' : 'taking gold');
+  who.forEach(function(p, k) { p.gold = (p.gold || 0) + way * due[k]; });
+  var all = who.length === hereHeroes().length && who.length > 1 ? 'Everyone' : sayNames(who.map(function(p) { return p.name; })), many = all !== 'Everyone' && who.length > 1, each = _goldSplit ? n.toLocaleString() + ' gold between them' : n.toLocaleString() + ' gold' + (who.length > 1 ? ' each' : '');
+  if (who.length === 1) each = n.toLocaleString() + ' gold';
+  logCombat(all + (way > 0 ? ' got ' : ' paid ') + each + (why ? (way > 0 ? ': ' : ' for ') + why.charAt(0).toLowerCase() + why.slice(1) : ''), 'info');
+  shut('gold-modal'); goldDone(); showToast(all + (way > 0 ? (many ? ' get ' : ' gets ') : (many ? ' pay ' : ' pays ')) + each, 'success');
+}
+function goldDone() { savePartyStorage(); renderParty(); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); }
+// A player pays for something themselves (request `pay`)
+function processPay(req) {
+  var pc = party.find(function(p) { return String(p.id) === String(req.pcId); }), n = Math.max(0, parseInt(req.gold, 10) || 0), why = String(req.why || '').trim().slice(0, 80).replace(/[.\s]+$/, ''); if (!pc || !n) return;
+  if ((pc.gold || 0) < n) return rejectPlayer(pc, 'You only have ' + (pc.gold || 0).toLocaleString() + ' gold');
+  snapshotBeforeAction(pc.name + ' paying ' + n + ' gold'); pc.gold -= n; var t = pc.name + ' paid ' + n.toLocaleString() + ' gold' + (why ? ' for ' + why.charAt(0).toLowerCase() + why.slice(1) : '');
+  logCombat(t, 'info'); goldDone(); showToast(t, 'info');
+}
+
+
 function grantItemConfirm(edit) {
   var el = document.getElementById('gi-name'), name = el.value.trim(), pc = party.find(function(p) { return p.id === parseInt(document.getElementById('gi-player').value); });
   if (!name) { fillIn(el, 'What do they get? Type it'); return; }

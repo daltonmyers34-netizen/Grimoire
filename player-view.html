@@ -1466,6 +1466,7 @@ const HOW = [
   ['When it\'s not your turn', 'Keep an eye on your phone. It asks you when there\'s something to roll, or when you can step in, like with a Shield spell.'],
   ['Roll a skill', 'On your You page, tap any skill, score or save. Roll, tap the number, and your DM sees the total.'],
   ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
+  ['Pay for something', 'Tap your gold in the Bag, type how much and what it\'s for.'],
   ['Share and trade', 'Tap something in your Bag to put it in the shared bag, or use Trade with someone at the bottom. When there\'s a shop, a Trade page shows up.'],
   ['Keep a secret', 'Tap Menu, then Write to your DM. Only they see it, and their answer comes back to your phone alone.'],
   ['Play two heroes', 'Tap Menu, then Play another hero too. Your phone switches to whoever is up or has to roll, and back again.'],
@@ -1883,10 +1884,19 @@ function renderBag(d, pc) {
   const row = it => '<div class="row"><button type="button" class="grow" onclick="_pvItem(' + it.id + ')"><b>' + esc(it.name) + (it.qty > 1 ? ' (' + it.qty + ')' : '') + '</b>' + (it.line || it.desc ? '<small>' + esc(cap(it.line || it.desc)) + '</small>' : '') + '</button>' +
     (it.slot === 'potion' && it.odd ? btn('Taste', '_pvKnow(' + it.id + ',\'study\')') : it.slot === 'potion' ? btn('Drink', '_pvUse(' + it.id + ')') : it.spot ? btn(['weapon', 'light', 'shield'].includes(it.spot.key) ? (it.equipped ? 'Put away' : 'Hold') : it.equipped ? 'Take off' : 'Wear', '_pvEquip(' + it.id + ',' + !it.equipped + ')') : '') + '</div>';
   const part = (name, items) => items.length ? '<div class="sec"><h3>' + name + '</h3>' + items.map(row).join('') + '</div>' : '';
-  return groundHTML(d) + '<div class="sec"><h3 style="margin:0;">Your bag<span class="gold">' + (pc.gold || 0).toLocaleString() + ' gold</span></h3>' + (inv.length ? '' : '<p class="empty" style="margin-top:8px;">Nothing in it yet. Loot and gifts land here.</p>') + '</div>' +
+  return groundHTML(d) + '<div class="sec"><h3 style="margin:0;">Your bag' + btn((pc.gold || 0).toLocaleString() + ' gold', '_pvPay()', 'purse') + '</h3>' + (inv.length ? '' : '<p class="empty" style="margin-top:8px;">Nothing in it yet. Loot and gifts land here.</p>') + '</div>' +
     part('On you', worn) + part('Weapons', rest.filter(i => i.slot === 'weapon')) + part('Things to wear', rest.filter(i => ['armor', 'shield', 'wearable'].includes(i.slot))) + part('Potions', rest.filter(i => i.slot === 'potion')) + part('Everything else', rest.filter(i => !['weapon', 'armor', 'shield', 'wearable', 'potion'].includes(i.slot))) +
     ((d.party || []).length > 1 ? btn('Trade with someone', '_pvSwap()', 'wide') : '');
 }
+// A room, a round of ale, a bribe
+window._pvPay = () => {
+  const pc = myPC(latestData), has = pc.gold || 0; if (!has) { note('You have no gold yet'); return; }
+  showOverlay(head('Pay for something', 'You have ' + has.toLocaleString() + ' gold.') + '<label class="fld">How much<input id="pv-pay" type="number" inputmode="numeric" min="1" max="' + has + '"></label><label class="fld">What for<input id="pv-pay-why" maxlength="80" placeholder="A round of ale"></label>' + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-pay-go">Pay</button>'), false, true);
+  el('pv-pay-go').addEventListener('click', () => {
+    const n = parseInt(el('pv-pay').value, 10) || 0, why = el('pv-pay-why').value.trim(); if (n < 1) { el('pv-pay').focus(); return; } if (n > has) { note('You only have ' + has.toLocaleString() + ' gold'); return; }
+    closeOverlay(); ask('pay', { pcId: pc.id, gold: n, why }); note('You paid ' + n.toLocaleString() + ' gold');
+  });
+};
 const itemById = id => ((myPC(latestData) || {}).inventory || []).find(i => i.id === id);
 window._pvItem = id => {
   const it = itemById(id); if (!it) return;

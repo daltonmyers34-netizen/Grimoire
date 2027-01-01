@@ -1473,6 +1473,7 @@ function processPlayerAction(req) {
     else if (req.type === 'ready') processPlayerReady(req);
     else if (req.type === 'try') processTry(req);
     else if (req.type === 'whisper') processWhisper(req);
+    else if (req.type === 'pay') processPay(req);
     else if (req.type === 'saveRoll') processPlayerSaveRoll(req);
     else if (req.type === 'skillCheck') processPlayerSkillCheck(req);
     else if (req.type === 'roll') processPlayerRoll(req);
