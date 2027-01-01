@@ -41,6 +41,7 @@ button.grow { min-height: 44px; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; } #pv-top .tags { padding: 0 12px 9px; }
 .tag { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 10px; border-radius: 6px; font-size: 15px; background: #37231c; color: #f6c0b1; } .tag.up { background: #1f3029; color: #b0dfcf; }
 .turn { padding: 0 12px 10px; } .turn-word { display: flex; justify-content: space-between; font-weight: 700; color: var(--gold-light); font-size: 18px; margin-bottom: 6px; } .turn-word span { font-weight: 400; font-size: 16px; color: var(--soft); }
+.crew { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 12px 9px; } .crew .b { flex: 1; min-height: 44px; font-family: var(--display); } .crew .b[aria-pressed=true] { background: #57483a; border-color: #85776a; } .crew .b.up { border-color: var(--gold); color: var(--gold-light); }
 .day { padding: 0 14px 8px; font-size: 15px; color: var(--dim); }
 .hold { margin: 8px 14px 10px; padding: 9px 12px; border: 1px solid var(--gold); border-radius: 8px; color: var(--gold-light); text-align: center; }
 .turn-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }

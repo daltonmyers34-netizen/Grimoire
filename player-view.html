@@ -131,6 +131,29 @@ function buzz(kind) {
 function myPC(d) {
   return (d.party || []).find(p => String(p.id) === selectedPcId) || null;
 }
+// One phone, more than one hero: it shows whoever is up or has something to roll, and then goes back
+const crewIds = d => { const ids = (store.get('crew') || '').split(',').filter(id => id && id !== selectedPcId && (d.party || []).some(p => String(p.id) === id)); return selectedPcId && !tableMode ? (d.party || []).map(p => String(p.id)).filter(id => id === selectedPcId || ids.includes(id)) : []; };
+const ownKey = (k, pc) => k + (crewIds(latestData).length > 1 ? pc.id : '');
+let crewTurn = '', crewBack = null, crewQuiet = 0;
+function showHero(id) { selectedPcId = String(id); store.set('hero', selectedPcId); activeUnitId = null; moveSelecting = false; pendingCast = null; pvCastHover = null; wasMyTurn = false; }
+function followCrew(d) {
+  const ids = crewIds(d); if (ids.length < 2 || openPrompt || document.querySelector('.pv-overlay, .pv-result-overlay') || (document.activeElement && DRAFTS.includes(document.activeElement.id))) return false;
+  const owes = id => { const was = selectedPcId; selectedPcId = id; try { return !!nextPrompt(d); } finally { selectedPcId = was; } };
+  if (owes(selectedPcId)) return false;
+  const need = ids.find(id => id !== selectedPcId && owes(id));
+  if (need) { crewBack = crewBack || selectedPcId; showHero(need); return true; }
+  const cur = d.combatActive && (d.combatants || [])[d.currentTurn], turn = cur ? d.currentRound + ':' + d.currentTurn : '', fresh = turn !== crewTurn; crewTurn = turn;
+  const up = cur && ids.find(id => { const n = d.party.find(p => String(p.id) === id).name; return cur.name === n || cur.owner === n; });
+  const to = fresh && up ? up : crewBack && Date.now() - crewQuiet > 4000 ? crewBack : null; if (to) crewBack = null;
+  if (!to || to === selectedPcId) return false;
+  showHero(to); return true;
+}
+window._pvHero = id => { crewBack = null; showHero(id); renderRoot(latestData); syncPrompts(latestData); };
+window._pvCrew = id => {
+  if (id) { const on = crewIds(latestData), s = String(id), now = on.includes(s) ? on.filter(x => x !== s) : on.concat(s); store.set('crew', now.length > 1 ? now.join(',') : null); renderRoot(latestData); }
+  const on = crewIds(latestData), me = myPC(latestData);
+  showOverlay(head('Who else do you play?', 'Your phone switches by itself to whoever is up or has to roll. You can also tap their name at the top.') + latestData.party.filter(p => p !== me && !p.dead).map(p => pick('onclick="_pvCrew(' + p.id + ')"', esc(p.name), esc([p.race, classSays(p)].filter(Boolean).join(' ')), on.includes(String(p.id)) ? 'On' : 'Off')).join('') + btn('Done', CLOSE, 'wide go'));
+};
 function myCombatant(d) {
   const pc = myPC(d);
   if (!pc) return null;
@@ -1175,11 +1198,11 @@ window._pvRoll = key => {
 // ── Questions the DM's app is waiting on ─────────────────────
 // One at a time. A question stays until it's answered or withdrawn, and comes back if the answer never reached the DM.
 let openPrompt = null; // { key, item, who }
-const promptAnswered = {};
+const promptAnswered = {}, askKey = o => o.key + o.item.id + ':' + o.who.id; // two heroes can be asked the same thing
 function answer(type, extra, word) {
   const p = openPrompt; if (!p) return;
-  promptAnswered[p.key + p.item.id] = Date.now();
-  closeOverlay();
+  promptAnswered[askKey(p)] = Date.now();
+  closeOverlay(); crewQuiet = Date.now();
   ask(type, Object.assign({ combatantId: p.who.id }, extra(p.item)));
   if (word) note(word);
 }
@@ -1204,20 +1227,21 @@ function owedPrompts(d) {
   if (mine && isMyTurn(d) && mine.hp <= 0 && !mine.isDead && !(mine.conditions || []).includes('Stable')) add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, who: mine.id }, 'who', showDeathPrompt);
   return out;
 }
+const nextPrompt = d => owedPrompts(d).find(o => !promptAnswered[askKey(o)] || (o.key !== 'death' && Date.now() - promptAnswered[askKey(o)] > 9000));
 function syncPrompts(d) {
   const owed = owedPrompts(d);
   if (openPrompt) {
     if (owed.some(o => o.key === openPrompt.key && String(o.item.id) === String(openPrompt.item.id))) return;
     closeOverlay(); // answered by the DM, or too late
   }
-  const next = owed.find(o => !promptAnswered[o.key + o.item.id] || (o.key !== 'death' && Date.now() - promptAnswered[o.key + o.item.id] > 9000));
+  const next = nextPrompt(d);
   if (!next) return;
   clearNote(); buzz(next.key === 'death' ? 'death' : 'turn');
   next.show(next.item, next.who);
   openPrompt = next;
 }
-setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); deathNews(latestData); callNews(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
-const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
+setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { if (followCrew(latestData)) renderRoot(latestData); syncPrompts(latestData); deathNews(latestData); callNews(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
+const forWho = who => tableMode || who.owner || crewIds(latestData).length > 1 ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
   const blink = ps.kind === 'blink';
@@ -1269,15 +1293,17 @@ function showCounterPrompt(pk, who) {
   el('pv-pass').addEventListener('click', () => answer('counter', it => ({ askId: it.id, slot: 0 })));
 }
 function showInitPrompt(pi, who) {
-  rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
+  rollSheet({ title: forWho(who) + 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
 }
 // "Everybody, roll Perception"
 function showCallPrompt(q, who) {
-  rollSheet({ title: esc(q.name), sub: q.say ? 'To ' + esc(q.say) + '.' : 'Your DM asks for a roll.', bonus: q.bonus, adv: q.adv || 0, why: q.why || '', floor: floorFor(q.check), go: 'Send it', sticky: true, kind: q.check.startsWith('save:') ? 'save' : 'check', send: (roll, extra, total) => answer('roll', () => ({ pcId: who.id, key: q.check, roll, extra }), q.name + ': ' + total) });
+  rollSheet({ title: forWho(who) + esc(q.name), sub: q.say ? 'To ' + esc(q.say) + '.' : 'Your DM asks for a roll.', bonus: q.bonus, adv: q.adv || 0, why: q.why || '', floor: floorFor(q.check), go: 'Send it', sticky: true, kind: q.check.startsWith('save:') ? 'save' : 'check', send: (roll, extra, total) => answer('roll', () => ({ pcId: who.id, key: q.check, roll, extra }), q.name + ': ' + total) });
 }
 let callTold = '';
 function callNews(d) {
-  const q = d.pendingCall, me = !tableMode && myPC(d); if (!q || !q.out || !me || callTold === q.id || !(me.id in q.out)) return;
+  const q = d.pendingCall, me = !tableMode && myPC(d), us = crewIds(d).filter(id => q && q.out && id in q.out); if (!q || !q.out || !me || callTold === q.id || !us.length) return;
+  if (us.length > 1) { callTold = q.id; note(q.name + ': ' + us.map(id => d.party.find(p => String(p.id) === id).name + (q.out[id] ? ' made it' : ' didn\'t')).join(', '), 6000); return; }
+  if (!(me.id in q.out)) return;
   callTold = q.id; note(q.out[me.id] ? q.name + ' ' + q.got[me.id] + '. You made it' : q.name + ' ' + q.got[me.id] + '. That wasn\'t enough', 6000);
 }
 function showCheckPrompt(pk, who) {
@@ -1426,6 +1452,7 @@ window._pvMenu = () => {
     (navigator.vibrate ? pick('onclick="_pvBuzz()"', 'Buzz when it\'s your turn', '', buzzOff ? 'Off' : 'On') : '') +
     pick('onclick="_pvWhisper()"', 'Write to your DM', 'Nobody else sees it') +
     pick('onclick="_pvHow()"', 'How it works', 'Turns, rolls and everything else') +
+    (latestData.party.length > 1 ? pick('onclick="_pvCrew()"', 'Play another hero too', 'When somebody is missing, or you play two') : '') +
     pick('onclick="_pvChangeChar()"', 'Play someone else', '') +
     (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<p class="sub" style="margin:12px 0;">Want this on your home screen? ' + (/iPhone|iPad/.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen.' : 'Open your browser\'s menu, then Add to Home screen.') + '</p>') + btn('Close', CLOSE, 'wide'));
 };
@@ -1441,13 +1468,14 @@ const HOW = [
   ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
   ['Share and trade', 'Tap something in your Bag to put it in the shared bag, or use Trade with someone at the bottom. When there\'s a shop, a Trade page shows up.'],
   ['Keep a secret', 'Tap Menu, then Write to your DM. Only they see it, and their answer comes back to your phone alone.'],
+  ['Play two heroes', 'Tap Menu, then Play another hero too. Your phone switches to whoever is up or has to roll, and back again.'],
   ['Heal and rest', 'Your DM says when the party rests. After a short rest your phone asks how many Hit Dice you want to roll. A long rest gives nearly everything back.'],
   ['Level up', 'When you have enough XP, it says so at the top of your You page. It takes you through what\'s new.'],
   ['If you drop to 0 HP', 'You\'re down, not dead. On your turn you roll a d20: 10 or more is good. Three good ones and you\'re stable, three bad ones and you die. A friend can get you up with any healing.']
 ];
 window._pvHow = () => showOverlay(head('How it works', 'You roll real dice. The phone does the adding up.') + HOW.map(h => '<details class="sec how"><summary>' + h[0] + '</summary><p>' + h[1] + '</p></details>').join('') + btn('Close', CLOSE, 'wide'));
 window._pvBuzz = () => { buzzOff = !buzzOff; store.set('buzz', buzzOff ? 'off' : null); buzz('turn'); window._pvMenu(); };
-window._pvChangeChar = () => { closeOverlay(); selectedPcId = null; store.set('hero', null); if (latestData) renderRoot(latestData); };
+window._pvChangeChar = () => { closeOverlay(); selectedPcId = null; store.set('hero', null); store.set('crew', null); if (latestData) renderRoot(latestData); };
 window._pvSelectChar = id => { selectedPcId = String(id); store.set('hero', selectedPcId); activeTab = 'character'; if (latestData) { renderRoot(latestData); syncPrompts(latestData); } scrollTo(0, 0); };
 function openTab(tab) {
   if (tab !== 'map') { moveSelecting = false; pendingCast = null; pvCastHover = null; }
@@ -1481,6 +1509,7 @@ function renderRoot(d) {
     const cur = d.combatActive && (d.combatants || [])[d.currentTurn], hero = (cur && party.find(p => p.name === cur.name || p.name === cur.owner)) || myPC(d) || party[0];
     selectedPcId = String(hero.id);
   }
+  followCrew(d);
   // Just made a character? Pick it as soon as the DM's app has added it
   const waiting = store.get('new');
   if (waiting && (!selectedPcId || (party.find(p => String(p.id) === selectedPcId) || {}).dead)) { const mine = party.find(p => low(p.name) === waiting); if (mine) { store.set('new', null); closeOverlay(); clearNote(); note('You\'re in.'); selectedPcId = String(mine.id); store.set('hero', selectedPcId); } }
@@ -1499,8 +1528,8 @@ function renderRoot(d) {
   lastXP = { id: pc.id, xp };
   // The DM called a short rest: anyone hurt can roll their Hit Dice
   const nap = d.pendingRest, hd = nap && (l => l.find(p => p.left) || l[0])(limits(pc).filter(p => /^hd/.test(p.key)));
-  if (hd && !tableMode && !pc.dead && store.get('rest') !== String(nap.id) && !document.querySelector('.pv-overlay')) {
-    store.set('rest', String(nap.id)); const me2 = myCombatant(d), hurt = me2 ? me2.hp < me2.maxHp : typeof pc.currentHp === 'number' && pc.currentHp < pc.maxhp;
+  if (hd && !tableMode && !pc.dead && store.get(ownKey('rest', pc)) !== String(nap.id) && !document.querySelector('.pv-overlay')) {
+    store.set(ownKey('rest', pc), String(nap.id)); const me2 = myCombatant(d), hurt = me2 ? me2.hp < me2.maxHp : typeof pc.currentHp === 'number' && pc.currentHp < pc.maxhp;
     if (hurt && hd.left) startPower(hd.key, 'hd'); else note('You took a short rest');
   }
   // The story so far, once, when everyone sits down
@@ -1530,6 +1559,7 @@ function renderTop(d, pc) {
   if (tableMode || !pc) { top.innerHTML = ''; return; }
   const { c, hp, max } = health(d, pc);
   top.innerHTML = '<button type="button" class="who" onclick="_pvMenu()" aria-label="' + esc(pc.name) + ', menu">' + face(pc, 46) + '<span class="grow"><span class="name" style="display:block;">' + esc(pc.name) + '</span><span class="hp"><span>' + (pc.dead ? '<b class="foe">Dead</b>' : '<b>' + hp + '</b> of ' + max + ' HP') + (c && c.tempHp > 0 ? ' <span class="ally">+' + c.tempHp + '</span>' : '') + '</span>' + bar(hp, max) + '</span></span><span class="ac"><b>' + nums(pc).ac + '</b>AC</span><span class="more">Menu</span></button>' +
+    (crewIds(d).length > 1 ? '<div class="crew">' + crewIds(d).map(id => { const p = d.party.find(x => String(x.id) === id), now = d.combatActive && ((d.combatants || [])[d.currentTurn] || {}).name === p.name; return '<button type="button" class="b' + (now ? ' up' : '') + '" aria-pressed="' + (id === selectedPcId) + '" onclick="_pvHero(' + id + ')">' + esc(p.name) + '</button>'; }).join('') + '</div>' : '') +
     tags(c) + turnBar(d) + (d.stage && d.stage.day && !d.combatActive ? '<div class="day">' + esc(d.stage.day.says + (d.stage.day.weather ? '. ' + d.stage.day.weather : '')) + '</div>' : '') + (d.dmHolds && (d.dmHolds === (myCombatant(d) || {}).id || myUnits(d).some(u => u.id === d.dmHolds)) ? '<div class="hold" role="status">Hold on, your DM is deciding</div>' : '');
 }
 function turnBar(d) {
@@ -1556,14 +1586,14 @@ function renderNav(d, pc) {
 }
 // Notes from the DM stay until you've read them
 function messages(d, pc) {
-  const one = (text, from, key) => !text || store.get(key) === text ? '' : '<div class="strip"><span class="grow msg"><small>' + from + '</small>' + esc(text) + '</span>' + (key === 'readme' ? '<button type="button" class="b" onclick="_pvWhisper()">Answer</button>' : '') + '<button type="button" class="b" onclick="_pvRead(\'' + key + '\')">Got it</button></div>';
-  return one(d.pvPartyMessage, 'Your DM, to everyone', 'readall') + one((d.pvMessages || {})[pc.id], 'Your DM, just to you', 'readme');
+  const one = (text, from, key) => !text || store.get(key) === text ? '' : '<div class="strip"><span class="grow msg"><small>' + from + '</small>' + esc(text) + '</span>' + (key !== 'readall' ? '<button type="button" class="b" onclick="_pvWhisper()">Answer</button>' : '') + '<button type="button" class="b" onclick="_pvRead(\'' + key + '\')">Got it</button></div>';
+  return one(d.pvPartyMessage, 'Your DM, to everyone', 'readall') + one((d.pvMessages || {})[pc.id], 'Your DM, just to you', ownKey('readme', pc));
 }
 // A word with the DM that nobody else sees
 window._pvWhisper = () => {
-  const was = (latestData.pvMessages || {})[myPC(latestData).id], open = was && store.get('readme') !== was;
+  const was = (latestData.pvMessages || {})[myPC(latestData).id], key = ownKey('readme', myPC(latestData)), open = was && store.get(key) !== was;
   showOverlay(head('Write to your DM', open ? 'They wrote: ' + esc(was) : 'Only they see it.') + '<label class="fld">Your message<textarea id="pv-whisper" rows="3" maxlength="400" placeholder="I pocket the gem while nobody looks"></textarea></label>' + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-whisper-go">Send it</button>'), false, true);
-  el('pv-whisper-go').addEventListener('click', () => { const text = el('pv-whisper').value.trim(); if (!text) { el('pv-whisper').focus(); return; } closeOverlay(); if (open) _pvRead('readme'); ask('whisper', { pcId: myPC(latestData).id, text }); note('Sent. Only your DM sees it'); });
+  el('pv-whisper-go').addEventListener('click', () => { const text = el('pv-whisper').value.trim(); if (!text) { el('pv-whisper').focus(); return; } closeOverlay(); if (open) _pvRead(key); ask('whisper', { pcId: myPC(latestData).id, text }); note('Sent. Only your DM sees it'); });
 };
 window._pvRead = key => { const d = latestData, pc = myPC(d); store.set(key, key === 'readall' ? d.pvPartyMessage : (d.pvMessages || {})[pc.id]); renderRoot(d); };
 
@@ -1814,7 +1844,7 @@ window._pvHand = id => {
 function newHands(d) {
   if ((!selectedPcId && !tableMode) || document.querySelector('.pv-overlay')) return;
   const all = myHands(d), seen = (store.get('hands') || '').split(','), fresh = all.filter(h => !seen.includes(h.id + ':' + h.at));
-  if (!fresh.length) return; store.set('hands', all.map(h => h.id + ':' + h.at).join(',')); buzz('turn'); window._pvHand(fresh[0].id);
+  if (!fresh.length) return; store.set('hands', seen.concat(all.map(h => h.id + ':' + h.at)).filter((x, i, a) => x && a.indexOf(x) === i).slice(-80).join(',')); buzz('turn'); window._pvHand(fresh[0].id);
 }
 // The world, big enough to read. Drag to look around, tap a place to see what you know of it
 let worldK = 2.4;
