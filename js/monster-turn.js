@@ -166,7 +166,7 @@ function dmOpenActMenu(combatantId) {
     (combatActive && theirTurn(c) ? turnChips(c, true) + '<div class="note" style="margin:-4px 0 10px;">Tap one of these to mark it used, or to give it back.</div>' : '') + (info.length || s && s.multiText && mine ? '<div class="note" style="margin-bottom:10px;">' + esc(info.concat(s && s.multiText && mine ? s.multiText : []).join('. ')) + '</div>' : '') +
     '<div id="dm-tactics-box"></div>' + (waits ? leg + rows(function(a) { return !a.spell && a.cost === 'reaction'; }) + '<details class="act-spells"><summary>What it does on its own turn</summary>' : '') + rows(function(a) { return !a.spell && a.cost !== 'legendary' && !(waits && a.cost === 'reaction') && !(eyes && / Ray$/.test(a.name)); }) + (eyes ? '<details class="act-spells"><summary>One ray by hand</summary>' + rows(function(a) { return / Ray$/.test(a.name) && a.cost !== 'legendary'; }) + '</details>' : '') + book + (pc ? heroSpellRows(c, pc) : '') + (waits ? '</details>' : leg) + natureNotes(c) +
     (combatActive ? '<div class="chips mt-3">' + sleepersBy(c).map(function(t) { return '<button class="btn btn-ghost btn-sm" onclick="dmWake(' + combatantId + ',' + t.id + ')">Wake ' + esc(t.name) + '</button>'; }).join('') + ((c.conditions || []).indexOf('Grappled') >= 0 ? '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'escape\')">Break free</button>' : '') + '<button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'grapple\')">Grab</button><button class="btn btn-ghost btn-sm" onclick="dmWrestle(' + combatantId + ',\'shove\')">Shove</button>' + (c.readied ? '<button class="btn btn-gold btn-sm" onclick="clearReadied(' + combatantId + ');shut(\'dm-act-modal\')">Now: ' + esc(c.readied.action) + '</button>'
-      : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Ready', 'Wait for something, then act']].concat(natural(c, 'Reckless') ? [['Reckless', 'Advantage on its attacks this turn, and on attacks against it']] : []).map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + '</button>'; }).join('')) + '</div>' : '') +
+      : [['Dodge', 'Attacks against them have disadvantage'], ['Dash', 'Move twice as far'], ['Disengage', 'No opportunity attacks'], ['Hide', 'A Stealth roll against what the heroes notice'], ['Ready', 'Wait for something, then act']].concat(natural(c, 'Reckless') ? [['Reckless', 'Advantage on its attacks this turn, and on attacks against it']] : []).map(function(k) { return '<button class="btn btn-ghost btn-sm" title="' + k[1] + '" onclick="dmMonsterAction(' + combatantId + ',\'' + k[0] + '\')">' + k[0] + (quickFor(c, k[0]) ? ' (bonus)' : '') + '</button>'; }).join('')) + '</div>' : '') +
     '<div class="modal-btns" style="border-top:1px solid var(--line);padding-top:14px;">' + (c.type === 'enemy' ? '<button class="btn btn-ghost" id="suggest-btn" onclick="dmSuggestTactics(' + combatantId + ')">Suggest a move</button>' : '') +
     (combatActive ? '<button class="btn btn-ghost" onclick="dmGrantAction(' + combatantId + ')">One more action</button><button class="btn btn-ghost" onclick="dmResetEconomy(' + combatantId + ')">Start turn over</button>' : '') +
     '<span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'dm-act-modal\')">Close</button></div>');
@@ -187,7 +187,8 @@ function dmRunAction(id, i, targetId) {
 function dmMonsterAction(combatantId, key, sure) {
   var c = combatants.find(function(x) { return x.id === combatantId; }); if (!c) return;
   if (key === 'Reckless') { snapshotBeforeAction(c.name + ' going all in'); sufferCondition(c, 'Reckless'); logCombat(c.name + ' goes all in', 'info'); renderCombatants(); syncCombatState(); return dmOpenActMenu(combatantId); }
-  if (!sure) return askFair(c, brokenRules(c, { name: key, kind: 'other' }), function() { dmMonsterAction(combatantId, key, true); });
+  var cost = quickFor(c, key) ? 'bonus' : 'action'; if (!sure) return askFair(c, brokenRules(c, { name: key, kind: 'other', cost: cost }), function() { dmMonsterAction(combatantId, key, true); });
+  if (key === 'Hide') { shut('dm-act-modal'); return tryHide(c, cost); }
   if (key === 'Ready') {
     popup('dm-act-modal', 440, 2600, '<h3>' + esc(c.name) + ' waits</h3><div class="field-group"><label for="rd-what">What will it do?</label><input id="rd-what" placeholder="Bite the first one through the door"></div>' +
       '<div class="field-group mt-2"><label for="rd-when">When?</label><input id="rd-when" placeholder="Someone opens it"></div>' +
@@ -195,7 +196,7 @@ function dmMonsterAction(combatantId, key, sure) {
     document.getElementById('rd-what').focus(); return;
   }
   snapshotBeforeAction(c.name + (key === 'Dodge' ? ' dodging' : key === 'Dash' ? ' dashing' : ' disengaging'));
-  if (combatActive) spendActionFor(c, 'action');
+  if (combatActive) spendActionFor(c, cost);
   var add = { Dodge: 'Dodging', Disengage: 'Disengaged' }[key]; c.conditions = c.conditions || [];
   if (add && c.conditions.indexOf(add) < 0) c.conditions.push(add);
   if (key === 'Dash') { var tu = ensureTurnUsed(c); tu.dashed = (Number(tu.dashed) || 0) + 1; }

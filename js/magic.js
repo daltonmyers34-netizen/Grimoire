@@ -6,6 +6,15 @@
 //   friends  everyone on their side within so many feet, nobody to pick
 //   prop     works on a thing on the map (Knock)
 function kindOf(c) { return low(c.creatureType || (statsFor(c) || {}).type || ''); }
+// Spells that only work on one kind of creature, and ones that do nothing to some
+var ONLY_ON = { 'hold person': 'humanoid', 'charm person': 'humanoid', 'dominate person': 'humanoid', 'crown of madness': 'humanoid', 'animal friendship': 'beast', 'dominate beast': 'beast' };
+var NOT_ON = { 'hold monster': 'undead', 'command': 'undead' }, NO_FLESH = ['cure wounds', 'healing word', 'mass healing word', 'mass cure wounds', 'prayer of healing', 'heal', 'mass heal', 'power word heal', 'spare the dying', 'blight', 'harm'];
+// In words why this spell is wasted on them, or ''. A hero is a person unless they've turned into something
+function wontWork(name, t) {
+  var n = low(name), want = ONLY_ON[n], sh = t && shapeOf(t), is = t && (sh ? (MONSTER_STATS[sh.name] || {}).type || 'beast' : heroOf(t) ? 'humanoid' : kindOf(t)); if (!is) return ''; is = is.split(/[ (]/)[0];
+  if (want) return is === want ? '' : name + ' only works on ' + want + 's, and ' + t.name + ' is ' + (is === 'undead' ? 'undead' : anA(is)) + '.';
+  var not = NOT_ON[n] || (NO_FLESH.indexOf(n) >= 0 ? 'undead construct' : ''); return not.split(' ').indexOf(is) >= 0 ? name + ' does nothing to ' + (is === 'undead' ? 'the undead' : 'constructs') + ', and ' + t.name + ' is ' + (is === 'undead' ? 'undead' : 'one') + '.' : '';
+}
 // The first buff on somebody that does `key`. fx(c, key).effects[key] is how much
 function fx(c, key) { return (c && c.buffs || []).find(function(b) { return b.effects && b.effects[key]; }) || null; }
 
@@ -161,13 +170,18 @@ var DMG_WORDS = { acid: 1, bludgeoning: 1, cold: 1, fire: 1, force: 1, lightning
 
 // Dispel Magic: spells of the slot's level or lower end. Stronger ones need the caster's roll
 function spellLevelOf(name) { var s = findSpell(name) || findSpell(String(name).replace(/ on .*$/, '')); return s ? s.level || 0 : -1; }
-function unravel(t, o) {
-  var top = 3 + o.up, on = {};
+// The spells on somebody right now: { name: level }
+function spellsUpon(t) {
+  var on = {};
   (t.buffs || []).forEach(function(b) { var n = b.link ? b.link.spell : b.name, l = spellLevelOf(n); if (l >= 0) on[n] = l; });
   (t.conditions || []).forEach(function(k) { var m = t.condMeta && t.condMeta[k]; if (m && m.linkedSpell) on[m.linkedSpell] = Math.max(0, spellLevelOf(m.linkedSpell)); });
   if (t.summoned && spellLevelOf(t.summoned.spell) >= 0) on[t.summoned.spell] = spellLevelOf(t.summoned.spell);
   if (shapeOf(t) && shapeOf(t).kind === 'poly') on.Polymorph = 4;
-  var names = Object.keys(on), end = function(n) {
+  return on;
+}
+function spellsOn(t) { return Object.keys(spellsUpon(t)); }
+function unravel(t, o) {
+  var top = 3 + o.up, on = spellsUpon(t), names = Object.keys(on), end = function(n) {
     (t.buffs || []).slice().forEach(function(b) { if ((b.link ? b.link.spell : b.name) === n) endEffect(t, b); });
     (t.conditions || []).slice().forEach(function(k) { var m = t.condMeta && t.condMeta[k]; if (m && m.linkedSpell === n) dropCond(t, k); });
     if (n === 'Polymorph' && shapeOf(t)) dropShape(t); if (t.summoned && t.summoned.spell === n) sendHome([t], t.name + ' vanishes');

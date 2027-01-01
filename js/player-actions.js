@@ -598,7 +598,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
     var hdd = applyHpDamage(c, hd.taken, { by: byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }) }); if (slip) hdd.notes.push(slip);
     learnDefense(c, meta.half.type, hd.notes);
     if (hd.taken > 0) checkConcentration(c, hd.taken);
-    logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
+    logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, (meta.half.more || []).length ? '' : meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
     showToast(c.name + (passed ? ' saved' : ' failed') + (hd.taken > 0 ? ' and took ' + hd.taken : ''), passed ? 'info' : 'warn');
     window.lastActionResult = { id: uniqueId(), kind: 'spell', after: !!meta.half.after, caster: meta.half.caster || meta.source, spellName: meta.source, slotLevel: 0, damageType: meta.half.type,
       targets: [{ name: c.name, type: c.type, save: { ability: ability.toUpperCase(), dc: dc, total: total, saved: passed }, taken: hd.taken, defNotes: hd.notes.concat(hdd.notes) }], notes: [], ts: new Date().toISOString() };
@@ -2032,8 +2032,9 @@ function processToggleFeature(req, costs) { // costs: a monk pays Dodge or Dash 
         rejectPlayer(c, 'Already used your ' + cost + ' this turn');
         return;
       }
-      spendActionFor(c, cost);
+      if (req.feature !== 'Hide') spendActionFor(c, cost);
     }
+    if (req.feature === 'Hide') { tryHide(c, cost); return true; }
     c.conditions.push(ft.condition); if (req.feature === 'Rage') spendUse(heroOf(c), 'rage');
     logCombat(c.name + ' used ' + req.feature, 'info');
     showToast(c.name + ' used ' + req.feature, 'success');
@@ -2663,6 +2664,10 @@ function processCastSpell(req) {
 
   var dear = combatActive && !req.dm && !spell.aoeFt && (spell.kind === 'attack' || spell.kind === 'save') && combatants.find(function(x) { return charmedBy(caster, x) && (x.id === req.targetId || (req.targetIds || []).indexOf(x.id) >= 0); });
   if (dear) { rejectPlayer(caster, 'You\'re charmed, and ' + dear.name + ' is the last one you\'d hurt'); return; }
+  var well = !req.dm && nothingToCure(spell.name, byId(req.targetId)) && byId(req.targetId);
+  if (well) { rejectPlayer(caster, 'There\'s nothing on ' + (well === caster ? 'you' : well.name) + ' it can cure, so you still have the slot'); return; }
+  var vain = req.vain || kept || more ? [] : (Array.isArray(req.targetIds) && req.targetIds.length ? req.targetIds : [req.targetId]).map(function(id) { var t = byId(id); return t && !(spell.aoeFt && req.center) ? wontWork(spell.name, t) : ''; }).filter(Boolean);
+  if (vain.length) return askFair(caster, (req.dm ? [] : [caster.name + ' wants to cast ' + spell.name + '.']).concat(vain), function() { req.vain = true; processCastSpell(req); }, function() { rejectPlayer(caster, vain[0].split(/, and /)[0] + '. You still have the slot'); }, !req.dm);
   // An enemy mage may have something to say about it
   if (!req.dm && !req.waited && !kept && !more && !breath && !spell.itemId) { var again = function(by) { req.waited = true; req.countered = by; processCastSpell(req); }; if (mayBeCountered(caster, spell.name, slotLevel, again, again)) return; }
 

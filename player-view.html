@@ -630,7 +630,7 @@ const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === '
 // ── Your turn: Action, Bonus and Move ────────────────────────
 const PV_DO = {
   'Dash': 'Move your whole speed again this turn.', 'Dodge': 'Attacks against you have disadvantage until your next turn.',
-  'Disengage': 'Walk away without anyone getting a free swing at you.', 'Hide': 'Slip out of sight. Your next attack has advantage.',
+  'Disengage': 'Walk away without anyone getting a free swing at you.', 'Hide': 'Get behind something and roll Stealth. If nobody notices, your next attack has advantage.',
   'Help': 'Give a friend advantage on their next attack.', 'Ready': 'Pick something to do later, when a trigger happens.',
   'Rage': 'Hit harder and shrug off weapon damage.', 'Second Wind': 'Heal 1d10 plus your level.', 'Bardic Inspiration': 'Give a friend a bonus die.',
   'Grab': 'Hold someone so they can\'t move. You can drag them along.', 'Shove': 'Knock someone down, or push them 5 ft. Mind the edges.', 'Break free': 'Get out of someone\'s grip.', 'Let go': 'Stop holding them.',
@@ -660,10 +660,10 @@ function pvTurnOptions(d, kind) {
     add(shelf(s), s.name, (bonus ? tu.bigSpell : s.level > 0 && tu.quickSpell) ? 'Your DM has to allow it, you already cast ' + (bonus ? tu.bigSpell : tu.quickSpell) : (many ? '' : (s.level > 0 ? 'Level ' + s.level : 'Cantrip') + '. ') + spellText(s), () => castSpell(i), !slotFor(pc, s) ? 'No spell slots left' : s.name === 'Revivify' && !(d.combatants || []).some(c => c.type === 'ally' && c.isDead) ? 'Nobody is dead' : '');
   });
   limits(pc).forEach(p => p.ways.forEach(w => {
-    if (w.peace || w.id === 'note' || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
+    if (w.peace || w.id === 'note' || w.ask === 'pick' && w.id !== 'dragon' || (w.cost === 'free' ? bonus : (w.cost === 'bonus') !== bonus)) return;
     const hitOne = w.id === 'stun' && (d.combatants || []).find(c => c.id === tu.struck && c.hp > 0);
     if (hitOne && p.left) { out.unshift({ group: 'Keep going', name: 'Stun ' + hitOne.name, text: 'You just hit. A Constitution save, or they\'re stunned for a round. ' + p.left + ' ki left.', run: () => ask('usePower', { pcId: pc.id, key: p.key, way: w.id, target: hitOne.id }), why: can.ok ? '' : stop }); return; }
-    const why = w.id === 'stun' && p.left ? 'Hit someone first' : w.id === 'flurry' && p.left && !tu.attacked ? 'Attack with your action first' : w.ask !== 'pick' && p.left < (w.n || 1) ? p.left ? 'You have ' + p.left + ' left' : 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' || w.ask === 'pick' ? w.name : p.name;
+    const why = w.why && p.left ? w.why : w.id === 'stun' && p.left ? 'Hit someone first' : w.id === 'flurry' && p.left && !tu.attacked ? 'Attack with your action first' : w.ask !== 'pick' && p.left < (w.n || 1) ? p.left ? 'You have ' + p.left + ' left' : 'None left. ' + backWhen(p) : '', full = p.ways.length > 1 || p.key === 'hands' || w.ask === 'pick' ? w.name : p.name;
     out.push({ group: w.bend || w.id === 'learn' ? 'Bend a spell' : w.cost === 'free' ? 'Free' : 'Your powers', name: full, text: w.text + (p.max > 1 && p.max < 99 && w.ask !== 'pick' ? ' ' + p.left + ' left.' : ''), run: () => startPower(p.key, w.id), why: why || (w.cost === 'free' ? (can.ok ? '' : stop) : stop || mid) });
   }));
   const gone = key => { const p = limits(pc).find(x => x.key === key); return p && !p.left ? 'None left. ' + backWhen(p) : ''; };
@@ -750,7 +750,7 @@ function startPower(key, wayId) {
   else if (w.ask === 'pick') pickSome(w, picks => send({ picks }));
   else if (w.ask === 'amount') { showOverlay(head(esc(w.name), 'How many? You have ' + p.left + '.') + pad(Math.min(20, p.left)) + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
   else if (w.ask === 'slot') { const cost = [0, 2, 3, 5, 6, 7]; showOverlay(head(esc(w.name), 'Which level? You have ' + p.left + ' points.') + [1, 2, 3, 4, 5].map(l => ({ l, s: (pc.spellSlots || [])[l - 1] })).filter(x => x.s && x.s.max).map(x => pick('data-n="' + x.l + '"', 'Level ' + x.l, x.s.used ? cost[x.l] + ' points' : 'You still have them all', '', !x.s.used || p.left < cost[x.l])).join('') + btn('Cancel', CLOSE, 'wide')); onPick('n', n => send({ n: +n })); }
-  else if (w.ask === 'foe') chooseTarget({ title: esc(w.name), sub: esc(w.who || (w.ft > 15 ? 'Who?' : 'Who did you just hit?')), who: (d.combatants || []).filter(c => c.type !== 'ally' && c.hp > 0 && !c.hidden), from: me, range: w.ft || 5, then: t => send({ target: t.id }) });
+  else if (w.ask === 'foe') chooseTarget({ title: esc(w.name), sub: esc(w.who || (w.ft > 15 ? 'Who?' : 'Who did you just hit?')), who: (d.combatants || []).filter(c => c.type !== 'ally' && c.hp > 0 && !c.hidden && (!w.only || w.only.includes(c.id))), from: me, range: w.ft || 5, then: t => send({ target: t.id }) });
   else if (w.ask === 'roll') amountSheet({ title: esc(w.name), sub: 'Roll <b>' + w.die.replace('1d100', 'percentile dice') + '</b> and type what they show.', go: w.go, auto: inp => { inp.value = rollDice(w.die); }, send: roll => send({ roll }) });
   else if (w.ask === 'friend') {
     const state = f => (d.combatants || []).find(c => c.type === 'ally' && c.name === f.name) || { hp: typeof f.currentHp === 'number' ? f.currentHp : f.maxhp, maxHp: f.maxhp };
@@ -788,7 +788,7 @@ window._pvChoose = startPower;
 window._pvPowerUse = key => {
   const pc = myPC(latestData), d = latestData, p = limits(pc).find(x => x.key === key), turn = isMyTurn(d), fight = d.combatActive && myCombatant(d); if (!p) return;
   const own = { rage: ['Rage', PV_DO.Rage, () => toggleFeature('Rage')], wind: ['Second Wind', PV_DO['Second Wind'], secondWind], surge: ['Action Surge', PV_DO['Action Surge'], () => toggleFeature('Action Surge')], bardic: ['Inspire a friend', PV_DO['Bardic Inspiration'], inspireReq] }[key];
-  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight || key === 'bardic' ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, any: w.any, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
+  const list = own ? [{ name: own[0], text: own[1], run: own[2], why: fight || key === 'bardic' ? '' : key === 'wind' && myCombatant(d) ? '' : 'For a fight' }] : p.ways.map(w => ({ name: w.name, text: w.text, any: w.any, run: () => startPower(key, w.id), why: w.ask === 'pick' ? '' : w.peace && fight ? 'Needs a rest' : p.left < (w.n || 1) ? 'None left' : w.why ? w.why : (w.bend || w.spell) && !myCombatant(d) ? 'For a fight' : /^(dodge|dash|slip|flurry|stun)$/.test(w.id) && !fight ? 'For a fight' : '' }));
   showOverlay(head(esc(p.name), (p.max === 99 ? p.line ? esc(p.line) : 'As often as you like' : p.left + ' of ' + p.max + ' left. ' + backWhen(p)) + '.') + (list.length ? list.map((x, i) => pick('data-do="' + i + '"', esc(x.name), esc(x.why || (fight && !turn && !x.any ? 'On your turn' : x.text)), '', x.why || !p.left || fight && !turn && !x.any)).join('') : key === 'endure' ? '<p class="sub">When a hit would drop you, you stay up with 1 HP instead. It happens by itself.</p>' : '') +
     (key === 'indomitable' ? '<p class="sub">When you fail a save, you get asked if you want to roll it again.</p>' : key === 'luck' ? '<p class="sub">A d10 you can add to a save or a check. It shows up under your d20.</p>' : '') +
     (p.left < p.max && p.max !== 99 ? btn('Give one back', '_pvBack(\'' + key + '\')', 'wide') : '') + btn('Close', CLOSE, 'wide'));
@@ -1248,7 +1248,7 @@ function showInitPrompt(pi, who) {
   rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
 }
 function showCheckPrompt(pk, who) {
-  rollSheet({ title: forWho(who) + esc(pk.label), sub: 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, adv: pk.adv || 0, why: pk.why || '', floor: floorFor(pk.check), go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
+  rollSheet({ title: forWho(who) + esc(pk.label), sub: pk.source === 'Hide' ? 'The better you roll, the fewer of them notice.' : 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, adv: pk.adv || 0, why: pk.why || '', floor: floorFor(pk.check), go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
 }
 function showDamagePrompt(pd, who) {
   const riders = pd.riders || [], parts = [{ dice: pd.dice + (pd.sneak ? ' + ' + pd.sneak : ''), type: pd.damageType, label: pd.sneak ? 'With Sneak Attack' : '' }, ...riders];

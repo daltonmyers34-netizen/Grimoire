@@ -310,7 +310,7 @@ function buildPlayerView(state) {
     pendingSmite: window.pendingSmite || null,
     pendingSave: window.pendingSave || null,
     pendingSaves: (window.saveQueue || []).slice(),
-    pendingCheck: window.pendingCheck || null,
+    pendingCheck: window.pendingCheck && window.pendingCheck.source === 'Hide' ? Object.assign({}, window.pendingCheck, { dc: 0 }) : window.pendingCheck || null, // nobody knows how sharp-eyed the enemy is
     pendingInit: window.initAsk || null,
     pendingCounter: publicCounter(), dmHolds: dmHolds,
     pendingLeave: leaving,

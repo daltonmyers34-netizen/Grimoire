@@ -16,7 +16,7 @@ var SPELL_WORK = {
   'ice storm': { mix: { dice: '4d6', type: 'cold' } }, 'flame strike': { mix: { dice: '4d6', type: 'radiant', was: '8d6' } }, 'meteor swarm': { mix: { dice: '20d6', type: 'bludgeoning', was: '40d6' } }, 'destructive wave': { mix: { dice: '5d6', type: 'radiant', was: '10d6' }, spare: 'friends', me: true },
   'bless': { many: 3, more: 1 }, 'bane': { many: 3, more: 1 }, 'aid': { many: 3 }, 'heroism': { more: 1 }, 'longstrider': { more: 1 }, 'fly': { more: 1 },
   'invisibility': { more: 1 }, 'greater invisibility': { does: 'Invisible' }, 'hold person': { more: 1 }, 'hold monster': { more: 1 }, 'charm person': { more: 1 }, 'banishment': { more: 1 },
-  'mass healing word': { many: 6 }, 'mass cure wounds': { many: 6 }, 'prayer of healing': { many: 6 },
+  'mass healing word': { many: 6 }, 'mass cure wounds': { many: 6, spare: 'foes' }, 'prayer of healing': { many: 6 },
   'sleep': { pool: 'Asleep' }, 'color spray': { pool: 'Blinded', rounds: 1, dice: '6d10', up: '2d10' },
   'spiritual weapon': { again: 'bonus' }, 'flaming sphere': { again: 'bonus' }, 'heat metal': { again: 'bonus' }, 'arcane sword': { again: 'bonus' },
   'moonbeam': { again: 'action' }, 'call lightning': { again: 'action' }, 'vampiric touch': { again: 'action' }, 'sunbeam': { again: 'action' }, 'witch bolt': { again: 'action', sureAgain: true },
@@ -64,9 +64,9 @@ var SPELL_GIVES = {
   'hex': function(t, o) { return markFoe(t, o, 'Hex', { extraDamageOnHit: '1d6', extraDamageType: 'necrotic' }); },
   'hunter\'s mark': function(t, o) { return markFoe(t, o, 'Hunter\'s Mark', { extraDamageOnHit: '1d6', extraDamageType: '', weapon: true }); },
   'protection from poison': function(t) { t.conditions = t.conditions.filter(function(x) { return x !== 'Poisoned'; }); giveEffect(t, 'Protection from Poison', 600, { resist: ['poison'] }); return 'safe from poison'; },
-  'lesser restoration': function(t) { return cureOne(t, ['Paralyzed', 'Diseased', 'Blinded', 'Poisoned', 'Deafened']); },
-  'remove curse': function(t) { return cureOne(t, ['Rotting', 'Cursed']); },
-  'greater restoration': function(t) { var worst = noMind(t) ? 'Stunned' : hasCond(t, 'Petrified') ? 'Petrified' : ''; if (worst) return cureOne(t, [worst]); if (exhaustionLevel(t)) { t.exhaustion--; return 'less exhausted'; } if (t.hpCut) { t.maxHp += t.hpCut; delete t.hpCut; return 'whole again'; } return cureOne(t, ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened']); },
+  'lesser restoration': function(t) { return cureOne(t, CURES['lesser restoration']); },
+  'remove curse': function(t) { return cureOne(t, CURES['remove curse']); },
+  'greater restoration': function(t) { var worst = noMind(t) ? 'Stunned' : hasCond(t, 'Petrified') ? 'Petrified' : ''; if (worst) return cureOne(t, [worst]); if (exhaustionLevel(t)) { t.exhaustion--; return 'less exhausted'; } if (t.hpCut) { t.maxHp += t.hpCut; delete t.hpCut; return 'whole again'; } return cureOne(t, CURES['greater restoration']); },
   'spare the dying': function(t) { if (t.hp > 0 || t.isDead) return { no: t.name + (t.isDead ? ' is past saving that way' : ' isn\'t dying') }; if (t.conditions.indexOf('Stable') < 0) t.conditions.push('Stable'); t.deathSuccess = 0; t.deathFail = 0; return 'stable'; },
   'revivify': function(t) { return raise(t, 1, 'Revivify'); }, 'raise dead': function(t) { return raise(t, 1, 'Raise Dead', true); }, 'reincarnate': function(t) { return raise(t, 999, 'Reincarnate'); },
   'resurrection': function(t) { return raise(t, 999, 'Resurrection', true); }, 'true resurrection': function(t) { return raise(t, 999, 'True Resurrection'); },
@@ -81,9 +81,18 @@ function markFoe(t, o, name, effects) {
   (o.caster.buffs || []).filter(function(b) { return b.effects && b.effects.onlyVs && b.name.indexOf(name) === 0; }).forEach(function(b) { endEffect(o.caster, b); });
   effects.onlyVs = t.id; giveEffect(o.caster, name + ' on ' + t.name, 600, effects, o.link); return name === 'Hex' ? 'hexed' : 'marked';
 }
+// What each of them takes away, the worst first
+var CURES = { 'lesser restoration': ['Paralyzed', 'Diseased', 'Blinded', 'Poisoned', 'Deafened'], 'remove curse': ['Rotting', 'Cursed'], 'lay on hands': ['Diseased', 'Poisoned'],
+  'greater restoration': ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened'] };
+// Nobody should lose a slot on somebody who has nothing
+function nothingToCure(name, t) {
+  var l = CURES[low(name)]; if (!l || !t) return false;
+  return !l.some(function(x) { return hasCond(t, x); }) && !(low(name) === 'greater restoration' && (noMind(t) || exhaustionLevel(t) || t.hpCut));
+}
+function curseGone(t) { combatants.forEach(function(x) { (x.buffs || []).filter(function(b) { return x === t ? /^Cursed by /.test(b.name) : b.name === 'Curse on ' + t.name; }).forEach(function(b) { endEffect(x, b); }); }); }
 function cureOne(t, list) {
   var c = list.find(function(x) { return t.conditions.indexOf(x) >= 0; }); if (!c) return { no: 'There\'s nothing on ' + t.name + ' it can cure' };
-  t.conditions = t.conditions.filter(function(x) { return x !== c; }); if (t.condMeta) delete t.condMeta[c]; return 'no longer ' + low(c);
+  t.conditions = t.conditions.filter(function(x) { return x !== c; }); if (t.condMeta) delete t.condMeta[c]; if (c === 'Cursed') curseGone(t); return 'no longer ' + low(c);
 }
 
 // Sleep and Color Spray: weakest first, until the dice run out. Anyone it can't touch is passed over
