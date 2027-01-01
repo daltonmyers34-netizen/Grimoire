@@ -2766,6 +2766,7 @@ function processCastSpell(req) {
   if (spell.friends) targets = combatants.filter(function(x) { var p = mapState.tokens[caster.id], q = mapState.tokens[x.id]; return x.type === caster.type && !x.isDead && (!p || !q || gapFt(p, q) <= spell.friends); });
   if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
 
+  if (!more && !kept) hearWords(pc, spell, req.spell.words);
   var told = spell.spot ? useSpot(caster, spell, req.center) : spell.feel ? feelFor(caster, spell.feel) : []; told.forEach(function(x) { logCombat(caster.name + ': ' + x, 'info'); });
   if (spell.go && !spell.spot && req.center) landAt(caster, req.center, spell.see ? null : byId(req.takes)); if (spell.summon) callThem(caster, pc, spell, slotLevel, spell.choice); if (spell.prop) knockOpen(caster); if (low(spell.name) === 'identify') askIdentify(caster);
 

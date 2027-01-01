@@ -79,4 +79,7 @@ function wildFriend(a, t) {
   return { wild: true, effects: { sanct: 8 + getProfBonus(heroLv(pc)) + hMod(effectiveAbility(pc, 'wis')) } };
 }
 // Indomitable Might: the die that gets a Strength check to their score, 0 when it doesn't count
-function mightFloor(pc, key) { return pc && (key === 'athletics' || key === 'str') && knows(pc, 'Indomitable Might') ? Math.max(0, effectiveAbility(pc, 'str') - checkBonusFor(heroOut(pc) || { name: pc.name, type: 'ally', conditions: [] }, key)) : 0; }
+function mightFloor(pc, key) { // what the d20 counts as at least
+  var c = pc && heroOut(pc), talks = pc && fx(c || { buffs: (pc.marks || {}).buffs }, 'glib'), glib = talks && (key === 'cha' || SKILL_ABILITY[key] === 'cha') ? 15 : 0;
+  return pc && (key === 'athletics' || key === 'str') && knows(pc, 'Indomitable Might') ? Math.max(0, effectiveAbility(pc, 'str') - checkBonusFor(c || { name: pc.name, type: 'ally', conditions: [] }, key)) : glib;
+}

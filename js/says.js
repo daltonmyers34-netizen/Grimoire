@@ -15,6 +15,7 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.maxHp) out.push(plus(e.maxHp) + ' HP, full and current');
   if (e.tempEach) out.push(e.tempEach + ' temporary HP at the start of every turn');
   if (b.name === 'Flying') out.push('You\'re in the air');
+  if (e.glib) out.push('Charisma checks never roll under 15');
   if (e.drift) out.push('Floats, ' + e.drift + ' ft a turn');
   if (e.speed) out.push(Math.abs(e.speed) + ' ft ' + (e.speed > 0 ? 'faster' : 'slower'));
   if (e.extraAction) out.push('One more action every turn');
@@ -99,5 +100,5 @@ function attackSaid(a) {
 function spellSaid(s) { // as castReady made it
   var slow = s.itemId ? '' : castingTime(s.name);
   return [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + hEsc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY_WORD[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + hEsc(s.dice) + ' ' + hEsc(lowly(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + hEsc(s.dice) + ' ' + hEsc(lowly(s.damageType)) + (s.mix ? ', then ' + s.mix.dice + ' ' + s.mix.type + ' around them' : '') : s.applyCondition ? 'Makes someone ' + hEsc(lowly(s.applyCondition)) : '',
-  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', SPELL_ALSO[lowly(s.name)] || '', s.concentration ? 'concentration' : '', slow ? 'takes ' + slow : '', s.itemId ? 'from your ' + hEsc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, function(x) { return x.toUpperCase(); });
+  !s.dice && / ft|any distance|anywhere|far away/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', SPELL_ALSO[lowly(s.name)] || '', s.concentration ? 'concentration' : '', slow ? 'takes ' + slow : '', s.itemId ? 'from your ' + hEsc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, function(x) { return x.toUpperCase(); });
 }

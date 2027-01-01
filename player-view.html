@@ -34,6 +34,7 @@
 <script src="js/gorge2d.js"></script>
 <script src="js/walls.js"></script>
 <script src="js/says.js"></script>
+<script src="js/words.js"></script>
 <script src="js/nextgame.js"></script>
 <script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
@@ -888,6 +889,7 @@ function quietCast(s, pc) {
   const go = (slot, ritual) => {
     if (s.choose && !s.choice) { askWay(s, slot, x => { s = x; go(slot, ritual); }); return; }
     if (s.go && whereIs(d, activeUnit(d))) { goPick(s, slot); return; }
+    if (!aimed && !own && wordsFor(s.name) && s.words === undefined) { askWords(s, x => { s = x; go(slot, ritual); }); return; }
     if (!aimed) { if (own) finishCast(s, slot, { targetId: me.id, ritual }, me); else { closeOverlay(); ask('castSpell', { pcId: pc.id, spell: s, slotLevel: slot, ritual, choice: s.choice }); note('Casting ' + s.name + '…', 8000); } return; }
     const most = s.aoeFt ? 6 : (s.many || 1) + (s.more || 0) * Math.max(0, slot - lvl);
     if (most > 1) chooseMany({ title: esc(s.name), sub: 'Pick up to ' + most + '.', who: fits(s, partyFolk(d)), from: me, max: most, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id), ritual }, null, ts.length) });
@@ -906,6 +908,13 @@ function quietCast(s, pc) {
 function askWay(s, slot, then) {
   showOverlay(head(esc(s.name), esc(SPELL_SAYS[s.name] || '')) + '<div class="long">' + s.choose.map(w => pick('data-pickway="' + esc(w.id) + '"', esc(w.name), esc([(w.by || {})[slot], w.text].filter(Boolean).join('. ')))).join('') + '</div>' + btn('Cancel', CLOSE, 'wide'));
   onPick('pickway', id => { const w = s.choose.find(x => x.id === id); closeOverlay(); then(Object.assign({}, s, w.as || {}, { choice: id })); });
+}
+// What do you ask, say or make? Optional: whoever says it out loud leaves it empty
+function askWords(s, then) {
+  const W = wordsFor(s.name), count = () => { const n = countWords(el('pv-words').value); el('pv-words-n').textContent = n + ' of ' + W.max + ' words'; };
+  showOverlay(head(esc(s.name), 'Your DM sees what you write.') + '<label class="fld">' + esc(W.ask) + '<textarea id="pv-words" rows="3" maxlength="400" placeholder="' + esc(W.like) + '"></textarea></label>' + (W.max ? '<p class="dim" id="pv-words-n">' + W.max + ' words at most</p>' : '') + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-words-go">Go on</button>'), false, true);
+  if (W.max) el('pv-words').addEventListener('input', count);
+  el('pv-words-go').addEventListener('click', () => { const words = el('pv-words').value.trim(); if (W.max && countWords(words) > W.max) { need(el('pv-words'), W.max + ' words at most'); return; } closeOverlay(); then(Object.assign({}, s, { words })); });
 }
 function aimSpell(s, slot, target) {
   if (s.choose && !s.choice) { askWay(s, slot, x => aimSpell(x, slot, target)); return; }
@@ -1105,6 +1114,7 @@ window._pvWall = (turn, more) => {
   if (turn) c.turn = (wallTurn(pvCastHover, whereIs(latestData, me), c.turn) + 1) % 4; if (more) c.long = Math.max(10, Math.min(c.spell.aoeFt, wallLong(c.spell) + more)); placeAoECast(pvCastHover);
 };
 function finishCast(s, slotLevel, targeting, target, many) {
+  if (wordsFor(s.name) && s.words === undefined) { const b = bending; askWords(s, x => { bending = b; finishCast(x, slotLevel, targeting, target, many); }); return; }
   if (low(s.name) === 'toll the dead' && target && target.hurt) s = Object.assign({}, s, { dice: s.dice.replace('d8', 'd12') });
   if (bending && bending.id === 'heightened' && !bending.hard) { // whose save is the hard one?
     const d = latestData, at = whereIs(d, myCombatant(d)), foes = (targeting.center ? pvShapeHits(s, at, targeting.center, d) : (d.combatants || []).filter(c => (targeting.targetIds || [targeting.targetId]).includes(c.id))).filter(c => c.type !== 'ally' && c.hp > 0);
@@ -1495,6 +1505,7 @@ const HOW = [
   ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
   ['Pay for something', 'Tap your gold in the Bag, type how much and what it\'s for.'],
   ['Share and trade', 'Tap something in your Bag to put it in the shared bag, or use Trade with someone at the bottom. When there\'s a shop, a Trade page shows up.'],
+  ['Ask with a spell', 'Spells like Augury, Sending or Scrying let you write what you ask. Your DM\'s answer comes back to your phone alone.'],
   ['Keep a secret', 'Tap Menu, then Write to your DM. Only they see it, and their answer comes back to your phone alone.'],
   ['Your companion', 'A wolf, a familiar or a hired guard acts on your turn. On the Fight page, under You command, you move it and attack with it.'],
   ['Play two heroes', 'Tap Menu, then Play another hero too. Your phone switches to whoever is up or has to roll, and back again.'],

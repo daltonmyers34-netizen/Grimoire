@@ -136,5 +136,5 @@ function whisperSeen(pcId, id) { window.whispers = (window.whispers || []).filte
 function drawWhispers() {
   var box = document.getElementById('whispers'), l = (window.whispers || []).filter(function(x) { return callHero(x.pcId); }); if (!l.length) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.id = 'whispers'; document.body.appendChild(box); }
-  box.innerHTML = l.map(function(x) { return '<div class="whisper"><div class="note"><b class="ally name">' + esc(callHero(x.pcId).name) + '</b>, only to you</div><p>' + esc(x.text) + '</p><div class="chips"><button class="btn btn-ghost btn-sm" onclick="sendPlayerMessage(' + x.pcId + ',true)">Answer</button><button class="btn btn-ghost btn-sm" onclick="whisperSeen(' + x.pcId + ',' + x.id + ')">Seen</button></div></div>'; }).join('');
+  box.innerHTML = l.map(whisperCard).join('');
 }

@@ -6,7 +6,7 @@
 //   lasts  the ones it catches don't get another save every turn.  brief: over at the end of their next turn
 Object.assign(SPELL_WORK, {
   'clairvoyance': { go: 5280, spot: 'eye' }, 'arcane eye': { go: 5280, spot: 'fly' }, 'passwall': { go: 30, spot: 'wall' }, 'arcane lock': { go: 10, spot: 'door' },
-  'find traps': { feel: 'traps' }, 'detect magic': { feel: 'magic' }, 'detect evil and good': { feel: 'evil' },
+  'find traps': { feel: 'traps' }, 'detect magic': { feel: 'magic' }, 'detect evil and good': { feel: 'evil' }, 'detect poison and disease': { feel: 'poison' },
   'time stop': { own: true }, 'blink': { own: true }, 'feather fall': { friends: 60 }, 'divine word': { many: 12 }, 'water walk': { many: 10 }, 'water breathing': { many: 10 },
   'calm emotions': { choose: [{ id: 'calm', name: 'Take fear and charm away', text: 'For your side, within 20 ft of a spot', as: { kind: 'buff', spare: 'foes' } }, { id: 'foes', name: 'Stop them wanting to fight', text: 'Charisma save. It ends when someone hurts them', as: { kind: 'save' } }] },
   'levitate': { choose: [{ id: 'up', name: 'Lift a friend', text: '20 ft up, out of reach of swords', as: { kind: 'buff', foe: false } }, { id: 'foe', name: 'Lift an enemy', text: 'Constitution save, or it hangs in the air', as: { kind: 'save', saveAbility: 'con', foe: true } }] },
@@ -31,6 +31,7 @@ Object.keys(PLAIN_GIFTS).forEach(function(n) { SPELL_GIVES[n] = function(t, o) {
 Object.assign(SPELL_GIVES, {
   'mind blank': function(t) { giveEffect(t, 'Mind Blank', A_LONG_TIME, { conditionImmune: ['Charmed'], immune: ['psychic'] }); return 'closed to every other mind'; },
   'gaseous form': function(t, o) { sufferCondition(t, 'Mist', { link: o.link, keep: true }); giveEffect(t, 'Gaseous Form', 600, { resist: ['bludgeoning', 'piercing', 'slashing'], saveEdge: 'str,dex,con', drift: 10 }, o.link); return 'a cloud of mist'; },
+  'glibness': function(t) { giveEffect(t, 'Glibness', 600, { glib: 1 }); return 'able to talk anyone into anything'; },
   'levitate': function(t, o) { if (o.choice === 'foe') return; sufferCondition(t, 'Lifted', { link: o.link }); return 'hanging 20 ft in the air'; },
   'calm emotions': function(t, o) { if (o.choice === 'foes') return; var had = ['Charmed', 'Frightened'].filter(function(k) { return hasCond(t, k); }); had.forEach(function(k) { dropCond(t, k); }); return had.length ? 'no longer ' + had.map(low).join(' or ') : 'calm'; },
   'time stop': function(t, o) { giveEffect(o.caster, 'Time Stop', 10, { turns: Math.max(1, Math.min(5, o.amount || 3)) }); return 'alone in time. More turns are coming'; },
@@ -110,6 +111,14 @@ function wayTo(a, b) { var x = b.x - a.x, y = b.y - a.y, ns = Math.abs(y) * 2 >=
 function feelFor(c, what) {
   var at = mapState.tokens[c.id], near = function(ft) { return (mapState.props || []).filter(function(p) { return at && dmDistFt(at, p) <= ft && !wallIn(at, p); }); }, magic = function(n) { return cvItemTier({ name: n }) > 1 || /\+[1-3]\b/.test(n) || ITEM_LIBRARY.some(function(i) { return low(i.name) === low(n); }); };
   if (what === 'traps') { var t = near(120).filter(function(p) { return thingKind(p) === 'trap' && !p.done; }); return [!t.length ? 'There\'s no trap in sight' : t.length === 1 ? 'There\'s a trap in sight: ' + low(TRAPS[t[0].kind].name) : 'There are ' + t.length + ' traps in sight: ' + sayNames(t.map(function(p) { return low(TRAPS[p.kind].name); }))]; }
+  if (what === 'poison') {
+    var got = near(30).filter(function(p) { return thingKind(p) === 'trap' && !p.done && /poison/i.test(JSON.stringify(TRAPS[p.kind])); }).map(function(p) { return 'Poison, ' + dmDistFt(at, p) + ' ft ' + wayTo(at, p); });
+    combatants.forEach(function(x) {
+      var p = mapState.tokens[x.id]; if (x === c || x.hp <= 0 || !at || !p || dmDistFt(at, p) > 30) return; var ill = (x.conditions || []).filter(function(k) { return /^(Poisoned|Diseased|Rotting)$/.test(k); })[0];
+      if (ill) got.push(x.name + ' is ' + (ill === 'Poisoned' ? 'poisoned' : 'sick')); else if (x.type !== 'ally' && /poison|disease/i.test(JSON.stringify(statsFor(x).actions || []))) got.push('Something poisonous, ' + dmDistFt(at, p) + ' ft ' + wayTo(at, p));
+    });
+    return got.length ? got : ['No poison or disease within 30 ft'];
+  }
   if (what === 'evil' || what === 'divine') {
     var ft = what === 'evil' ? 30 : 60, kinds = what === 'evil' ? EVIL.split(' ') : ['celestial', 'fiend', 'undead'];
     var them = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== c && x.hp > 0 && at && p && dmDistFt(at, p) <= ft && kinds.indexOf(kindOf(x)) >= 0; });

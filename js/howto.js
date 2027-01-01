@@ -63,6 +63,7 @@ var HOWTO = [
     { name: 'Write to the players', ask: 'message whisper secret note text send tell private', text: 'Message on someone\'s card goes only to them. Message everyone is at the top of the Party page.', do: 'Party', go: function() { switchTab('party'); } }
   ] },
   { at: 'The story', list: [
+    { name: 'Answer a spell that asks me something', ask: 'augury sending divination scrying speak with dead commune suggestion wish illusion disguise spell question answer', text: 'When a player casts a spell like Augury, Sending or Scrying, they write what they ask. It shows up in the corner of your screen with what the spell allows. Press an answer or write your own, and it goes to their phone alone.' },
     { name: 'Read what a player writes to me', ask: 'whisper secret message from player private answer reply', text: 'Players find Write to your DM in their phone\'s Menu. It shows up in the corner of your screen, only for you. Answer goes back to their phone alone.' },
     { name: 'Plan the evening', ask: 'tonight prepare prep plan scene session encounter agenda', text: 'Under Story, Tonight, write one line for each scene, like "Old mill: forest at night, 6 wolves". One press puts it on the table.', do: 'Tonight', go: function() { switchTab('tonight'); } },
     { name: 'Remind everyone what happened', ask: 'recap last time previously summary journal history log', text: 'The app takes notes while you play. Under Story, Last time, you fix the wording and show it on the phones and the TV.', do: 'Last time', go: function() { switchTab('story'); } },
