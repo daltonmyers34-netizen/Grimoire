@@ -10,15 +10,18 @@ function callName(key) { return key.indexOf('save:') === 0 ? ABILITY[key.slice(5
 function callBonus(n, key) { return key.indexOf('save:') === 0 ? n.save[key.slice(5)] : n.check[key]; }
 function callHero(id) { return party.find(function(p) { return p.id === id; }); }
 
-// `only`: the heroes to start with, everyone who can stand otherwise
-function askAll(only) {
+// `only`: the heroes to start with, everyone who can stand otherwise. `why`: what they're trying, shown with the question
+var _callWhy = '', _callAdv = 0;
+function askAll(only, why) {
   if (!aliveHeroes().length) { showToast('Add the heroes on the Party page first', 'info'); return; }
-  togglePop('dice-pop', false);
+  togglePop('dice-pop', false); _callWhy = why || ''; _callAdv = 0;
   var abil = Object.keys(ABILITY), opt = function(v) { return '<option value="' + v + '">' + callName(v) + '</option>'; };
-  popup('call-modal', 470, 2500, '<h3>Ask for a roll</h3><div class="chips" id="call-often">' + CALL_OFTEN.map(function(k) { return '<button class="chip" data-k="' + k + '" onclick="callPick(\'' + k + '\')">' + checkLabel(k) + '</button>'; }).join('') + '</div>' +
+  popup('call-modal', 470, 2500, '<h3>Ask for a roll</h3>' + (why ? '<p class="note" style="margin-bottom:10px;">' + esc(callHero(only[0]).name) + ' wants to: ' + esc(why) + '</p>' : '') + '<div class="chips" id="call-often">' + CALL_OFTEN.map(function(k) { return '<button class="chip" data-k="' + k + '" onclick="callPick(\'' + k + '\')">' + checkLabel(k) + '</button>'; }).join('') + '</div>' +
     '<div class="fold-row mt-3"><div class="field-group" style="flex:3;"><label for="call-key">Or something else</label><select id="call-key" onchange="callPick(this.value)"><optgroup label="Skills">' + Object.keys(SKILL_ABILITY).map(opt).join('') +
     '</optgroup><optgroup label="Saving throws">' + abil.map(function(k) { return opt('save:' + k); }).join('') + '</optgroup><optgroup label="Plain ability">' + abil.map(opt).join('') + '</optgroup></select></div>' +
     '<div class="field-group" style="flex:0 0 90px;"><label for="call-dc">DC</label><input id="call-dc" type="number" min="1" max="40" placeholder="none" onkeydown="if(event.key===\'Enter\')callGo()"></div></div>' +
+    '<p class="note" style="margin:4px 0 0;">You can leave the DC empty. 10 is easy, 15 takes some doing, 20 is hard.</p>' +
+    '<div class="chips mt-2" id="call-adv">' + [[0, 'Straight roll'], [1, 'Advantage'], [-1, 'Disadvantage']].map(function(x) { return '<button class="chip" data-n="' + x[0] + '" aria-pressed="' + !x[0] + '" onclick="callAdv(' + x[0] + ')">' + x[1] + '</button>'; }).join('') + '</div>' +
     '<div class="mt-2">' + aliveHeroes().map(function(pc) {
       var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }), on = only ? only.indexOf(pc.id) >= 0 : !(c && c.hp <= 0);
       return '<label class="item-row call-who"><input type="checkbox" id="cchk-' + pc.id + '"' + (on ? ' checked' : '') + '><span class="grow"><b>' + esc(pc.name) + '</b><small id="cnum-' + pc.id + '"></small></span></label>';
@@ -35,12 +38,13 @@ function callPick(key) {
     el.textContent = signed(b) + (key.indexOf('save:') ? ', passive ' + (10 + b + (key === 'perception' ? n.seen || 0 : 0) + (e ? e.n * 5 : 0)) : '') + (e && e.n ? ', ' + (e.n > 0 ? 'advantage' : 'disadvantage') : '');
   });
 }
+function callAdv(n) { _callAdv = n; document.querySelectorAll('#call-adv .chip').forEach(function(b) { b.setAttribute('aria-pressed', +b.dataset.n === n); }); }
 function callGo() {
   var key = _callKey, who = aliveHeroes().filter(function(pc) { return document.getElementById('cchk-' + pc.id).checked; });
   if (!who.length) { showToast('Tick who has to roll', 'info'); return; }
   callOnTV = document.getElementById('call-tv').checked; localStorage.setItem('dm_call_tv', callOnTV ? 'on' : 'off');
-  window.rollCall = { id: uniqueId(), key: key, name: callName(key), dc: Math.max(0, parseInt(document.getElementById('call-dc').value, 10) || 0), tv: callOnTV, got: {},
-    heroes: who.map(function(pc) { var n = heroNumbers(pc), e = n.edge[key] || {}; return { pcId: pc.id, bonus: callBonus(n, key), adv: e.n || 0, why: e.why || '' }; }) };
+  window.rollCall = { id: uniqueId(), key: key, name: callName(key), dc: Math.max(0, parseInt(document.getElementById('call-dc').value, 10) || 0), tv: callOnTV, got: {}, say: _callWhy,
+    heroes: who.map(function(pc) { var n = heroNumbers(pc), e = n.edge[key] || {}; var adv = Math.max(-1, Math.min(1, (e.n || 0) + _callAdv)); return { pcId: pc.id, bonus: callBonus(n, key), adv: adv, why: [e.why, _callAdv ? 'your DM says so' : ''].filter(Boolean).join(', ') }; }) };
   drawCall(); callSave();
 }
 function callSave() { if (window.cloudSaveNow) window.cloudSaveNow(); if (typeof tvPush === 'function') tvPush(); }
@@ -96,5 +100,27 @@ function callDone() {
 // What leaves this computer: who has to roll and what came of it, never the DC
 function publicCall() {
   var R = window.rollCall; if (!R) return null; var got = {}; Object.keys(R.got).forEach(function(k) { got[k] = R.got[k].total; });
-  return { id: R.id, key: R.key, name: R.name, tv: !!R.tv, heroes: R.heroes, got: got, out: R.out || null };
+  return { id: R.id, key: R.key, name: R.name, say: R.say || '', tv: !!R.tv, heroes: R.heroes, got: got, out: R.out || null };
+}
+
+// ── Anything a player can think of ───────────────────────────
+// "I kick the table over": the phone sends the words, the DM says what it takes
+var _trying = null;
+function processTry(req) {
+  var c = byId(req.combatantId), pc = c && heroOf(c), text = String(req.text || '').trim().slice(0, 200).replace(/[.\s]+$/, ''); if (!c || !pc || !text) return;
+  if (dmHolds === c.id) return rejectPlayer(c, 'Your DM is still deciding on the last one');
+  if (!requireTurn(c)) return;
+  var can = combatantCanAct(c); if (!can.ok) return rejectPlayer(c, 'You\'re ' + low(can.reason));
+  if (combatActive && !actionAvailable(c, 'action')) return rejectPlayer(c, 'You\'ve already used your action');
+  var act = text.replace(/^(i(['’]m going to|['’]d like to| want to| try to| would like to)?|to|try to)\s+/i, ''); _trying = { id: c.id, text: act.charAt(0).toLowerCase() + act.slice(1) };
+  holdOnFor(c.id);
+  popup('try-modal', 440, 2550, '<h3>' + esc(c.name) + ' tries something</h3><p class="try-text">' + esc(text) + '</p>' + (combatActive ? '<label class="call-tv"><input type="checkbox" id="try-cost" checked>It takes their action</label>' : '') +
+    '<div class="modal-btns"><button class="btn btn-gold" onclick="tryAnswer(\'roll\')">Ask for a roll</button><button class="btn btn-ghost" onclick="tryAnswer(\'works\')">It just works</button><button class="btn btn-ghost" onclick="tryAnswer(\'no\')">Not like that</button></div>', function() {});
+}
+function tryAnswer(how) {
+  var T = _trying, c = T && byId(T.id), pays = (document.getElementById('try-cost') || {}).checked; _trying = null; dmHolds = 0; shut('try-modal'); if (!c) return;
+  if (how === 'no') { rejectPlayer(c, 'Your DM says it won\'t work like that. Try something else, you still have your action', 'Not like that'); return; }
+  snapshotBeforeAction(c.name + ' trying something'); if (pays && combatActive) spendActionFor(c, 'action');
+  logCombat(c.name + ' tried something: ' + T.text, 'info'); renderCombatants(); syncCombatState(); callSave();
+  if (how === 'roll') askAll([heroOf(c).id], T.text);
 }

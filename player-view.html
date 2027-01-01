@@ -684,7 +684,7 @@ function pvTurnOptions(d, kind) {
     if (leech || inside) out.unshift({ group: leech ? 'It\'s hanging on to you' : 'You\'re inside it', name: leech ? 'Pull it off' : 'Get out', text: leech && leech.easy ? leech.name + ' comes off without a roll' : 'A Strength check', run: () => pullFree(leech && leech.easy, leech), why: stop });
     if (has('Grappling')) out.push({ group: 'Free', name: 'Let go', text: PV_DO['Let go'], run: () => ask('wrestle', { combatantId: me.id, what: 'release' }), why: '' });
     add(other, 'Grab', PV_DO.Grab, () => wrestle('grapple'), close); add(other, 'Shove', PV_DO.Shove, () => wrestle('shove'), close);
-    add(other, 'Help', PV_DO.Help, helpReq); add(other, 'Ready', PV_DO.Ready, readyReq);
+    add(other, 'Help', PV_DO.Help, helpReq); add(other, 'Ready', PV_DO.Ready, readyReq); add(other, 'Try something', 'Anything you can think of. Say it in your own words, your DM decides what it takes.', tryReq);
     if (feats.includes('Action Surge')) free('Action Surge', gone('surge'));
     if (feats.includes('Reckless Attack')) free('Reckless Attack', (me.conditions || []).includes('Reckless') ? 'Already on' : '');
   } else {
@@ -1123,6 +1123,12 @@ function wrestle(what, asBonus) {
     onPick('way', k => roll(k, t));
   } });
 }
+function tryReq() {
+  const me = myCombatant(latestData); if (!me) return;
+  showOverlay(head('What do you try?', 'Your DM says if it works, and if you have to roll for it.') + '<label class="fld">In your own words<input id="pv-try" placeholder="Kick the table over on them" maxlength="200" enterkeyhint="send"></label>' + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-try-go">Ask your DM</button>'), false, true);
+  const go = () => { const text = el('pv-try').value.trim(); if (!text) { el('pv-try').focus(); return; } closeOverlay(); ask('try', { combatantId: me.id, text }); note('Your DM is thinking about it', 6000); };
+  el('pv-try-go').addEventListener('click', go); el('pv-try').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+}
 function readyReq() {
   const me = myCombatant(latestData); if (!me || !isMyTurn(latestData)) return;
   const pc = myPC(latestData), acts = pvActions(pc).filter(a => a.kind !== 'heal' && a.kind !== 'other' && a.dice && !a.forcesSave);
@@ -1194,7 +1200,7 @@ function owedPrompts(d) {
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
   const call = d.pendingCall, mc = call && me && !((me.id in (call.got || {}))) && (call.heroes || []).find(h => h.pcId === me.id);
-  if (mc) out.push({ key: 'call', item: Object.assign({ id: call.id, name: call.name, check: call.key }, mc), who: me, show: showCallPrompt });
+  if (mc) out.push({ key: 'call', item: Object.assign({ id: call.id, name: call.name, say: call.say, check: call.key }, mc), who: me, show: showCallPrompt });
   if (mine && isMyTurn(d) && mine.hp <= 0 && !mine.isDead && !(mine.conditions || []).includes('Stable')) add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, who: mine.id }, 'who', showDeathPrompt);
   return out;
 }
@@ -1267,7 +1273,7 @@ function showInitPrompt(pi, who) {
 }
 // "Everybody, roll Perception"
 function showCallPrompt(q, who) {
-  rollSheet({ title: esc(q.name), sub: 'Your DM asks for a roll.', bonus: q.bonus, adv: q.adv || 0, why: q.why || '', floor: floorFor(q.check), go: 'Send it', sticky: true, kind: q.check.startsWith('save:') ? 'save' : 'check', send: (roll, extra, total) => answer('roll', () => ({ pcId: who.id, key: q.check, roll, extra }), q.name + ': ' + total) });
+  rollSheet({ title: esc(q.name), sub: q.say ? 'To ' + esc(q.say) + '.' : 'Your DM asks for a roll.', bonus: q.bonus, adv: q.adv || 0, why: q.why || '', floor: floorFor(q.check), go: 'Send it', sticky: true, kind: q.check.startsWith('save:') ? 'save' : 'check', send: (roll, extra, total) => answer('roll', () => ({ pcId: who.id, key: q.check, roll, extra }), q.name + ': ' + total) });
 }
 let callTold = '';
 function callNews(d) {
@@ -1428,6 +1434,7 @@ const HOW = [
   ['Attack somebody', 'On your turn, tap Action, pick the attack, then who. Roll your own d20 and tap the number it shows. The phone adds your bonus. If you hit, roll the damage dice and type the total.'],
   ['Cast a spell', 'The same way: tap Action or Bonus and pick the spell. It asks for the spell slot, the target or the place, whatever that spell needs. Tap a spell\'s name on your You page to read what it does.'],
   ['Move', 'Tap Move, then a lit square on the map. You can split it up: walk, attack, walk on. Walking away from an enemy gives it a free swing at you, unless you Disengage first.'],
+  ['Do something else entirely', 'Swing from a rope, throw sand, talk them down: tap Action, then Try something, and write what you want to do. Your DM decides what it takes.'],
   ['When it\'s not your turn', 'Keep an eye on your phone. It asks you when there\'s something to roll, or when you can step in, like with a Shield spell.'],
   ['Roll a skill', 'On your You page, tap any skill, score or save. Roll, tap the number, and your DM sees the total.'],
   ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
