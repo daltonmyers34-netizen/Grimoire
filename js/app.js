@@ -110,7 +110,7 @@ const AREAS = {
   world:  { label: 'World',   tabs: { npcs: 'People', locations: 'Places', worldmap: 'Map', world: 'Time and weather' } },
   story:  { label: 'Story',   tabs: { tonight: 'Tonight', quests: 'Quests', story: 'Last time', handouts: 'Handouts', notes: 'Notes' } },
   loot:   { label: 'Loot',    tabs: { loot: 'Loot and shops', xp: 'Experience' } },
-  lookup: { label: 'Look up', tabs: { reference: 'Rules' } }
+  lookup: { label: 'Look up', tabs: { reference: 'Rules', howto: 'How do I' } }
 };
 const lastTabIn = {};
 function areaOf(tab) { return Object.keys(AREAS).find(function(k) { return AREAS[k].tabs[tab]; }) || 'play'; }

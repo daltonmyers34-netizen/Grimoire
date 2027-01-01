@@ -34,7 +34,8 @@ function findIndex() {
       .concat(ITEM_LIBRARY.map(function(i) { return { k: 'Item', name: i.name, sub: '', o: i }; }))
       .concat(Object.keys(CONDITION_INFO).map(function(c) { return { k: 'Condition', name: c, sub: '', o: CONDITION_INFO[c] }; }))
       .concat(powerIndex())
-      .concat(RULES.map(function(r) { return { k: 'Rule', name: r.name, sub: '', o: r }; }));
+      .concat(RULES.map(function(r) { return { k: 'Rule', name: r.name, sub: '', o: r }; }))
+      .concat(HOWTO_ALL.map(function(h) { return { k: 'How', name: h.name, sub: '', o: h }; }));
   }
   return party.map(function(p) { return { k: 'Hero', name: p.name, sub: 'Level ' + p.level + ' ' + classSays(p), o: p }; })
     .concat(npcs.map(function(n) { return { k: 'Person', name: n.name, sub: n.role || '', o: n }; }))
@@ -56,6 +57,7 @@ function findIn(q) {
   q = q.trim().toLowerCase(); if (!q) return [];
   var words = q.split(/\s+/);
   return findIndex().map(function(e) {
+    if (e.k === 'How') { var f = howtoFits(e.o, words); return f < 0 ? null : { e: e, s: f }; }
     var n = String(e.name || '').toLowerCase(), all = n + ' ' + e.k.toLowerCase() + ' ' + String(e.sub).toLowerCase();
     var s = n === q ? 0 : n.indexOf(q) === 0 ? 1 : n.indexOf(' ' + q) >= 0 ? 2 : n.indexOf(q) >= 0 ? 3 : words.every(function(w) { return all.indexOf(w) >= 0; }) ? 4 : -1;
     // Nothing in the name? A rule or a condition may still talk about it.
@@ -69,7 +71,7 @@ function findShow(q, outId) {
   var list = _found[outId] = findIn(q), out = document.getElementById(outId);
   var rules = document.getElementById('rules-grid'); if (outId === 'find-page-out' && rules) rules.hidden = !!q.trim();
   out.innerHTML = (jobFor(q) ? '<button class="find-row" onclick="closeModal(\'find-modal\');openSomebody(\'' + jobFor(q) + '\')"><b>Make up ' + anA(jobFor(q)) + '</b><span>With a want and a secret</span></button>' : '') + list.map(function(e, i) {
-    return '<button class="find-row" aria-expanded="false" onclick="findOpen(\'' + outId + '\',' + i + ')"><b>' + esc(e.name) + '</b><span>' + e.k + (e.sub ? ', ' + esc(e.sub) : '') + '</span></button><div class="find-body" id="' + outId + '-' + i + '" hidden></div>';
+    return '<button class="find-row" aria-expanded="false" onclick="findOpen(\'' + outId + '\',' + i + ')"><b>' + esc(e.name) + '</b><span>' + (e.k === 'How' ? 'How to' : e.k) + (e.sub ? ', ' + esc(e.sub) : '') + '</span></button><div class="find-body" id="' + outId + '-' + i + '" hidden></div>';
   }).join('') || (q.trim() && !jobFor(q) ? '<div class="empty-state">Nothing called that.</div>' : '');
   if (list.length === 1 && !jobFor(q)) findOpen(outId, 0);
 }
@@ -91,6 +93,7 @@ function spellText(s) {
 }
 function findBody(e) {
   var o = e.o, go = function(label, js) { return '<button class="btn btn-ghost btn-sm" onclick="' + js + '">' + label + '</button>'; }, shut = "closeModal('find-modal');";
+  if (e.k === 'How') return howtoHTML(o);
   if (e.k === 'Rule') return ruleHTML(o);
   if (e.k === 'Condition') return para(o);
   if (e.k === 'Power') {

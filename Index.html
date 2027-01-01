@@ -30,6 +30,7 @@
       <button class="item" onclick="openTV()">Open the 3D table<small>In its own window, for the TV</small></button>
       <button class="item" onclick="openSomebody()">Make somebody up<small>A person with a want and a secret, on the spot</small></button>
       <button class="item" onclick="openSessionsModal()">Saves and backups<small>Everything saves by itself. This is for going back.</small></button>
+      <button class="item" onclick="closePops();switchTab('howto')">How do I<small>Everything the app can do, and where it is</small></button>
       <button class="item" onclick="promptAPIKey()">AI key<small>For the helpers that write NPCs and encounters</small></button>
       <hr>
       <div id="user-badge" hidden></div>
@@ -486,6 +487,12 @@
   <div class="ref-grid" id="rules-grid"></div>
 </div>
 
+<!-- Every thing the app can do, and where (js/howto.js) -->
+<div id="tab-howto" class="section">
+  <div class="page-head"><h1>How do I</h1></div>
+  <div id="howto-list"></div>
+</div>
+
 <!-- ============================================================ -->
 <!--  NOTES                                                       -->
 <!-- ============================================================ -->
@@ -636,7 +643,7 @@
 <!-- FIND ANYTHING -->
 <div id="find-modal" class="modal-overlay" onclick="if(event.target===this)closeModal('find-modal')">
   <div class="modal" style="width:640px;align-self:flex-start;margin-top:8vh;">
-    <input type="search" id="find-input" class="find-big" placeholder="Find anything" aria-label="Find anything" autocomplete="off" oninput="findShow(this.value,'find-out')">
+    <input type="search" id="find-input" class="find-big" placeholder="A monster, a spell, or what you want to do" aria-label="Find anything" autocomplete="off" oninput="findShow(this.value,'find-out')">
     <div id="find-out"></div>
   </div>
 </div>
@@ -693,6 +700,7 @@
 <script src="js/worldmap.js"></script>
 <script src="js/quests.js"></script>
 <script src="js/spell-text.js"></script>
+<script src="js/howto.js"></script>
 <script src="js/find.js"></script>
 <script src="js/player-actions.js"></script>
 <script src="js/spellwork.js"></script>
