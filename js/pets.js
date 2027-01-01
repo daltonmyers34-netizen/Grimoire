@@ -12,8 +12,22 @@ function bond(pc, c, more) {
   var p = Object.assign({ id: uniqueId(), name: c.name, base: c.base || '', hp: c.hp, maxHp: c.maxHp, c: petKeep(c) }, more);
   (pc.pets = pc.pets || []).push(p); c.pet = p.id; c.owner = pc.name; c.type = 'ally'; return p;
 }
-function unbond(c) { var x = c.pet && petOf(c); if (x) x.pc.pets = x.pc.pets.filter(function(p) { return p !== x.p; }); delete c.pet; }
+function unbond(c) { var x = c.pet && petOf(c); if (x) x.pc.pets = x.pc.pets.filter(function(p) { return p !== x.p; }); delete c.pet; if (x) trainPet(x.pc, c); }
 
+// A Beast Master's animal: it fights with their proficiency on top, and has four HP for each ranger level if that's more
+function trainPet(pc, c) {
+  var lv = classLv(pc, 'Ranger'), mine = lv >= 3 && /beast/i.test(subOf(pc, 'Ranger') || '') && /^beast/i.test(kindOf(c) || '') && !c.summoned && (pc.pets || []).find(function(p) { return !p.dead && !p.home && !p.spell && /^beast/i.test((p.c || {}).creatureType || ''); });
+  var want = mine && mine.id === c.pet ? getProfBonus(pc.level) : 0, d = want - (c.trained || 0);
+  if (d) {
+    c.ac = (parseInt(c.ac) || 10) + d; c.trained = want;
+    (c.actions || []).forEach(function(a) { if (a.bonus === undefined || a.forcesSave) return; a.bonus = (parseInt(a.bonus) || 0) + d; a.dice = plusDice(a.dice, d); });
+  }
+  if (want && c.maxHp < lv * 4) { var up = lv * 4 - c.maxHp; c.maxHp += up; if (c.hp > 0) c.hp += up; }
+}
+function plusDice(dice, n) { // "2d4+2" and 3 more is "2d4+5"
+  var m = /^(.*?\d+d\d+)\s*([+-]\s*\d+)?$/.exec(String(dice || '').trim()); if (!m) return dice;
+  var t = (parseInt((m[2] || '0').replace(/\s/g, '')) || 0) + n; return m[1] + (t > 0 ? '+' + t : t < 0 ? t : '');
+}
 // Before every redraw: they come along with their hero, leave with them, and their wounds are remembered
 function tidyPets() {
   if (combatants.some(function(c) { return c.passing; })) return; // heroes stepping in for a moment
@@ -29,6 +43,7 @@ function tidyPets() {
         if (p.spell) m.summoned = { by: pc.name, spell: p.spell, stays: true };
         combatants.push(m); var at = mapState.tokens && mapState.tokens[o.id], spot = at && freeNear(at, m, o); if (spot) mapState.tokens[m.id] = spot;
       } else return;
+      trainPet(pc, m); petNote(p, m);
       if (m.init === o.init || m === cur) return;
       m.init = o.init; combatants.splice(combatants.indexOf(m), 1); combatants.splice(combatants.indexOf(o) + 1, 0, m);
     });
@@ -56,7 +71,7 @@ function petsDone() { savePartyStorage(); renderCombatants(); renderParty(); ref
 function openPets(pcId) {
   var pc = party.find(function(p) { return p.id === pcId; }); if (!pc) return; var l = pc.pets || [];
   popup('pets-modal', 480, 2500, '<h3>Who travels with ' + esc(pc.name) + '</h3>' + (l.length ? '' : '<p class="note">Nobody yet. A wolf, an owl, a hired guard: ' + esc(pc.name) + '\'s player runs them from their phone, on their own turn.</p>') +
-    l.map(function(p) { return '<div class="item-row"><div class="grow"><b class="name">' + esc(p.name) + '</b><div class="note">' + (p.base && low(p.base) !== low(p.name) ? esc(p.base) + ', ' : '') + (p.dead ? '<span class="foe">dead</span>' : p.hp + ' of ' + p.maxHp + ' HP' + (p.home ? ', staying behind' : '')) + '</div></div>' +
+    l.map(function(p) { return '<div class="item-row"><div class="grow"><b class="name">' + esc(p.name) + '</b><div class="note">' + (p.base && low(p.base) !== low(p.name) ? esc(p.base) + ', ' : '') + (p.dead ? '<span class="foe">dead</span>' : p.hp + ' of ' + p.maxHp + ' HP' + (p.home ? ', staying behind' : '') + ((combatants.find(function(c) { return c.pet === p.id; }) || p.c || {}).trained ? ', trained by a Beast Master' : '')) + '</div></div>' +
       (p.dead ? '<button class="btn btn-ghost btn-sm" onclick="petDo(' + pcId + ',' + p.id + ',\'back\')">Bring back</button>' : '<button class="btn btn-ghost btn-sm" onclick="petDo(' + pcId + ',' + p.id + ',\'home\')">' + (p.home ? 'Bring along' : 'Leave behind') + '</button>') +
       '<button class="btn btn-ghost btn-sm" onclick="petDo(' + pcId + ',' + p.id + ',\'gone\')">Say goodbye</button></div>'; }).join('') +
     '<div class="fold-row mt-3" style="align-items:flex-end;"><div class="field-group" style="flex:1;"><label for="pet-what">What is it</label><input id="pet-what" list="all-monsters-datalist" autocomplete="off" placeholder="Wolf"></div><div class="field-group" style="flex:1;"><label for="pet-name">Its name (if you like)</label><input id="pet-name" maxlength="40" placeholder="Fang" onkeydown="if(event.key===\'Enter\')addPet(' + pcId + ')"></div><button class="btn btn-gold" onclick="addPet(' + pcId + ')">Add</button></div>' +

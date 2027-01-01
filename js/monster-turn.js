@@ -44,7 +44,7 @@ function crGuess(c) { var s = statsFor(c), n = crToNumber((s && s.cr) || c.cr ||
 var AB_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 function monsterSave(c, ability) {
   var s = statsFor(c); if (!s || !s.ab) return crGuess(c);
-  return s.saves && s.saves[ability] !== undefined ? s.saves[ability] : Math.floor((s.ab[AB_KEYS.indexOf(ability)] - 10) / 2);
+  return (c.trained || 0) + (s.saves && s.saves[ability] !== undefined ? s.saves[ability] : Math.floor((s.ab[AB_KEYS.indexOf(ability)] - 10) / 2));
 }
 function monsterCheck(c, key) {
   var s = statsFor(c); if (!s || !s.ab) return Math.ceil(crGuess(c) / 2);
