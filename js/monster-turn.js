@@ -182,6 +182,7 @@ function dmRunAction(id, i, targetId) {
   askFair(c, brokenRules(c, a), function() {
     if (a.rays || a.name === 'Eye Ray') return openRays(id, !a.rays);
     if (a.kind === 'other') return dmUseOther(c, a);
+    if (a.kind === 'heal' && a.spell && workOf(a.name).many > 1 && findSpell(a.name)) return dmOnWhom(c, a, findSpell(a.name), workOf(a.name).many);
     if (a.forcesSave) return dmAimArea(id, i, targetId);
     if (targetId) return dmExecuteAction(id, targetId, i);
     dmPickTarget(id, i);
@@ -362,25 +363,33 @@ function startConcentrating(c, name) {
 // A blessing, a shield, a healing hand: whom does it cast it on?
 var _onWhom = null;
 function dmOnWhom(c, a, S, max) {
-  var tok = mapState.tokens || {}, from = tok[c.id], foes = SPELL_AIMS[a.name] === 2, side = function(t) { return t === c ? 0 : (t.type === c.type) !== foes ? 1 : 2; };
-  var list = combatants.filter(function(t) { return t.hp > 0 && (!foes || t !== c) && (side(t) < 2 || foes || /^Dispel/.test(a.name)) && (!from || !tok[t.id] || gapFt(from, tok[t.id]) <= Math.max(5, S.range || 5)); }).sort(function(x, y) { return side(x) - side(y); });
+  var tok = mapState.tokens || {}, from = tok[c.id], foes = SPELL_AIMS[a.name] === 2, heal = a.kind === 'heal', side = function(t) { return t === c ? 0 : (t.type === c.type) !== foes ? 1 : 2; };
+  var list = combatants.filter(function(t) { return t.hp > 0 && (!foes || t !== c) && (side(t) < 2 || foes || /^Dispel/.test(a.name)) && (!from || !tok[t.id] || gapFt(from, tok[t.id]) <= Math.max(5, S.range || 5)) && !(heal && (wontWork(a.name, t) || t.type !== c.type)); }).sort(function(x, y) { return side(x) - side(y); });
+  if (heal) list.sort(function(x, y) { return (y.maxHp - y.hp) - (x.maxHp - x.hp); });
   _onWhom = { c: c, a: a };
   popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(c.name) + ' casts it. ' + esc(SPELL_SAYS[a.name] || '') + '.</p>' + list.map(function(t, i) {
     var sub = t.hp + ' of ' + t.maxHp + ' HP' + (from && tok[t.id] && t !== c ? ', ' + gapFt(from, tok[t.id]) + ' ft' : ''), nm = '<b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b>';
-    return max > 1 ? '<label class="check-row item-row"><input type="checkbox" class="on-whom" value="' + t.id + '"' + (i < max ? ' checked' : '') + ' style="width:22px;height:22px;"><span class="grow">' + nm + '</span><span class="note">' + sub + '</span></label>' : '<button class="pick-row" onclick="dmOnWhomGo([' + t.id + '])">' + nm + '<span>' + sub + '</span></button>';
+    return max > 1 ? '<label class="check-row item-row"><input type="checkbox" class="on-whom" value="' + t.id + '"' + (i < max && !(heal && t.hp >= t.maxHp) ? ' checked' : '') + ' style="width:22px;height:22px;"><span class="grow">' + nm + '</span><span class="note">' + sub + '</span></label>' : '<button class="pick-row" onclick="dmOnWhomGo([' + t.id + '])">' + nm + '<span>' + sub + '</span></button>';
   }).join('') + '<div class="modal-btns">' + (max > 1 ? '<button class="btn btn-gold" onclick="dmOnWhomGo([].slice.call(document.querySelectorAll(\'.on-whom:checked\'),0,' + max + ').map(function(x) { return x.value; }))">Cast it</button>' : '') + '<button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
 }
 function dmOnWhomGo(ids) { var who = ids.map(byId).filter(Boolean); if (!who.length) { showToast('Pick someone', 'info'); return; } dmUseOther(_onWhom.c, _onWhom.a, who); }
+// Conjure Animals and the like: what answers the call
+function dmWhoComes(c, a, name) {
+  _onWhom = { c: c, a: a }; var slot = a.from || a.level || (findSpell(a.name) || {}).level || 1;
+  popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">Who comes to ' + esc(c.name) + '\'s side?</p>' + callChoices(name).map(function(x) { return '<button class="pick-row" onclick="dmUseOther(_onWhom.c,_onWhom.a,null,' + esc(JSON.stringify(x.id)) + ')"><b>' + esc(x.name) + '</b><span>' + esc([x.by[slot], x.text].filter(Boolean).join(', ')) + '</span></button>'; }).join('') +
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
+}
 // Buffs, moves and everything else with no dice in it
-function dmUseOther(c, a, who) {
+function dmUseOther(c, a, who, pick) {
   var S = a.spell && findSpell(a.name), W = S ? workOf(a.name) : {}, cond = a.applyCondition || W.does || '', gives = S && a.name !== 'Shield' && (SPELL_GIVES[low(a.name)] || cond);
   if (S && (W.ft || S.aoeFt) && !who && (W.place || W.solid || MURK.test(a.name))) { // it needs a spot, not a target
     a.area = { shape: W.shape || S.aoeShape || 'sphere', ft: W.ft || S.aoeFt, range: S.range > 5 ? S.range : 0, solid: W.solid, calm: true };
     return dmAimArea(c.id, window.__dmActActions.indexOf(a));
   }
+  if (S && CALLS[low(a.name)] && !pick) return dmWhoComes(c, a, low(a.name));
   if (gives && !who && SPELL_AIMS[a.name] && !W.own) return dmOnWhom(c, a, S, W.many || 1);
   var around = S && S.aoeFt && W.me && !gives && (mapState.tokens || {})[c.id];
-  if (foeCastWaits(c, a, function() { dmUseOther(c, a, who); })) return;
+  if (foeCastWaits(c, a, function() { dmUseOther(c, a, who, pick); })) return;
   var own = ownWay(c, a); if (own === true) return; if (own === null) return ownGo(c, a, {});
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
@@ -393,9 +402,11 @@ function dmUseOther(c, a, who) {
     if (got) notes.push(got.no || t.name + ' is ' + got);
   });
   else if (cond && CONDITION_EFFECTS[cond]) list.forEach(function(t) { if (sufferCondition(t, cond, { link: link, duration: W.rounds || 0 }) && who) notes.push(t.name + ' is ' + low(cond)); });
+  if (a.kind === 'heal' && who) { var n = rollDiceExpr(a.dice).total; who.forEach(function(t) { var got = healCreature(t, n); notes.push(t.name + (got ? ' gets ' + got + ' HP back' : ' gets nothing back')); }); }
+  if (pick) { var came = callThem(c, null, S, a.from || a.level || S.level, pick).map(function(m) { return m.name; }); notes.push(sayNames(came) + (came.length > 1 ? ' stand' : ' stands') + ' with ' + c.name); }
   if (W.go) { c.willBlink = true; notes.push('Drag ' + c.name + ' to where it appears'); }
   if (a.name === 'Shield') sufferCondition(c, 'Shielded', {});
-  logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who ? ' on ' + sayNames(who.map(function(t) { return t === c ? 'itself' : t.name; })) : ''), 'info');
+  if (!pick) logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who ? ' on ' + sayNames(who.map(function(t) { return t === c ? 'itself' : t.name; })) : ''), 'info');
   var full = !a.spell && ((statsFor(c) || {}).actions || []).find(function(x) { return x.name === a.name; });
   showToast(full && full.text ? full.text : notes.length ? cap(notes.join('. ')) : c.name + (a.spell ? ' cast ' : ' used ') + a.name, 'info', full ? 7000 : 4000);
   if (a.spell) window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, spell: true, slotLevel: a.from || a.level || 0, damageType: '', targets: [], notes: [], ts: new Date().toISOString() };

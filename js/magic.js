@@ -56,13 +56,13 @@ function callThem(c, pc, spell, slot, pick) {
   if (k.one) sendHome(combatants.filter(function(x) { return x.summoned && x.summoned.by === c.name && low(x.summoned.spell) === name; }));
   var n = callCount(k, k.who ? k.who[pick] : k.things[pick][1], slot), out = [], cur = combatActive ? combatants[currentTurn] : null, at = combatants.indexOf(c), here = mapState.tokens[c.id];
   for (var i = 0; i < n; i++) {
-    var m = { id: uniqueId(), type: 'ally', owner: pc.name, init: c.init, conditions: [], summoned: { by: c.name, spell: spell.name, stays: !!k.stays } }, t = k.things && k.things[pick];
+    var m = { id: uniqueId(), type: pc ? 'ally' : c.type, owner: pc ? pc.name : undefined, half: !pc || undefined, hidden: !pc && c.hidden || undefined, init: c.init, conditions: [], summoned: { by: c.name, spell: spell.name, stays: !!k.stays } }, t = k.things && k.things[pick];
     if (t) Object.assign(m, { name: numberedName(t[0]), size: t[2], hp: t[3], maxHp: t[3], ac: t[4], speed: 30, creatureType: 'construct', actions: [{ name: 'Slam', kind: 'attack', bonus: t[5], range: 5, melee: true, dice: t[6], damageType: t[7] || 'bludgeoning' }] });
     else { var s = MONSTER_STATS[pick]; Object.assign(m, { name: numberedName(name === 'phantom steed' ? 'Phantom Steed' : pick), base: pick, hp: s.hp, maxHp: s.hp, ac: s.ac, creatureType: s.type }); learnStats(m); if (name === 'phantom steed') m.speed = 100; if (k.meek || name === 'phantom steed') m.actions = (m.actions || []).filter(function(a) { return !a.dice; }); }
     combatants.splice(at + 1 + i, 0, m); out.push(m);
     if (here) { var spot = freeNear(here, m, c); if (spot) mapState.tokens[m.id] = spot; }
   }
-  if (k.stays && k.one && !k.brief) out.forEach(function(m) { bond(pc, m, { spell: spell.name }); });
+  if (pc && k.stays && k.one && !k.brief) out.forEach(function(m) { bond(pc, m, { spell: spell.name }); });
   if (cur) currentTurn = combatants.indexOf(cur);
   logCombat((c.name + ' called ' + (n > 1 ? low(HOW_MANY[n] || n) + ' ' + low(pick.replace(/, like.*/, '')) + (/s$|, like/.test(pick) ? '' : 's') : anA(low(pick.replace(/^A /, '')))) + ' to their side').replace(/wolfs/, 'wolves'), 'heal');
   return out;
@@ -86,7 +86,7 @@ function sendHome(list, line, back) { // `back`: only out of the turn order, sti
 // Before every redraw: whoever was called goes when the spell ends, or when they fall
 function tidyCalled() {
   var gone = combatants.filter(function(x) { if (!x.summoned) return false; // the caster may just be out of the turn order for now
-    if (x.hp <= 0) return true; if (x.summoned.stays) return false; var c = combatants.find(function(y) { return y.name === x.summoned.by && y.type === 'ally'; }); return !!c && low(c.concentrating || '') !== low(x.summoned.spell); });
+    if (x.hp <= 0) return true; if (x.summoned.stays) return false; var c = combatants.find(function(y) { return y.name === x.summoned.by && y.type === x.type; }); return !!c && (c.hp <= 0 || low(c.concentrating || '') !== low(x.summoned.spell)); });
   if (!gone.length) return; var names = gone.map(function(x) { return x.name; }); sendHome(gone, sayNames(names) + (names.length > 1 ? ' vanish' : ' vanishes'));
 }
 
