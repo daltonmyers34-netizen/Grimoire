@@ -108,7 +108,7 @@ onAuthStateChanged(auth, user => {
     currentUid = user.uid; window.grimoireUid = user.uid;
     window.__fbUid = user.uid;
     showUserBadge(user);
-    cloudReady = false;
+    cloudReady = false; startParts = campaignParts(collectState());
     loadCloudState(user.uid);
     loadHomebrew(user.uid);
   } else {
@@ -151,19 +151,28 @@ async function loadCloudState(uid, attempt = 0) {
   } catch(e) {
     // Never fall through to "start saving": that is how a campaign gets wiped.
     console.error('Load error', e);
-    showCloudBanner('Your campaign hasn\'t loaded from the cloud yet, so nothing is being saved to it. Retrying…');
+    if (!alone && ownCopy().uid === uid && localStorage.getItem('dm_grimoire_session')) {
+      alone = true; backupLocally(); failing.save = 'waiting'; showSyncIndicator();
+      showToast('No internet, but you can play on. Everything stays on this computer and goes up by itself later. Phones have to wait until then', 'info', 12000);
+    }
+    if (!alone) showCloudBanner('Your campaign hasn\'t loaded from the cloud yet, so nothing is being saved to it. Retrying…');
     setTimeout(() => { if (currentUid === uid && !cloudReady) loadCloudState(uid, attempt + 1); }, Math.min(30000, 1500 * 2 ** attempt));
     return;
   }
   if (currentUid !== uid || cloudReady) return;
   if (snap.exists() && snap.data().state) {
     const state = snap.data().state;
+    if (alone) { backupLocally(); alone = false; }
+    const own = ownCopy(), sameCloud = own.uid === uid && !!own.at && own.at === snap.data().updatedAt; // nobody else has touched it since
     mine = takeUnsent(uid, snap.data());
     await keepBackups(uid, state);
     if (editedBeforeLoad) saveLocalCopy('dm_grimoire_before_cloud_load');
-    applyState(JSON.parse(JSON.stringify(state)));
+    if (mine && sameCloud && !looksWiped(state, mine)) { // what was done offline simply goes on from there
+      applyState(JSON.parse(JSON.stringify(mine))); localStorage.removeItem('dm_grimoire_kept'); mine = null; unsent(true);
+      showToast('Back online. What you did without internet is saved now', 'success');
+    } else applyState(JSON.parse(JSON.stringify(state)));
     rememberBase(state); // what the CLOUD has: anything only this page knows gets sent up
-    
+    if (!mine) { copyOk = saveLocalCopy('dm_grimoire_session'); seenCloud(snap.data().updatedAt); }
   } else {
     baseState = null; baseParts = {};
     showToast('Everything you do here saves by itself', 'info');
@@ -174,7 +183,7 @@ async function loadCloudState(uid, attempt = 0) {
   watchOtherDevices(uid);
   listenForPlayerActions(uid);
   window.cloudSave();
-  if (mine) askUnsent(mine);
+  if (mine) askUnsent(mine, snap.data().updatedAt);
 }
 
 // Live listener: merge in what another device saved, keep what this one changed
@@ -204,7 +213,7 @@ function takeRemote() {
   if (!changedParts(baseParts, campaignParts(remote)).length) return;
   const merged = mergeCampaign(baseParts, collectState(), remote);
   applyState(JSON.parse(JSON.stringify(merged.state)));
-  rememberBase(remote);
+  rememberBase(remote); backupLocally(); seenCloud(got.updatedAt);
   if (merged.keptLocal.length) window.cloudSave();
   else writePlayerView();
 }
@@ -235,8 +244,8 @@ window.listCloudBackups = async () => {
 };
 
 function saveLocalCopy(key) {
-  try { localStorage.setItem(key, JSON.stringify(collectState())); }
-  catch(e) { console.warn('local copy:', e.message); }
+  try { localStorage.setItem(key, JSON.stringify(collectState())); return true; }
+  catch(e) { console.warn('local copy:', e.message); return false; }
 }
 function showCloudBanner(text) {
   let b = document.getElementById('cloud-banner');
@@ -371,7 +380,7 @@ async function writeState() {
     await noticed(setDoc(stateRef(currentUid), { state: part, writer: TAB_ID, updatedAt: state.savedAt },
       { mergeFields: Object.keys(part).map(k => 'state.' + k).concat(['writer', 'updatedAt']) }), 'save');
     dirty.forEach(k => { baseParts[k] = now[k]; });
-    baseState = Object.assign({}, baseState, part);
+    baseState = Object.assign({}, baseState, part); seenCloud(state.savedAt);
     window.__campaignReset = false;
     saveWorks('save'); showSyncIndicator();
   } catch(e) { saveFailed('Cloud save failed', e, 'save'); }
@@ -397,6 +406,11 @@ function noticed(write, lane) {
 const SLOW_MS = 6000;
 // Work that never reached the cloud is still in this browser. The mark survives closing the laptop, and the next visit asks about it
 function unsent(on) { try { if (on) localStorage.setItem('dm_grimoire_unsent', currentUid); else localStorage.removeItem('dm_grimoire_unsent'); } catch(e) {} }
+// An evening without internet: the copy on this computer is all there is, so it's kept up to date.
+// Beside it stands whose it is and which version of the cloud it grew from
+let alone = false, startParts = {}, copyOk = true; // startParts: how the page looked when it opened, to tell real changes from none
+function ownCopy() { try { return JSON.parse(localStorage.getItem('dm_grimoire_own')) || {}; } catch(e) { return {}; } }
+function seenCloud(at) { try { localStorage.setItem('dm_grimoire_own', JSON.stringify({ uid: currentUid, at: copyOk && at || '' })); } catch(e) {} }
 function takeUnsent(uid, cloud) {
   try {
     if (localStorage.getItem('dm_grimoire_unsent') === uid) {
@@ -408,12 +422,12 @@ function takeUnsent(uid, cloud) {
     return kept && kept.uid === uid ? kept.state : null;
   } catch(e) { return null; }
 }
-function askUnsent(mine) {
-  const at = new Date(mine.savedAt), when = at.toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
-  popup('kept-modal', 440, 2950, '<h3>Bring back what you did offline?</h3><p class="mt-2">Last time the connection dropped, and your changes up to ' + esc(when) + ' stayed on this computer.</p><p class="mt-2">What you see behind this is the older version from the cloud.</p><div class="modal-btns"><button class="btn btn-gold" id="kept-yes">Bring it back</button><button class="btn btn-ghost" id="kept-no">Keep the older one</button></div>', () => {});
+function askUnsent(mine, at) {
+  const when = new Date(mine.savedAt).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  popup('kept-modal', 440, 2950, '<h3>Bring back what you did offline?</h3><p class="mt-2">Last time the connection dropped, and your changes up to ' + esc(when) + ' stayed on this computer.</p><p class="mt-2">What you see behind this is what the cloud has, maybe from your other device. Only one of the two can stay.</p><div class="modal-btns"><button class="btn btn-gold" id="kept-yes">Bring it back</button><button class="btn btn-ghost" id="kept-no">Keep what the cloud has</button></div>', () => {});
   const done = () => { localStorage.removeItem('dm_grimoire_kept'); shut('kept-modal'); };
   document.getElementById('kept-yes').onclick = () => { done(); putBack(mine, '', () => showToast('It\'s all back', 'success')); };
-  document.getElementById('kept-no').onclick = done;
+  document.getElementById('kept-no').onclick = () => { done(); copyOk = saveLocalCopy('dm_grimoire_session'); seenCloud(at); };
 }
 function saveFailed(what, e, lane) {
   console.error(what, e); failing[lane] = true; if (lane === 'save') unsent(true); showSyncIndicator();
@@ -426,20 +440,20 @@ function saveFailed(what, e, lane) {
 async function flushWrites() { await Promise.all([writePlayerView(), writeState()]); }
 
 function backupLocally() {
-  if (currentUid && !cloudReady) { editedBeforeLoad = true; return; } // don't replace a good local copy with a half-loaded page
-  saveLocalCopy('dm_grimoire_session');
+  if (currentUid && !cloudReady && !alone) { editedBeforeLoad = true; return; } // don't replace a good local copy with a half-loaded page
+  copyOk = saveLocalCopy('dm_grimoire_session'); if (alone && changedParts(startParts, campaignParts(collectState())).length) unsent(true);
 }
 window.cloudSaveNow = () => { backupLocally(); return flushWrites(); };
 window.cloudSave = () => {
   if (!currentUid) { backupLocally(); return; }
-  if (!cloudReady) { editedBeforeLoad = true; return; }
+  if (!cloudReady) { editedBeforeLoad = true; if (alone) { clearTimeout(stTimer); stTimer = setTimeout(backupLocally, STATE_DELAY); } return; }
   if (!pvTimer) pvTimer = setTimeout(writePlayerView, PLAYER_DELAY); // throttle: rapid edits can't postpone it
   if (!stFirstDirty) stFirstDirty = Date.now();
   clearTimeout(stTimer);
   stTimer = setTimeout(() => { backupLocally(); writeState(); }, Math.max(0, Math.min(STATE_DELAY, stFirstDirty + STATE_MAX_WAIT - Date.now())));
 };
 // Closing the laptop mid-debounce must not lose the last edit
-document.addEventListener('visibilitychange', () => { if (document.hidden && cloudReady) { backupLocally(); flushWrites(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden && (cloudReady || alone)) { backupLocally(); flushWrites(); } });
 
 // -- UI helpers --------------------------------------------------------
 function showUserBadge(user) {

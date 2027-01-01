@@ -319,6 +319,17 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
+// A copy of the app for an evening without internet (sw.js). The long texts are fetched once, so they're in it too
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || /[?&]sw\b/.test(location.search))) window.addEventListener('load', function() {
+  var first = !navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(function() {});
+  navigator.serviceWorker.ready.then(function() {
+    setTimeout(function() {
+      var files = ['js/data/spell-text.json', 'js/data/class-text.json']; if (first) files = files.concat(location.pathname, performance.getEntriesByType('resource').map(function(x) { return x.name; }).filter(function(n) { return n.indexOf(location.origin) === 0 || /gstatic\.com\/firebasejs/.test(n); }));
+      files.forEach(function(f) { fetch(f).catch(function() {}); });
+    }, 8000);
+  });
+});
+
 // Panels that open under a page's header, one at a time
 function toggleFold(id, open) {
   var el = document.getElementById(id), show = open === undefined ? el.hidden : open;
