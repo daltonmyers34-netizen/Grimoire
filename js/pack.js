@@ -115,8 +115,31 @@ function packStep() {
   var said = combatLog.slice(0, Math.max(0, combatLog.indexOf(was) < 0 ? 1 : combatLog.indexOf(was))).reverse(); P.said = P.said.concat(said.map(function(l) { return l.text; }));
   packSay(null); P.wait = setTimeout(packStep, 750);
 }
+function inPack(c) { return !!_pack && _pack.ids.indexOf(c.id) >= 0 && !!document.getElementById('pack-modal'); }
+// Gnolls and hyenas: whoever brought somebody down runs on, half its speed, and bites again. Only ways that give nobody a free swing
+function packWild() {
+  return _pack.ids.map(packWho).filter(Boolean).map(function(c) {
+    var a = c.hp > 0 && combatantCanAct(c).ok && bitesAgain(c)[0], tok = mapState.tokens || {}, at = tok[c.id]; if (!a || !at) return null;
+    var W = walkFrom(mapState, at, Math.floor(combatantSpeedFt(c, heroBaseSpeed(c)) / 10) * 5, whoWalks(c), combatants), near = combatants.filter(function(x) { return x.type === 'ally' && x.hp > 0 && tok[x.id] && !outOfPlay(x); });
+    var guard = near.filter(function(x) { return !x.reactionUsed && combatantCanAct(x).ok && gapFt(tok[x.id], at) <= 5; });
+    var spots = Object.keys(W).filter(function(k) { return k !== 'back'; }).map(function(k) { var q = k.split(','); return { x: +q[0], y: +q[1], ft: W[k] }; }).concat({ x: at.x, y: at.y, ft: 0 })
+      .filter(function(p) { return !p.ft || openSquare(p.x, p.y, c) && !trapAt(p) && guard.every(function(x) { return gapFt(tok[x.id], p) <= 5; }); });
+    var go = near.map(function(t) { var p = spots.filter(function(s) { return gapFt(s, tok[t.id]) <= 5 && !wallIn(s, tok[t.id]); }).sort(function(x, y) { return x.ft - y.ft; })[0]; return p && { t: t, p: p }; }).filter(Boolean).sort(function(x, y) { return x.p.ft - y.p.ft; }).slice(0, 3);
+    return go.length ? { c: c, a: a, go: go } : null;
+  }).filter(Boolean);
+}
+function packBite(i, j) {
+  var o = (_pack.wild || [])[i], g = o && o.go[j]; if (!g) return; var c = o.c, t = g.t, a = o.a, ctx = computeAttackContext(c, t, a);
+  requestRolls(c.name + ', ' + a.name + ' on ' + t.name, [{ id: 'r', label: 'To hit', sub: [signed(a.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }], function(res) {
+    var roll = parseInt(res.r); if (!roll || !document.getElementById('pack-modal')) return; var at = mapState.tokens[c.id];
+    ensureTurnUsed(c).bonus = true; if (g.p.ft) { mapState.tokens[c.id] = { x: g.p.x, y: g.p.y }; zoneWalk(c, at, walkSteps(mapState, at, g.p) || [g.p]); renderMap(); syncMapState(); }
+    _pack.go.push({ id: c.id, t: t.id, a: Object.assign({}, a, { free: 'Rampage' }), roll: roll, hr: attackHitResult(c, t, a, roll) }); packStep();
+  });
+}
 function packSay(more) {
-  var P = _pack, done = more === 'done'; popup('pack-modal', 470, 2600, '<h3>The ' + esc(packKind()) + '</h3><div class="pack-list">' + P.said.map(function(s) { return '<div class="item-row"><span>' + esc(s) + '</span></div>'; }).join('') + '</div>' + (done || !more ? '' : more) +
+  var P = _pack, done = more === 'done'; P.wild = done ? packWild() : [];
+  var wild = P.wild.map(function(o, i) { return '<p class="mt-2">' + esc(o.c.name) + ' goes wild and bites again. Who?</p><div class="chips mt-2">' + o.go.map(function(g, j) { return '<button class="btn btn-ghost btn-sm" onclick="packBite(' + i + ',' + j + ')">' + esc(g.t.name) + (g.p.ft ? ', ' + g.p.ft + ' ft to walk' : '') + '</button>'; }).join('') + '</div>'; }).join('');
+  popup('pack-modal', 470, 2600, '<h3>The ' + esc(packKind()) + '</h3><div class="pack-list">' + P.said.map(function(s) { return '<div class="item-row"><span>' + esc(s) + '</span></div>'; }).join('') + '</div>' + wild + (done || !more ? '' : more) +
     '<div class="modal-btns">' + (done ? '<button class="btn btn-gold" onclick="packEnd()">Next turn</button><span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'pack-modal\')">Not yet</button>' : '') + '</div>', function() {});
   var l = document.querySelector('#pack-modal .pack-list'); if (l) l.scrollTop = l.scrollHeight;
 }

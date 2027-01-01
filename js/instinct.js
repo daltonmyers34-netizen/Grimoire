@@ -28,7 +28,7 @@ function cutsDeep(c, t) { return combatActive && round === 1 && t.surprised && !
 // ── Rampage: somebody went down, and it wants more ───────────
 function wentWild(c, t, a, before) {
   if (!natural(c, 'Rampage') || !combatActive || a.cost === 'reaction' || !(before > 0) || t.hp > 0 || !isMeleeAttack(c, t, a)) return;
-  var tu = ensureTurnUsed(c); if (tu.wild || !theirTurn(c)) return; var ft = Math.floor(combatantSpeedFt(c, heroBaseSpeed(c)) / 10) * 5;
+  var tu = ensureTurnUsed(c); if (tu.wild || !theirTurn(c) && !inPack(c)) return; var ft = Math.floor(combatantSpeedFt(c, heroBaseSpeed(c)) / 10) * 5;
   tu.wild = true; tu.movedFt = (tu.movedFt || 0) - ft; showToast(c.name + ' goes wild: ' + ft + ' ft more, and a bite as a bonus action', 'info', 5000);
 }
 function bitesAgain(c) {
