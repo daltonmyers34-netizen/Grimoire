@@ -123,8 +123,8 @@ function processThing(req) {
   if (chest && !p.locked) return openChest(p, c);
   if (chest && how !== 'pick' && how !== 'force') { p.tried = true; no('You can pick the lock with thieves\' tools, or try to break it open.', 'It\'s locked'); return syncMapState(); }
   var tools = lockBonus(c), dc = chest ? p.locked : p.dc; if ((!chest || how === 'pick') && tools === null) return no('You need thieves\' tools for that');
-  if (combatActive && !actionAvailable(c, 'action')) return no('Already used your action this turn');
-  snapshotBeforeAction(c.name + (chest ? ' at the chest' : ' at the trap')); if (combatActive) spendActionFor(c, 'action');
+  var cost = !chest || how === 'pick' ? handCost(c) : 'action'; if (combatActive && !actionAvailable(c, cost)) return no('Already used your action this turn');
+  snapshotBeforeAction(c.name + (chest ? ' at the chest' : ' at the trap')); if (combatActive) spendActionFor(c, cost);
   var die = Math.max(1, Math.min(20, parseInt(req.roll, 10) || 1)), total = die + (chest && how === 'force' ? checkBonusFor(c, 'str') : tools) + addTableDice(c, 'check', req.extra), good = total >= dc;
   if (chest) { if (good) { renderCombatants(); return openChest(p, c); } logCombat(c.name + ' couldn\'t get the chest open', 'info', total + ' against ' + dc); no(how === 'pick' ? 'The lock won\'t give.' : 'It holds.', total + ' isn\'t enough'); }
   else if (good) { p.done = true; logCombat(c.name + ' took the trap apart', 'heal', total + ' against ' + dc); no('It can\'t hurt anyone now.', 'Trap disarmed'); }

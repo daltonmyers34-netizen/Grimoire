@@ -182,7 +182,7 @@ function heroNumbers(pc) {
   ['str', 'cha'].concat(Object.keys(SKILL_ABILITY)).forEach(function(k) { var m = mightFloor(pc, k); if (m) (n.least = n.least || {})[k] = m; });
   n.ac = effectiveAC(pc) + conditionACMod(c);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
-  n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c);
+  n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c); if (knows(pc, 'Fast Hands')) n.hands = 1;
   n.init = heroInitBonus(pc); n.seen = giftSum(pc, 'notice'); if (hasGift(pc, 'nimble')) n.nimble = true; ['clear', 'farSpell', 'closeShot', 'grip', 'brawl', 'bash', 'warcast'].forEach(function(k) { if (hasGift(pc, k) && (k !== 'bash' || shieldUp(pc))) n[k] = true; }); if (giftsOf(pc).length) n.gifts = giftsOf(pc).map(function(g) { return { name: g.name, says: giftText(g) }; });
   if (heroSpells(pc).some(function(s) { return !s.itemId; })) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
   if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);

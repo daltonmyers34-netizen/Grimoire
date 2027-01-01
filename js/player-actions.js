@@ -1267,7 +1267,7 @@ function sufferCondition(c, cond, o) {
   if ((c.conditionImmune || []).indexOf(cond) >= 0 || buffMods(c).conditionImmune.indexOf(cond) >= 0) {
     logCombat(c.name + ' can\'t be ' + low(cond), 'info'); return false;
   }
-  var shrug = shrugsOff(c, cond, o.spell); if (shrug) { logCombat(c.name + ' isn\'t ' + low(cond) + ', ' + shrug, 'info'); return false; }
+  var shrug = shrugsOff(c, cond, o.spell, o.by || o.link && o.link.caster); if (shrug) { logCombat(c.name + ' isn\'t ' + low(cond) + ', ' + shrug, 'info'); return false; }
   c.conditions = c.conditions || []; if (c.conditions.indexOf(cond) < 0) c.conditions.push(cond);
   if (c.concentrating && !o.keep && (CONDITION_EFFECTS[cond] || {}).cantAct) { var lost = c.concentrating; c.concentrating = null; dropLinkedConditions(c.name, lost); logCombat(c.name + ' lost concentration on ' + lost, 'info'); }
   var m = {}, n = parseInt(o.duration) || 0, W = workOf(o.spell || (o.link && o.link.spell) || ''); if (W.brief) n = 1; if (W.lasts) o = Object.assign({}, o, { ability: '', was: o.ability });

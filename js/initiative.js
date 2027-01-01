@@ -183,7 +183,7 @@ function restUp() {
     c.tempHp = 0; (c.buffs || []).slice().forEach(function(b) { if (!(b.effects || {}).check) endEffect(c, b); }); c.buffs = lessPale(c.buffs);
     healCreature(c, c.maxHp);
   });
-  restPowers('long'); restoreItemCharges('long');
+  restPowers('long'); restoreItemCharges('long'); calmMonks();
   savePartyStorage();
   renderParty();
   renderCombatants();

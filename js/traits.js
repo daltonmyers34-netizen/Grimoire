@@ -69,11 +69,13 @@ function auraFrom(c, name) {
 function auraSave(c) { return auraFrom(c, 'Aura of Protection').reduce(function(n, pc) { return Math.max(n, 1, hMod(effectiveAbility(pc, 'cha'))); }, 0); }
 // Conditions that never take hold. Says why, or ''
 // `from`: what did it. Magic can't put an elf to sleep, but poison on a drow's bolt can
-function shrugsOff(c, cond, from) {
-  var pc = heroOf(c), raging = (c.conditions || []).indexOf('Raging') >= 0;
+function shrugsOff(c, cond, from, by) {
+  var who = by && combatants.find(function(x) { return x.id === by || x.name === by; }), pc = heroOf(c), raging = (c.conditions || []).indexOf('Raging') >= 0;
   if (cond === 'Frightened' && auraFrom(c, 'Aura of Courage').length) return 'the paladin is close';
   if (/Charmed|Entranced/.test(cond) && auraFrom(c, 'Aura of Devotion').length) return 'the paladin is close';
   if (/Frightened|Charmed|Entranced/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
+  if (/Frightened|Charmed|Entranced/.test(cond) && who && /^(elemental|fey)/.test(kindOf(who) || '') && knows(pc, 'Nature\'s Ward')) return 'nature protects them';
+  if (cond === 'Diseased' && ['Divine Health', 'Purity of Body', 'Nature\'s Ward'].some(function(n) { return knows(pc, n); })) return 'they never get sick';
   if (cond === 'Bleeding' && !living(c)) return 'there\'s nothing to bleed';
   if (cond === 'Entranced' && (c.conditionImmune || []).indexOf('Charmed') >= 0) return 'nothing charms it';
   if (cond === 'Asleep' && (!living(c) || (c.conditionImmune || []).indexOf('Unconscious') >= 0)) return 'it never sleeps';
@@ -81,6 +83,9 @@ function shrugsOff(c, cond, from) {
   if (cond === 'Burning' && (c.immune || []).indexOf('fire') >= 0) return 'fire does nothing';
   return cond === 'Poisoned' && (knows(pc, 'Purity of Body') || knows(pc, 'Nature\'s Ward')) ? 'poison does nothing' : '';
 }
+
+// A thief's fingers are quick: locks, traps and the like with the bonus action, while it's still there
+function handCost(c) { return knows(heroOf(c), 'Fast Hands') && actionAvailable(c, 'bonus') ? 'bonus' : 'action'; }
 
 // ── Hitting things ───────────────────────────────────────────
 // Weapon dice on a crit: doubled, and one more for half-orcs and angry barbarians

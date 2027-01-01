@@ -66,8 +66,8 @@ function processDoor(req) {
   if (p.locked && how !== 'pick' && how !== 'force') { p.tried = true; no('You can pick the lock with thieves\' tools, or try to break it down.', 'It\'s locked'); logCombat(c.name + ' found a locked door', 'info'); renderMap(); return syncMapState(); }
   if (p.locked) {
     var tools = lockBonus(c); if (how === 'pick' && tools === null) return no('You need thieves\' tools for that');
-    if (combatActive && !actionAvailable(c, 'action')) return no('Already used your action this turn');
-    snapshotBeforeAction(c.name + ' at a locked door', true); if (combatActive) spendActionFor(c, 'action');
+    var cost = how === 'pick' ? handCost(c) : 'action'; if (combatActive && !actionAvailable(c, cost)) return no('Already used your action this turn');
+    snapshotBeforeAction(c.name + ' at a locked door', true); if (combatActive) spendActionFor(c, cost);
     var die = Math.max(1, Math.min(20, parseInt(req.roll, 10) || 1)), total = die + (how === 'pick' ? tools : checkBonusFor(c, 'str')) + addTableDice(c, 'check', req.extra), good = total >= p.locked, dc = p.locked;
     if (!good) { logCombat(c.name + (how === 'pick' ? ' couldn\'t pick the lock' : ' couldn\'t break the door down'), 'info', total + ' against ' + dc); showToast(combatLog[0].text, 'info'); no(how === 'pick' ? 'The lock won\'t give.' : 'It shakes, but it holds.', total + ' isn\'t enough'); return renderCombatants(); }
     delete p.locked; delete p.tried; logCombat(c.name + (how === 'pick' ? ' picked the lock' : ' broke the door down'), 'heal', total + ' against ' + dc);
