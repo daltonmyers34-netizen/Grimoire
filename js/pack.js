@@ -40,11 +40,12 @@ function packChoices(c, swing) {
 function openPack(id) {
   var c = packWho(id), all = c ? packOf(c) : []; if (all.length < 2) return; _pack = { ids: all.map(function(o) { return o.id; }), rows: [] };
   all.forEach(function(o) {
-    var used = o === c ? o.turnUsed || {} : {}, n = o === c && !actionAvailable(o, 'action') && !used.attacksMade ? 0 : attacksPerActionFor(o) - (used.attacksMade || 0), plan = packPlan(o); if (plan && n > 0) n = plan.length; if (!combatantCanAct(o).ok) n = 0;
+    var used = o === c ? o.turnUsed || {} : {}, n = o === c && !actionAvailable(o, 'action') && !used.attacksMade ? 0 : attacksPerActionFor(o) - (used.attacksMade || 0), plan = packPlan(o); if (plan && n > 0) n = plan.length; if (!combatantCanAct(o).ok || drinking(o)) n = 0;
     for (var k = 0; k < n; k++) _pack.rows.push({ id: o.id, swing: k, pick: 0, roll: '' });
   });
   drawPack();
 }
+function drinking(c) { return clungTo(c) && clingKind(c).drinks ? clungTo(c) : null; } // a stirge that's hanging on doesn't attack
 function packKind() { return manyOf(low(baseCreatureName(packWho(_pack.ids[0]).name))); }
 function drawPack() {
   var far = [], html = _pack.rows.map(function(r, i) {
@@ -54,7 +55,8 @@ function drawPack() {
       (on ? '<small class="' + (ctx.net > 0 ? 'good' : ctx.net < 0 ? 'foe' : '') + '">' + signed(on.a.bonus) + (ctx.net > 0 ? ', advantage: roll two, type the higher' : ctx.net < 0 ? ', disadvantage: roll two, type the lower' : '') + '</small>' : '') + '</div>' +
       (on ? '<input type="number" class="dm-roll-input" data-row="' + i + '" min="1" max="20" inputmode="numeric" placeholder="d20" aria-label="d20 for ' + esc(c.name) + '" value="' + r.roll + '">' : '') + '</div>';
   }).join('');
-  popup('pack-modal', 470, 2600, '<h3>The ' + _pack.ids.length + ' ' + esc(packKind()) + '</h3>' + (html ? '<p class="note">Type what the dice show, or leave a box empty and the app rolls it.</p><div class="pack-list">' + html + '</div>' : '') +
+  var busy = _pack.ids.map(packWho).filter(function(c) { return c && drinking(c); });
+  popup('pack-modal', 470, 2600, '<h3>The ' + _pack.ids.length + ' ' + esc(packKind()) + '</h3>' + busy.map(function(c) { return '<p class="note">' + esc(c.name) + ' hangs on to ' + esc(drinking(c).name) + ' and drinks at the start of its turn.</p>'; }).join('') + (html ? '<p class="note">Type what the dice show, or leave a box empty and the app rolls it.</p><div class="pack-list">' + html + '</div>' : '') +
     (far.length ? '<div class="fold-row mt-2" style="align-items:center;"><span class="note grow">' + esc(sayNames(far.map(function(c) { return c.name; }))) + (far.length === 1 ? ' has' : ' have') + ' nobody in reach.</span>' + (far.some(packCanWalk) ? '<button class="btn btn-ghost btn-sm" onclick="packCloser()">Move ' + (far.length === 1 ? 'it' : 'them') + ' closer</button>' : '') + '</div>' : '') +
     '<div class="modal-btns">' + (html ? '<button class="btn btn-gold" onclick="packHits()">See who hits</button>' : '<button class="btn btn-gold" onclick="packEnd()">End their turns</button>') + '<span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'pack-modal\')">Close</button></div>', function() {});
 }
@@ -91,9 +93,10 @@ function packHits() {
   popup('pack-modal', 470, 2600, '<h3>The ' + esc(packKind()) + ' attack</h3><div class="pack-list">' + _pack.go.map(function(g, i) {
     var c = packWho(g.id), t = packWho(g.t);
     return '<div class="item-row pack-row"><div class="grow"><b>' + esc(c.name) + '</b> <span class="' + (g.hr.hit ? 'foe' : 'note') + '">' + (g.hr.crit ? 'crits ' : g.hr.hit ? 'hits ' : 'misses ') + esc(t.name) + '</span><small>' + esc(g.a.name) + ', ' + g.hr.total + ' against AC ' + g.hr.effAC + (g.dice ? '. Roll ' + esc(g.dice) : '') + '</small></div>' +
-      (g.hr.hit ? '<input type="number" class="dm-roll-input" data-hit="' + i + '" min="0" inputmode="numeric" placeholder="Damage" aria-label="Damage from ' + esc(c.name) + '" value="' + (g.auto ? rollDiceExpr(g.dice).total : '') + '">' : '') + '</div>';
+      (g.hr.hit ? '<input type="number" class="dm-roll-input" data-hit="' + i + '" min="0" inputmode="numeric" placeholder="Damage" aria-label="Damage from ' + esc(c.name) + '" value="' + (g.auto ? rollDiceExpr(g.dice).total : '') + '">' + (grabDC(c, g.a, t) ? '<button class="btn btn-ghost btn-sm" onclick="packGrab(' + i + ',this)">Grab instead</button>' : '') : '') + '</div>';
   }).join('') + '</div><div class="modal-btns"><button class="btn btn-gold" onclick="packRun()">' + (_pack.go.some(function(g) { return g.hr.hit; }) ? 'Deal the damage' : 'Go on') + '</button><span class="grow"></span><button class="btn btn-ghost" onclick="drawPack()">Back</button></div>', function() {});
 }
+function packGrab(i, b) { var g = _pack.go[i]; g.grab = !g.grab; b.classList.toggle('btn-gold', g.grab); b.classList.toggle('btn-ghost', !g.grab); var n = document.querySelector('#pack-modal input[data-hit="' + i + '"]'); if (n) n.disabled = g.grab; }
 function packRun() {
   document.querySelectorAll('#pack-modal input[data-hit]').forEach(function(i) { var v = parseInt(i.value); if (v >= 0) _pack.go[+i.dataset.hit].dmg = v; });
   snapshotBeforeAction('the ' + packKind() + ' attacking'); _pack.base = undoStack[undoStack.length - 1]; _pack.n = 0; _pack.asked = 0; _pack.said = [];
@@ -111,7 +114,7 @@ function packStep() {
       '<button class="btn btn-ghost btn-sm" onclick="_pack.n++;packStep()">Hold back</button>' + (t && !t.isDead ? '<button class="btn btn-ghost btn-sm" onclick="_pack.go[_pack.n].sure=1;packStep()">Attack them anyway</button>' : '') + '</div>'); return;
   }
   if (sanctuaryAsks(c, t, packStep, function() { P.n++; packStep(); })) return;
-  var was = combatLog.length && combatLog[0], o = { roll: g.roll, source: 'dm' }; if (g.dmg !== undefined) o.damageRoll = g.dmg; resolveCombatAction(c.id, t.id, g.a, o); P.n++;
+  var was = combatLog.length && combatLog[0], o = { roll: g.roll, source: 'dm' }; if (g.dmg !== undefined) o.damageRoll = g.dmg; if (g.grab) o.damageRoll = 0; resolveCombatAction(c.id, t.id, g.grab ? grabOnly(g.a) : g.a, o); P.n++;
   var said = combatLog.slice(0, Math.max(0, combatLog.indexOf(was) < 0 ? 1 : combatLog.indexOf(was))).reverse(); P.said = P.said.concat(said.map(function(l) { return l.text; }));
   packSay(null); P.wait = setTimeout(packStep, 750);
 }

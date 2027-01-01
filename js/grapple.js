@@ -174,7 +174,8 @@ function gripRule(c, a) {
 }
 // "Instead of dealing damage, it can grapple the target": what's the number to break free, or 0
 function grabDC(c, a, t) { return a.kind === 'attack' && /nstead of dealing damage[^.]*grapple/.test(actText(c, a)) && !hasCond(t, 'Grappled') ? escapeDC(c, a) : 0; }
+function grabOnly(a) { return Object.assign({}, a, { noDamage: true, applyCondition: 'Grappled' }); }
 function dmGrabInstead(id, tid, i, roll) {
   var a = (window.__dmActActions || [])[i]; if (!a) return; shut('dm-hit-modal');
-  resolveCombatAction(id, tid, Object.assign({}, a, { noDamage: true, applyCondition: 'Grappled' }), { roll: roll, source: 'dm', damageRoll: 0 }); dmNextAttack(id);
+  resolveCombatAction(id, tid, grabOnly(a), { roll: roll, source: 'dm', damageRoll: 0 }); dmNextAttack(id);
 }
