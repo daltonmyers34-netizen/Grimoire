@@ -31,7 +31,7 @@ function maskPerson(c, n, foe) {
 function dropMask(c, hush) {
   var m = c && c.mask; if (!m) return; var was = c.name, real = trueName(c), own = m.name === was; if (!hush) snapshotBeforeAction('showing what ' + was + ' is');
   delete c.mask; if (!own) renameCreature(c, combatants.some(function(x) { return x !== c && x.name === m.name; }) ? numberedName(m.name) : m.name);
-  if (m.look) c.look = m.look; else delete c.look; if (m.size) c.size = m.size; else delete c.size; c.type = m.type === 'neutral' ? 'enemy' : m.type;
+  if (m.look) c.look = m.look; else delete c.look; if (m.size) c.size = m.size; else delete c.size; c.type = m.calm ? 'neutral' : m.type === 'neutral' ? 'enemy' : m.type; // calm: found out, but it never meant any harm
   if (c.hidden) return; var said = cap(asSeen(baseCreatureName(was))) + ' was really ' + (own || knownMonster(baseCreatureName(c.name)) ? anA(real) : c.name);
   logCombat(said, 'round'); remember('scene', { text: said }); if (!hush || c.hp <= 0) entrance = { id: c.id, n: uniqueId(), mask: was, as: own ? real : '' };
 }

@@ -1513,6 +1513,16 @@ function restoreInputs(root, keep) {
   const box = el('pv-map-scroll'); if (box && keep.map) requestAnimationFrame(() => { box.scrollLeft = keep.map[0]; box.scrollTop = keep.map[1]; });
   if (keep.focus) { const x = el(keep.focus.id); if (x) { x.focus({ preventScroll: true }); try { x.setSelectionRange(keep.focus.at, keep.focus.at); } catch (e) {} } }
 }
+// Tell the DM which heroes this phone plays: once when they're picked, and again if the DM's app has lost track
+const phoneName = () => { let n = store.get('phone'); if (!n) { n = Math.random().toString(36).slice(2, 10); store.set('phone', n); } return n; };
+let hereSaid = '', hereAt = 0;
+function sayHere(d) {
+  if (tableMode || !(d.party || []).length) return;
+  const us = myPC(d) ? [...new Set([String(myPC(d).id), ...crewIds(d)])].sort() : [], key = us.join(','), lost = us.length && d.taken && us.some(id => !d.taken[id]) && Date.now() - hereAt > 30000;
+  if (key === hereSaid && !lost) return;
+  hereSaid = key; hereAt = Date.now();
+  addDoc(collection(db, 'playerActions', dmUid, 'requests'), { type: 'here', ts: hereAt, ids: us, phone: phoneName() }).catch(() => { hereSaid = '?'; });
+}
 let lastXP = {}; // to say "You got 112 XP"
 function renderRoot(d) {
   latestData = d;
@@ -1526,7 +1536,7 @@ function renderRoot(d) {
   // Just made a character? Pick it as soon as the DM's app has added it
   const waiting = store.get('new');
   if (waiting && (!selectedPcId || (party.find(p => String(p.id) === selectedPcId) || {}).dead)) { const mine = party.find(p => low(p.name) === waiting); if (mine) { store.set('new', null); closeOverlay(); clearNote(); note('You\'re in.'); selectedPcId = String(mine.id); store.set('hero', selectedPcId); } }
-  const pc = myPC(d);
+  const pc = myPC(d); sayHere(d);
   renderTop(d, pc); renderNav(d, pc);
   if (!pc) { root.innerHTML = tableMode ? '<p class="center">No heroes yet. Add them on the DM\'s screen.</p>' : renderSelectionScreen(party); return; }
   // Never redraw under somebody's fingers while they write
@@ -1612,8 +1622,9 @@ window._pvRead = key => { const d = latestData, pc = myPC(d); store.set(key, key
 
 // ── Who are you? ─────────────────────────────────────────────
 function renderSelectionScreen(party) {
+  const gone = (latestData && latestData.taken) || {}, other = pc => gone[pc.id] && gone[pc.id] !== phoneName();
   return '<h1 style="font-size:25px;text-align:center;margin:18px 0;">Who are you playing?</h1>' + party.map(pc =>
-    '<button type="button" class="pv-do" onclick="_pvSelectChar(' + pc.id + ')">' + face(pc, 54) + '<span><b class="name" style="font-size:19px;">' + esc(pc.name) + '</b><small>' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + ', level ' + (pc.level || 1) + (pc.player ? '. Played by ' + esc(pc.player) : '') + '</small>' + (pc.about ? '<small>' + esc(pc.about) + '</small>' : '') + '</span></button>').join('') +
+    '<button type="button" class="pv-do" onclick="_pvSelectChar(' + pc.id + ')">' + face(pc, 54) + '<span><b class="name" style="font-size:19px;">' + esc(pc.name) + '</b><small>' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + ', level ' + (pc.level || 1) + (pc.player ? '. Played by ' + esc(pc.player) : '') + '</small>' + (other(pc) ? '<small class="taken">Already on another phone</small>' : pc.about ? '<small>' + esc(pc.about) + '</small>' : '') + '</span></button>').join('') +
     (party.length ? '' : '<p class="sub" style="text-align:center;">Nobody is here yet. Make your character and your DM gets it straight away.</p>') + btn('Make a new character', '_pvNewHero()', party.length ? 'wide' : 'wide go');
 }
 window._pvNewHero = () => {

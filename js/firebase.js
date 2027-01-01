@@ -311,7 +311,7 @@ function buildPlayerView(state) {
     pendingSave: window.pendingSave || null,
     pendingSaves: (window.saveQueue || []).slice(),
     pendingCheck: window.pendingCheck && window.pendingCheck.open ? Object.assign({}, window.pendingCheck, { dc: 0 }) : window.pendingCheck || null, // a roll against something they can't know
-    pendingInit: window.initAsk || null, pendingCall: publicCall(),
+    pendingInit: window.initAsk || null, pendingCall: publicCall(), taken: phonesOut(),
     pendingCounter: publicCounter(), dmHolds: dmHolds,
     pendingLeave: leaving,
     pendingRest: window.restAsk || null,

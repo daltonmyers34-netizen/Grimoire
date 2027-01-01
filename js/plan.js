@@ -251,7 +251,7 @@ function sceneArrive(s) {
   s.foes.forEach(function(f) {
     var db = knownMonster(f.name) || {}, mine = f.c || (db.hp ? {} : (combatants.concat.apply([], battlePresets.map(function(p) { return p.combatants; })).find(function(c) { return low(baseCreatureName(c.name)) === low(f.name); }) || {}));
     var person = npcs.find(function(n) { return n.name === f.name; });
-    for (var i = 0; i < f.count; i++) { var c = addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide && !f.seen }), { batch: true }), spot = f.at && f.at[i] && sceneSpot(f.at[i]); if (spot && openSquare(spot.x, spot.y, c)) mapState.tokens[c.id] = spot; if (f.mask) putMask(c, f.mask, false); else if (person) maskPerson(c, person, c.type === 'enemy'); }
+    for (var i = 0; i < f.count; i++) { var c = addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide && !f.seen }), { batch: true }), spot = f.at && f.at[i] && sceneSpot(f.at[i]); if (spot && openSquare(spot.x, spot.y, c)) mapState.tokens[c.id] = spot; if (f.mask) { putMask(c, f.mask, false); if (f.calm && c.mask) c.mask.calm = true; } else if (person) maskPerson(c, person, c.type === 'enemy'); }
   });
 }
 function sceneSet(s, sm, pic) {

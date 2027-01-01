@@ -1442,6 +1442,7 @@ function processPlayerAction(req) {
   if (!req || !req.type || deadAsks(req)) return;
   try {
     if (req.type === 'move') processPlayerMove(req);
+    else if (req.type === 'here') processHere(req);
     else if (req.type === 'action') processPlayerCombatAction(req);
     else if (req.type === 'endTurn') processPlayerEndTurn(req);
     else if (req.type === 'addCharacter') processPlayerAddCharacter(req);
