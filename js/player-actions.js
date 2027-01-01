@@ -246,7 +246,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -601,7 +601,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
     });
     var hdd = applyHpDamage(c, hd.taken, { by: byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }) }); if (slip) hdd.notes.push(slip);
     learnDefense(c, meta.half.type, hd.notes);
-    if (hd.taken > 0) checkConcentration(c, hd.taken);
+    if (hd.taken > 0) checkConcentration(c, hd.taken); if (meta.faint && hd.taken > 0) paralysed(c);
     logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, (meta.half.more || []).length ? '' : meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
     showToast(c.name + (passed ? ' saved' : ' failed') + (hd.taken > 0 ? ' and took ' + hd.taken : ''), passed ? 'info' : 'warn');
     window.lastActionResult = { id: uniqueId(), kind: 'spell', after: !!meta.half.after, caster: meta.half.caster || meta.source, spellName: meta.source, slotLevel: 0, damageType: meta.half.type,
@@ -624,7 +624,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
   }
   if (!passed && meta.magic && meta.by) { var lft = spellLeaves(c, meta.source, { caster: byId(meta.by), choice: meta.choice, dc: dc, link: meta.link, taken: meta.half ? hd.taken : 0 }); if (lft) logCombat(c.name + ' is ' + lft, 'info'); }
   if (!passed && !meta.magic && meta.by && meta.condition) worseStill(c, byId(meta.by), meta.source, total, dc);
-  if (meta.leave) leaveAfter(c, meta.leave, passed, total, dc);
+  if (meta.leave) leaveAfter(c, meta.leave, passed, total, dc, hd ? hd.taken : 0);
   if (!passed && meta.push) { var by = combatants.find(function(x) { return x.id === meta.push.by; }); if (by) { blastBack(by, c, meta.push.ft); renderMap(); syncMapState(); } }
   if (meta.tag && typeof stageSaveOutcome === 'function') stageSaveOutcome(meta.tag, c, passed);
   renderCombatants();
@@ -823,7 +823,7 @@ function promptSave(target, ability, dc, meta) {
     window.saveQueue.push({
       id: uniqueId(), combatantId: target.id, pcName: target.name, ability: ability, dc: dc,
       bonus: sb, adv: adv, why: edge.why, kind: meta.kind || 'apply', condition: meta.condition || '',
-      duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, push: meta.push || null, tag: meta.tag || '', leave: meta.leave || null, magic: !!meta.magic, by: meta.by || null, choice: meta.choice || '', away: !!meta.away,
+      duration: meta.duration || 0, half: meta.half || null, link: meta.link || null, push: meta.push || null, tag: meta.tag || '', leave: meta.leave || null, magic: !!meta.magic, faint: !!meta.faint, by: meta.by || null, choice: meta.choice || '', away: !!meta.away,
       source: meta.source || '', prompt: meta.prompt || '', from: meta.from || null, behind: behind ? behind.why : ''
     });
     if (meta.kind !== 'blink') logCombat(target.name + ' has to make ' + aRoll(ability) + ' save', 'info', 'DC ' + dc);
@@ -1154,17 +1154,17 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       if (a.onHitSave && target.hp > 0) {
         var ven = a.onHitSave, venAmt = rollDiceExpr(ven.dice).total;
         result.notes.push(target.name + ' has to save against the ' + ven.type);
-        promptSave(target, ven.ability, ven.dc, { source: a.name, half: { amount: venAmt, type: ven.type, onSave: ven.half ? 'half' : 'none', caster: attacker.name, after: true }, condition: ven.condition || '', prompt: 'The ' + ven.type + ' is in your blood. Roll a d20.' });
+        promptSave(target, ven.ability, ven.dc, { source: a.name, half: { amount: venAmt, type: ven.type, onSave: ven.half ? 'half' : 'none', caster: attacker.name, after: true }, condition: ven.condition || '', duration: ven.duration || 0, faint: /is stable but poisoned/.test(actText(attacker, a)), prompt: 'The ' + ven.type + ' is in your blood. Roll a d20.' });
       }
 
       hitExtras(attacker, target, a, result);
       logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + (a.noDamage && !result.amount ? '' : saidFor(result.amount, result.mixed ? '' : a.damageType)) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
       showToast(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' for ' + result.amount, 'success');
       leavesBehind(attacker, target, a, result); usedUp(attacker, a);
-      if (a.spell) { var left = spellLeaves(target, a.name, { caster: attacker, dc: a.saveDC || ((statsFor(attacker) || {}).cast || {}).dc || 13, taken: result.amount, link: a.concentration ? { caster: attacker.name, spell: a.name } : null }); if (left) logCombat(target.name + ' is ' + left, 'info'); }
+      if (a.spell) { var left = spellLeaves(target, a.name, { caster: attacker, dc: a.saveDC || ((statsFor(attacker) || {}).cast || {}).dc || 13, taken: result.amount, dice: a.dice, link: a.concentration ? { caster: attacker.name, spell: a.name } : null }); if (left) logCombat(target.name + ' is ' + left, 'info'); if (a.name === 'Vampiric Touch' && result.amount > 1) logCombat(attacker.name + ' drinks it in', 'heal', healCreature(attacker, Math.floor(result.amount / 2)) + ' HP back'); }
     } else {
       result.amount = 0;
-      logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name + also(result.notes.filter(function(x) { return /a copy of/.test(x); })) + (hr.spoiled ? ', ' + hr.spoiled : ''), 'info', total + ' against AC ' + result.targetAC);
+      logCombat(attacker.name + ' missed ' + target.name + ' with ' + a.name + also(result.notes.filter(function(x) { return /a copy of/.test(x); })) + (hr.spoiled ? ', ' + hr.spoiled : ''), 'info', total + ' against AC ' + result.targetAC); if (a.spell && a.name === 'Acid Arrow') splashes(target, 'acid', a.dice, 'acid');
       showToast(attacker.name + ' missed ' + target.name, 'info');
     }
   } else {
@@ -2806,10 +2806,10 @@ function processCastSpell(req) {
         if (low(spell.name) === 'vampiric touch' && def.taken > 0) { healCreature(caster, Math.floor(def.taken / 2)); entry.defNotes.push(caster.name + ' heals ' + Math.floor(def.taken / 2)); }
         if (def.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def.taken);
         logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + saidFor(entry.taken, entry.mixed ? '' : spell.damageType) + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
-        entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: spellSaveDC(pc, spell), link: link, taken: entry.taken }) || entry.buffed; if (entry.buffed) logCombat(t.name + ' is ' + entry.buffed, 'info');
+        entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: spellSaveDC(pc, spell), link: link, taken: entry.taken, dice: moreDice(dice, spell.upcastDice, extraLevels) }) || entry.buffed; if (entry.buffed) logCombat(t.name + ' is ' + entry.buffed, 'info');
         onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
       } else {
-        logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name + (cov && roll > 1 && total >= tAC - cov.n ? ', ' + cov.why : ''), 'info', total + ' against AC ' + entry.ac);
+        logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name + (cov && roll > 1 && total >= tAC - cov.n ? ', ' + cov.why : ''), 'info', total + ' against AC ' + entry.ac); if (low(spell.name) === 'acid arrow') splashes(t, 'acid', moreDice(dice, spell.upcastDice, extraLevels), 'acid');
       }
     } else {
       // Save-based (Fireball et al): rolls entered at the table via the DM modal

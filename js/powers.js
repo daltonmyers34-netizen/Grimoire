@@ -94,7 +94,7 @@ function spendUse(pc, key, n) {
 // Rests: 'short' brings back the short ones, 'long' everything and half the Hit Dice
 function restPowers(rest) {
   party.forEach(function(pc) {
-    if (rest === 'long') dropShape(pc);
+    if (sleepsBadly(pc)) return; if (rest === 'long') dropShape(pc);
     var had = pc.spent || {}, now = {};
     limitedPowers(pc).forEach(function(p) {
       var s = had[p.key] || 0; if (!s) return;
@@ -193,7 +193,7 @@ function shortRest() {
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   if (combatActive) { showToast('End the fight first', 'info'); return; }
   snapshotBeforeAction('the short rest');
-  party.forEach(function(pc) { restPact(pc); pc.lastRest = 'short'; }); strengthBack();
+  tossAndTurn(); party.forEach(function(pc) { if (sleepsBadly(pc)) return; restPact(pc); pc.lastRest = 'short'; }); strengthBack();
   restPowers('short'); restoreItemCharges('short');
   getToKnow(); passTime(60, { inside: true, hush: true, why: 'The party took a short rest' }); window.restAsk = { id: uniqueId() };
   savePartyStorage(); renderParty(); renderCombatants(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow();
@@ -203,7 +203,7 @@ function shortRest() {
 function diceLeft(pc) { var l = limitedPowers(pc).filter(function(x) { return /^hd/.test(x.key); }); return l.find(function(x) { return x.left > 0; }) || l[0]; }
 function showRest(open) {
   if (!open && !document.getElementById('rest-modal')) return;
-  var rows = aliveHeroes().map(function(pc) {
+  var rows = aliveHeroes().filter(function(pc) { return !sleepsBadly(pc); }).map(function(pc) {
     var hp = typeof pc.currentHp === 'number' ? pc.currentHp : pc.maxhp, p = diceLeft(pc), hurt = hp < pc.maxhp;
     return '<div class="item-row"><div class="grow"><b>' + esc(pc.name) + '</b><div class="dim">' + (hurt ? hp + ' of ' + pc.maxhp + ' HP. ' + p.left + ' of ' + p.max + ' Hit Dice left, d' + p.ways[0].die : 'Not hurt') + '</div></div>' + (hurt && p.left ? '<button class="btn btn-ghost btn-sm" onclick="restFor(' + pc.id + ')">Roll for them</button>' : '') + '</div>';
   }).join('');

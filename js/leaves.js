@@ -31,6 +31,7 @@ Object.assign(SPELL_FAILS, {
   'disintegrate': function(t) { if (t.hp > 0) return ''; dieNow(t); return 'a pile of dust'; }
 });
 // Returns what happened, for the log. o: { caster, pc, choice, dc, link, taken }
+SPELL_FAILS['acid arrow'] = function(t, o) { var n = Math.max(2, (parseInt(o.dice, 10) || 4) - 2); giveEffect(t, 'Acid', 2, { burns: { dice: n + 'd4', type: 'acid' } }); return 'covered in acid'; };
 function spellLeaves(t, name, o) {
   var f = SPELL_FAILS[low(name)]; if (!f || t.hp <= 0 && low(name) !== 'disintegrate' || !o.caster) return ''; return f(t, o) || '';
 }

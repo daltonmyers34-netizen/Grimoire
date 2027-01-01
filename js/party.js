@@ -708,7 +708,7 @@ function itemLine(it) {
   if (it.onHitSave && it.onHitSave.condition) out.push((ABILITY[it.onHitSave.ability] || '') + ' save ' + it.onHitSave.dc + ' or ' + it.onHitSave.condition.toLowerCase());
   if (it.critRange && it.critRange < 20) out.push('crits on ' + it.critRange);
   if (it.range > 5 && it.slot === 'weapon') out.push(rangeSays(it, it.range));
-  if (it.acBonus) out.push('+' + it.acBonus + ' AC'); if (it.rust) out.push(madeOf(it) === 'metal' ? 'rusted, ' + it.rust + ' less' : 'eaten away, ' + it.rust + ' less');
+  if (it.acBonus) out.push('+' + it.acBonus + ' AC'); if (it.rust) out.push((madeOf(it) === 'metal' ? 'rusted, ' : 'eaten away, ') + it.rust + ' less ' + (it.slot === 'weapon' ? 'damage' : 'AC'));
   if (it.saveBonus) out.push('+' + it.saveBonus + ' to saves');
   if (it.allAttackBonus) out.push('+' + it.allAttackBonus + ' to every attack');
   if (it.spellBonus) out.push('+' + it.spellBonus + ' to your spells');

@@ -166,7 +166,9 @@ function longRest() {
   showToast('Long rest taken. HP, spell slots and powers are back. It\'s ' + clockSays(), 'success');
 }
 function restUp() {
+  tossAndTurn();
   aliveHeroes().forEach(function(pc) {
+    if (sleepsBadly(pc)) return;
     pc.exhaustion = Math.max(0, (pc.exhaustion || 0) - 1); // one level per long rest (5e)
     pc.lastRest = 'long';
     pc.currentHp = pc.maxhp;
@@ -175,7 +177,7 @@ function restUp() {
   sleepItOff(); getToKnow();
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
-    if (c.isDead) return;
+    if (c.isDead || heroOf(c) && sleepsBadly(heroOf(c))) return;
     c.exhaustion = Math.max(0, (c.exhaustion || 0) - 1);
     c.tempHp = 0; (c.buffs || []).slice().forEach(function(b) { if (!(b.effects || {}).check) endEffect(c, b); }); c.buffs = lessPale(c.buffs);
     healCreature(c, c.maxHp);

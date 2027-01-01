@@ -33,11 +33,14 @@ function hitExtras(c, t, a, result) {
 function leavesBehind(c, t, a, result) {
   if (a.spell || c.type === 'ally' && heroOf(c) && !shapeOf(c)) return;
   if (t.hp > 0) knocksDown(c, t, a); armorRusts(c, t, a);
-  var text = actText(c, a), save = text.match(/DC (\d+) (\w+) saving throw/), o = null;
+  var text = actText(c, a); if (t.hp <= 0 && !a.onHitSave && /is stable but poisoned/.test(text)) return paralysed(t);
+  var save = text.match(/DC (\d+) (\w+) saving throw/), o = null;
   var dark = low(a.damageType) === 'necrotic' ? result.hitFor : (result.byType || {}).necrotic || 0;
   if (/hit point maximum (is )?reduced by an amount/.test(text)) { o = { kind: 'drain', n: dark || (/necrotic/.test(text) ? 0 : result.hitFor), feeds: /regains hit points equal/.test(text) ? c.id : 0 }; if (!o.n) return; }
   else if (t.hp <= 0) return;
   else if (/mummy rot/.test(text)) o = { kind: 'rot' };
+  else if (/gains no benefit from finishing a short or long rest/.test(text)) { if (hasCond(t, 'Cursed')) return; o = { kind: 'curse', why: 'nightmares, and no rest does them any good' }; }
+  else if (/disadvantage on Wisdom saving throws and all ability checks/.test(text)) { giveEffect(t, 'Intoxicated', 600, { worse: 'wis', dizzy: true }); logCombat(t.name + ' is drunk on its touch', 'damage'); return; }
   else if (/lycanthropy/.test(text)) { if (t.type !== 'ally' && !/humanoid/i.test(t.creatureType || '')) return; o = { kind: 'curse', why: (text.match(/with (\w+ lycanthropy)/) || [])[1] }; }
   else if (/become diseased/.test(text)) o = { kind: 'disease' };
   else if (/infernal wound/.test(text)) { if (!living(t)) return; o = { kind: 'bleed', dice: (text.match(/lose \d+ \((\d+d\d+)\)/) || [])[1] || '1d10' }; }
@@ -56,13 +59,14 @@ function sleepsToo(c, a) {
   return !/unconscious/.test(text) ? null : { kind: 'sleep', by: m ? +m[1] : 0, under: n ? +n[1] : 0, rounds: a.saveDuration || 0 };
 }
 // The save is in (from resolveSaveOutcome)
-function leaveAfter(c, o, passed, total, dc) {
+function leaveAfter(c, o, passed, total, dc, taken) {
   if (o.kind === 'dawn') { if (passed && hasCond(c, 'Frightened')) { dropCond(c, 'Frightened'); logCombat(c.name + ' saw through the nightmare', 'info'); } return; }
   if (o.kind === 'calm') { if (passed) { c.calm = c.calm || []; c.calm.push(o.id); } return; }
   if (o.kind === 'spit') { var who = byId(o.id); if (!passed && who) letOut(who, c.name + ' spits ' + who.name + ' out'); return; }
   if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: o.ab || 'con', saveDC: dc, stone: true, wait: 1 }; } return; }
   if (o.kind === 'sleep') { if (!passed && hasCond(c, 'Poisoned') && c.hp > 0 && (o.under ? total <= o.under : total <= dc - o.by) && sufferCondition(c, 'Asleep', { duration: o.rounds })) { logCombat(c.name + ' is out cold', 'damage'); showToast(c.name + ' is out cold until something hurts or wakes them', 'warn'); } return; }
   if (o.kind === 'mind') { if (!passed && c.hp > 0) mindEaten(c); return; }
+  if (o.kind === 'kiss') { if (taken > 0 && !c.isDead) leave(c, { kind: 'drain', n: taken }); return; }
   if (!passed) leave(c, o);
 }
 // 3d6 against their Intelligence: as much or more, and there's nobody home until magic brings them back
@@ -194,7 +198,7 @@ function nextHurt() {
   document.getElementById(c0 ? 'hurt-save' : 'hurt-dmg').focus();
 }
 function hurtNow() {
-  var h = hurtLine.shift(), v = document.getElementById('hurt-dmg').value, n = v === '' ? rollDiceExpr(h.dice).total : Math.max(0, parseInt(v, 10) || 0), sr = document.getElementById('hurt-save'), roll = sr ? Math.min(20, parseInt(sr.value, 10) || 0) : 0; shut('hurt-modal');
+  var h = hurtLine.shift(), v = document.getElementById('hurt-dmg').value, n = Math.floor((v === '' ? rollDiceExpr(h.dice).total : Math.max(0, parseInt(v, 10) || 0)) / (h.half ? 2 : 1)), sr = document.getElementById('hurt-save'), roll = sr ? Math.min(20, parseInt(sr.value, 10) || 0) : 0; shut('hurt-modal');
   snapshotBeforeAction(h.title);
   if (h.zone) { zoneNow(h, n, roll); if (window.cloudSaveNow) window.cloudSaveNow(); return nextHurt(); }
   h.ids.forEach(function(id) {
@@ -224,6 +228,24 @@ function tooClose(c) {
     tooNear(c, x, near, dc, no, able, calm);
   });
 }
+// A spider's venom doesn't kill: at 0 HP they are stable, and can't move a finger for an hour
+function paralysed(c) {
+  if (c.hp > 0 || c.isDead) return; c.conditions = c.conditions || []; if (c.type === 'ally' && !hasCond(c, 'Stable')) c.conditions.push('Stable'); c.deathFail = 0; c.deathSuccess = 0;
+  sufferCondition(c, 'Poisoned', { duration: 600 }); sufferCondition(c, 'Paralyzed', { duration: 600 });
+  logCombat(c.name + ' isn\'t dying, but the venom keeps them stiff as a board for an hour', 'damage'); showToast(c.name + ' is stable, and paralyzed for an hour', 'info', 5000);
+}
+// A rakshasa's claw: no rest does them any good
+function sleepsBadly(pc) {
+  var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }), why = c ? hasCond(c, 'Cursed') && ((c.condMeta || {}).Cursed || {}).why : (pc.marks || {}).why;
+  return /nightmares/.test(why || '');
+}
+function tossAndTurn() { var l = aliveHeroes().filter(sleepsBadly); if (!l.length) return; var t = sayNames(l.map(function(p) { return p.name; })) + (l.length > 1 ? ' have' : ' has') + ' nightmares and gets nothing out of the rest'; if (l.length > 1) t = t.replace('gets', 'get'); logCombat(t, 'damage'); showToast(t, 'danger', 7000); }
+// The rest of an Acid Arrow, at the end of their turn
+function stillBurns(c) {
+  var b = fx(c, 'burns'); if (!b || c.hp <= 0) return; var e = b.effects.burns; endEffect(c, b);
+  hurtLine.push({ title: 'The ' + e.type + ' eats into ' + c.name, note: e.dice + ' more at the end of their turn.', dice: e.dice, type: e.type, ids: [c.id], say: 'burned on' }); nextHurt();
+}
+function splashes(t, name, dice, type) { hurtLine.push({ title: 'The ' + name + ' splashes ' + t.name, note: 'A miss still does half of ' + dice + '. Type what the dice show, the app halves it.', dice: dice, type: type, half: true, ids: [t.id], say: 'was splashed' }); nextHurt(); }
 function turnToStone(c) { dropCond(c, 'Restrained'); if (sufferCondition(c, 'Petrified')) { logCombat(c.name + ' turned to stone', 'death'); showToast(c.name + ' turned to stone', 'danger'); } }
 // Not looking at it: no save, but it's hard to fight something you can't see
 function lookAway(c, ps) { sufferCondition(c, 'Looking away'); logCombat(c.name + ' looks away', 'info', ps.source); renderCombatants(); if (window.cloudSave) window.cloudSave(); }

@@ -247,7 +247,7 @@ function magicEdges(a, t) { // [{ n, why }] for an attack
   return out.concat(murkEdges(mapState, mapState.tokens[a.id], mapState.tokens[t.id], keenOf(a), keenOf(t)));
 }
 function magicEdgeOn(c, save, ab) { // for edgeOn: why there is advantage, or a '-' in front for the opposite
-  return (c && c.buffs || []).map(function(b) { var e = b.effects || {}, k = save ? e.saveEdge : e.edge; return k === 'all' || k && String(k).split(',').indexOf(ab) >= 0 ? b.name : e.worse === ab ? '-you\'re ' + low(b.name) : ''; }).filter(Boolean);
+  return (c && c.buffs || []).map(function(b) { var e = b.effects || {}, k = save ? e.saveEdge : e.edge; return k === 'all' || k && String(k).split(',').indexOf(ab) >= 0 ? b.name : e.worse === ab || e.dizzy && !save ? '-you\'re ' + low(b.name) : ''; }).filter(Boolean);
 }
 // Three copies: a hit may land on one of them instead. True: it did
 function hitsAnImage(t, notes) {
