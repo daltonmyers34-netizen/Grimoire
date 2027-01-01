@@ -7,6 +7,7 @@ var OWN_WAYS = {
   'Invisibility': vanish, 'Superior Invisibility': vanish, 'Invisible Passage': vanish,
   'Teleport': function(c) { c.willBlink = true; return 'Drag ' + c.name + ' to where it appears'; },
   'Cantrip': function(c) { return nowCast(c, 'Pick the cantrip. It\'s paid for'); }, 'Cast a Spell': function(c) { return nowCast(c, 'Pick the spell. The action is paid for, the slot isn\'t'); },
+  'Change Shape': otherFace, 'Illusory Appearance': otherFace,
   'Etherealness': slipOut, 'Ethereal Jaunt': slipOut, 'Ethereal Stride': slipOut,
   'Move': function(c) { return maySlip(c, /Tarrasque/.test(statsName(c) || c.name) ? 0.5 : 1); },
   'Whirlwind of Sand': function(c) { c.slip = { ft: 60, at: turnStamp() }; return 'Drag ' + c.name + ' up to 60 ft. Nobody gets a swing at it'; },
@@ -32,6 +33,8 @@ var OWN_WAYS = {
   'Children of the Night': { pick: ['Bat Swarm', 'Rat Swarm', 'Wolf'], dice: { Wolf: '3d6', other: '2d4' } },
   'Animate Trees': { pick: ['Treant'], dice: { other: '2' }, as: 'Animated Tree', only: /Slam/ }
 };
+// A hag's illusion, a dragon or a deva walking around as somebody: a name and a look (js/disguise.js)
+function otherFace(c) { if (c.mask) { dropMask(c, true); entrance = { id: c.id, n: uniqueId() }; return c.name + ' is itself again'; } setTimeout(function() { askMask(c.id); }, 0); return ''; }
 function turnStamp() { return round + '|' + currentTurn; }
 function within(a, b, ft) { var p = mapState.tokens[a.id], q = mapState.tokens[b.id]; return !p || !q || gapFt(p, q) <= ft; }
 function sideNear(c, ft, same) { return combatants.filter(function(t) { return t.hp > 0 && !outOfPlay(t) && (t.type === c.type) === same && within(c, t, ft); }); }

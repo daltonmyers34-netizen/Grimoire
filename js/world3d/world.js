@@ -174,7 +174,7 @@ export class World {
     const seen = new Set(), wait = [];
     for (const c of s.creatures || []) {
       if (!s.map || !s.map.tokens || !s.map.tokens[c.id]) continue; seen.add(c.id); let f = this.figures.get(c.id), born = false;
-      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { if (!fresh && f.c.look !== c.look && f.c.name === c.name) this.morph(f, c); this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); }
+      if (f && (f.c.name !== c.name || f.c.cls !== c.cls || f.c.weapon !== c.weapon || f.c.race !== c.race || f.c.look !== c.look || same(f.c.avatar) !== same(c.avatar) || (f.c.creatureType !== c.creatureType && f.look.kind !== 'person'))) { if (!fresh && f.c.look !== c.look && f.c.name === c.name) this.morph(f, c); if (!fresh && s.enter && s.enter.mask && s.enter.id === c.id) this.unmask(f); this.fx.drop(f); f.dispose(); f = null; this.figures.delete(c.id); }
       if (!f) { f = new Figure(this, c); this.figures.set(c.id, f); this.scene.add(f.root); born = true; wait.push(f.ready.then(() => this.portrait(f))); }
       const was = f.c; f.c = c; f.active = s.active && s.turnId === c.id; this.cell(c.id, w); const over = this.inGorge(w.x, w.z), broken = this.bridge && this.bridge.broken, g = s.map.gorge, tk = s.map.tokens[c.id], edge = over && !broken && g && (tk.y < g.y0 || tk.y > g.y1), inG = over && (broken || edge), moved = born || Math.abs(f.target.x - w.x) + Math.abs(f.target.z - w.z) > 0.01;
       if (born) { f.goTo(w, true); f.yaw = f.yawTo = w.x > 0 ? -Math.PI / 2 : Math.PI / 2; if (!this.place.gorge) f.yaw = f.yawTo = c.type === 'enemy' || !s.creatures.some(x => x.type === 'enemy') ? 0 : Math.PI; f.mode = inG ? (this.fate(c.id) === 'cling' ? 'stand' : this.fate(c.id) === 'hover' ? 'stand' : 'floor') : 'stand'; if (inG && broken && this.fate(c.id) === 'cling') { this.cling(f); f.hangT = 0.98; } if (!fresh) { wait[wait.length - 1].then(() => { if (f.seen('called')) this.arrive(f); else this.fx.puff(f.root.position, 10, 1.6, 0.9); }); } }
@@ -220,13 +220,15 @@ export class World {
   // ── A boss steps out, or takes a turn for the worse ──
   syncEnter(s, fresh) {
     const e = s.enter, f = e && this.figures.get(e.id); if (!e || this.entered === e.n) return; if (fresh) { this.entered = e.n; return; } if (!f) return; this.entered = e.n;
-    f.ready.then(() => { if (this.figures.get(e.id) !== f || !f.model || f.isDown()) return; if (e.roar) this.after(1.4, () => this.roar(f), f); else this.enter(f); });
+    f.ready.then(() => { if (this.figures.get(e.id) !== f || !f.model || f.isDown()) return; if (e.roar) this.after(1.4, () => this.roar(f), f); else this.enter(f, e.as); });
   }
   others(f) { return [...this.figures.values()].filter(o => o !== f && !o.isDown() && o.mode === 'stand'); }
-  enter(f) {
+  // The old woman by the fire isn't one
+  unmask(f) { const at = f.center(new T.Vector3()); this.fx.puff(at, 46, 1.9, 2.4, 0x3a3040, 0.7); this.fx.puff(f.root.position, 30, 2.8, 2, 0x5a4a58, 0.5); this.fx.flash(at, 0xff9a5a, 50, 0.8); }
+  enter(f, as) {
     const foes = this.others(f).filter(o => (o.c.type === 'enemy') !== (f.c.type === 'enemy')), at = foes.reduce((n, o) => n.add(o.pos), new T.Vector3()).divideScalar(foes.length || 1), az = foes.length ? clamp(Math.atan2(at.x - f.pos.x, at.z - f.pos.z), -0.8, 0.8) : 0.2;
     f.route = []; f.yaw = f.yawTo = az + (az > 0 ? -0.42 : 0.42); this.hud.letterbox(true, true); this.held = true; this.fx.flash(v.set(f.pos.x + Math.sin(az + 0.5) * f.radius * 4, f.root.position.y + f.height * 1.3, f.pos.z + Math.cos(az + 0.5) * f.radius * 4), 0xffe0bc, 150 * Math.max(1, f.radius), 8); this.dir.cue('boss', 5, { who: f, az });
-    this.after(0.9, () => this.roar(f), f); this.after(1.5, () => this.hud.title(f.c.name, '', 3.1, 'boss'), f);
+    this.after(0.9, () => this.roar(f), f); this.after(1.5, () => this.hud.title(f.c.name, as || '', 3.1, 'boss'), f);
     this.after(5, () => { this.hud.letterbox(false); this.held = false; if (foes.length) f.face(at); });
   }
   roar(f) {

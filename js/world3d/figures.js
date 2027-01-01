@@ -65,7 +65,7 @@ export function cast(c) {
     return o;
   }
   if (c.type === 'enemy' || c.creatureType || c.look) { const m = castMonster(n, c.creatureType, c.look); if (m) { for (const k in m) if (m[k] !== null) o[k] = m[k]; if (c.type !== 'enemy' && o.kind === 'person' && o.cloth === 5) o.cloth = 210; return o; } }
-  if (c.type !== 'enemy') { const m = castMonster(n); if (m) { for (const k in m) if (m[k] !== null) o[k] = m[k]; return o; } return Object.assign(o, { model: h % 2 ? 'rogue' : 'mage', weapon: 'none', drab: 0.2, hatless: true }); }
+  if (c.type !== 'enemy') { const m = castMonster(n); if (m) { for (const k in m) if (m[k] !== null) o[k] = m[k]; return o; } return Object.assign(o, { model: h % 2 ? 'rogue' : 'mage', weapon: 'none', drab: 0.2, hatless: true }, /\b(old|elderly|grand\w+|crone|elder)\b/.test(n) ? { hairPaint: 0xc4c0b8, scale: 0.94, bones: {}, stoop: 0.14, drab: 0.5 } : {}); }
   return Object.assign(o, { model: 'rogue_hooded', weapon: 'knife', cloth: 18, drab: 0.45, burnEyes: 0xff7a2a });
 }
 

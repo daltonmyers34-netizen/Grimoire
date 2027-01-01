@@ -57,13 +57,13 @@ function readScene(text) {
   if (/night|midnight|moon|dark/i.test(t)) out.time = 'night'; else if (/\bday|noon|morning|sunny|midday/i.test(t)) out.time = 'day'; else if (/dusk|sunset|dawn|evening|twilight/i.test(t)) out.time = 'dusk';
   if (/storm|thunder|lightning/i.test(t)) out.weather = 'storm'; else if (/snow|blizzard|ice|icy|winter/i.test(t)) out.weather = 'snow'; else if (/rain|drizzl|downpour/i.test(t)) out.weather = 'rain';
   // Creatures the monster list knows, longest names first so "goblin boss" isn't "goblin"
-  var rest = ' ' + t.toLowerCase().replace(/[^a-z0-9' ]/g, ' ') + ' ';
+  var rest = ' ' + sansMasks(t).toLowerCase().replace(/[^a-z0-9' ]/g, ' ') + ' ';
   MONSTER_DB.slice().sort(function(a, b) { return b.name.length - a.name.length; }).forEach(function(m) {
     var n = m.name.toLowerCase(), re = new RegExp("\\b(?:(\\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|pair of|couple of)\\s+)?(?:\\w+\\s)?(" + n.replace(/[^a-z' ]/g, '.').replace(/(l|r)f$/, '$1(?:f|ve)') + ")(e?s)?\\b");
     var hit = rest.match(re); if (!hit) return;
     if (m.extra && !hit[3] && !(hit[1] && hit[0].trim() === hit[1].trim() + ' ' + hit[2])) return; // "a cat" yes, "the Red Lion" no
     var w = (hit[1] || '').split(' ')[0], count = parseInt(w, 10) || STAGE_NUM[w] || (hit[3] ? 2 : 1);
-    out.foes.push({ name: m.name, count: Math.min(12, count) }); rest = rest.replace(hit[0], ' ');
+    var mask = maskIn(t, m.name); out.foes.push(Object.assign({ name: m.name, count: Math.min(12, count) }, mask ? { mask: mask } : {})); rest = rest.replace(hit[0], ' ');
   });
   // "a red dragon" or just "a dragon": pick a grown one
   var hue = rest.match(/\b(ancient|adult|young)?\s*(red|blue|green|black|white|brass|copper|gold|silver)\s+dragons?\b/) || (/\bdragons?\b/.test(rest) ? ['', '', 'red'] : null);
@@ -120,8 +120,8 @@ function stageBuild() {
   var old = oldFoes(d); if (d.clear) { combatants = combatants.filter(function(c) { return old.indexOf(c) < 0; }); old.forEach(function(c) { if (mapState.tokens) delete mapState.tokens[c.id]; if (stage.prevMap && stage.prevMap.tokens) delete stage.prevMap.tokens[c.id]; }); }
   if (d.heroes) hereHeroes().forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
   d.foes.forEach(function(f) {
-    var have = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && baseCreatureName(c.name).toLowerCase() === f.name.toLowerCase(); }).length, m = knownMonster(f.name);
-    for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: kinInit(f.name, m.init), cr: m.cr }, { batch: true });
+    var have = combatants.filter(function(c) { return c.hp > 0 && (c.mask ? trueName(c) : c.type === 'enemy' ? baseCreatureName(c.name) : '').toLowerCase() === f.name.toLowerCase(); }).length, m = knownMonster(f.name);
+    for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: kinInit(f.name, m.init), cr: m.cr }, { batch: true }), f.mask && putMask(combatants[combatants.length - 1], f.mask, false);
   });
   if (s.template !== 'board') { mapState = freshStageMap(s.template); placeOnBanks(true); }
   stageDraft = ''; stageOverride = {};
@@ -166,7 +166,7 @@ function stageCheckMap() {
 function onTheBridge() { return combatants.filter(function(c) { var p = mapState.tokens && mapState.tokens[c.id]; return p && gorgeOnBridge(mapState, p.x, p.y); }); }
 var ROPE_NAMES = { nw: 'the far left rope', sw: 'the near left rope', ne: 'the far right rope', se: 'the near right rope' };
 // Winged things start as "stayed up". It is only the default: the ruling is still the DM's.
-function canFly(c) { return fliesNow(c) || c.hp > 0 && !(c.conditions || []).some(function(x) { return /prone|unconscious|paralyzed|stunned|restrained|petrified|incapacitated/i.test(x); }) && /\b(dragon|wyvern|drake|griffon|gryphon|hippogriff|pegasus|harpy|gargoyle|bat|raven|eagle|hawk|owl|vulture|roc|couatl|chimera|manticore|beholder|spectator|gazer|death tyrant|ghost|specter|spectre|wraith|will-o'-wisp|imp|quasit|sprite|pixie|stirge|vrock|balor|pit fiend|erinyes|succubus|incubus|deva|planetar|solar|air elemental|invisible stalker|nightmare|peryton|cockatrice|flameskull|flying sword|mephit|djinni|efreeti|demilich|cloaker|darkmantle)\b/i.test(c.look || c.name) && !/turtle|dragonborn/i.test(c.look || c.name); }
+function canFly(c) { return fliesNow(c) || !c.mask && c.hp > 0 && !(c.conditions || []).some(function(x) { return /prone|unconscious|paralyzed|stunned|restrained|petrified|incapacitated/i.test(x); }) && /\b(dragon|wyvern|drake|griffon|gryphon|hippogriff|pegasus|harpy|gargoyle|bat|raven|eagle|hawk|owl|vulture|roc|couatl|chimera|manticore|beholder|spectator|gazer|death tyrant|ghost|specter|spectre|wraith|will-o'-wisp|imp|quasit|sprite|pixie|stirge|vrock|balor|pit fiend|erinyes|succubus|incubus|deva|planetar|solar|air elemental|invisible stalker|nightmare|peryton|cockatrice|flameskull|flying sword|mephit|djinni|efreeti|demilich|cloaker|darkmantle)\b/i.test(c.look || c.name) && !/turtle|dragonborn/i.test(c.look || c.name); }
 function stageCutRope(k) {
   var s = liveScene(); if (!s || s.template !== 'rope-bridge' || s.bridge.cuts.indexOf(k) >= 0 || gorgeBroken(s.bridge.cuts)) return;
   snapshotBeforeAction('cutting ' + ROPE_NAMES[k]);

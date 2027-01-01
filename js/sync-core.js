@@ -90,6 +90,7 @@ function publicCombatant(c) {
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return withFace(ally, c);
   }
+  if (c.mask) c = Object.assign({}, c, { allKnown: false, typeKnown: false, acKnown: false, defsKnown: false, hideKnown: false, knownDefs: [], resist: [], immune: [], vuln: [] }); // nothing that gives it away (js/disguise.js)
   var full = !!c.allKnown; if (c.shape) c = Object.assign({}, c, { hp: c.shape.hp, maxHp: c.shape.maxHp });
   var out = {
     flung: c.flung || 0, blinked: c.blinked || 0, keen: inMurk() ? keenOf(c) : undefined, seen: typeof plainToSee === 'function' ? plainToSee(c) : undefined,

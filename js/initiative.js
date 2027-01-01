@@ -33,16 +33,17 @@ function syncCombatState() {
 }
 
 function addCombatant() {
-  var val = function(id) { return document.getElementById(id).value.trim(); }, counted = countedName(val('new-name')), name = counted.name;
+  var val = function(id) { return document.getElementById(id).value.trim(); }, mask = readMask(val('new-name')), counted = mask ? { n: 1, name: mask[0] } : countedName(val('new-name')), name = counted.name;
   if (!name) { fillIn(document.getElementById('new-name'), 'Who joins? Type a name'); return; }
   var db = knownMonster(name) || (val('new-type') === 'enemy' && statsFor(name)), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
   var n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? val('new-type') === 'enemy' ? kinInit(name, db.init) : Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
   snapshotBeforeAction('adding ' + (n > 1 ? n + ' ' : '') + name);
   for (var i = 0; i < n; i++) addCreature({ name: name, init: init, hp: hp, maxHp: hp, ac: ac, type: val('new-type') }, { batch: true });
+  if (mask) putMask(combatants.filter(function(c) { return !c.mask && baseCreatureName(c.name) === name; }).pop(), mask[1], false);
   finishRosterChange();
   ['new-name', 'new-init', 'new-hp', 'new-ac'].forEach(function(id) { document.getElementById(id).value = ''; });
   document.getElementById('new-count').value = 1; document.getElementById('new-name').focus();
-  showToast((n > 1 ? n + ' ' + manyOf(name) : name) + ' added', 'success');
+  showToast(mask ? name + ' added. The players see ' + asSeen(mask[1], true) : (n > 1 ? n + ' ' + manyOf(name) : name) + ' added', 'success');
 }
 
 // After the roster changes, place any new token and redraw + sync the map so
@@ -442,6 +443,7 @@ function rowHTML(c, i) {
     return '<button class="cond-badge tell" title="' + esc(info) + '" onclick="event.stopPropagation();showCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond === 'Clung to' && clingersOn(c)[0] ? clingersOn(c)[0].name + ' hanging on' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
   }), held = c.concentrating && (c.buffs || []).find(function(b) { return b.name.indexOf(c.concentrating) === 0; }); // one chip says both
   tags = tags.concat((c.buffs || []).filter(function(b) { return b !== held; }).map(function(b) { return '<button class="cond-badge tell' + (badEffect(b) ? '' : ' good') + '" title="' + esc(effectSays(b, true).join('. ')) + '" onclick="event.stopPropagation();showEffect(' + id + ',\'' + esc(b.id) + '\')">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</button>'; }));
+  if (c.mask) tags.push('<span class="cond-badge gold">Really ' + esc(anA(trueName(c))) + '</span>');
   if (sh) tags.push('<span class="cond-badge good">' + esc(sh.name) + ', ' + c.hp + ' of ' + c.maxHp + ' HP underneath</span>');
   if (c.concentrating) tags.push('<span class="cond-badge magic">' + esc(held ? held.name + ', concentrating' : 'Concentrating on ' + c.concentrating) + '</span>');
   if (insp) tags.push('<button class="cond-badge gold" title="Click to spend one" onclick="event.stopPropagation();spendCombatantInspiration(' + id + ')">Inspiration' + (insp > 1 ? ' (' + insp + ')' : '') + '</button>');
@@ -474,7 +476,8 @@ function rowHTML(c, i) {
       '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +
       (down ? '' : '<button onclick="dmChangeShape(' + id + ')">' + (sh ? 'Change back' : 'Change shape') + '</button>') +
       '<button onclick="toggleCombatantVisibility(' + id + ')">' + (c.hidden ? 'Show to players' : 'Hide from players') + '</button>' +
-      (!hero && !down ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') + (!hero && party.length ? '<button onclick="askRuns(' + id + ')">Who runs it</button>' : '') +
+      (!hero && !down ? c.mask ? '<button onclick="showTrue(' + id + ')">Show what it is</button><button onclick="askMask(' + id + ')">Another disguise</button>' : '<button onclick="askMask(' + id + ')">Disguise</button>' : '') +
+      (!hero && !down && !c.mask ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') + (!hero && party.length ? '<button onclick="askRuns(' + id + ')">Who runs it</button>' : '') +
       (!combatActive || round < 2 ? '<button onclick="toggleSurprise(' + id + ')">' + (c.surprised ? 'Not surprised' : 'Surprised') + '</button>' : '') +
       '<button onclick="removeCombatant(' + id + ')">Remove</button></div>' +
     (stats ? '<details' + (statRow === id ? ' open' : '') + ' ontoggle="statRow=this.open?' + id + ':(statRow===' + id + '?null:statRow)"><summary>Attacks and traits</summary>' + stats + '</details>' : '') +

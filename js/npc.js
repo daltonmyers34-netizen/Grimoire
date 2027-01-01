@@ -54,7 +54,8 @@ function addToInitiativeFromNPC(id, side) {
   const n = npcs.find(x => x.id === id);
   if (!n) return;
   const init = Math.max(1, Math.floor(Math.random() * 20) + 1 + Math.floor((((n.stats || {}).dex || 10) - 10) / 2));
-  addCreature({ name: tableName(n.name), base: n.base, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
+  const c = addCreature({ name: tableName(n.name), base: n.base, init, hp: n.hp || 10, maxHp: n.hp || 10, ac: n.ac || 10, cr: n.cr, type: side || 'enemy' });
+  if (side !== 'ally') { maskPerson(c, n, true); if (c && c.mask) { renderCombatants(); syncCombatState(); } }
   closeNPCDetailBtn();
   showToast(n.name + ' is in the turn order at ' + init, 'success');
 }

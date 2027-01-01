@@ -29,7 +29,7 @@ function readPlan(text) {
   npcs.forEach(function(n) {
     var first = n.name.split(' ')[0], says = function(w) { return w.length > 2 && (' ' + rest.replace(/[^\w' -]|'s\b/g, ' ') + ' ').indexOf(' ' + w + ' ') >= 0; };
     if (!(says(n.name) || !/^(the|old|big|captain|lord|lady|sir|king|queen|brother|sister|father|mother|young|little)$/i.test(first) && says(first)) || s.foes.some(function(f) { return low(f.name) === low(n.name); })) return;
-    var c = { type: /evil/i.test(n.alignment || '') ? 'enemy' : 'neutral', hp: parseInt(n.hp) || 10, maxHp: parseInt(n.hp) || 10, ac: parseInt(n.ac) || 10 }; if (/^[\d/]+$/.test(n.cr)) c.cr = n.cr;
+    var c = { type: /evil/i.test(n.alignment || '') ? 'enemy' : 'neutral', hp: parseInt(n.hp) || 10, maxHp: parseInt(n.hp) || 10, ac: parseInt(n.ac) || 10 }; if (/^[\d/]+$/.test(n.cr)) c.cr = n.cr; if (n.base) c.base = n.base;
     s.foes.push({ name: n.name, count: 1, c: c });
   });
   // A ready-made place has its own light. Anywhere else it's a plain day unless the line says so
@@ -126,14 +126,15 @@ function sceneEditMood() {
 function sceneEditFolk() {
   var e = _sceneEd, there = e.kept ? sceneFolk({ kept: e.kept, foes: [] }) : [], rank = sceneRank(sceneFolk(e));
   document.getElementById('sc-foes').innerHTML = (e.kept ? '<p class="mt-2">Already there: ' + (there.length ? esc(sayFolk(there)) : 'nobody') + '.' + (e.map !== 'kept' ? ' <button type="button" class="btn btn-ghost btn-sm" onclick="sceneEditFresh()">Start it over</button>' : '') + '</p>' : '') +
-    e.foes.map(function(f, i) { return '<div class="item-row"><span class="grow">' + esc(f.count > 1 ? f.count + ' ' + manyOf(f.name) : f.name) + '</span><button type="button" class="btn btn-ghost btn-sm" aria-label="One less" onclick="sceneEditCount(' + i + ',-1)">&minus;</button><button type="button" class="btn btn-ghost btn-sm" aria-label="One more"' + (f.c ? ' disabled' : '') + ' onclick="sceneEditCount(' + i + ',1)">+</button></div>'; }).join('') +
+    e.foes.map(function(f, i) { return '<div class="item-row"><span class="grow">' + esc(f.count > 1 ? f.count + ' ' + manyOf(f.name) : f.name) + (f.mask ? '<span class="dim">, looks like ' + esc(low(f.mask)) + '</span>' : '') + '</span>' + (f.count < 2 && !f.c ? '<button type="button" class="btn btn-ghost btn-sm" onclick="sceneEditMask(' + i + ')">Disguise</button>' : '') + '<button type="button" class="btn btn-ghost btn-sm" aria-label="One less" onclick="sceneEditCount(' + i + ',-1)">&minus;</button><button type="button" class="btn btn-ghost btn-sm" aria-label="One more"' + (f.c || f.mask ? ' disabled' : '') + ' onclick="sceneEditCount(' + i + ',1)">+</button></div>'; }).join('') +
     (e.foes.length ? '<label class="st-check mt-2"><input type="checkbox"' + (e.hide ? ' checked' : '') + ' onchange="_sceneEd.hide=this.checked"> The players don\'t see them until I say so</label>' : '') + '<p class="note" style="margin:6px 0;">' + (rank >= 0 ? cap(FIGHT_SAYS[rank][0]) + ' for your party. ' + FIGHT_SAYS[rank][1] : '') + '</p>';
 }
+function sceneEditMask(i) { var f = _sceneEd.foes[i]; askText('Who do the players see?', { value: f.mask || '', picks: MASKS, note: 'The ' + low(f.name) + ' stands there as somebody else until you show what it is. Leave it empty for no disguise.', ok: 'Put it on' }, function(v) { if (v.trim()) f.mask = v.trim(); else delete f.mask; sceneEditFolk(); }); }
 function sceneEditCount(i, by) { var f = _sceneEd.foes[i]; f.count = Math.min(12, f.count + by); if (f.count < 1) _sceneEd.foes.splice(i, 1); sceneEditFolk(); }
 function sceneEditFoe() {
   var i = document.getElementById('sc-foe'), v = i.value.trim(); if (!v) return fillIn(i, 'Which creature? Type it');
-  var k = countedName(v), db = knownMonster(k.name), name = db ? db.name : k.name, had = _sceneEd.foes.find(function(f) { return f.name === name && !f.c; });
-  if (had) had.count = Math.min(12, had.count + (k.n || 1)); else _sceneEd.foes.push({ name: name, count: k.n || 1 });
+  var mask = readMask(v), k = mask ? { n: 1, name: mask[0] } : countedName(v), db = knownMonster(k.name), name = db ? db.name : k.name, had = _sceneEd.foes.find(function(f) { return f.name === name && !f.c && !f.mask && !mask; });
+  if (had) had.count = Math.min(12, had.count + (k.n || 1)); else _sceneEd.foes.push(Object.assign({ name: name, count: k.n || 1 }, mask ? { mask: mask[1] } : {}));
   i.value = ''; sceneEditFolk(); i.focus();
 }
 function sceneEditPreset(sel) { var p = battlePresets[sel.value]; sel.value = ''; if (!p) return; p.combatants.forEach(function(c) { _sceneEd.foes.push({ name: baseCreatureName(c.name), count: 1, c: JSON.parse(JSON.stringify(c)) }); }); sceneEditFolk(); }
@@ -241,7 +242,8 @@ function planAt(name) { switchTab('tonight'); var i = document.getElementById('t
 function sceneArrive(s) {
   s.foes.forEach(function(f) {
     var db = knownMonster(f.name) || {}, mine = f.c || (db.hp ? {} : (combatants.concat.apply([], battlePresets.map(function(p) { return p.combatants; })).find(function(c) { return low(baseCreatureName(c.name)) === low(f.name); }) || {}));
-    for (var i = 0; i < f.count; i++) addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide }), { batch: true });
+    var person = npcs.find(function(n) { return n.name === f.name; });
+    for (var i = 0; i < f.count; i++) { var c = addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide }), { batch: true }); if (f.mask) putMask(c, f.mask, false); else if (person) maskPerson(c, person, c.type === 'enemy'); }
   });
 }
 function sceneSet(s, sm, pic) {
