@@ -8,6 +8,7 @@ var PET_PASSING = ['id', 'init', 'hp', 'name', 'type', 'owner', 'pet', 'hidden',
 function petKeep(c) { var o = JSON.parse(JSON.stringify(c)); PET_PASSING.forEach(function(k) { delete o[k]; }); return o; }
 function petOf(c) { for (var i = 0; i < party.length; i++) { var p = (party[i].pets || []).find(function(x) { return x.id === c.pet; }); if (p) return { pc: party[i], p: p }; } return null; }
 function bond(pc, c, more) {
+  if (c.base && !c.look && low(baseCreatureName(c.name)) !== low(c.base)) c.look = c.base; // "Fang" still has to look like a wolf on the TV
   var p = Object.assign({ id: uniqueId(), name: c.name, base: c.base || '', hp: c.hp, maxHp: c.maxHp, c: petKeep(c) }, more);
   (pc.pets = pc.pets || []).push(p); c.pet = p.id; c.owner = pc.name; c.type = 'ally'; return p;
 }
