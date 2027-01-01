@@ -969,6 +969,7 @@ function fitPvMap(d) {
     const own = () => { pvMapAuto = false; };
     box.addEventListener('touchmove', own, { passive: true }); box.addEventListener('wheel', own, { passive: true });
     box.addEventListener('pointerdown', e => { if (e.target === box) own(); }); // dragging the scrollbar
+    pinchZoom(box, c, z => { if (z) { pvMapAuto = false; pvZoomLevel = Math.max(0.4, Math.min(5, z)); c.style.width = (pvZoomLevel * 100) + '%'; } return pvZoomLevel; }, () => { if (latestData) drawPlayerMap(latestData); });
   }
   if (!pvMapAuto || !box.clientWidth) return;
   let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
@@ -1861,6 +1862,7 @@ window._pvWorld = () => {
   document.body.appendChild(box); const pan = box.firstChild, map = pan.firstChild, img = map.firstChild, size = () => { map.style.width = Math.max(pan.clientWidth, pan.clientHeight * (img.naturalWidth || 1.4) / (img.naturalHeight || 1) / 2.4 * worldK) + 'px'; };
   const look = (x, y) => { pan.scrollLeft = map.clientWidth * x - pan.clientWidth / 2; pan.scrollTop = map.clientHeight * y - pan.clientHeight / 2; };
   const start = () => { size(); const p = w.party || { x: 50, y: 50 }; look(p.x / 100, p.y / 100); }; img.onload = start; start();
+  pinchZoom(pan, map, z => { if (z) { worldK = Math.max(1, Math.min(5, z)); size(); } return worldK; });
   box.onclick = e => {
     const z = e.target.closest('[data-z]'), pin = e.target.closest('[data-pin]');
     if (z) { const k = +z.dataset.z; if (!k) { box.remove(); return; } const cx = (pan.scrollLeft + pan.clientWidth / 2) / map.clientWidth, cy = (pan.scrollTop + pan.clientHeight / 2) / map.clientHeight; worldK = Math.max(1, Math.min(5, worldK * (k > 0 ? 1.4 : 1 / 1.4))); size(); look(cx, cy); }

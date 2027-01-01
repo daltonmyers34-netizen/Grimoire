@@ -143,3 +143,18 @@ function worldPins(w) {
   return (w.pins || []).map(function(p) { return '<button type="button" class="pin pin-' + (PIN_KINDS[p.kind] ? p.kind : 'other') + (p.hidden ? ' pin-hidden' : '') + '" data-pin="' + pinText(p.id) + '" style="left:' + p.x + '%;top:' + p.y + '%"><i></i><b>' + pinText(p.name) + '</b></button>'; }).join('') +
     (w.party ? '<div class="pin-party" data-party style="left:' + w.party.x + '%;top:' + w.party.y + '%" title="The party is here"><svg viewBox="0 0 24 34"><path d="M5 33V2" stroke="#1c140c" stroke-width="4"/><path d="M5 33V2" stroke="#7b5a34" stroke-width="2"/><path d="M6 2l17 5.5L6 14z" fill="#e4b04a" stroke="#1c140c" stroke-width="1.6"/></svg></div>' : '');
 }
+
+// Zooming any map with two fingers, on a screen or a trackpad. `zoom()` says how far in it is, `zoom(z)` sets it.
+// What's under the fingers stays under them. `done` runs when they let go
+function pinchZoom(box, map, zoom, done) {
+  var g = null, later = 0, pair = function(e) { var a = e.touches[0], b = e.touches[1]; return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 }; };
+  var grab = function(p) { var r = map.getBoundingClientRect(); return { z: zoom(), d: p.d, fx: (p.x - r.left) / r.width, fy: (p.y - r.top) / r.height }; };
+  var hold = function(z, h, p) { zoom(z); var r = map.getBoundingClientRect(); box.scrollLeft += r.left + h.fx * r.width - p.x; box.scrollTop += r.top + h.fy * r.height - p.y; };
+  box.addEventListener('touchstart', function(e) { if (e.touches.length !== 2) return; e.preventDefault(); g = grab(pair(e)); }, { passive: false });
+  box.addEventListener('touchmove', function(e) { if (!g || e.touches.length < 2) return; if (e.cancelable) e.preventDefault(); var n = pair(e); hold(g.z * n.d / g.d, g, n); }, { passive: false });
+  var end = function(e) { if (g && e.touches.length < 2) { g = null; if (done) done(); } };
+  box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+  box.addEventListener('wheel', function(e) { // a trackpad says it this way, and so does Ctrl with the mouse wheel
+    if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); var p = { x: e.clientX, y: e.clientY }; hold(zoom() * Math.exp(-e.deltaY / (Math.abs(e.deltaY) > 50 ? 400 : 60)), grab(p), p); clearTimeout(later); if (done) later = setTimeout(done, 150);
+  }, { passive: false });
+}

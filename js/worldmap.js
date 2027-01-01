@@ -23,14 +23,14 @@ function zoomWorld(dir) {
 }
 window.addEventListener('resize', fitWorld);
 function bindWorld(map) {
-  var hold = null;
+  var hold = null; pinchZoom(document.getElementById('wm-scroll'), map, function(z) { if (z) { worldZoom = Math.max(1, Math.min(4, z)); fitWorld(); } return worldZoom; });
   var where = function(e) { var r = map.getBoundingClientRect(), c = function(v) { return Math.round(Math.max(1, Math.min(99, v * 100)) * 10) / 10; }; return { x: c((e.clientX - r.left) / r.width), y: c((e.clientY - r.top) / r.height) }; };
   map.onpointerdown = function(e) {
-    if (e.button) return; var el = e.target.closest('[data-pin],[data-party]');
+    if (e.button || !e.isPrimary) { hold = null; return; } var el = e.target.closest('[data-pin],[data-party]');
     hold = { el: el, x: e.clientX, y: e.clientY, box: document.getElementById('wm-scroll'), moved: false }; if (el) { e.preventDefault(); map.setPointerCapture(e.pointerId); } hold.sx = hold.box.scrollLeft; hold.sy = hold.box.scrollTop;
   };
   map.onpointermove = function(e) {
-    if (!hold) return; if (!hold.moved && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < 6) return; hold.moved = true;
+    if (!hold || !e.isPrimary) return; if (!hold.moved && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) < 6) return; hold.moved = true;
     if (hold.el) { var p = where(e); hold.el.style.left = p.x + '%'; hold.el.style.top = p.y + '%'; }
     else if (e.pointerType === 'mouse') { hold.box.scrollLeft = hold.sx - (e.clientX - hold.x); hold.box.scrollTop = hold.sy - (e.clientY - hold.y); }
   };

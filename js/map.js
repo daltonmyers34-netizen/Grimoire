@@ -155,35 +155,25 @@ function mapZoomBy(dir) {
   var cv = document.getElementById('battle-map-canvas'), box = cv.parentNode, cx = (box.scrollLeft + box.clientWidth / 2) / (box.scrollWidth || 1), cy = (box.scrollTop + box.clientHeight / 2) / (box.scrollHeight || 1);
   fitMapCanvas(); box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = cy * box.scrollHeight - box.clientHeight / 2;
 }
-// Zoom so that what's under this spot on the screen stays there (two fingers, or a trackpad)
-function mapZoomAt(z, sx, sy) {
-  var cv = document.getElementById('battle-map-canvas'), box = document.getElementById('map-scroll'), r = cv.getBoundingClientRect(), fx = (sx - r.left) / r.width, fy = (sy - r.top) / r.height;
-  mapZoom = Math.max(1, Math.min(4, z)); fitMapCanvas(); r = cv.getBoundingClientRect();
-  box.scrollLeft += r.left + fx * r.width - sx; box.scrollTop += r.top + fy * r.height - sy;
-}
-// Fingers on the map. One does what the mouse does, two move and zoom. Nothing happens until it's clear which of the two it is
+// One finger on the map does what the mouse does. Nothing happens until it moves or lifts: a second one means zooming (pinchZoom)
 function mapTouch(canvas) {
-  var one = null, two = null, at = function(t) { return { clientX: t.clientX, clientY: t.clientY, preventDefault: function() {} }; };
-  var pair = function(e) { var a = e.touches[0], b = e.touches[1]; return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1 }; };
+  var one = null, at = function(t) { return { clientX: t.clientX, clientY: t.clientY, preventDefault: function() {} }; };
   canvas.addEventListener('touchstart', function(e) {
-    if (e.touches.length > 1) { e.preventDefault(); if (one && one.on) mapMouseUp(); one = null; two = Object.assign(pair(e), { z: mapZoom }); return; }
-    var p = at(e.touches[0]), pt = mapEventCell(p); two = null;
+    if (e.touches.length > 1) { if (one && one.on) mapMouseUp(); one = null; return; }
+    var p = at(e.touches[0]), pt = mapEventCell(p);
     if (mapTool === 'move' && !mapHitToken(pt) && !mapHitProp(pt) && !mapHitBuilding(pt) && !(typeof mapHitRope === 'function' && mapHitRope(p))) { one = null; return; } // empty ground: the page scrolls as usual
     e.preventDefault(); one = { p: p, on: false };
   }, { passive: false });
   canvas.addEventListener('touchmove', function(e) {
-    if (two && e.touches.length > 1) {
-      e.preventDefault(); var n = pair(e), box = document.getElementById('map-scroll'); mapZoomAt(two.z * n.d / two.d, n.x, n.y); box.scrollLeft -= n.x - two.x; box.scrollTop -= n.y - two.y; two.x = n.x; two.y = n.y; return;
-    }
     if (!one) return; e.preventDefault(); var p = at(e.touches[0]);
     if (!one.on) { if (Math.hypot(p.clientX - one.p.clientX, p.clientY - one.p.clientY) < 8) return; one.on = true; mapMouseDown(one.p); }
     mapMouseMove(p);
   }, { passive: false });
   canvas.addEventListener('touchend', function(e) {
-    if (e.touches.length) return; two = null; if (!one) return; e.preventDefault();
+    if (e.touches.length || !one) return; e.preventDefault();
     if (!one.on) mapMouseDown(one.p); one = null; mapMouseUp(); if (mapAoEHover) { mapAoEHover = null; renderMap(); }
   }, { passive: false });
-  canvas.addEventListener('touchcancel', function() { if (one && one.on) mapMouseUp(); one = two = null; });
+  canvas.addEventListener('touchcancel', function() { if (one && one.on) mapMouseUp(); one = null; });
 }
 function fitMapCanvas() {
   var cv = document.getElementById('battle-map-canvas'), box = document.getElementById('map-scroll'); if (!cv || !cv.width || !box || !box.clientWidth) return; // tab not showing
@@ -753,6 +743,7 @@ function initMapTab() {
     canvas.addEventListener('mousedown', mapMouseDown);
     canvas.addEventListener('mousemove', mapMouseMove);
     window.addEventListener('mouseup', mapMouseUp); mapTouch(canvas);
+    pinchZoom(document.getElementById('map-scroll'), canvas, function(z) { if (z) { mapZoom = Math.max(1, Math.min(4, z)); fitMapCanvas(); } return mapZoom; });
     canvas.addEventListener('contextmenu', function(e) {
       // right-click deletes a prop regardless of tool
       e.preventDefault();
@@ -773,7 +764,7 @@ function initMapTab() {
     });
     // Scroll wheel over a prop resizes it (1×1 up to 4×4)
     canvas.addEventListener('wheel', function(e) {
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); mapZoomAt(mapZoom * Math.exp(-e.deltaY / (Math.abs(e.deltaY) > 50 ? 400 : 60)), e.clientX, e.clientY); return; } // two fingers on a trackpad
+      if (e.ctrlKey || e.metaKey) return; // zooming
       var pt = mapEventCell(e);
       var hit = mapHitProp(pt);
       if (!hit || hit.kind === 'aoe') return; // let the page scroll normally
