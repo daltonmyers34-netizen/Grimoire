@@ -39,7 +39,7 @@ function guessAvatar(pc) {
   a.shield = a.body === 'knight' ? (/cleric|paladin/.test(cls) ? 'round' : 'tall') : 'none';
   a.skin = pick(['s2', 's3', 's4', 's5', 's6'], 0); a.hairColor = pick(['black', 'brown', 'chestnut', 'ginger', 'blonde'], 4); a.outfit = pick(['red', 'green', 'blue', 'purple', 'teal', 'gold'], 8);
   if (/dwarf/.test(race)) { a.build = 'stout'; a.beard = 'long'; } else if (/halfling|gnome|goblin|kobold/.test(race)) a.build = 'small'; else if (/goliath|orc|firbolg|bugbear/.test(race)) a.build = 'tall'; else if (/elf/.test(race)) { a.build = 'slim'; a.ears = 'pointed'; }
-  if (/orc|goblin/.test(race)) a.skin = 'green';
+  if (/orc|goblin/.test(race)) { a.skin = 'green'; a.ears = 'pointed'; }
   if (/tiefling/.test(race)) { a.skin = 'red'; a.horns = 'devil'; a.tail = 'yes'; a.hat = 'none'; }
   if (/dragonborn|kobold/.test(race)) { a.head = 'lizard'; a.skin = pick(['red', 'gold', 'blue', 'green', 'copper', 'white', 'black'], 2); a.tail = 'yes'; a.hat = 'none'; }
   if (/tabaxi|leonin|cat/.test(race)) { a.head = 'cat'; a.skin = 'gold'; a.tail = 'yes'; a.hat = 'none'; }

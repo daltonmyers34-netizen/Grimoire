@@ -9,7 +9,7 @@ function hourNow() { return worldTotalHours % 24; }
 function partOfDay(h) { return h < 5 ? 'night' : h < 7 ? 'dawn' : h < 12 ? 'morning' : h < 14 ? 'midday' : h < 18 ? 'afternoon' : h < 21 ? 'evening' : 'night'; }
 function skyAt(h) { return h < 5 || h >= 21 ? 'night' : h < 7 || h >= 18 ? 'dusk' : 'day'; }
 function clockText(h) {
-  var all = Math.round((h % 24) * 60) % 1440, m = all % 60, t = Math.floor(all / 60); return (t % 12 || 12) + (m ? ':' + (m < 10 ? '0' : '') + m : '') + (t < 12 ? ' am' : ' pm');
+  var all = Math.round((h % 24) * 60) % 1440, m = all % 60, t = Math.floor(all / 60); return all === 720 ? 'noon' : all === 0 ? 'midnight' : (t % 12 || 12) + (m ? ':' + (m < 10 ? '0' : '') + m : '') + (t < 12 ? ' am' : ' pm');
 }
 function clockSays() { return 'Day ' + dayNow() + ', ' + clockText(hourNow()); }
 // Nobody has touched the clock or the weather: then the players don't hear about it either

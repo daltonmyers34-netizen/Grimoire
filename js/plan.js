@@ -219,6 +219,8 @@ async function sceneGo(id) {
     if (!pic) { _sceneBusy = true; try { pic = window.loadPicture ? await window.loadPicture(key) : ''; } catch (e) {} _sceneBusy = false; if (pic) { if (s.kept) _scenePics[id] = pic; else mapPics[sm.id] = pic; } else showToast('The picture of this map didn\'t load', 'warn'); }
   }
   snapshotBeforeAction(/^On the (way|road)/.test(s.name || '') ? 'the trouble on the road' : (stay ? 'bringing in ' : 'going to ') + sceneTitle(s), true);
+  // A scene that says what time it is moves the clock there, unless it's that time already
+  if (s.hour && !s.been && !stay && minutesUntil(s.hour) < 1380) untilHour(s.hour, { inside: true, hush: true });
   if (stay) sceneArrive(s);
   else if (!back) { sceneStow(s); if (combatActive) closeFight(); sceneSet(s, sm, pic); }
   tonight.at = id; s.been = true; sceneOpen = true; scenesFit(); if (!stay && !back) sceneFlag(s);

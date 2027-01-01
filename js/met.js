@@ -12,7 +12,7 @@ var folkFaces = {};    // id -> { key, url }, drawn on this computer
 var _faceQueue = [], _faceBusy = false, _whoTimer = null;
 
 function personById(id) { return npcs.find(function(n) { return n.id === id; }); }
-function firstName(n) { var w = String(n.name || '').split(' '); return /^(the|old|big|captain|lord|lady|sir|dame|king|queen|brother|sister|father|mother|young|little|a|an)$/i.test(w[0]) ? n.name : w[0]; }
+function firstName(n) { var w = String(n.name || '').split(' '); return /^(the|old|big|captain|lord|lady|sir|dame|widow|master|doctor|king|queen|brother|sister|father|mother|young|little|a|an)$/i.test(w[0]) ? n.name : w[0]; }
 
 // ── What they look like ──────────────────────────────────────
 // Race and job say most of it; what the DM wrote ("grey beard", "a red coat") counts for more
