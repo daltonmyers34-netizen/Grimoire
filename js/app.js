@@ -135,7 +135,7 @@ function switchTab(name) {
   const tabs = AREAS[area].tabs, keys = Object.keys(tabs);
   document.getElementById('sub-bar').hidden = keys.length < 2;
   document.querySelector('.sub-tabs').innerHTML = keys.length < 2 ? '' : keys.map(function(k) {
-    return '<button class="sub-tab' + (k === name || (fight && k === 'initiative' && name === 'map' && window.innerWidth > 960) ? ' active' : '') + (k === 'map' ? ' only-narrow' : '') + '" onclick="switchTab(\'' + k + '\')">' + tabs[k] + '</button>';
+    return '<button class="sub-tab' + (k === name || (fight && k === 'initiative' && name === 'map' && (window.innerWidth > 960 || window.innerWidth >= 700 && window.innerHeight >= 900)) ? ' active' : '') + (k === 'map' ? ' only-narrow' : '') + '" onclick="switchTab(\'' + k + '\')">' + tabs[k] + '</button>';
   }).join('');
   closePops();
   if (!fight) window.scrollTo(0, 0);

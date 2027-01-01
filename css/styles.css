@@ -133,7 +133,7 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; } 
 .map-ctx { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; font-size: 15px; color: var(--dim); }
 .map-ctx[hidden] { display: none; }
 #map-scroll { flex: 1; min-height: 240px; overflow: auto; background: var(--well); border-radius: 8px; display: grid; place-items: center; }
-#battle-map-canvas { display: block; max-width: none; height: auto; }
+#battle-map-canvas { display: block; max-width: none; height: auto; touch-action: pan-x pan-y; }
 .map-setup { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 8px; overflow-y: auto; max-height: 48vh; flex-shrink: 0; }
 #tab-map.show-setup .map-setup { display: block; }
 .set-row { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .set-row:last-child { border: 0; } .set-row > span { color: var(--soft); } .set-row > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .set-row input[type=number] { width: 76px; } .set-row select { width: auto; }
@@ -145,6 +145,11 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; } 
   #tab-initiative.active { border: 0; } #map-scroll { height: 70vh; flex: none; }
 }
 @media (min-width: 961px) { .only-narrow { display: none !important; } }
+@media (min-width: 700px) and (max-width: 960px) and (min-height: 900px) { /* a tablet held upright: the map above, the turn order below */
+  .only-narrow { display: none !important; } body[data-tab="initiative"], body[data-tab="map"] { height: 100vh; height: 100dvh; } body[data-area="play"] #play.on { display: flex; flex-direction: column; }
+  body[data-area="play"][data-tab="initiative"] #tab-map, body[data-area="play"][data-tab="map"] #tab-initiative { display: flex; }
+  #play #tab-map { order: -1; flex: none; border-bottom: 1px solid var(--line); } #play #tab-initiative { flex: 1; } #map-scroll { height: 42vh; }
+}
 @media (max-width: 900px) {
   #top-bar { height: auto; flex-wrap: wrap; padding: 6px 10px; } .nav-tabs { order: 3; flex-basis: 100%; height: 42px; } .nav-tab { padding: 0 11px; } .top-tools { flex: 1; min-width: 0; justify-content: flex-end; } .undo-top { flex: 0 1 auto; min-width: 60px; }
 }
