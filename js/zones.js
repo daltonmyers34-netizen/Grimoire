@@ -29,7 +29,7 @@ SPELL_WORK['dancing lights'] = { own: true };
 
 // Right after it lands: remember what it does, and who has already felt it. o: { name, dc, ab, dice, type, half, cond, push }
 function settleZone(p, c, o, hit) {
-  var S = STAYS[low(o.name)], W = workOf(o.name), n = W.rounds || S && S.rounds; if (!p) return;
+  var S = STAYS[low(o.name)], W = workOf(o.name), n = o.rounds || W.rounds || S && S.rounds; if (!p) return;
   if (n) { delete p.brief; p.hold = c.name + '|' + o.name; p.spell = o.name; p.left = n; }
   if (S) { p.z = { by: c.id, dc: o.dc, ab: low(o.ab || 'dex'), dice: o.dice || '', type: low(o.type || ''), half: !!o.half, cond: o.cond || '', push: o.push || 0, had: {}, now: {} }; (hit || []).forEach(function(t) { p.z.now[t.id] = turnMark(); if (S.at === 'start') p.z.had[t.id] = 1; }); }
   if (p.solid) stepAside(p, c);

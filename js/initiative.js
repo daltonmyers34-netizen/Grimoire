@@ -437,7 +437,7 @@ function rowHTML(c, i) {
   var insp = parseInt(c.inspiration) || 0, ex = exhaustionLevel(c), dying = down && c.type === 'ally' && !c.isDead && c.conditions.indexOf('Stable') < 0;
   var tags = c.conditions.map(function(cond) {
     var rd = c.condMeta && c.condMeta[cond] && c.condMeta[cond].rounds, info = typeof CONDITION_INFO !== 'undefined' && CONDITION_INFO[cond];
-    return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
+    return '<button class="cond-badge" title="' + esc((info ? info + ' ' : '') + 'Click to take it off.') + '" onclick="event.stopPropagation();removeCondition(' + id + ',\'' + esc(cond) + '\')">' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond === 'Clung to' && clingersOn(c)[0] ? clingersOn(c)[0].name + ' hanging on' : cond) + (typeof rd === 'number' ? ', ' + rd + (rd === 1 ? ' round' : ' rounds') : '') + '</button>';
   }), held = c.concentrating && (c.buffs || []).find(function(b) { return b.name.indexOf(c.concentrating) === 0; }); // one chip says both
   tags = tags.concat((c.buffs || []).filter(function(b) { return b !== held; }).map(function(b) { return '<button class="cond-badge tell' + (badEffect(b) ? '' : ' good') + '" title="' + esc(effectSays(b, true).join('. ')) + '" onclick="event.stopPropagation();showEffect(' + id + ',\'' + esc(b.id) + '\')">' + esc(b.name) + (b.rounds > 60 ? '' : ', ' + b.rounds + (b.rounds === 1 ? ' round' : ' rounds')) + '</button>'; }));
   if (sh) tags.push('<span class="cond-badge good">' + esc(sh.name) + ', ' + c.hp + ' of ' + c.maxHp + ' HP underneath</span>');
@@ -585,7 +585,7 @@ function closeHPModal() {
   closeModal('hp-modal');
 }
 
-var COND_LIST = ['Bleeding', 'Blinded', 'Burning', 'Charmed', 'Cursed', 'Deafened', 'Diseased', 'Entranced', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
+var COND_LIST = ['Bleeding', 'Blinded', 'Burning', 'Charmed', 'Confused', 'Cursed', 'Deafened', 'Diseased', 'Entranced', 'Frightened', 'Grappled', 'Incapacitated', 'Invisible', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained', 'Stunned', 'Unconscious', 'Asleep', 'Turned', 'Hidden', 'Hastened', 'Slowed', 'Half Cover', '3/4 Cover'];
 function openCondModal(id) {
   condTargetId = id;
   var c = combatants.find(function(x) { return x.id === id; }); if (!c) return;

@@ -184,6 +184,8 @@ function seenFrom(m, from, ft, lamps) {
 }
 
 // Not standing on the map right now: swallowed, or sent away by a spell
+// Confused and not themselves this turn: no moving, no acting, and no reactions in between (muddle.js)
+function muddled(c) { return !!c && (c.conditions || []).indexOf('Confused') >= 0 && !/^(free|lash)$/.test(((c.condMeta || {}).Confused || {}).now || ''); }
 function outOfPlay(c) { return !!c && (c.conditions || []).some(function(k) { return k === 'Swallowed' || k === 'Away'; }); }
 // Someone swallowed only reaches what swallowed them, and nobody outside reaches them. Says why, or ''
 function bellyBetween(c, t, folk) {

@@ -21,6 +21,7 @@ function friendBeside(c, t) {
 // Why this creature has advantage on this attack, or ''
 function hunts(c, t, melee) {
   if (natural(c, 'Pack Tactics') && friendBeside(c, t)) return 'the pack is on them';
+  if (melee && clungTo(c) === t) return 'it hangs on to them';
   if (melee && natural(c, 'Blood Frenzy') && t.hp < (t.maxHp || 0)) return 'it smells blood';
   return '';
 }

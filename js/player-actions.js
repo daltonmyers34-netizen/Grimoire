@@ -29,7 +29,7 @@ var CONDITION_EFFECTS = {
   'Exhaustion':   { selfDis: true },
   'Stable':       {},
   'Burning':      {}, 'Bleeding': {}, 'Cursed': {}, 'Diseased': {}, 'Rotting': { noHeal: true }, 'Looking away': {},
-  'Swallowed':    { selfDis: true, speedZero: true },
+  'Swallowed':    { selfDis: true, speedZero: true }, 'Clung to': {}, 'Confused': {}, // cling.js, muddle.js
   // Class-feature stances (toggled, not afflictions)
   'Raging':       { resistPhysical: true, bonusMeleeDamage: 2 },
   'Reckless':     { selfAdv: true, attackersAdv: true },
@@ -224,7 +224,7 @@ function startTurnFor(c) {
   var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: earlyFeet(c) }; delete c.early; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
   c.reactionUsed = false;
-  freshTurn(c); blinkBack(c); askBurn(c); knit(c); turnHurts(c); tickZones(c);
+  freshTurn(c); blinkBack(c); askBurn(c); knit(c); turnHurts(c); tickZones(c); confusedTurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -245,7 +245,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  delete c.gaveAway; zoneTurn(c, 'end'); digest(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -437,6 +437,7 @@ function combatantCanAct(c) {
     if (eff && eff.cantAct) return { ok: false, reason: conds[i] };
   }
   if (c.hp <= 0) return { ok: false, reason: 'at 0 HP' };
+  if (muddled(c)) return { ok: false, reason: 'Confused' };
   return { ok: true };
 }
 
@@ -459,7 +460,7 @@ function combatantSpeedFt(c, baseFt) {
   if (spc && typeof equipmentMods === 'function') speed += equipmentMods(spc).speed || 0;
   speed += buffMods(c).speed || 0; // Haste/Fly/Boots buffs
   if (spc && !groundedNow(c)) speed = Math.max(speed, flyFeet(c));
-  var conds = c.conditions || [];
+  if (muddled(c)) return 0; var conds = c.conditions || [];
   for (var i = 0; i < conds.length; i++) {
     var eff = CONDITION_EFFECTS[conds[i]];
     if (!eff) continue;
@@ -1012,7 +1013,7 @@ function undoLastAction() {
 
 // Healing, done one way everywhere: getting up clears death saves and "Stable".
 function healCreature(c, amount) {
-  if (c.isDead || hasCond(c, 'Rotting') || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
+  if (c.isDead || hasCond(c, 'Rotting') || hasCond(c, 'Poisoned') && ((c.condMeta || {}).Poisoned || {}).venom || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
   if (amount > 0 && hasCond(c, 'Bleeding')) dropCond(c, 'Bleeding');
   var s = shapeOf(c); if (s) { var had = s.hp; s.hp = Math.min(s.maxHp, s.hp + Math.max(0, amount)); return s.hp - had; }
   var prev = c.hp;
@@ -1068,8 +1069,8 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     if (hr.condMod) result.notes.push((hr.condMod > 0 ? '+' : '') + hr.condMod + ' ' + ((attacker.conditions || []).indexOf('Blessed') >= 0 ? 'blessed' : (attacker.conditions || []).indexOf('Baned') >= 0 ? 'baned' : 'buff'));
     if (hr.critBlocked) result.notes.push(target.name + '\'s armor turns the crit into a normal hit'); // Adamantine
     result.roll = roll; result.bonus = bonus; result.total = total;
-    result.targetAC = effAC; result.hit = hit; result.crit = hit && crit; result.dis = ctx.net < 0; result.auto = !!a.auto;
-    learnFromAttack(target); var untouched = target.type === 'ally' && { saves: (window.saveQueue || []).map(function(q) { return q.id; }), conds: (target.conditions || []).slice(), cut: target.hpCut || 0 };
+    result.targetAC = effAC; result.hit = hit; result.crit = hit && crit; result.dis = ctx.net < 0; result.adv = ctx.net > 0; result.auto = !!a.auto;
+    learnFromAttack(target); var untouched = target.type === 'ally' && { saves: (window.saveQueue || []).map(function(q) { return q.id; }), conds: (target.conditions || []).slice(), cut: target.hpCut || 0, str: (heroOf(target) || {}).strCut || 0 };
     if (attacker.type === 'ally') consumeAmmoFor(attacker, a);
     // Attacking reveals a hidden creature and spends a Help advantage
     if ((attacker.conditions || []).indexOf('Hidden') >= 0 && (hit || ctx.isMelee || !hasGift(heroOf(attacker), 'lurk'))) {
@@ -1256,7 +1257,7 @@ function payFor(attacker, a, source) {
 
 // Put a condition on someone, with whatever ends it: a save each turn, a number of rounds, or the
 // caster losing concentration (link). Says so if they can't have it.
-var SHAKE_OFF = ['Paralyzed', 'Frightened', 'Stunned', 'Poisoned', 'Blinded', 'Restrained', 'Incapacitated', 'Unconscious', 'Slowed', 'Charmed', 'Away', 'Weakened'];
+var SHAKE_OFF = ['Confused', 'Paralyzed', 'Frightened', 'Stunned', 'Poisoned', 'Blinded', 'Restrained', 'Incapacitated', 'Unconscious', 'Slowed', 'Charmed', 'Away', 'Weakened'];
 function sufferCondition(c, cond, o) {
   o = o || {};
   if ((c.conditionImmune || []).indexOf(cond) >= 0 || buffMods(c).conditionImmune.indexOf(cond) >= 0) {
@@ -1351,7 +1352,7 @@ function burnLowestSlot(pc, minLevel) {
 // The saves, conditions and drained HP a hit brought with it, so a Shield in time takes those away too
 function whatItLeft(t, was) {
   var saves = (window.saveQueue || []).filter(function(q) { return q.combatantId === t.id && was.saves.indexOf(q.id) < 0; });
-  return { saves: saves.map(function(q) { return q.id; }), cut: (t.hpCut || 0) - was.cut,
+  return { saves: saves.map(function(q) { return q.id; }), cut: (t.hpCut || 0) - was.cut, str: ((heroOf(t) || {}).strCut || 0) - (was.str || 0),
     conds: (t.conditions || []).concat(saves.map(function(q) { return q.condition; })).filter(function(x) { return x && x !== 'Unconscious' && was.conds.indexOf(x) < 0; }) };
 }
 function takeBackHit(t, P, missed, left) {
@@ -1361,7 +1362,7 @@ function takeBackHit(t, P, missed, left) {
     if (L.saves.indexOf(q.id) < 0) return true; if (missed) return false;
     if (q.kind === 'focus') { if (!left) return false; q.dc = Math.max(10, Math.floor(left / 2)); } return true;
   });
-  if (missed) { L.conds.forEach(function(x) { dropCond(t, x); }); if (L.cut > 0) { t.maxHp += L.cut; t.hpCut -= L.cut; if (!t.hpCut) delete t.hpCut; } }
+  if (missed) { L.conds.forEach(function(x) { dropCond(t, x); }); if (L.cut > 0) { t.maxHp += L.cut; t.hpCut -= L.cut; if (!t.hpCut) delete t.hpCut; } var hs = L.str > 0 && heroOf(t); if (hs) { hs.strCut -= L.str; if (!hs.strCut) delete hs.strCut; recomputePcCombat(hs); } }
   window.pendingSave = window.saveQueue[0] || null; renderSaveWaitBar();
 }
 function restoreAfterReaction(target, pending, undone, missed) {
@@ -3133,7 +3134,7 @@ function effectiveAbility(pc, ability) {
   var base = pc[ability] || 10;
   var mods = equipmentMods(pc);
   var set = mods.statSet[ability] || 0;
-  return Math.max(base, set) + (mods.stats[ability] || 0);
+  return Math.max(0, Math.max(base, set) + (mods.stats[ability] || 0) - (ability === 'str' && pc.strCut || 0)); // a shadow's touch
 }
 
 // Push every equipment effect onto the live combatant

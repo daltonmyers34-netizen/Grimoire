@@ -31,6 +31,7 @@ function runFeet(c) { var dash = !mistOf(c) && actionAvailable(c, 'action') && !
 // The line in the turn order, with the button
 function runStrip(c) {
   if (combatActive && combatants[currentTurn] === c && mistStrip(c)) return mistStrip(c);
+  if (combatActive && muddleStrip(c)) return muddleStrip(c);
   var R = combatActive && combatants[currentTurn] === c && mustRun(c); if (!R) return ''; var p = runSpot(c, runFeet(c)), who = R.from ? ' from ' + R.from.name : '';
   if ((c.turnUsed || {}).movedFt > 0 && (!p || p.ft < 10 || !actionAvailable(c, 'action'))) return '<div class="c-left">' + esc(R.why + ', and running' + who + '. Press Next turn') + '</div>';
   return '<div class="fold-row" style="align-items:center;margin:4px 0 8px;"><span class="grow">' + esc(R.why + (p ? ': all it can do is run' + who : ', and it can\'t get any further away' + who)) + '</span>' + (p ? '<button class="btn btn-gold btn-sm" onclick="event.stopPropagation();runAway(' + c.id + ')">Run ' + p.ft + ' ft</button>' : '') + '</div>';

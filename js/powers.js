@@ -193,7 +193,7 @@ function shortRest() {
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   if (combatActive) { showToast('End the fight first', 'info'); return; }
   snapshotBeforeAction('the short rest');
-  party.forEach(function(pc) { restPact(pc); pc.lastRest = 'short'; });
+  party.forEach(function(pc) { restPact(pc); pc.lastRest = 'short'; }); strengthBack();
   restPowers('short'); restoreItemCharges('short');
   getToKnow(); passTime(60, { inside: true, hush: true, why: 'The party took a short rest' }); window.restAsk = { id: uniqueId() };
   savePartyStorage(); renderParty(); renderCombatants(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow();

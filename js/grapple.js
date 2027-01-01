@@ -20,6 +20,7 @@ function bestWrestle(c) { return checkBonusFor(c, 'acrobatics') > checkBonusFor(
 function processWrestle(req) {
   var c = byId(req.combatantId), t = byId(req.targetId), what = req.what; if (!c || c.type !== 'ally' || !requireTurn(c)) return;
   if (what === 'release') { heldBy(c).forEach(function(x) { letGo(x, c.name + ' let go of ' + x.name); }); return wrestleDone(); }
+  if (what === 'pull') return pullLoose(c, req);
   if (what === 'escape') t = c;
   if (!t || ['grapple', 'down', 'push', 'escape'].indexOf(what) < 0) return;
   var no = cantWrestle(c, t, what); if (no) return rejectPlayer(c, no);
@@ -95,7 +96,7 @@ function letGo(t, line, detail) {
 function tidyGrips() {
   combatants.forEach(function(t) {
     var g = gripOn(t); if (!g || !g.by) return; var c = byId(g.by);
-    if (!c || c.hp <= 0 || t.hp <= 0 || !combatantCanAct(c).ok || apartFt(c, t) > Math.max(10, gripFt(c))) letGo(t, t.hp > 0 ? t.name + ' is free again' : '');
+    if (!c || c.hp <= 0 || t.hp <= 0 || !combatantCanAct(c).ok && !muddled(c) || apartFt(c, t) > Math.max(10, gripFt(c))) letGo(t, t.hp > 0 ? t.name + ' is free again' : '');
   });
   combatants.forEach(function(c) { if ((c.conditions || []).indexOf('Grappling') >= 0 && !heldBy(c).length) c.conditions = c.conditions.filter(function(x) { return x !== 'Grappling'; }); });
 }
@@ -160,6 +161,7 @@ var NEEDS_GRIP = [
 function whyNotThem(c, a, t) {
   if (a.kind !== 'heal' && charmedBy(c, t)) return c.name + ' is charmed and won\'t hurt ' + t.name + '.';
   if (a.spell && wontWork(a.name, t)) return wontWork(a.name, t); if (a.spell && c && t && keptOut(c, a.name, a.from || a.level || 0, t)) return keptOut(c, a.name, a.from || a.level || 0, t);
+  if (c && t && clungTo(c) && a.kind === 'attack') { if (clungTo(c) !== t) return c.name + ' is hanging on to ' + clungTo(c).name + '.'; if (clingKind(c).drinks) return c.name + ' drinks at the start of its turn. It doesn\'t attack while it hangs on.'; }
   if (!c || !t || c.type === t.type || shapeOf(c)) return ''; var who = statsName(c) || baseCreatureName(c.name), rule = NEEDS_GRIP.find(function(r) { return r[0].test(who) && r[1].test(a.name); }); if (!rule) return '';
   var held = !!gripOn(t) && String(gripOn(t).by) === String(c.id), weak = hasCond(t, 'Restrained') || !combatantCanAct(t).ok, w = rule[2];
   return (w === 'both' ? held && !combatantCanAct(t).ok : held && /held/.test(w) || hasCond(t, 'Charmed') && /charmed/.test(w) || weak && /weak/.test(w)) ? '' : c.name + ' ' + rule[3] + '.';

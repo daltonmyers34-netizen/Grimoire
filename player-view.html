@@ -223,6 +223,7 @@ function pvCanAct(c) {
     if (eff && eff.cantAct) return { ok: false, reason: cn };
   }
   if (c.hp <= 0) return { ok: false, reason: 'at 0 HP' };
+  if (muddled(c)) return { ok: false, reason: 'Confused' };
   return { ok: true };
 }
 
@@ -498,6 +499,8 @@ const PV_COND_INFO = {
   'Rotting': 'Mummy rot. You can\'t regain HP until someone lifts the curse.',
   'Diseased': 'Lesser Restoration or Lay on Hands cures it.',
   'Swallowed': 'You\'re inside it. You can\'t see or walk away, but you can cut your way out: hurt it.',
+  'Clung to': 'Something is hanging on to you. Pull it off with your action, or kill it.',
+  'Confused': 'You can\'t think straight and can\'t react. A die at the start of each of your turns says what you do.',
   'Away': 'You\'re not here right now. Nobody can reach you, and you can\'t reach them.',
   'Lifted': 'You hang 20 ft in the air. You can\'t walk, and only things that reach that far can get to you.',
   'Weakened': 'Your hits with Strength do half damage.',
@@ -674,6 +677,8 @@ function pvTurnOptions(d, kind) {
     ['Dash', 'Dodge', 'Disengage', 'Hide'].forEach(f => feat(f));
     const close = near(5, c => c.type !== 'ally' && c.hp > 0) ? '' : 'No enemy within 5 ft', has = n => (me.conditions || []).includes(n);
     if (has('Grappled')) out.unshift({ group: 'You\'re being held', name: 'Break free', text: PV_DO['Break free'], run: () => wrestle('escape'), why: stop });
+    const leech = me.leech, inside = has('Swallowed') && ((me.condMeta || {}).Swallowed || {}).out;
+    if (leech || inside) out.unshift({ group: leech ? 'It\'s hanging on to you' : 'You\'re inside it', name: leech ? 'Pull it off' : 'Get out', text: leech && leech.easy ? leech.name + ' comes off without a roll' : 'A Strength check', run: () => pullFree(leech && leech.easy, leech), why: stop });
     if (has('Grappling')) out.push({ group: 'Free', name: 'Let go', text: PV_DO['Let go'], run: () => ask('wrestle', { combatantId: me.id, what: 'release' }), why: '' });
     add(other, 'Grab', PV_DO.Grab, () => wrestle('grapple'), close); add(other, 'Shove', PV_DO.Shove, () => wrestle('shove'), close);
     add(other, 'Help', PV_DO.Help, helpReq); add(other, 'Ready', PV_DO.Ready, readyReq);
@@ -1094,6 +1099,14 @@ function inspireReq() {
   const d = latestData, pc = myPC(d), me = quiet(d) ? partyFolk(d).find(c => c.name === pc.name) : myCombatant(d); if (!me || !quiet(d) && !isMyTurn(d)) return;
   chooseTarget({ title: 'Inspire who?', sub: 'They get a bonus die to add to one roll.', who: quiet(d) ? partyFolk(d).filter(c => c.name !== pc.name && !c.owner && c.hp > 0) : mates(d), from: me, range: quiet(d) ? undefined : 60, then: t => { ask('inspire', { combatantId: me.id, pcId: pc.id, targetId: t.id }); note(t.name + ' has your die'); } });
 }
+// A stirge, a cloaker, the inside of a cube
+function pullFree(easy, leech) {
+  const d = latestData, pc = myPC(d), me = myCombatant(d); if (!me || !isMyTurn(d)) return;
+  const go = (roll, extra) => { closeOverlay(); ask('wrestle', { combatantId: me.id, targetId: me.id, what: 'pull', roll, extra }); note(leech ? 'Pulling at ' + leech.name + '…' : 'Working your way out…', 6000); };
+  if (easy) return go(20);
+  const weak = ['Poisoned', 'Frightened'].some(c => (me.conditions || []).includes(c)) || nums(pc).tired > 0, adv = ((me.conditions || []).includes('Raging') ? 1 : 0) - (weak ? 1 : 0);
+  rollSheet({ title: leech ? 'Pull it off' : 'Get out', sub: 'Your Strength.', bonus: nums(pc).check.str, adv, why: adv > 0 ? 'you\'re raging' : adv < 0 ? 'you\'re not at your best' : '', go: 'Go', kind: 'check', counted: true, who: me, send: go });
+}
 // Grab, shove, break free: your Athletics against theirs. The DM rolls for the other side.
 function wrestle(what, asBonus) {
   const d = latestData, pc = myPC(d), me = myCombatant(d), n = nums(pc).check; if (!me || !isMyTurn(d)) return;
@@ -1477,7 +1490,7 @@ function tags(c, small) {
   if (!c) return '';
   const meta = c.condMeta || {}, rounds = n => typeof n === 'number' ? ', ' + n + (n === 1 ? ' round' : ' rounds') : '', on = small ? 'span' : 'button type="button"', off = small ? 'span' : 'button';
   const good = ['Raging', 'Reckless', 'Dodging', 'Disengaged', 'Hastened', 'Shielded', 'Blessed', 'Bardic Die', 'Guided', 'Warded', 'Half Cover', '3/4 Cover', 'Stable', 'Hidden', 'Helped', 'Invisible'];
-  const out = (c.conditions || []).map(n => '<' + on + ' class="tag' + (good.includes(n) ? ' up' : '') + '"' + (small ? '' : ' data-c="' + esc(n) + '" onclick="_pvCond(this.dataset.c)"') + '>' + esc(n === 'Bardic Die' ? 'Bard\'s die' : n) + esc(rounds((meta[n] || {}).rounds)) + '</' + off + '>');
+  const out = (c.conditions || []).map(n => '<' + on + ' class="tag' + (good.includes(n) ? ' up' : '') + '"' + (small ? '' : ' data-c="' + esc(n) + '" onclick="_pvCond(this.dataset.c)"') + '>' + esc(n === 'Bardic Die' ? 'Bard\'s die' : n === 'Clung to' && c.leech ? c.leech.name + ' hanging on' : n) + esc(rounds((meta[n] || {}).rounds)) + '</' + off + '>');
   if (!small) {
     const held = c.concentrating && (c.buffs || []).find(b => b.name.indexOf(c.concentrating) === 0); // one chip says both
     (c.buffs || []).filter(b => b !== held).forEach(b => out.push('<button type="button" class="tag' + (badEffect(b) ? '' : ' up') + '" data-b="' + esc(b.id) + '" onclick="_pvEffect(this.dataset.b)">' + esc(b.name) + (b.rounds > 60 ? '' : rounds(b.rounds)) + '</button>'));
@@ -1554,7 +1567,7 @@ function renderYou(d, pc) {
   let h = '';
   if (pc.dead) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dead</h3><p>' + (pc.dead.by ? 'Killed by ' + esc(pc.dead.by) + '. ' : '') + esc(pc.dead.says) + '</p>' + btns(btn('Make a new character', '_pvNewHero()')) + '</div>';
   else if (downed(me)) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dying</h3><p>' + deathDots(me) + '</p><p class="dim" style="margin-top:8px;">You roll a death save at the start of each of your turns. Only you and your DM see it.</p></div>';
-  if (d.combatActive && me && me.hp > 0 && !can && !pc.dead) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (turn ? 'There\'s nothing you can do this turn. Tap End turn.' : /Asleep|Entranced/.test(pvCanAct(me).reason) ? 'Until something hurts you, or a friend shakes you awake.' : ((me.condMeta || {}).Stunned || {}).mind ? 'Your mind is gone. Only strong magic brings it back.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
+  if (d.combatActive && me && me.hp > 0 && !can && !pc.dead) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (muddled(me) ? !turn ? 'You can\'t react.' : ((me.condMeta || {}).Confused || {}).now ? esc(me.condMeta.Confused.says) + '. Tap End turn.' : 'Your DM is waiting for a d' + (((me.condMeta || {}).Confused || {}).how === 'gaze' ? 8 : 10) + ' from you. Roll it and say what it shows.' : turn ? 'There\'s nothing you can do this turn. Tap End turn.' : /Asleep|Entranced/.test(pvCanAct(me).reason) ? 'Until something hurts you, or a friend shakes you awake.' : ((me.condMeta || {}).Stunned || {}).mind ? 'Your mind is gone. Only strong magic brings it back.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
   if (parseInt(pc.inspiration) > 0) h += '<button type="button" class="strip" onclick="_pvInspiration()"><span class="grow"><b>You have inspiration' + (pc.inspiration > 1 ? ', ' + parseInt(pc.inspiration) + ' of them' : '') + '</b><small>Trade it for advantage on one roll</small></span><span class="gold">Use it</span></button>';
   if (n.xpNext && n.xp >= n.xpNext) h += d.combatActive ? '' : '<button type="button" class="strip" onclick="_pvLevelUp()"><span class="grow"><b>Level ' + (lv + 1) + ' is yours</b><small>Roll for HP and see what you get</small></span><span class="gold">Level up</span></button>';
   if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';

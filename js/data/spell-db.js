@@ -184,7 +184,7 @@ const SPELL_DB = [
   {"name": "Black Tentacles", "level": 4, "kind": "save", "saveAbility": "dex", "dice": "3d6", "damageType": "bludgeoning", "range": 90, "aoeFt": 20, "concentration": true, "applyCondition": "Restrained", "halfOnSave": false},
   {"name": "Blight", "level": 4, "kind": "save", "saveAbility": "con", "dice": "8d8", "upcastDice": "1d8", "damageType": "necrotic", "range": 30},
   {"name": "Compulsion", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "", "range": 30, "concentration": true, "applyCondition": "Charmed"},
-  {"name": "Confusion", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "", "range": 90, "aoeFt": 10, "concentration": true, "applyCondition": "Incapacitated"},
+  {"name": "Confusion", "level": 4, "kind": "save", "saveAbility": "wis", "dice": "", "range": 90, "aoeFt": 10, "concentration": true, "applyCondition": "Confused"},
   {"name": "Conjure Minor Elementals", "level": 4, "kind": "buff", "dice": "", "range": 90, "concentration": true},
   {"name": "Conjure Woodland Beings", "level": 4, "kind": "buff", "dice": "", "range": 60, "concentration": true},
   {"name": "Control Water", "level": 4, "kind": "save", "saveAbility": "str", "dice": "2d8", "damageType": "bludgeoning", "range": 300, "aoeFt": 100, "concentration": true},
