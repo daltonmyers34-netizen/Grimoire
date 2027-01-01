@@ -225,7 +225,7 @@ function startTurnFor(c) {
   c._surgeExtra = 0;
   c.reactionUsed = false; delete c.snaps;
   combatants.forEach(function(x) { var r = x.reactionUsed && natural(x, 'Reactive'); if (r && r.name === 'Reactive') x.reactionUsed = false; }); // a marilith has one on every turn
-  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); turnHurts(c); tickZones(c); confusedTurn(c);
+  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); mightyTurn(c); turnHurts(c); tickZones(c); confusedTurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -246,7 +246,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); mightyEnd(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -2787,6 +2787,7 @@ function processCastSpell(req) {
 
   // One roll of the dice for everyone it catches
   var typed = parseInt(req.damageRoll) > 0, oneRoll = typed ? parseInt(req.damageRoll) : rollDiceExpr(dice).total;
+  var all = overchannels(caster, pc, spell, dice, extraLevels); if (all) { typed = true; oneRoll = all * (spell.kind === 'attack' && parseInt(req.roll, 10) === 20 ? 2 : 1); logCombat(caster.name + ' pushed ' + spell.name + ' as far as it goes', 'info'); }
   if (extraLevels > 0 && spell.upcastDice && !typed) for (var u = 0; u < extraLevels; u++) oneRoll += rollDiceExpr(spell.upcastDice).total;
   var mix = spell.mix ? { amount: parseInt(req.mixRoll, 10) > 0 ? parseInt(req.mixRoll, 10) : rollDiceExpr(mixDice(spell.mix, extraLevels)).total, type: spell.mix.type } : null;
   var link = spell.concentration ? { caster: caster.name, spell: spell.name, up: extraLevels } : null, gives = SPELL_GIVES[low(spell.name).replace(/[’`]/g, '\'').trim()];
@@ -2842,7 +2843,7 @@ function processCastSpell(req) {
         if (def.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def.taken);
         logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + saidFor(entry.taken, entry.mixed ? '' : spell.damageType) + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
         entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: spellSaveDC(pc, spell), link: link, taken: entry.taken, dice: moreDice(dice, spell.upcastDice, extraLevels) }) || entry.buffed; if (entry.buffed) logCombat(t.name + ' is ' + entry.buffed, 'info');
-        onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
+        if (combatActive) noteLanded(caster, t); onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
       } else {
         logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name + (cov && roll > 1 && total >= tAC - cov.n ? ', ' + cov.why : ''), 'info', total + ' against AC ' + entry.ac); if (low(spell.name) === 'acid arrow') splashes(t, 'acid', moreDice(dice, spell.upcastDice, extraLevels), 'acid');
       }

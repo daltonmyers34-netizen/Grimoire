@@ -52,12 +52,12 @@ function limitedPowers(pc) {
   if (f.indexOf('Action Surge') >= 0) add('surge', 'Action Surge', lv >= 17 ? 2 : 1, 'short', []);
   if (fights) add('indomitable', 'Indomitable', step([[9, 1], [13, 2], [17, 3]]), 'long', []);
   as('Bard'); if (f.indexOf('Bardic Inspiration') >= 0) add('bardic', 'Bardic Inspiration', Math.max(1, mod('cha')), lv >= 5 ? 'short' : 'long', []);
-  if (as('Monk')) add('ki', 'Ki', lv >= 2 ? lv : 0, 'short', [
+  if (as('Monk')) add('ki', 'Ki', lv >= 2 ? lv : 0, 'short', mightyWays(pc, 'ki').concat([
     { id: 'flurry', cost: 'bonus', name: 'Flurry of Blows', text: 'Two unarmed strikes, after you attack.' },
     { id: 'dodge', cost: 'bonus', name: 'Patient Defense', text: 'Dodge as a bonus action.' },
     { id: 'dash', cost: 'bonus', name: 'Step of the Wind: dash', text: 'Move your whole speed again.' },
     { id: 'slip', cost: 'bonus', name: 'Step of the Wind: disengage', text: 'Walk away without anyone swinging at you.' }].concat(
-    lv >= 18 ? [{ id: 'empty', deed: true, cost: 'action', n: 4, name: 'Empty Body', text: 'Invisible for a minute, and half damage from everything but force. Takes 4.' }] : [], lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Spend ki yourself', text: 'For a power that isn\'t in the list.' }]));
+    lv >= 18 ? [{ id: 'empty', deed: true, cost: 'action', n: 4, name: 'Empty Body', text: 'Invisible for a minute, and half damage from everything but force. Takes 4.' }] : [], lv >= 5 ? [{ id: 'stun', cost: 'free', ask: 'foe', name: 'Stunning Strike', text: 'Right after you hit someone. They save or are stunned.' }] : [], [{ id: 'note', cost: 'free', ask: 'amount', name: 'Spend ki yourself', text: 'For a power that isn\'t in the list.' }])));
   if (as('Cleric') || as('Paladin')) {
     var pal = !classLv(pc, 'Cleric'), oath = low(subOf(pc, 'Cleric')), ways = [{ id: 'turn', cost: 'action', name: pal ? 'Turn the Unholy' : 'Turn Undead', text: 'Undead' + (pal ? ' and fiends' : '') + ' within 30 ft save or flee from you.' }];
     if (/life/.test(oath)) ways.push({ id: 'life', cost: 'action', name: 'Preserve Life', text: 'Heal everyone hurt within 30 ft, ' + lv * 5 + ' HP shared out, up to half their HP.' });
@@ -70,7 +70,7 @@ function limitedPowers(pc) {
     add('sense', 'Divine Sense', 1 + Math.max(0, mod('cha')), 'long', [{ id: 'sense', deed: true, cost: 'action', name: 'Feel for good and evil', text: 'You notice celestials, fiends and undead within 60 ft.' }]);
   }
   if (as('Druid')) add('shape', 'Wild Shape', lv >= 2 ? 2 : 0, 'short', pc.shape ? [] : [{ id: 'beast', cost: moonDruid(pc) ? 'bonus' : 'action', ask: 'beast', name: 'Turn into a beast', text: 'Its HP and attacks instead of yours, for up to ' + Math.floor(lv / 2) + ' hour' + (lv > 3 ? 's' : '') + '.', beasts: beastList(wildLimit(pc)).map(function(k) { return { name: k, line: beastLine(k) }; }) }]);
-  if (as('Sorcerer')) add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat([{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.', why: (pc.spellSlots || []).some(function(s) { return s && s.used; }) ? '' : 'You have all your slots' }]));
+  if (as('Sorcerer')) add('sorcery', 'Sorcery points', lv >= 2 ? lv : 0, 'long', bendWays(pc, lv).concat(mightyWays(pc, 'sorcery'), [{ id: 'slot', cost: 'bonus', ask: 'slot', name: 'Turn points into a spell slot', text: '2 points for level 1, 3 for level 2, 5 for level 3.', why: (pc.spellSlots || []).some(function(s) { return s && s.used; }) ? '' : 'You have all your slots' }]));
   if (as('Wizard')) add('recovery', 'Arcane Recovery', 1, 'long', [{ id: 'recover', cost: 'free', peace: true, name: 'Get spell slots back', text: 'After a short rest, up to ' + Math.ceil(lv / 2) + ' level' + (lv > 2 ? 's' : '') + ' of slots.' }]);
   if (/dragonborn/.test(race)) add('breath', 'Breath Weapon', 1, 'short', breathWays(pc));
   if (as('Sorcerer') && knows(pc, 'Dragon Ancestor') && !/dragonborn/.test(race)) add('ancestor', 'Dragon Ancestor', 99, 'long', breathWays(pc), dragonOf(pc) ? cap(dragonOf(pc)) + ' dragon' : 'Not picked yet');

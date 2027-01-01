@@ -179,6 +179,7 @@ function heroNumbers(pc) {
   Object.keys(SKILL_ABILITY).forEach(function(k) { n.check[k] = checkBonusFor(c, k); });
   Object.keys(n.check).concat(Object.keys(ABILITY).map(function(k) { return 'save:' + k; })).forEach(function(k) { var e = edgeOn(c, k); if (e.why) n.edge[k] = e; });
   if (raceTraits(pc).indexOf('Lucky') >= 0) n.lucky = true; if (knows(pc, 'Reliable Talent')) n.sure = Object.keys(SKILL_ABILITY).filter(function(k) { return skillRank(pc, k); });
+  if (mightFloor(pc, 'str')) n.least = { str: mightFloor(pc, 'str'), athletics: mightFloor(pc, 'athletics') };
   n.ac = effectiveAC(pc) + conditionACMod(c);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
   n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c);

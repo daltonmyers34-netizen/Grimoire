@@ -384,7 +384,7 @@ const clearNote = () => { const n = el('pv-note'); if (n) n.remove(); };
 // o: title, sub, bonus, adv (1 or -1), why, go, send(n), sticky, auto
 const ON_A_HIT = /^(shield|hellish rebuke)$/i; // the phone offers these when somebody hits you
 // o.kind ('attack', 'save', 'check'): Bless, a bard's die and the like get their own row
-const floorFor = key => ((nums(myPC(latestData)) || {}).sure || []).includes(key) ? 10 : 0; // Reliable Talent
+const floorFor = key => ((nums(myPC(latestData)) || {}).sure || []).includes(key) ? Math.max(10, ((nums(myPC(latestData)) || {}).least || {})[key] || 0) : ((nums(myPC(latestData)) || {}).least || {})[key] || 0; // Reliable Talent, Indomitable Might
 function rollSheet(o) {
   const lucky = !tableMode && (nums(myPC(latestData)) || {}).lucky; let again = 0;
   const dice = o.kind ? ((o.who || myCombatant(latestData) || {}).dice || []).filter(x => x.on.includes(o.kind)) : [], extra = {};
@@ -1114,14 +1114,15 @@ function finishCast(s, slotLevel, targeting, target, many) {
   }
   const d = latestData, pc = myPC(d), me = myCombatant(d), up = Math.max(0, slotLevel - (s.level || 0));
   const riders = target && s.kind === 'attack' && !s.sure ? ((me && me.buffs) || []).map(b => [b.effects || {}, b.name]).filter(([e]) => e.extraDamageOnHit && !e.weapon && (!e.onlyVs || e.onlyVs === target.id)).map(([e, n]) => ({ dice: e.extraDamageOnHit, type: e.extraDamageType || s.damageType, label: n.replace(/ on .*/, '') })) : [];
+  const most = s.level > 0 && s.level < 6 && !s.itemId && (s.kind === 'attack' || s.kind === 'save') && ((me && me.buffs) || []).some(b => (b.effects || {}).over); // Overchannel: no dice to roll
   let extra, extraDice, mixRoll; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me ? me.id : undefined, pcId: pc.id, spell: s, choice: s.choice, slotLevel, roll, damageRoll, mixRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined, askId: parting ? parting.lv.id : undefined }, targeting)); bending = null; if (parting) { promptAnswered[askKey({ key: 'leave', item: parting.lv, who: parting.who })] = Date.now(); parting = null; } note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
-    if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
+    if (!/d/.test(s.dice || '') || most) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
     amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: s.mix ? 'Roll both and type the totals.' + (many > 1 ? ' One roll for all of them.' : '') : riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(sayDice(dbl(s.dice), dbl(s.upcastDice || ''), up)) + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : s.name === 'Time Stop' ? 'how many more turns you get' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: s.mix ? [{ dice: sayDice(dbl(s.dice), dbl(s.upcastDice || ''), up), type: s.damageType }, { dice: s.mix.up && up ? s.mix.dice.replace(/^\d+/, n => +n + up * s.mix.up) : s.mix.dice, type: s.mix.type, label: s.mix.near ? 'Within ' + s.mix.near + ' ft of them, hit or miss' : '' }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : riders.length ? [{ dice: sayDice(dbl(s.dice), dbl(s.upcastDice || ''), up), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { if (s.mix) mixRoll = more[0]; extraDice = s.mix ? more.slice(1) : more; send(roll, v); }, auto: () => send(roll, null) });
   };
   if (s.kind !== 'attack' || s.sure) { amount(null); return; }
   const ctx = target ? pvAttackContext(me, target, { name: s.name, range: s.range || 60 }) : { net: 0, notes: [] };
-  rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) + aimedAt(me, target, { range: s.range || 60, spell: true }) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice ? 'Now the damage' : 'Cast it', kind: 'attack', who: me, send: (roll, more) => { extra = more; amount(roll); } });
+  rollSheet({ title: esc(s.name), sub: target ? 'At ' + esc(target.name) + aimedAt(me, target, { range: s.range || 60, spell: true }) : '', bonus: s.bonus !== undefined && s.bonus !== '' ? +s.bonus || 0 : nums(pc).spellHit || 0, adv: ctx.net, why: ctx.notes.join(', '), go: s.dice && !most ? 'Now the damage' : 'Cast it', kind: 'attack', who: me, send: (roll, more) => { extra = more; amount(roll); } });
 }
 
 // Medicine to stop a friend dying, Dexterity to put yourself out. Both need a 10

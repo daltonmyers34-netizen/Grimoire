@@ -277,9 +277,9 @@ function shareWound(t, n) {
 var _bonding = false; function endLoop(f) { if (_bonding) return; _bonding = true; try { f(); } finally { _bonding = false; } }
 // Sanctuary: whoever wants to attack them has to get past a Wisdom save first. Once a turn
 function sanctuaryAsks(a, t, go, no) {
-  var b = a && t && a.type !== t.type && fx(t, 'sanct'); if (!b) return false; var u = ensureTurnUsed(a); if (u.dared === t.id) return false;
-  requestRolls('Can ' + a.name + ' attack ' + t.name + '?', [{ id: 'r', label: a.name + ', Wisdom save', sub: 'Sanctuary, DC ' + b.effects.sanct + ', ' + signed(saveBonusFor(a, 'wis')), adv: saveAdvFor(a, true, 'wis') }], function(r) {
-    if ((parseInt(r.r, 10) || 1) + saveBonusFor(a, 'wis') >= b.effects.sanct) { u.dared = t.id; return go(); }
+  var b = a && t && a.type !== t.type && (fx(t, 'sanct') || wildFriend(a, t)); if (!b) return false; var u = ensureTurnUsed(a); if (u.dared === t.id) return false;
+  requestRolls('Can ' + a.name + ' attack ' + t.name + '?', [{ id: 'r', label: a.name + ', Wisdom save', sub: (b.wild ? 'Nature\'s Sanctuary, DC ' : 'Sanctuary, DC ') + b.effects.sanct + ', ' + signed(saveBonusFor(a, 'wis')), adv: saveAdvFor(a, true, 'wis') }], function(r) {
+    if ((parseInt(r.r, 10) || 1) + saveBonusFor(a, 'wis') >= b.effects.sanct) { u.dared = t.id; if (b.wild) a.calm = (a.calm || []).concat(t.id); return go(); }
     logCombat(a.name + ' couldn\'t bring itself to attack ' + t.name, 'info'); if (no) return no(); showToast('It has to pick someone else', 'info'); renderCombatants();
   });
   return true;

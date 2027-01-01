@@ -39,6 +39,9 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.maxHeal) out.push('Healing always does the most it can'); if (e.ward) out.push('The next time you\'d drop, you stay at 1 HP');
   if (e.sees) out.push('You see the invisible'); if (e.glow) out.push('You carry light, ' + e.sight + ' ft around you'); else if (e.sight) out.push('You see ' + e.sight + ' ft in the dark');
   if (e.blink) out.push('You roll after each turn. On 11 or more you\'re gone until your next'); if (e.soft) out.push('You fall slowly and land unhurt');
+  if (e.nimbus) out.push('Enemies who start their turn within 30 ft take ' + e.nimbus + ' radiant');
+  if (e.presence) out.push('Enemies who start their turn within 60 ft need a Wisdom save of ' + e.dc + ' or they\'re ' + e.presence.toLowerCase());
+  if (e.over) out.push('Your next spell of level 1 to 5 does all the damage it can');
   if (e.turns) out.push('You take several turns in a row');
   if (e.bond) out.push('Whoever cast it takes the same damage as you');
   if (!out.length && typeof SPELL_SAYS !== 'undefined' && SPELL_SAYS[b.name]) out.push(SPELL_SAYS[b.name]);

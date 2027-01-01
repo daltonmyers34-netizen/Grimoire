@@ -61,6 +61,7 @@ function sleepsToo(c, a) {
 // The save is in (from resolveSaveOutcome)
 function leaveAfter(c, o, passed, total, dc, taken) {
   if (o.kind === 'dawn') { if (passed && hasCond(c, 'Frightened')) { dropCond(c, 'Frightened'); logCombat(c.name + ' saw through the nightmare', 'info'); } return; }
+  if (o.kind === 'tremor') return tremorEnds(c, o, passed);
   if (o.kind === 'calm') { if (passed) { c.calm = c.calm || []; c.calm.push(o.id); } return; }
   if (o.kind === 'spit') { var who = byId(o.id); if (!passed && who) letOut(who, c.name + ' spits ' + who.name + ' out'); return; }
   if (o.kind === 'stone') { if (!passed && hasCond(c, 'Restrained')) { c.condMeta = c.condMeta || {}; if (o.deep && total <= dc - 5) turnToStone(c); else c.condMeta.Restrained = { saveAbility: o.ab || 'con', saveDC: dc, stone: true, wait: 1 }; } return; }

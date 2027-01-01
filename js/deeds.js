@@ -62,6 +62,7 @@ function deedPowers(pc, add) {
     var way = choice(x.key, list, 'You cast it without a slot' + (x.per === 'free' ? ', as often as you like.' : ', once until you rest.'), now, 'Pick another', 'Pick your ' + low(x.name));
     if (x.per === 'free' || !now) always(x.key, x.name, [way], now || 'Not picked yet'); else add(x.key, now, 1, x.per, [way]);
   });
+  mightyPowers(pc, add);
 }
 function deedPick(pc, id, v) {
   if (id === 'style2') { pc.features = (pc.features || []).concat(v); recomputePcCombat(pc); return; }
@@ -71,6 +72,7 @@ function deedPick(pc, id, v) {
 // `say(text, detail)` tells everybody, `no(text)` gives it back to the player. false = nothing was spent
 function doDeed(pc, c, w, foe, req, say, no) {
   var tu = c ? ensureTurnUsed(c) : {}, dc = function(ab) { return 8 + getProfBonus(heroLv(pc)) + hMod(effectiveAbility(pc, ab)); }, quit = function(t) { undoLastSilently(); no(t); return false; };
+  var big = mightyDeed(pc, c, w, foe, say, no); if (big !== undefined) return big;
   if (w.id === 'trip' || w.id === 'shove' || w.id === 'daze') {
     var left = tu.palms || {}; if (!(left[foe.id] > 0)) return quit('Only right after a punch from Flurry of Blows hits them'); left[foe.id]--;
     if (w.id === 'trip') promptSave(foe, 'dex', dc('wis'), { condition: 'Prone', source: pc.name + '\'s open hand' });
@@ -114,7 +116,7 @@ function afterSwing(c, t, a, hit, crit) {
   if (!combatActive) return; var tu = ensureTurnUsed(c), pc = heroOf(c);
   if (hit && natural(t, 'Displacement') && !t.gaveAway) { t.gaveAway = true; showToast('Now they see where ' + t.name + ' really is', 'info'); }
   if (hit && t.type === 'ally') t.hitBy = { id: c.id, at: round + '/' + currentTurn };
-  if (!pc) return; if (hit) weaponRusts(c, t, a); if (hit && isMeleeAttack(c, t, a)) tu.struck = t.id; giftSwung(c, pc, t, a, hit, crit);
+  if (!pc) return; if (hit) { weaponRusts(c, t, a); noteLanded(c, t, a); } if (hit && isMeleeAttack(c, t, a)) tu.struck = t.id; giftSwung(c, pc, t, a, hit, crit);
   if (hit && a.flurry && knows(pc, 'Open Hand Technique')) { tu.palms = tu.palms || {}; tu.palms[t.id] = (tu.palms[t.id] || 0) + 1; }
   if (pc.prey === 'horde' && a.fromItem && a.cost !== 'reaction' && !tu.horde && !tu.extra) {
     var at = mapState.tokens[t.id], ids = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== t && x.type === 'enemy' && x.hp > 0 && !x.hidden && p && at && gapFt(at, p) <= 5; }).map(function(x) { return x.id; });

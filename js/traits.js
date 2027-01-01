@@ -29,6 +29,7 @@ function edgeOn(c, key, o) {
       if (is('Dodging')) good.push('you\'re dodging'); if (is('Hastened')) good.push('Haste'); if (is('Slowed') || is('Restrained')) bad.push('you\'re ' + (is('Restrained') ? 'restrained' : 'slowed'));
     }
     if (o.magic && hasMagicResistance(c)) good.push('magic resistance'); if (o.magic && o.by && c && hasGift(pc, 'slayer') && byId(o.by) && mapState.tokens[c.id] && mapState.tokens[o.by] && gapFt(mapState.tokens[c.id], mapState.tokens[o.by]) <= 5) good.push('Mage Slayer');
+    if (o.magic && o.by && c && fx(c, 'nimbus') && byId(o.by) && /fiend|undead/.test(kindOf(byId(o.by)))) good.push('Holy Nimbus');
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
     if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (/Charmed|Entranced/.test(o.condition || '') && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
     if (o.condition === 'Frightened' && knows(pc, 'Brave')) good.push('you\'re brave'); if (o.condition === 'Frightened' && pc && pc.guard === 'steel' && knows(pc, 'Defensive Tactics')) good.push('Steel Will');
@@ -122,7 +123,7 @@ function halfProf(pc, ability) {
 }
 function skillRank(pc, key) { var r = (pc.skills && pc.skills[key]) || 0; return !r && /^(deception|persuasion)$/.test(key) && (pc.pacts || []).indexOf('beguiling') >= 0 ? 1 : r; }
 // Reliable Talent: in what a rogue is good at, nothing below a 10
-function reliable(pc, key, roll) { return pc && roll < 10 && skillRank(pc, key) && knows(pc, 'Reliable Talent') ? 10 : roll; }
+function reliable(pc, key, roll) { roll = Math.max(roll, mightFloor(pc, key)); return pc && roll < 10 && skillRank(pc, key) && knows(pc, 'Reliable Talent') ? 10 : roll; }
 
 // ── Spells ───────────────────────────────────────────────────
 // Eldritch invocations. spell: cast without a slot, self: only on yourself, lv: from this level
