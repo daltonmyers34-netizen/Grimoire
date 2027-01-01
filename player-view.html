@@ -470,7 +470,7 @@ function stopped(me) {
 
 function useAction(i, only) {
   const d = latestData; if (!d || !isMyTurn(d)) return;
-  const me = myCombatant(d), a = pvActions(myPC(d))[i]; if (!a || stopped(me)) return;
+  const me = myCombatant(d), a = typeof i === 'object' ? i : pvActions(myPC(d))[i]; if (!a || stopped(me)) return;
   const heal = a.kind === 'heal';
   chooseTarget({ title: esc(a.name), sub: heal ? 'Who do you heal?' : 'Who do you attack?', who: heal ? friendsOf(d) : foesOf(d, me).filter(c => !only || only.includes(c.id)), from: me, range: a.range || 5, most: heal ? 0 : mostFt(a), shot: !heal, then: t => {
     if (heal) { ask('action', { combatantId: me.id, targetId: t.id, action: a }); note(a.name + ' on ' + t.name); }
@@ -615,8 +615,8 @@ function showMonsterInfo(c) {
 // Tap an enemy on the map: what do you hit it with?
 function openMapAttack(target) {
   const d = latestData, pc = myPC(d), me = activeUnit(d) || myCombatant(d); if (stopped(me)) return;
-  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && blocked(me, target, from, at), no = wall ? esc(wall) : 'too far';
-  const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > mostFt(a); return pick('data-act="' + i + '"', esc(a.name), attackText(a), far ? no : ft > (a.thrown || a.range || 5) ? 'a long shot' : '', far); });
+  const pet = me.name !== pc.name, all = pet ? (me.actions || []) : pvActions(pc).concat(pc.inBag || []), at = whereIs(d, target), from = whereIs(d, me), ft = at && from ? gapFt(from, at) : null, wall = ft !== null && blocked(me, target, from, at), no = wall ? esc(wall) : 'too far';
+  const rows = all.map((a, i) => { if (a.kind === 'heal') return ''; const far = wall || ft !== null && ft > mostFt(a); return pick('data-act="' + i + '"', esc(a.name), attackText(a) + (a.draw ? drawText(me, a) : ''), far ? no : ft > (a.thrown || a.range || 5) ? 'a long shot' : '', far); });
   if (!pet) (pc.spells || []).forEach((s, i) => { if (s.kind === 'heal' || s.kind === 'buff' || !slotFor(pc, s) || d.combatActive && tooSlow(s)) return; const far = !s.aoeFt && (wall || ft !== null && ft > (s.range || 60)); rows.push(pick('data-spell="' + i + '"', esc(s.name), spellText(s), far ? no : '', far)); });
   showOverlay(head('<span class="foe name">' + esc(target.name) + '</span>', looks(target)[0] + (ft !== null ? ', ' + ft + ' ft away' : '')) + (rows.join('') || '<p class="sub">You have no attacks yet. Ask your DM to add some.</p>') +
     btns('<button type="button" class="b" id="pv-info-btn">What we know</button>', btn('Cancel', CLOSE)));
@@ -626,7 +626,8 @@ function openMapAttack(target) {
 }
 const tooSlow = s => s.itemId ? '' : castingTime(s.name); // a fight is over before it's cast
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
-const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
+const drawText = (me, a) => '. ' + (me && (me.turnUsed || {}).drew ? 'You already drew a weapon this turn, so your DM has to allow it' : (a.away || []).length ? 'You put away ' + esc(list(a.away.map(n => 'the ' + low(n)))) : 'You draw it and strike');
+const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : (a.fromItem && a.melee && a.range > 10 ? 'swung, or thrown ' : '') + rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
 const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ', then ' + s.mix.dice + ' ' + s.mix.type + ' around them' : '') : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
   !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', SPELL_ALSO[low(s.name)] || '', s.concentration ? 'concentration' : '', tooSlow(s) ? 'takes ' + tooSlow(s) : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
 
@@ -644,7 +645,7 @@ function pvTurnOptions(d, kind) {
   const spent = bonus ? tu.bonus : pvActionsUsed(me) >= pvMaxActions(me), can = pvCanAct(me), feats = pc.features || [];
   const stop = !can.ok ? 'You are ' + low(can.reason) : spent ? (bonus ? 'Bonus action used' : 'Action used') : '';
   const mid = !bonus && tu.attacksMade > 0 && pvActionsUsed(me) + 1 >= pvMaxActions(me) ? 'You\'ve started attacking with this action' : ''; // the rest of it is attacks
-  const add = (group, name, text, run, why) => out.push({ group, name, text, run, why: why || stop || (group === 'Attack' || name === 'Grab' || name === 'Shove' ? '' : mid) });
+  const add = (group, name, text, run, why) => out.push({ group, name, text, run, why: why || stop || (group === 'Attack' || group === 'In your bag' || name === 'Grab' || name === 'Shove' ? '' : mid) });
   const here = whereIs(d, me), near = (ft, kindOf) => !here || (d.combatants || []).some(c => c.id !== me.id && kindOf(c) && (!whereIs(d, c) || gapFt(here, whereIs(d, c)) <= ft));
   pvActions(pc).forEach((a, i) => {
     if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = mostFt(a);
@@ -652,6 +653,8 @@ function pvTurnOptions(d, kind) {
     const x = tu.extra; if (x && a.fromItem && !!a.melee !== !!x.bow && !bonus && (!x.once || spent && !tu.attacksMade)) out.unshift({ group: 'Keep going', name: a.name, text: x.name + (x.once ? '. One more attack, on someone next to the first' : ', ' + x.ids.length + ' left') + '. ' + attackText(a), run: () => useAction(i, x.ids), why: can.ok ? '' : stop });
     add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), a.after && !tu.attacked ? 'Attack with your action first' : !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
   });
+  // Weapons still in the bag: drawing one is part of the attack
+  if (!bonus) (pc.inBag || []).forEach(a => { const r = mostFt(a); add('In your bag', a.name, attackText(a) + drawText(me, a), () => useAction(a), !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : ''); });
   const rays = raysLeft(me);
   // A long spell list goes by level, with the slots that are left
   const many = (pc.spells || []).filter(s => s.cost !== 'reaction' && (s.cost === 'bonus') === bonus && !tooSlow(s)).length > 7, shelf = s => { const sl = (pc.spellSlots || [])[s.level - 1], n = sl ? sl.max - sl.used : 0; return !many ? 'Cast a spell' : !(s.level > 0) ? 'Cantrips' : 'Level ' + s.level + ' spells' + (sl && sl.max ? '<span>' + (n || 'No') + (n === 1 ? ' slot' : ' slots') + ' left</span>' : ''); };
@@ -1416,7 +1419,7 @@ const HOW = [
   ['Move', 'Tap Move, then a lit square on the map. You can split it up: walk, attack, walk on. Walking away from an enemy gives it a free swing at you, unless you Disengage first.'],
   ['When it\'s not your turn', 'Keep an eye on your phone. It asks you when there\'s something to roll, or when you can step in, like with a Shield spell.'],
   ['Roll a skill', 'On your You page, tap any skill, score or save. Roll, tap the number, and your DM sees the total.'],
-  ['Use your things', 'They\'re in your Bag. Hold a weapon to fight with it, wear armor to count it. Drinking a potion in a fight takes your bonus action.'],
+  ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
   ['Share and trade', 'Tap something in your Bag to put it in the shared bag, or use Trade with someone at the bottom. When there\'s a shop, a Trade page shows up.'],
   ['Heal and rest', 'Your DM says when the party rests. After a short rest your phone asks how many Hit Dice you want to roll. A long rest gives nearly everything back.'],
   ['Level up', 'When you have enough XP, it says so at the top of your You page. It takes you through what\'s new.'],

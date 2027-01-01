@@ -1596,7 +1596,8 @@ function trustedAction(c, name) {
   var list = pc ? effectiveActions(pc).concat(c.actions || []) : (c.actions || []);
   var want = String(name).toLowerCase();
   // the request was cleaned on arrival, so compare against cleaned names too
-  return list.find(function(x) { return x.name.toLowerCase() === want || cleanText(x.name, 400).toLowerCase() === want; }) || null;
+  var is = function(x) { return x.name.toLowerCase() === want || cleanText(x.name, 400).toLowerCase() === want; };
+  return list.find(is) || pc && bagWeapons(pc).find(is) || null;
 }
 function diceMax(expr) {
   var total = 0;
@@ -1616,6 +1617,7 @@ function processPlayerCombatAction(req) {
   if (!a) { rejectPlayer(attacker, "That isn't on your character sheet any more"); return; }
   if (target && charmedBy(attacker, target)) { rejectPlayer(attacker, 'You\'re charmed, and ' + target.name + ' is the last one you\'d hurt'); return; }
   var apart = target && bellyBetween(attacker, target, combatants); if (apart) { rejectPlayer(attacker, 'You can\'t reach ' + target.name + ': ' + apart); return; }
+  if (a.draw) return askFair(attacker, drewTwice(attacker), function() { a = drawWeapon(attacker, heroOf(attacker), a); if (a) strikeWith(attacker, target, a, req); }, function() { rejectPlayer(attacker, 'You already drew a weapon this turn'); }, true);
   strikeWith(attacker, target, a, req);
 }
 function strikeWith(attacker, target, a, req, answered) {
@@ -2337,6 +2339,28 @@ function applyWeaponRiders(act, item, critRange) {
   }
   return act;
 }
+
+// The weapons in the bag, as attacks of their own: drawing one is free once a turn, and what no longer fits in two hands goes away
+function handsFor(it) { return bothHands(it) || (it.range || 5) > 20 && !isThrown(it) && !/hand crossbow|sling|dart/i.test(it.name) ? 2 : 1; }
+function putsAway(pc, item) {
+  var held = (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'weapon' && i !== item; }), room = 2 - handsFor(item) - ((pc.inventory || []).some(function(i) { return i.equipped && i.slot === 'shield'; }) ? 1 : 0), out = [];
+  held.forEach(function(i) { var n = handsFor(i); if (n <= room) room -= n; else out.push(i); });
+  return out;
+}
+function bagWeapons(pc) {
+  if (pc.shape) return []; var have = {}; effectiveActions(pc).forEach(function(a) { have[low(a.name)] = 1; });
+  return (pc.inventory || []).filter(function(it) { if (it.equipped || it.slot !== 'weapon' || isWand(it) || have[low(it.name)]) return false; hydrateWeaponStats(it); if (!it.dice) return false; have[low(it.name)] = 1; return true; }).map(function(it) {
+    return Object.assign(weaponToAction(pc, it, false), { draw: it.id, away: putsAway(pc, it).map(function(x) { return x.name; }) });
+  });
+}
+function drawWeapon(c, pc, a) {
+  var it = (pc.inventory || []).find(function(i) { return i.id === a.draw; }); if (!it) return null; var away = putsAway(pc, it);
+  away.forEach(function(x) { x.equipped = false; }); it.equipped = true; enforceSlotLimits(pc, it); recomputePcCombat(pc); if (combatActive) ensureTurnUsed(c).drew = it.name;
+  logCombat(c.name + ' drew ' + theGear(it.name) + (away.length ? ' and put away ' + sayNames(away.map(function(x) { return theGear(x.name); })) : ''), 'info'); savePartyStorage(); renderParty();
+  return effectiveActions(pc).find(function(x) { return x.name === a.name; }) || null;
+}
+function theGear(n) { return 'the ' + (/^[A-Z][a-z]+( [a-z]+)*$/.test(n) ? low(n) : n); }
+function drewTwice(c) { var n = combatActive && (c.turnUsed || {}).drew; return n ? [c.name + ' already drew ' + theGear(n) + ' this turn. There\'s only time for one.'] : []; }
 
 // Full action list: manual sheet actions + equipped weapons
 function effectiveActions(pc) {

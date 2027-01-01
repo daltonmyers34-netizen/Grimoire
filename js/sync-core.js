@@ -153,7 +153,7 @@ function publicWorld(w) {
 function publicCharacter(pc) {
   var out = Object.assign({}, pc);
   if (typeof effectiveActions === 'function') {
-    try { out.computedActions = effectiveActions(pc); } catch (e) {}
+    try { out.computedActions = effectiveActions(pc); out.inBag = bagWeapons(pc); } catch (e) {}
   }
   if (!out.portrait && pc.avatarFace) out.portrait = pc.avatarFace; // no photo? their designed face
   delete out.avatarFace;
