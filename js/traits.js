@@ -22,6 +22,7 @@ function edgeOn(c, key, o) {
   if (is('Raging') && ab === 'str') good.push('your rage');
   giftsOf(pc).forEach(function(g) { if (g.edge && g.edge === (save ? o.kind === 'focus' ? 'focus' : o.magic && 'magic' : key)) good.push(g.name); });
   if (pc && !pc.shape) (pc.inventory || []).forEach(function(it) { if (it.equipped && it.edge && it.edge === (save ? o.magic && 'magic' : key)) good.push('your ' + low(it.name)); });
+  good = good.concat(bornWith(c, save, ab, key, o));
   if (save) {
     if (ab === 'dex') {
       if (knows(pc, 'Danger Sense') && !is('Blinded') && !is('Deafened') && combatantCanAct(c).ok) good.push('Danger Sense');

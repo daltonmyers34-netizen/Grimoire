@@ -32,7 +32,7 @@ function hitExtras(c, t, a, result) {
 }
 function leavesBehind(c, t, a, result) {
   if (a.spell || c.type === 'ally' && heroOf(c) && !shapeOf(c)) return;
-  if (t.hp > 0) knocksDown(c, t, a);
+  if (t.hp > 0) knocksDown(c, t, a); armorRusts(c, t, a);
   var text = actText(c, a), save = text.match(/DC (\d+) (\w+) saving throw/), o = null;
   var dark = low(a.damageType) === 'necrotic' ? result.hitFor : (result.byType || {}).necrotic || 0;
   if (/hit point maximum (is )?reduced by an amount/.test(text)) { o = { kind: 'drain', n: dark || (/necrotic/.test(text) ? 0 : result.hitFor), feeds: /regains hit points equal/.test(text) ? c.id : 0 }; if (!o.n) return; }
@@ -87,6 +87,8 @@ function leave(t, o) {
     var was = hasCond(t, 'Bleeding') && t.condMeta && t.condMeta.Bleeding, d = o.dice.match(/(\d+)d(\d+)/), m = was && String(was.dice).match(/(\d+)d(\d+)/);
     if (sufferCondition(t, 'Bleeding')) { t.condMeta.Bleeding = { dice: (+d[1] + (m && m[2] === d[2] ? +m[1] : 0)) + 'd' + d[2] }; say(t.name + ' is bleeding badly', t.condMeta.Bleeding.dice + ' at the start of each turn'); }
   } else if (o.kind === 'die') { dieNow(t); say(t.name + ' was struck dead'); }
+  else if (o.kind === 'rust') feelers(t, byId(o.who));
+  else if (o.kind === 'stuck') { giveEffect(t, 'Stuck', 1, { rooted: true }); say(t.name + ' is stuck in the ground'); }
   else if (o.kind === 'weak') strengthGone(t, o.n, say);
   else if (o.kind === 'gulp') { var in_ = byId(o.who); if (gulp(in_, t, o)) say(t.name + ' is inside ' + in_.name); }
   else if (o.kind === 'hold') { var hd = byId(o.who); if (hd && t.hp > 0 && !gripOn(t) && sufferCondition(t, 'Grappled')) { holdOn(hd, t, o.dc); if (hasCond(t, 'Restrained')) t.condMeta.Grappled.tight = true; say(t.name + ' is held by ' + hd.name); } }
@@ -219,6 +221,7 @@ function tooClose(c) {
     if (gaze && able && near(gaze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(c, 'Petrified') && !hasCond(x, 'Blinded') && !(c.condMeta && c.condMeta.Restrained && c.condMeta.Restrained.stone))
       promptSave(c, 'con', dc(gaze), { source: x.name + '\'s gaze', condition: 'Restrained', away: true, leave: { kind: 'stone', deep: /by 5 or more/.test(gaze.text) }, prompt: 'Your eyes meet, and your skin goes hard. Roll a d20.' });
     if (daze && able && near(daze) && !wallIn(at, me) && !hasCond(c, 'Blinded') && !hasCond(x, 'Blinded') && !no('Confused')) promptSave(c, 'cha', dc(daze), { source: x.name + '\'s gaze', condition: 'Confused', duration: 1, leave: { kind: 'muddled', how: 'gaze', now: true }, away: true, prompt: 'Too many eyes, and none of them make sense. Roll a d20.' });
+    tooNear(c, x, near, dc, no, able, calm);
   });
 }
 function turnToStone(c) { dropCond(c, 'Restrained'); if (sufferCondition(c, 'Petrified')) { logCombat(c.name + ' turned to stone', 'death'); showToast(c.name + ' turned to stone', 'danger'); } }

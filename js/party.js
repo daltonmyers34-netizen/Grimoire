@@ -708,7 +708,7 @@ function itemLine(it) {
   if (it.onHitSave && it.onHitSave.condition) out.push((ABILITY[it.onHitSave.ability] || '') + ' save ' + it.onHitSave.dc + ' or ' + it.onHitSave.condition.toLowerCase());
   if (it.critRange && it.critRange < 20) out.push('crits on ' + it.critRange);
   if (it.range > 5 && it.slot === 'weapon') out.push(rangeSays(it, it.range));
-  if (it.acBonus) out.push('+' + it.acBonus + ' AC');
+  if (it.acBonus) out.push('+' + it.acBonus + ' AC'); if (it.rust) out.push(madeOf(it) === 'metal' ? 'rusted, ' + it.rust + ' less' : 'eaten away, ' + it.rust + ' less');
   if (it.saveBonus) out.push('+' + it.saveBonus + ' to saves');
   if (it.allAttackBonus) out.push('+' + it.allAttackBonus + ' to every attack');
   if (it.spellBonus) out.push('+' + it.spellBonus + ' to your spells');
@@ -738,6 +738,7 @@ function renderInventoryModal(pcId) {
       return '<div class="item-row"><div class="grow"><b>' + esc(it.name) + '</b>' + (it.qty > 1 ? ' (' + it.qty + ')' : '') + (line ? '<small>' + esc(line) + '</small>' : it.desc ? '<small>' + esc(it.desc) + '</small>' : '') + '</div>' +
         (wear ? '<button class="btn btn-sm ' + (it.equipped ? 'btn-on' : 'btn-ghost') + '" aria-pressed="' + !!it.equipped + '" onclick="dmToggleEquip(' + args + ')">' + (it.equipped ? (it.slot === 'weapon' || it.slot === 'light' ? 'Held' : 'Worn') : (it.slot === 'weapon' || it.slot === 'light' ? 'Hold' : 'Wear')) + '</button>' : '') +
         (it.truly ? '<button class="btn btn-ghost btn-sm" onclick="dmReveal(' + args + ')">Tell them</button>' : it.attune && !noAttune ? '<button class="btn btn-sm ' + (it.attuned ? 'btn-on' : 'btn-ghost') + '" aria-pressed="' + !!it.attuned + '" onclick="dmAttune(' + args + ')">' + (it.attuned ? 'Attuned' : 'Attune') + '</button>' : '') +
+        (it.rust ? '<button class="btn btn-ghost btn-sm" onclick="cleanRust(' + args + ')">Mend</button>' : '') +
         '<button class="btn btn-ghost btn-sm" onclick="editItemEffects(' + args + ')">Change</button><button class="x" aria-label="Remove ' + esc(it.name) + '" onclick="deleteInventoryItem(' + args + ')">✕</button></div>';
     }).join('') + '</div>' + ((pc.inventory || []).length ? '' : '<div class="note mt-2">Nothing in here yet.</div>') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="shut(\'inv-modal\')">Done</button><span class="grow"></span>' + ((pc.inventory || []).some(function(i) { return i.equipped; }) ? '<button class="btn btn-ghost" onclick="destroyEquipped(' + pcId + ')">Destroy what they\'re wearing</button>' : '') + '</div>';

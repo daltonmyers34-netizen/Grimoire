@@ -145,7 +145,7 @@ function dmOpenActMenu(combatantId) {
   if (!c) return;
   var pc = c.type === 'ally' && party.find(function(p) { return p.name === c.name; });
   if (!pc && (!c.actions || !c.actions.length || c.actions.every(function(a) { return a.improvised; }))) learnStats(c); // creatures from before the stat blocks
-  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), eyes = pc ? null : rayAction(c), all = (eyes ? [eyes] : []).concat(own, pc ? [] : whileDown(c), spells);
+  var own = pc ? effectiveActions(pc) : (c.actions || []), spells = pc ? [] : monsterSpells(c), eyes = pc ? null : rayAction(c), all = (eyes ? [eyes] : []).concat(own, pc ? [] : whileDown(c).concat(bitesAgain(c)), spells);
   if (!all.length && !(pc && heroSpells(pc).length)) { dmEditActions(combatantId); return; }
   window.__dmActActions = all;
   var tu = c.turnUsed || {}, per = attacksPerActionFor(c), left = Math.max(0, maxActionsFor(c) - (tu.actions || 0)), info = [], s = statsFor(c), mine = combatActive && combatants[currentTurn] === c;
@@ -310,6 +310,7 @@ function letLoose(c, a, who, amount, at) {
   if (a.area && from && at) { var W = a.spell ? workOf(a.name) : {}; settleZone(markBlast(shape, from, at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '', { long: Math.min(60, a.area.ft), solid: W.solid || a.area.solid, hot: W.hot }), c,
     { rounds: a.area.solid && !a.spell ? 10 : 0, name: a.spell || a.area.solid ? a.name : '', dc: a.saveDC, ab: a.saveAbility, dice: a.dice, type: a.damageType, half: a.saveHalf, cond: a.applyCondition, push: W.push }, who); }
   logCombat(c.name + (a.spell ? ' cast ' : ' used ') + a.name + (who.length ? ' on ' + sayNames(who.map(function(t) { return t.name; })) : ''), who.length ? 'damage' : 'info', !who.length ? '' : a.pool ? 'enough for ' + amount + ' HP' : a.dice ? amount + (a.damageType ? ' ' + a.damageType : '') + ' before saves' : '');
+  if (a.lands && at && from) landsOn(c, at);
   // The table sees it land first, then the saves decide what it did
   window.lastActionResult = { id: uniqueId(), kind: 'spell', attacker: c.name, caster: c.name, spellName: a.name, actionName: a.name, spell: !!a.spell, slotLevel: a.from || a.level || 0, damageType: a.damageType || '', shape: shape || 'one',
     aoeFt: a.area ? a.area.ft : 0, radius: a.area ? a.area.ft : 0, self: !!(a.area && a.area.self), aim: a.area && at ? at : null, origin: from || null, at: who.map(function(t) { return t.name; }), targets: [], notes: [], ts: new Date().toISOString() };
@@ -330,7 +331,7 @@ function askSaves(who, a, amount, c, from) {
     return m;
   };
   var heroes = who.filter(function(t) { return t.type === 'ally' && party.some(function(p) { return p.name === t.name; }); }), rest = who.filter(function(t) { return heroes.indexOf(t) < 0; });
-  heroes.forEach(function(t) { promptSave(t, a.saveAbility, a.saveDC, meta()); });
+  heroes.forEach(function(t) { promptSave(t, a.either && saveBonusFor(t, a.either) > saveBonusFor(t, a.saveAbility) ? a.either : a.saveAbility, a.saveDC, meta()); });
   if (heroes.length) showToast(sayNames(heroes.map(function(t) { return t.name; })) + (heroes.length === 1 ? ' has' : ' have') + ' to make ' + aRoll(a.saveAbility) + ' save. Their phones are asking.', 'info', 5000);
   if (rest.length) requestRolls(a.name + ': ' + ABILITY[low(a.saveAbility)] + ' saves, DC ' + a.saveDC, rest.map(function(t) { return { id: String(t.id), label: t.name, sub: saveSub(t, a.saveAbility, from), fails: lostSave(t, a.saveAbility, a.saveDC), save: { id: t.id, dc: a.saveDC, bonus: saveBonusFor(t, low(a.saveAbility), from) }, adv: saveAdvFor(t, a.spell, a.saveAbility, { condition: a.applyCondition, type: a.damageType }) }; }), function(r) {
     var all = []; rest.forEach(function(t) { var now = combatants.find(function(x) { return x.id === t.id; }); if (!now) return; window.lastActionResult = null; resolveSaveOutcome(now, low(a.saveAbility), a.saveDC, r[String(t.id)], meta()); if (window.lastActionResult) all = all.concat(window.lastActionResult.targets || []); });

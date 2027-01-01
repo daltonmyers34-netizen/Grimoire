@@ -18,6 +18,7 @@ function easeOf(c) {
   if (!slowRule || (c.buffs || []).some(function(b) { return b.name === 'Freedom of Movement'; }) || wild && onThem(pc).some(function(it) { return it.sure; })) out.all = 1;
   if (fliesNow(c)) out.air = 1; if (/swim/.test(String(s && s.speed || '')) || wild && onThem(pc).some(function(it) { return it.swim; })) out.water = 1;
   if (natural(c, 'Web Walker')) out.webs = 1; if (wild && (classLv(pc, 'Ranger') >= 8 || classLv(pc, 'Druid') >= 6 && /land/i.test(subOf(pc, 'Druid') || ''))) out.plants = 1;
+  bodyEase(c, out);
   return Object.keys(out).length ? out : undefined;
 }
 function toggleSlow() {

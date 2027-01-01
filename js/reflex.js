@@ -6,18 +6,24 @@
 // ── A creature that's about to be hit ────────────────────────
 // The DM gets asked before the player rolls damage. `go` runs once that's settled.
 var _parry = null; // { id, n }: extra AC against this one attack (conditionACMod)
+function answerOf(t, name) { var s = shapeOf(t) ? null : statsFor(t); return s && (s.reactions || []).concat(s.traits || []).find(function(r) { return r.name.indexOf(name) === 0; }); }
 function foeAnswers(by, t, a, roll, total, go) {
-  if (!combatActive || !t || t.type === 'ally' || t.reactionUsed || t.hp <= 0 || roll === 20 || a.auto || !combatantCanAct(t).ok || shapeOf(t)) return false;
+  if (!combatActive || !t || t.type === 'ally' || t.reactionUsed || t.hp <= 0 || a.auto || !combatantCanAct(t).ok || shapeOf(t)) return false;
   var ac = (t.ac || 10) + conditionACMod(t), list = [], s = statsFor(t) || {}, melee = !a.spell && (a.melee || !(parseInt(a.range, 10) > 15)) && apartFt(by, t) <= 15;
-  var p = melee && canSee(t, by) && (s.reactions || []).find(function(r) { return r.name === 'Parry'; }), n = p && parseInt((/adds (\d+)/.exec(p.text) || [])[1], 10), sh = !silenced(t) && monsterSpells(t).find(function(x) { return x.name === 'Shield'; });
+  var crit = roll === 20, p = !crit && melee && canSee(t, by) && answerOf(t, 'Parry'), n = p && parseInt((/adds (\d+)/.exec(p.text) || [])[1], 10), sh = !crit && !silenced(t) && monsterSpells(t).find(function(x) { return x.name === 'Shield'; });
   if (n && total >= ac && total < ac + n) list.push({ name: 'Parry', n: n, text: signed(n) + ' AC against this one attack' });
   if (sh && !spentWhy(t, sh) && total >= ac && total < ac + 5) list.push({ name: 'Shield', n: 5, a: sh, text: '+5 AC until its next turn. ' + (sh.slot ? slotsLeft(t, slotFor(t, sh.slot)) + ' slots of that level left' : 'It can do this any time') });
+  if (answerOf(t, 'Shove a Goblin') && canSee(t, by)) combatants.filter(function(x) { return x !== t && x !== by && x.type === t.type && x.hp > 0 && /goblin/i.test(statsName(x) || x.name) && apartFt(x, t) <= 5; }).slice(0, 3).forEach(function(x) { list.push({ name: 'Pull ' + x.name + ' in front', other: x.id, text: 'They swap places, and ' + x.name + ' gets hit instead' }); });
   if (!list.length) return false;
   if (by.type === 'ally') holdOnFor(by.id);
-  popup('answer-modal', 420, 2750, '<h3>' + esc(t.name) + ' is about to be hit</h3><p class="note" style="margin-bottom:14px;">' + esc(by.name) + '\'s ' + total + ' beats AC ' + ac + '. ' + esc(t.name) + ' can still make it miss with its reaction.</p>' +
+  popup('answer-modal', 420, 2750, '<h3>' + esc(t.name) + ' is about to be hit</h3><p class="note" style="margin-bottom:14px;">' + esc(by.name) + '\'s ' + total + ' beats AC ' + ac + '. ' + esc(t.name) + ' can still do something about it with its reaction.</p>' +
     list.map(function(o, i) { return '<button class="pick-row" data-answer="' + i + '"><b>' + o.name + '</b><span>' + esc(o.text) + '</span></button>'; }).join('') + '<div class="modal-btns"><button class="btn btn-gold" data-answer="no">Take the hit</button></div>', function() {});
   document.querySelectorAll('#answer-modal [data-answer]').forEach(function(b) { b.onclick = function() {
     var o = list[+b.dataset.answer]; shut('answer-modal'); dmHolds = 0; if (!o) return go(false);
+    if (o.other) {
+      var x = byId(o.other), T = mapState.tokens, p = T[t.id]; t = byId(t.id); if (!x || !t) return go(false); if (p && T[x.id]) { T[t.id] = T[x.id]; T[x.id] = p; }
+      t.reactionUsed = true; logCombat(t.name + ' pulled ' + x.name + ' in front of it', 'info'); renderCombatants(); renderMap(); return go(true, x);
+    }
     _parry = { id: t.id, n: o.n }; try { go(true); } finally { _parry = null; }
     t = byId(t.id); if (!t) return; t.reactionUsed = true; if (o.a) { markUsed(t, o.a); sufferCondition(t, 'Shielded', {}); }
     logCombat(t.name + (o.a ? ' cast Shield' : ' parried'), 'info'); if (window.lastActionResult) (window.lastActionResult.notes = window.lastActionResult.notes || []).push(t.name + (o.a ? ' cast Shield' : ' parried it'));

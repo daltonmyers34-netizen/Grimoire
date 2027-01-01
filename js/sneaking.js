@@ -19,7 +19,7 @@ function seesPlain(e, c) {
 // Goblins, spies and shadows do some things as a bonus action
 function quickFor(c, key) {
   if (combatActive && !actionAvailable(c, 'bonus')) return false;
-  return !!(natural(c, 'Cunning Action') && /^(Dash|Disengage|Hide)$/.test(key) || natural(c, 'Nimble Escape') && /^(Disengage|Hide)$/.test(key) || natural(c, 'Shadow Stealth') && key === 'Hide');
+  return !!(natural(c, 'Cunning Action') && /^(Dash|Disengage|Hide)$/.test(key) || natural(c, 'Nimble Escape') && /^(Disengage|Hide)$/.test(key) || natural(c, 'Shadow Stealth') && key === 'Hide' || natural(c, 'Aggressive') && key === 'Dash' || natural(c, 'Light on the Feet') && /^(Dash|Disengage)$/.test(key));
 }
 function tryHide(c, cost, sure) {
   var who = lookersFor(c), plain = who.filter(function(e) { return seesPlain(e, c); }), hero = c.type === 'ally' && !!heroOf(c), names = sayWho(plain);

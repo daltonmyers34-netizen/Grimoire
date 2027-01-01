@@ -38,7 +38,7 @@ function wallSet(m, mover, folk, looking) {
   var S = {}; ((m && m.walls) || []).concat(shutDoors(m, looking)).forEach(function(k) { S[k] = 1; });
   // Someone who doesn't want you past them is in the way too, unless one of you is two sizes bigger (SRD 5.1)
   var size = function(c) { var i = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'].indexOf(c.size); return i < 0 ? 2 : i; };
-  if (mover && !(mover.ease && mover.ease.air)) (folk || []).forEach(function(c) {
+  if (mover && !(mover.ease && (mover.ease.air || mover.ease.thin))) (folk || []).forEach(function(c) {
     var p = (m.tokens || {})[c.id]; if (!p || c.hp <= 0 || c.hidden || outOfPlay(c) || c.type === 'neutral' || c.type === mover.type || Math.abs(size(c) - size(mover)) > 1 || mover.nimble && size(c) > size(mover)) return;
     S[p.x + ',' + p.y] = 1;
   });
@@ -49,6 +49,10 @@ var SLOW_SPELLS = /^(web|entangle|grease|spike growth|sleet storm|ice storm|(eva
 function slowGround(m, folk, mover) {
   var out = {}, place = typeof placeOf === 'function' && placeOf(m), x, y; if (!m) return out;
   if (place) for (y = 0; y < m.rows; y++) for (x = 0; x < m.cols; x++) if (['water', 'sea', 'lava'].indexOf(place.tile(x, y)) >= 0) out[x + ',' + y] = 'water';
+  (folk || []).forEach(function(c) { // the ground round a gibbering mouther
+    var p = c.mire && mover && c.type !== mover.type && c.hp > 0 && !c.hidden && (m.tokens || {})[c.id], n = c.mire / 5; if (!p) return;
+    for (y = Math.max(0, p.y - n); y <= Math.min(m.rows - 1, p.y + n); y++) for (x = Math.max(0, p.x - n); x <= Math.min(m.cols - 1, p.x + n); x++) out[x + ',' + y] = 'magic';
+  });
   (m.props || []).forEach(function(p) {
     if (p.kind !== 'aoe') { var w = { bush: 'plants', rubble: 'rubble' }[thingKind(p)]; if (w) out[p.x + ',' + p.y] = w; return; }
     var guard = /^spirit guardians$/i.test(p.spell || '') && mover && (folk || []).find(function(c) { return c.name === String(p.hold).split('|')[0]; });
@@ -71,8 +75,8 @@ function walkFrom(m, from, most, mover, folk) {
     var k = n.x + ',' + n.y, id = k + n.odd; if (seen[id]) return; seen[id] = 1; if (out[k] === undefined || out[k] > d * 5 || k === start) { if (out[k] === undefined) back[k] = n.by; out[k] = Math.min(out[k] === undefined ? 1e9 : out[k], d * 5); }
     for (var dy = -1; dy < 2; dy++) for (var dx = -1; dx < 2; dx++) {
       var x = n.x + dx, y = n.y + dy, slant = dx && dy; if (!dx && !dy || x < 0 || y < 0 || x >= m.cols || y >= m.rows) continue;
-      if (S[x + ',' + y] && !stuck || slant && !stuck && ((m.walls || []).indexOf(n.x + ',' + y) >= 0 || (m.walls || []).indexOf(x + ',' + n.y) >= 0)) continue; // no squeezing past a corner
-      var cost = (slant && n.odd ? 2 : 1) * (slow[x + ',' + y] && !ease[slow[x + ',' + y]] ? 2 : 1), at = d + cost; if (at * 5 > most) continue;
+      var solid = S[x + ',' + y]; if (!ease.ghost && solid && !stuck || slant && !stuck && !ease.ghost && ((m.walls || []).indexOf(n.x + ',' + y) >= 0 || (m.walls || []).indexOf(x + ',' + n.y) >= 0)) continue; // no squeezing past a corner
+      var cost = (slant && n.odd ? 2 : 1) * (slow[x + ',' + y] && !ease[slow[x + ',' + y]] || solid && ease.ghost ? 2 : 1), at = d + cost; if (at * 5 > most) continue;
       (layers[at] = layers[at] || []).push({ x: x, y: y, odd: slant ? 1 - n.odd : n.odd, by: k });
     }
   });

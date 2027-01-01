@@ -1,8 +1,8 @@
 // What monsters do by nature: the traits in their stat block that change a fight and are easy to forget.
 // The text in monster-stats.js is the truth; numbers are read out of it. The rest is listed in the Act menu.
-var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Confusing Gaze|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility|Misty Escape|Nimble Escape|Cunning Action|Shadow Stealth)/;
+var HANDLED = /^(Undead Fortitude|Relentless|Regeneration|Pack Tactics|Blood Frenzy|Martial Advantage|Sneak Attack|Surprise Attack|Death Burst|Death Throes|Sunlight Sensitivity|Sunlight Weakness|Magic Resistance|Magic Weapons|Brave|Fey Ancestry|Legendary Resistance|Stench|Fear Aura|Heated Body|Fire Aura|Fire Absorption|Lightning Absorption|Confusing Gaze|Turn Immunity|Turn Resistance|Turn Defiance|Evasion|Avoidance|Displacement|Blurred Movement|Flyby|Brute|Invisibility|Misty Escape|Nimble Escape|Cunning Action|Shadow Stealth|Reckless|Keen |Two Heads|Two-Headed|Dark Devotion|Gnome Cunning|Duergar Resilience|Stubborn Heart|Sure-Footed|Assassinate|Ambusher|Out of Nowhere|Grappler|Rampage|Aggressive|Light on the Feet|Too Tough to Fall|Berserk|Aversion of Fire|Freeze$|Gibbering|Aberrant Ground|Horrific Appearance|Unnerving Mask|Foul Ground|Incorporeal Movement|Air Form|Water Form|Fire Form|Swarm|Acid Absorption|Rust Metal|Corrode Metal|Corrosive Form|Petrifying Gaze|Split|Parry|Web Walker|Devil's Sight|Reactive$|Hellish Weapons|Angelic Weapons|Heated Weapons|Only Mist|Shove a Goblin)/;
 function natural(c, name) {
-  var s = c && c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null;
+  var sh = c && shapeOf(c), s = !c ? null : sh ? MONSTER_STATS[sh.name] : c.type === 'ally' && heroOf(c) ? null : statsFor(c); // a druid as a wolf hunts like one
   return (s && (s.traits || []).find(function(t) { return t.name.indexOf(name) === 0; })) || null;
 }
 // Hard to hit by nature: a displacer beast (until something hits it), a quickling
@@ -21,6 +21,8 @@ function friendBeside(c, t) {
 // Why this creature has advantage on this attack, or ''
 function hunts(c, t, melee) {
   if (natural(c, 'Pack Tactics') && friendBeside(c, t)) return 'the pack is on them';
+  if (strikesFirst(c, t)) return strikesFirst(c, t);
+  if (natural(c, 'Grappler') && gripOn(t) && String(gripOn(t).by) === String(c.id)) return 'it has hold of them';
   if (melee && clungTo(c) === t) return 'it hangs on to them';
   if (melee && natural(c, 'Blood Frenzy') && t.hp < (t.maxHp || 0)) return 'it smells blood';
   return '';
@@ -68,7 +70,7 @@ function staysUp(c, taken, o, notes) {
 
 // ── The start of its turn ────────────────────────────────────
 var lastHurt = {};
-function hurtWith(c, type) { lastHurt = { id: c.id, type: low(type || '') }; if (c.type !== 'ally' && /^(acid|fire|radiant)$/.test(lastHurt.type)) { c.hurtBy = c.hurtBy || []; if (c.hurtBy.indexOf(lastHurt.type) < 0) c.hurtBy.push(lastHurt.type); } }
+function hurtWith(c, type) { lastHurt = { id: c.id, type: low(type || '') }; flinches(c, lastHurt.type); if (c.type !== 'ally' && /^(acid|fire|radiant)$/.test(lastHurt.type)) { c.hurtBy = c.hurtBy || []; if (c.hurtBy.indexOf(lastHurt.type) < 0) c.hurtBy.push(lastHurt.type); } }
 function knit(c) {
   var t = natural(c, 'Regeneration'), n = parseInt(numIn(t, /regains (\d+)/), 10), by = c.hurtBy || []; delete c.hurtBy;
   if (!n || c.hp <= 0 || c.hp >= c.maxHp || (mistOf(c) || {}).dying) return;

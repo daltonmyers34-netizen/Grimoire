@@ -224,7 +224,8 @@ function startTurnFor(c) {
   var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: earlyFeet(c) }; delete c.early; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
   c.reactionUsed = false;
-  freshTurn(c); blinkBack(c); askBurn(c); knit(c); turnHurts(c); tickZones(c); confusedTurn(c);
+  combatants.forEach(function(x) { var r = x.reactionUsed && natural(x, 'Reactive'); if (r && r.name === 'Reactive') x.reactionUsed = false; }); // a marilith has one on every turn
+  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); turnHurts(c); tickZones(c); confusedTurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -245,7 +246,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); tickKept(c); askBlink(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -460,7 +461,7 @@ function combatantSpeedFt(c, baseFt) {
   if (spc && typeof equipmentMods === 'function') speed += equipmentMods(spc).speed || 0;
   speed += buffMods(c).speed || 0; // Haste/Fly/Boots buffs
   if (spc && !groundedNow(c)) speed = Math.max(speed, flyFeet(c));
-  if (muddled(c)) return 0; var conds = c.conditions || [];
+  if (muddled(c) || fx(c, 'rooted')) return 0; var conds = c.conditions || [];
   for (var i = 0; i < conds.length; i++) {
     var eff = CONDITION_EFFECTS[conds[i]];
     if (!eff) continue;
@@ -519,6 +520,7 @@ function computeAttackContext(attacker, target, action) {
     if (eff.rangedAttackersDis && !close) { dis = true; notes.push('target is ' + cn.toLowerCase() + ', from a distance (disadvantage)'); }
     if (eff.autoCritMelee && close) { autoCrit = true; notes.push('target is ' + low(cn) + ', so a hit up close is a crit'); }
   });
+  if (cutsDeep(attacker, target)) { autoCrit = true; notes.push('target is surprised, so a hit is a crit'); }
   if (action.opportunity && target.type === 'ally' && (heroOf(target) || {}).guard === 'escape' && knows(heroOf(target), 'Defensive Tactics')) { dis = true; notes.push('Escape the Horde (disadvantage)'); }
   if (adv && slippery(target)) { adv = false; notes.push(target.name + ' is too slippery for advantage'); }
   var net = (adv && dis) ? 0 : adv ? 1 : dis ? -1 : 0;
@@ -1013,7 +1015,7 @@ function undoLastAction() {
 
 // Healing, done one way everywhere: getting up clears death saves and "Stable".
 function healCreature(c, amount) {
-  if (c.isDead || hasCond(c, 'Rotting') || hasCond(c, 'Poisoned') && ((c.condMeta || {}).Poisoned || {}).venom || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
+  if (c.isDead || hasCond(c, 'Rotting') || hasCond(c, 'Poisoned') && ((c.condMeta || {}).Poisoned || {}).venom || natural(c, 'Swarm') || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
   if (amount > 0 && hasCond(c, 'Bleeding')) dropCond(c, 'Bleeding');
   var s = shapeOf(c); if (s) { var had = s.hp; s.hp = Math.min(s.maxHp, s.hp + Math.max(0, amount)); return s.hp - had; }
   var prev = c.hp;
@@ -1133,7 +1135,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       applyRiderDamage(target, opts.riders || ridersFor(attacker, target, a, result.crit), result, { by: attacker, a: a });
       if (result.sum.length > 1) { result.notes.unshift(result.sum.join(', ')); result.amount += result.riderTotal || 0; result.mixed = true; } // the total first, then what it was made of
       delete result.sum; var falls = function(x) { return / goes down$/.test(x); }; result.notes = result.notes.filter(function(x) { return !falls(x); }).concat(result.notes.filter(falls));
-      onKill(attacker, target);
+      onKill(attacker, target); wentWild(attacker, target, a, result.hpBefore);
 
       // A condition that comes with the hit, straight away or after a save
       if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition] !== undefined && target.hp > 0) {
@@ -1632,7 +1634,7 @@ function strikeWith(attacker, target, a, req, answered) {
     }
     if (req.extra && !answered) a = Object.assign({}, a, { rolled: addTableDice(attacker, 'attack', req.extra) });
     var hr = attackHitResult(attacker, target, a, req.roll);
-    if (hr.hit && !answered && foeAnswers(attacker, target, a, hr.roll, hr.total, function() { strikeWith(attacker, target, a, req, true); })) return;
+    if (hr.hit && !answered && foeAnswers(attacker, target, a, hr.roll, hr.total, function(ok, other) { strikeWith(attacker, other || target, a, req, true); })) return;
     if (hr.hit) {
       window.pendingDamage = {
         id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()),
@@ -1773,7 +1775,7 @@ function dmShowHitReveal(attackerId, targetId, actionIdx, roll, auto) {
 // Multiattack: straight back to the menu while there are attacks left in the action
 function dmNextAttack(attackerId) {
   var c = combatants.find(function(x) { return x.id === attackerId; }), made = c && c.turnUsed && c.turnUsed.attacksMade;
-  if (combatActive && c && c.hp > 0 && combatants[currentTurn] === c && made && made < attacksPerActionFor(c)) dmOpenActMenu(attackerId);
+  if (combatActive && c && c.hp > 0 && combatants[currentTurn] === c && made && made < attacksPerActionFor(c) || combatActive && c && c.hp > 0 && combatants[currentTurn] === c && bitesAgain(c).length) dmOpenActMenu(attackerId);
 }
 
 // The damage-roll step: enter it, or animated auto-roll for suspense.
@@ -2225,7 +2227,7 @@ function inferItemSlot(name) {
 // Effective AC = base AC + everything equipped (armor, shield, magic items)
 function effectiveAC(pc) {
   if (pc.shape) return pc.shape.ac;
-  return baseAC(pc) + (typeof equipmentMods === 'function' ? equipmentMods(pc).ac : 0) + (wornArmor(pc) && (pc.features || []).indexOf('Defense') >= 0 ? 1 : 0) + (hasGift(pc, 'twin') && (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'weapon' && (i.range || 5) <= 20; }).length > 1 ? 1 : 0);
+  return baseAC(pc) + (typeof equipmentMods === 'function' ? equipmentMods(pc).ac : 0) + (wornArmor(pc) && (pc.features || []).indexOf('Defense') >= 0 ? 1 : 0) - (pc.inventory || []).reduce(function(n, i) { return n + (i.equipped && (i.slot === 'armor' || i.slot === 'shield') && i.rust || 0); }, 0) + (hasGift(pc, 'twin') && (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'weapon' && (i.range || 5) <= 20; }).length > 1 ? 1 : 0);
 }
 function wornArmor(pc) { return (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'armor'; })[0]; }
 // The number before gear. With acAuto it follows Dexterity, and heavy armor stops counting it; otherwise it's what the DM typed
@@ -2297,7 +2299,7 @@ function weaponToAction(pc, item, offHand) {
   if (isRanged && styles.indexOf('Archery') >= 0) magicHit = 2;
   if (!isRanged && !offHand && styles.indexOf('Dueling') >= 0 && !/great|maul|halberd|glaive|pike|lance/i.test(item.name) && (pc.inventory || []).filter(function(i) { return i.equipped && i.slot === 'weapon'; }).length < 2) dmgMod += 2;
   // Flat damage = ability + magic + this weapon's own +damage + any all-weapon bonus.
-  var flat = dmgMod + magic + (parseInt(item.damageBonus) || 0) + (equip.damage || 0);
+  var flat = dmgMod + magic + (parseInt(item.damageBonus) || 0) + (equip.damage || 0) - (item.rust || 0);
   var toHit = abilityMod + prof + magic + magicHit + (parseInt(item.toHitBonus) || 0) + (equip.attack || 0);
   if (!isRanged && !offHand && hasPact(pc, 'drinker')) flat += Math.max(1, hMod(effectiveAbility(pc, 'cha')));
   var critRange = Math.min(item.critRange || 20, equip.critRange || 20, knows(pc, 'Superior Critical') ? 18 : knows(pc, 'Improved Critical') ? 19 : 20);
@@ -2677,7 +2679,7 @@ function processCastSpell(req) {
 
   if (!req.dm && !req.answered && spell.kind === 'attack' && !spell.sure && req.roll && req.targetId) {
     var aimed = combatants.find(function(x) { return x.id === req.targetId; }), d0 = parseInt(req.roll, 10) || 1, plus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc, spell), 10) || 0) + conditionAttackMod(caster) + Object.keys(req.extra || {}).reduce(function(n, k) { return n + (parseInt(req.extra[k], 10) || 0); }, 0);
-    if (d0 > 1 && foeAnswers(caster, aimed, { spell: true, range: spell.range }, d0, d0 + plus, function() { req.answered = true; processCastSpell(req); })) return;
+    if (d0 > 1 && foeAnswers(caster, aimed, { spell: true, range: spell.range }, d0, d0 + plus, function(ok, other) { req.answered = true; if (other) req.targetId = other.id; processCastSpell(req); })) return;
   }
 
   // Snapshot the pre-cast world, THEN spend resources
