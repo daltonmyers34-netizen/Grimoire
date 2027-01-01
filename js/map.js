@@ -294,8 +294,8 @@ function mapTokenList(forPlayers) {
       mapNeedsSync = true;
     }
     if (c.type === 'ally') placedAllies++; else placedEnemies++;
-    if (outOfPlay(c)) return;
-    list.push({ id: c.id, x: pos.x, y: pos.y, name: c.name, type: c.type, hp: c.hp, maxHp: c.maxHp, hidden: !!c.hidden, dead: c.hp <= 0, tempHp: c.tempHp || 0, concentrating: !!c.concentrating, size: c.size });
+    var there = ethereal(c); if (outOfPlay(c) && !there) return; // a ghost in the Ethereal Plane: faint, and only for the DM
+    list.push({ id: c.id, x: pos.x, y: pos.y, name: c.name, type: c.type, hp: c.hp, maxHp: c.maxHp, hidden: !!c.hidden || there, dead: c.hp <= 0, tempHp: c.tempHp || 0, concentrating: !!c.concentrating, size: c.size });
   });
   return list;
 }

@@ -91,7 +91,7 @@ function brokenRules(c, a) {
   var out = [], why = spentWhy(c, a), can = combatantCanAct(c), up = combatants[currentTurn], cost = a.cost || 'action', tu = c.turnUsed || {};
   if (why) out.push(cap(a.name) + (/^used/.test(why) ? ' is ' : ': ') + why + '.');
   if (!combatActive || !up) return out;
-  if (!can.ok) out.push(c.name + ' is ' + low(can.reason) + ' and can\'t act.');
+  if (!can.ok && !(ethereal(c) && /^Ethereal/.test(a.name))) out.push(c.name + ' is ' + low(can.reason) + ' and can\'t act.');
   if (letsGo(c) && cost === 'action') return out;
   if (cost === 'legendary') { if (up === c) out.push('Legendary actions come at the end of somebody else\'s turn.'); else if (tookLegendary(c)) out.push(c.name + ' took a legendary action just now. The next can come after ' + up.name + '\'s turn.'); return out; }
   if (cost === 'reaction') { if (c.reactionUsed) out.push(c.name + ' has used its reaction. It comes back on its turn.'); return out; }
@@ -166,7 +166,7 @@ function dragFeet(c) { return combatants[currentTurn] === c || c.owner ? feetLef
 // Squares it can still get to, shown while it's being dragged
 function dragReach(id, from) { var c = byId(id); if (c && combatActive && slipNow(c)) return walkFrom(mapState, from, slipNow(c), whoWalks(c), combatants); return combatActive && c && c.hp > 0 && !c.willBlink && walksNow(c) ? walkFrom(mapState, from, dragFeet(c), whoWalks(c), combatants) : null; }
 function fairDrag(c, from, to, go, back) {
-  if (!combatActive || !combatants[currentTurn] || c.hp <= 0 || c.willBlink) return go();
+  if (!combatActive || !combatants[currentTurn] || c.hp <= 0 || c.willBlink || ethereal(c)) return go();
   if (slipNow(c)) { if (walkFrom(mapState, from, slipNow(c), whoWalks(c), combatants)[to.x + ',' + to.y] !== undefined) { c.slip.used = true; return go(); } }
   var slip = slipNow(c), mine = walksNow(c), left = dragFeet(c), ways = walkFrom(mapState, from, 1e9, whoWalks(c), combatants), ft = ways[to.x + ',' + to.y], shutOff = ft === undefined; if (shutOff) ft = dmDistFt(from, to);
   var broken = slip ? ['That\'s further than the ' + slip + ' ft ' + c.name + ' may go now.'] : !mine ? ['It\'s ' + combatants[currentTurn].name + '\'s turn, not ' + c.name + '\'s.'] : combatantSpeedFt(c, heroBaseSpeed(c)) <= 0 ? [c.name + ' can\'t move right now.'] : shutOff ? ['There\'s no way for ' + c.name + ' to walk there.'] : ft > left ? ['That\'s ' + ft + ' ft' + (slowOnWay(mapState, from, to, whoWalks(c), combatants) ? ' with the slow ground' : '') + ' and ' + c.name + ' has ' + left + ' ft left.'] : [];

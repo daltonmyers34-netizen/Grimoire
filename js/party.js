@@ -748,7 +748,7 @@ function renderInventoryModal(pcId) {
 function addInventoryItem(pcId) {
   var pc = party.find(function(p) { return p.id === pcId; }), el = document.getElementById('inv-new-name'), name = el.value.trim();
   if (!pc) return;
-  if (!name) { el.focus(); return; }
+  if (!name) { fillIn(el, 'What is it? Type a name'); return; }
   var item = newItem(name, document.getElementById('inv-new-qty').value);
   (pc.inventory = pc.inventory || []).push(item);
   recomputePcCombat(pc); savePartyStorage(); renderParty(); renderInventoryModal(pcId);

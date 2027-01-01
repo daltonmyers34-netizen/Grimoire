@@ -104,7 +104,7 @@ function askMeet(id) {
 }
 async function meetNow(id) {
   var n = personById(id), v = function(k) { return document.getElementById('meet-' + k).value.trim(); }, name = v('name'); if (!n) return;
-  if (!name) { document.getElementById('meet-name').focus(); return; }
+  if (!name) { fillIn(document.getElementById('meet-name'), 'What do the players call them?'); return; }
   var had = n.met, b = document.getElementById('meet-go'); n.met = { name: name, as: v('as'), look: v('look'), at: had ? had.at : Date.now() };
   if (name !== (had ? had.name : n.name)) combatants.forEach(function(c) { if (c.name === (had ? had.name : n.name) && !(c.type === 'ally' && isHero(c.name))) c.name = name; });
   b.disabled = true; var u = await drawFace(n); if (!n.met) return; if (u) n.face = u;

@@ -81,7 +81,7 @@ function shopShelf(kind) {
 function createShop() {
   var name = (document.getElementById('shop-new-name') || {}).value || '';
   var kind = document.getElementById('shop-new-kind').value;
-  name = name.trim() || kind; if (!name) { document.getElementById('shop-new-name').focus(); return; }
+  name = name.trim() || kind; if (!name) { fillIn(document.getElementById('shop-new-name'), 'The shop needs a name'); return; }
   var npcSel = document.getElementById('shop-new-npc');
   shops.push({ id: uniqueId(), name: name, npcName: (npcSel && npcSel.value) || '', open: true, quick: true, buyback: 0.5, items: shopShelf(kind) });
   var ne = document.getElementById('shop-new-name'); if (ne) ne.value = '';
@@ -116,7 +116,7 @@ function addShopItem(id) {
   var priceEl = document.getElementById('shop-item-price-' + id);
   var qtyEl = document.getElementById('shop-item-qty-' + id);
   var name = nameEl ? nameEl.value.trim() : '';
-  if (!name) { nameEl.focus(); return; }
+  if (!name) { fillIn(nameEl, 'What do they sell? Type it'); return; }
   var slot = (typeof inferItemSlot === 'function') ? inferItemSlot(name) : 'gear';
   var item = { id: uniqueId(), name: name, slot: slot, price: parseInt(priceEl && priceEl.value) || itemValue({ name: name, slot: slot }), qty: Math.max(1, parseInt(qtyEl && qtyEl.value) || 1) };
   var preset = (typeof itemPresetFor === 'function') ? itemPresetFor(name) : null;
@@ -171,7 +171,7 @@ function dmOpenOffer() {
 }
 function offerAddItem() {
   var name = (document.getElementById('offer-item-name') || {}).value.trim();
-  if (!name) { document.getElementById('offer-item-name').focus(); return; }
+  if (!name) { fillIn(document.getElementById('offer-item-name'), 'What do you offer? Type it'); return; }
   var slot = (typeof inferItemSlot === 'function') ? inferItemSlot(name) : 'gear';
   var price = parseInt((document.getElementById('offer-item-price') || {}).value) || itemValue({ name: name, slot: slot });
   var item = { id: uniqueId(), name: name, slot: slot, price: price, qty: 1 };

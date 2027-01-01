@@ -22,7 +22,7 @@ function giveXP(total, why) {
 }
 function addXP() {
   const why = document.getElementById('xp-creature').value.trim(), xp = parseInt(document.getElementById('xp-amount').value) || 0;
-  if (xp <= 0) { document.getElementById('xp-amount').focus(); return; }
+  if (xp <= 0) { fillIn(document.getElementById('xp-amount'), 'How much XP?'); return; }
   snapshotBeforeAction('giving XP');
   if (!giveXP(xp, why || 'a job well done')) return dropSnapshot();
   document.getElementById('xp-creature').value = ''; document.getElementById('xp-amount').value = '';

@@ -84,7 +84,7 @@ function openPin(id, at) {
   if (!id) document.getElementById('pin-name').focus();
 }
 function savePin(e, id, x, y) {
-  e.preventDefault(); var v = function(k) { return document.getElementById('pin-' + k); }, name = v('name').value.trim(); if (!name) { v('name').focus(); return; }
+  e.preventDefault(); var v = function(k) { return document.getElementById('pin-' + k); }, name = v('name').value.trim(); if (!name) { fillIn(v('name'), 'The place needs a name'); return; }
   var p = id && pinById(id); if (!p) { p = { id: 'w' + uniqueId(), x: x, y: y }; (worldMap.pins = worldMap.pins || []).push(p); }
   p.name = name; p.kind = v('kind').value; p.note = v('note').value.trim(); p.hidden = !v('seen').checked; worldMap.edited = true;
   shut('pin-modal'); syncMapState(); renderWorldMapTab();

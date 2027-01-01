@@ -61,7 +61,7 @@ async function campSwap(next, name, done) {
   _campBusy = false; document.querySelectorAll('#camp-modal button').forEach(function(b) { b.disabled = false; });
 }
 function campStart() {
-  var el = document.getElementById('camp-new'), v = el ? el.value.trim().slice(0, 60) : ''; if (!v) { if (el) el.focus(); return; }
+  var el = document.getElementById('camp-new'), v = el ? el.value.trim().slice(0, 60) : ''; if (!v) { fillIn(el, 'Give the campaign a name first'); return; }
   campSwap(async function() { return null; }, { id: String(uniqueId()), name: v }, function() { switchTab('party'); showToast(v + ' is ready. Start by adding the heroes, or send the players their link.', 'success', 8000); });
 }
 function campOpen(id) {

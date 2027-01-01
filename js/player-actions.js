@@ -588,9 +588,10 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
   } else if (meta.half) {
     // Damage with a save: full on a failure, half (or none) on a success
     // Evasion: nothing on a good Dexterity save, half on a bad one
-    var slip = meta.half.onSave !== 'none' && slipsAway(c, ability), share = function(n) { return slip ? (passed ? 0 : Math.floor(n / 2)) : passed ? (meta.half.onSave === 'none' ? 0 : Math.floor(n / 2)) : n; };
+    var slip = meta.half.onSave !== 'none' && slipsAway(c, ability), share = function(n) { return slip ? (passed ? 0 : Math.floor(n / 2)) : passed ? (meta.half.onSave === 'none' ? 0 : meta.half.onSave === 'down' ? n : Math.floor(n / 2)) : n; };
+    var down = meta.half.onSave === 'down' && !passed; // a banshee's wail: all of it on a good save, and a bad one drops you
     var dmg = share(meta.half.amount);
-    var hd = applyDamageWithDefenses(c, dmg, meta.half.type);
+    var hd = down ? { taken: Math.max(0, c.hp) + (parseInt(c.tempHp, 10) || 0), notes: [] } : applyDamageWithDefenses(c, dmg, meta.half.type);
     (meta.half.more || []).forEach(function(x) { // a second kind of damage in the same blast
       var d2 = applyDamageWithDefenses(c, share(x.amount), x.type);
       hd.taken += d2.taken; hd.notes = hd.notes.concat(d2.notes);

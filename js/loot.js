@@ -177,7 +177,7 @@ function openGrantItemModal() {
 
 function grantItemConfirm(edit) {
   var el = document.getElementById('gi-name'), name = el.value.trim(), pc = party.find(function(p) { return p.id === parseInt(document.getElementById('gi-player').value); });
-  if (!name) { el.focus(); return; }
+  if (!name) { fillIn(el, 'What do they get? Type it'); return; }
   var item = newItem(name, document.getElementById('gi-qty').value);
   (pc.inventory = pc.inventory || []).push(item);
   recomputePcCombat(pc); savePartyStorage(); renderParty();
@@ -189,7 +189,7 @@ function grantItemConfirm(edit) {
 
 function addManualLoot() {
   const input = document.getElementById('loot-manual-input'), name = input.value.trim();
-  if (!name) { input.focus(); return; }
+  if (!name) { fillIn(input, 'What is it? Type a name'); return; }
   partyInventory.push({ id: uniqueId(), name, desc: '', value: '', date: new Date().toLocaleDateString() });
   savePartyInventory(); renderPartyInventory(); input.value = ''; input.focus();
 }

@@ -75,7 +75,7 @@ function pickHandPic(file) {
 function dropHandPic() { _handPic = ''; document.getElementById('hand-thumb').hidden = true; document.getElementById('hand-nopic').hidden = true; }
 async function saveHandout(id) {
   var title = document.getElementById('hand-title').value.trim(), text = document.getElementById('hand-text').value.trim(), pick = _handPic, b = document.getElementById('hand-save');
-  if (!title) { showToast('Give it a name first', 'info'); document.getElementById('hand-title').focus(); return; }
+  if (!title) { fillIn(document.getElementById('hand-title')); return; }
   if (!text && !(pick || (pick === null && (handById(id) || {}).pic))) { showToast('Write something or add a picture', 'info'); return; }
   var h = handById(id) || { id: uniqueId(), to: [], pic: '', thumb: '' };
   if (pick) {

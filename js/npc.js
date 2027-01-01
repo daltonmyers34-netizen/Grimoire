@@ -100,7 +100,7 @@ function editNPC(id) {
 
 function saveNPC() {
   const name = document.getElementById('anpc-name').value.trim();
-  if (!name) { document.getElementById('anpc-name').focus(); return; }
+  if (!name) { fillIn(document.getElementById('anpc-name'), 'They need a name'); return; }
   const data = {
     name,
     role: document.getElementById('anpc-role').value,
@@ -212,7 +212,7 @@ function hideAddLocation() { toggleFold('loc-add-panel', false); editingPlace = 
 
 function saveLocation() {
   const v = id => document.getElementById(id).value.trim(), name = v('aloc-name');
-  if (!name) { document.getElementById('aloc-name').focus(); return; }
+  if (!name) { fillIn(document.getElementById('aloc-name')); return; }
   let l = locations.find(x => x.id === editingPlace);
   if (!l) { l = { id: uniqueId() }; locations.unshift(l); }
   Object.assign(l, { name, type: v('aloc-type'), desc: v('aloc-desc'), notes: v('aloc-notes') });

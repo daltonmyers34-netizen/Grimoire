@@ -63,7 +63,8 @@ function spellAction(cast, name, ab, c) {
   if (cast.daily && cast.daily[name]) a.perDay = cast.daily[name]; else if (cast.slots && a.level) { a.slot = a.level; if (at > a.level) a.from = at; }
   if (s.applyCondition) a.applyCondition = s.applyCondition;
   if (workOf(s.name).pool) { a.pool = true; delete a.applyCondition; a.dice = workOf(s.name).dice || dice; a.damageType = ''; }
-  if (s.kind === 'attack') { a.kind = 'attack'; a.bonus = cast.hit; if (s.name === 'Magic Missile' || s.sure) a.auto = true; }
+  if (/^(power word kill|false life|aid|revivify)$/i.test(s.name)) { a.dice = /life|aid/i.test(s.name) ? dice || '' : ''; if (/^aid$/i.test(s.name)) a.dice = ''; return a; } // what they do is in SPELL_GIVES
+  if (s.kind === 'attack') { a.kind = 'attack'; if (!dice) a.noDamage = true; a.bonus = cast.hit; if (s.name === 'Magic Missile' || s.sure) a.auto = true; }
   else if (s.kind === 'heal') { a.kind = 'heal'; if (ab && !/[+-]/.test(dice)) a.dice = dice + '+' + Math.max(0, Math.floor((ab - 10) / 2)); }
   else if (s.kind === 'save') { var mx = workOf(s.name).mix; if (mx) a.riderDamage = [{ dice: mx.dice, type: mx.type }];
     a.kind = 'attack'; a.forcesSave = true; a.saveAbility = s.saveAbility || 'dex'; a.saveDC = cast.dc; a.saveHalf = !!dice && s.halfOnSave !== false && a.level > 0;
@@ -154,7 +155,7 @@ function dmOpenActMenu(combatantId) {
   }
   var rows = function(test) { return all.map(function(a, i) { return test(a) ? actRow(c, a, i) : ''; }).join(''); };
   var leg = c.legendary && all.some(function(a) { return a.cost === 'legendary'; }) ? '<div class="act-head">Legendary actions, ' + Math.max(0, c.legendary.max - (c.legendary.used || 0)) + ' of ' + c.legendary.max + ' left</div>' + rows(function(a) { return a.cost === 'legendary'; }) : '';
-  var waits = !!leg && combatActive && !mine; // somebody else's turn: only the legendary ones count now
+  var waits = !!leg && combatActive && !mine && !letsGo(c); // somebody else's turn: only the legendary ones count now
   var levels = spells.map(function(a) { return a.level; }).filter(function(l, i, z) { return z.indexOf(l) === i; }).sort(), cast = s && s.cast;
   var book = !spells.length ? '' : '<details class="act-spells"' + (own.length < 3 ? ' open' : '') + '><summary>Spells, save DC ' + cast.dc + ', ' + signed(cast.hit) + ' to hit</summary>' + levels.map(function(l) {
     return '<div class="act-head">' + (l ? 'Level ' + l + (cast.slots && cast.slots[l] ? ', ' + slotsLeft(c, l) + ' of ' + cast.slots[l] + ' slots left' + (!slotsLeft(c, l) && slotFor(c, l) ? ', the next one takes a level ' + slotFor(c, l) + ' slot' : '') : cast.slots && slotFor(c, l) && spells.some(function(a) { return a.level === l && a.slot; }) ? ', from its level ' + slotFor(c, l) + ' slots, ' + slotsLeft(c, slotFor(c, l)) + ' left' : '') : 'Any time') + '</div>' + rows(function(a) { return a.spell && a.level === l && (a.kind !== 'other' || a.applyCondition); }) +
@@ -302,6 +303,7 @@ function dmFireArea() {
 }
 // Paid for and aimed: what it looks like, then the saves
 function letLoose(c, a, who, amount, at) {
+  if (a.downs) who = who.filter(living);
   if (a.spell) who = who.filter(function(t) { var why = keptOut(c, a.name, a.from || a.level || 0, t); if (why) logCombat(why.replace(/\.$/, ''), 'info'); return !why; });
   if (a.spell && a.concentration) startConcentrating(c, a.name);
   var tok = mapState.tokens || {}, from = tok[c.id], shape = a.area ? a.area.shape : '';
@@ -324,7 +326,7 @@ function askSaves(who, a, amount, c, from) {
     var m = { from: from || null, source: a.name, condition: a.applyCondition || '', duration: a.saveDuration || 0, magic: !!a.spell, by: c.id, prompt: c.name + (a.spell ? ' cast ' : ' used ') + a.name + '. Roll a d20.' };
     if (a.spell && workOf(a.name).push) m.push = { by: c.id, ft: workOf(a.name).push };
     if (a.leave) m.leave = a.leave; if (a.concentration && a.spell) m.link = { caster: c.name, spell: a.name };
-    if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: also };
+    if (a.dice) m.half = { amount: amount, type: a.damageType || '', onSave: a.downs ? 'down' : a.saveHalf ? 'half' : 'none', caster: c.name, after: true, more: also };
     return m;
   };
   var heroes = who.filter(function(t) { return t.type === 'ally' && party.some(function(p) { return p.name === t.name; }); }), rest = who.filter(function(t) { return heroes.indexOf(t) < 0; });
@@ -373,12 +375,14 @@ function dmUseOther(c, a, who) {
     return dmAimArea(c.id, window.__dmActActions.indexOf(a));
   }
   if (gives && !who && SPELL_AIMS[a.name] && !W.own) return dmOnWhom(c, a, S, W.many || 1);
+  var around = S && S.aoeFt && W.me && !gives && (mapState.tokens || {})[c.id];
   if (foeCastWaits(c, a, function() { dmUseOther(c, a, who); })) return;
   var own = ownWay(c, a); if (own === true) return; if (own === null) return ownGo(c, a, {});
   snapshotBeforeAction(c.name + "'s " + a.name);
   if (payFor(c, a, 'dm') === false) return;
   shut('dm-act-modal');
   if (a.concentration) startConcentrating(c, a.name);
+  if (around) { clearBlasts(c.name + '|' + a.name); var ring = markBlast('sphere', around, around, S.aoeFt, '', c.name + '|' + a.name); if (/^globe of/i.test(a.name)) ring.keeps = (a.from || a.level) - 1; if (/^antimagic/i.test(a.name)) ring.rides = c.id; renderMap(); }
   var link = a.concentration ? { caster: c.name, spell: a.name } : null, notes = [], cast = (statsFor(c) || {}).cast || {}, list = who || [c];
   if (S && SPELL_GIVES[low(a.name)]) list.forEach(function(t) {
     var way = W.choose && W.choose[0], got = SPELL_GIVES[low(a.name)](t, { caster: c, spell: S, choice: way && way.id, dc: cast.dc || 13, up: 0, amount: a.dice ? rollDiceExpr(a.dice).total : 0, link: link, mod: Math.max(0, (cast.hit || 5) - 3), all: {} });

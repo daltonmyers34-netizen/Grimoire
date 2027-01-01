@@ -154,7 +154,7 @@ function giftTyped(pcId) {
   document.getElementById('gf-asks').innerHTML = n ? featAsks(n, pc) : typed ? '<p class="note mt-2">One of your own. You say what it does in the next window.</p>' : '';
 }
 function giftAdd(pcId) {
-  var pc = party.find(function(p) { return p.id === pcId; }), box = document.getElementById('gf-name'), typed = box.value.trim(), n = featName(typed); if (!typed) { box.focus(); return; }
+  var pc = party.find(function(p) { return p.id === pcId; }), box = document.getElementById('gf-name'), typed = box.value.trim(), n = featName(typed); if (!typed) { fillIn(box, 'Which one? Pick it or type a name'); return; }
   if (n) { var o = featPicked(n), open = featOpen(o); if (open) { showToast(open + ' first', 'info'); return; } snapshotBeforeAction('giving ' + n); giveGift(pc, makeFeat(pc, o)); openGifts(pcId); return; }
   snapshotBeforeAction('giving ' + typed); var g = giveGift(pc, { id: uniqueId(), name: typed }); openGifts(pcId); editItemEffects(pcId, g.id);
 }

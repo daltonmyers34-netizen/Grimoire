@@ -188,6 +188,7 @@ function mindGrip(c, t, link) {
 }
 // Save spells whose failure is more than a condition
 var SPELL_FAILS = {
+  'plane shift': function(t) { sufferCondition(t, 'Away', { keep: true }); return 'on another plane. Take Away off them when they find the way back'; },
   'enlarge/reduce': function(t, o) { giveEffect(t, 'Shrunk', 10, { lessOnHit: '1d4', worse: 'str' }, o.link); return 'half its size'; },
   'bestow curse': function(t, o) {
     if (o.choice === 'hurt') giveEffect(o.caster, 'Curse on ' + t.name, 10, { extraDamageOnHit: '1d8', extraDamageType: 'necrotic', onlyVs: t.id }, o.link);

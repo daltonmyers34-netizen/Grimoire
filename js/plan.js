@@ -77,7 +77,7 @@ function scenePeek() {
   box.innerHTML = v ? sceneLine(readPlan(v)) : 'A name, a colon, then what is there. The name is what players see on the TV, and you can leave it out.';
 }
 function sceneAdd(e) {
-  e.preventDefault(); var i = document.getElementById('tonight-new'), v = i.value.trim(); if (!v) { i.focus(); return; }
+  e.preventDefault(); var i = document.getElementById('tonight-new'), v = i.value.trim(); if (!v) { fillIn(i, 'Say what happens, like: Old mill: forest at night, 6 wolves'); return; }
   tonight.list.push(readPlan(v)); i.value = ''; scenePeek(); scenesSaved(); i.focus(); i.scrollIntoView({ block: 'nearest' });
 }
 // A whole list from somebody's notes: every line is a scene
@@ -131,7 +131,7 @@ function sceneEditFolk() {
 }
 function sceneEditCount(i, by) { var f = _sceneEd.foes[i]; f.count = Math.min(12, f.count + by); if (f.count < 1) _sceneEd.foes.splice(i, 1); sceneEditFolk(); }
 function sceneEditFoe() {
-  var i = document.getElementById('sc-foe'), v = i.value.trim(); if (!v) return i.focus();
+  var i = document.getElementById('sc-foe'), v = i.value.trim(); if (!v) return fillIn(i, 'Which creature? Type it');
   var k = countedName(v), db = knownMonster(k.name), name = db ? db.name : k.name, had = _sceneEd.foes.find(function(f) { return f.name === name && !f.c; });
   if (had) had.count = Math.min(12, had.count + (k.n || 1)); else _sceneEd.foes.push({ name: name, count: k.n || 1 });
   i.value = ''; sceneEditFolk(); i.focus();

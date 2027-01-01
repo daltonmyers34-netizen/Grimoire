@@ -202,6 +202,8 @@ function closeModal(modalId) {
 // TOAST NOTIFICATIONS
 // ============================================================
 let _toastTimer = null;
+// Something that has to be filled in first: the cursor goes there, the box turns red, and a line says what's missing
+function fillIn(el, say) { if (!el) return; el.focus(); el.classList.add('missing'); el.addEventListener('input', function() { el.classList.remove('missing'); }, { once: true }); showToast(say || 'Give it a name first', 'info'); }
 function showToast(msg, type, ms) {
   let t = document.getElementById('dm-toast');
   if (!t) { t = document.createElement('div'); t.id = 'dm-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }

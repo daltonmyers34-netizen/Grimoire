@@ -39,7 +39,7 @@ function editQuest(id) {
 }
 function saveQuest() {
   var v = function(id) { return document.getElementById(id).value.trim(); }, title = v('quest-title-input');
-  if (!title) { document.getElementById('quest-title-input').focus(); return; }
+  if (!title) { fillIn(document.getElementById('quest-title-input'), 'Say what needs doing first'); return; }
   var q = quests.find(function(x) { return x.id === editingQuest; });
   if (!q) { q = { id: uniqueId(), status: 'active', createdAt: new Date().toISOString() }; quests.unshift(q); }
   Object.assign(q, { title: title, giver: v('quest-giver-input'), notes: v('quest-notes-input'), notesHidden: document.getElementById('quest-private').checked });

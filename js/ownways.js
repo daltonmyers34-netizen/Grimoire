@@ -6,6 +6,8 @@
 var OWN_WAYS = {
   'Invisibility': vanish, 'Superior Invisibility': vanish, 'Invisible Passage': vanish,
   'Teleport': function(c) { c.willBlink = true; return 'Drag ' + c.name + ' to where it appears'; },
+  'Cantrip': function(c) { return nowCast(c, 'Pick the cantrip. It\'s paid for'); }, 'Cast a Spell': function(c) { return nowCast(c, 'Pick the spell. The action is paid for, the slot isn\'t'); },
+  'Etherealness': slipOut, 'Ethereal Jaunt': slipOut, 'Ethereal Stride': slipOut,
   'Move': function(c) { return maySlip(c, /Tarrasque/.test(statsName(c) || c.name) ? 0.5 : 1); },
   'Whirlwind of Sand': function(c) { c.slip = { ft: 60, at: turnStamp() }; return 'Drag ' + c.name + ' up to 60 ft. Nobody gets a swing at it'; },
   'Reel': function(c) {
@@ -36,6 +38,12 @@ function sideNear(c, ft, same) { return combatants.filter(function(t) { return t
 function vanish(c, a) {
   var text = textOfWay(c, a), held = /concentrat/i.test(text); if (held) startConcentrating(c, 'Invisibility');
   return sufferCondition(c, 'Invisible', { link: { caster: c.name, spell: 'Invisibility' } }) ? c.name + ' is gone from sight until it attacks' : '';
+}
+// Into the Ethereal Plane, and out again with the same button. Nobody can reach them there, and they can walk where they like
+function ethereal(c) { return hasCond(c, 'Away') && !!((c.condMeta || {}).Away || {}).ether; }
+function slipOut(c) {
+  if (ethereal(c)) { dropCond(c, 'Away'); return c.name + ' is back'; }
+  sufferCondition(c, 'Away', { keep: true }); c.condMeta.Away = { ether: true }; return c.name + ' is in the Ethereal Plane. Nobody can touch it, and the same button brings it back';
 }
 // A walk outside its own turn (a vampire's or a mummy lord's), without anybody getting a swing at it
 function maySlip(c, part) { var ft = Math.floor(combatantSpeedFt(c, heroBaseSpeed(c)) * part / 5) * 5; c.slip = { ft: ft, at: turnStamp() }; return 'Drag ' + c.name + ' up to ' + ft + ' ft. Nobody gets a swing at it'; }
@@ -78,6 +86,8 @@ function ownWay(c, a, o) {
   return o.ready ? W.does(c, byId(o.who), n) : null;
 }
 var _ownWho = null;
+// A legendary action that is a spell: paid already, so the Act window opens again and the next thing costs nothing
+function nowCast(c, say) { c.now = fairNow(c); setTimeout(function() { dmOpenActMenu(c.id); var b = document.querySelector('#dm-act-modal .act-spells'); if (b) { b.open = true; b.scrollIntoView({ block: 'nearest' }); } }, 0); return say; }
 function ownGo(c, a, o) {
   if (!c) return; var w = ownWay(c, a, o); if (w !== null) return w; // still something to pick
   snapshotBeforeAction(c.name + '\'s ' + a.name); if (payFor(c, a, 'dm') === false) return; shut('dm-act-modal');

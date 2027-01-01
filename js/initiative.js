@@ -34,7 +34,7 @@ function syncCombatState() {
 
 function addCombatant() {
   var val = function(id) { return document.getElementById(id).value.trim(); }, counted = countedName(val('new-name')), name = counted.name;
-  if (!name) { document.getElementById('new-name').focus(); return; }
+  if (!name) { fillIn(document.getElementById('new-name'), 'Who joins? Type a name'); return; }
   var db = knownMonster(name) || (val('new-type') === 'enemy' && statsFor(name)), hp = parseInt(val('new-hp')) || (db && db.hp) || 10, ac = parseInt(val('new-ac')) || (db && db.ac) || 10;
   var n = counted.n || Math.min(12, Math.max(1, parseInt(val('new-count')) || 1)), init = parseInt(val('new-init')) || (db ? val('new-type') === 'enemy' ? kinInit(name, db.init) : Math.max(1, 1 + Math.floor(Math.random() * 20) + (db.init || 0)) : 0);
   snapshotBeforeAction('adding ' + (n > 1 ? n + ' ' : '') + name);
@@ -277,7 +277,7 @@ function wakeSeen() { if (combatActive && mapState.autoReveal) combatants.forEac
 function skipInTurnOrder(c) {
   if (!c) return false;
   if (c.hidden || lurks(c)) return true;
-  if (hasCond(c, 'Away') && !((c.condMeta || {}).Away || {}).saveAbility && !((c.condMeta || {}).Away || {}).back) return true; // banished
+  if (hasCond(c, 'Away') && !ethereal(c) && !((c.condMeta || {}).Away || {}).saveAbility && !((c.condMeta || {}).Away || {}).back) return true; // banished
   if (runBy(c)) return true; // a summon or pet acts on its owner's turn
   // Surprised creatures lose their whole first turn (round 1 only)
   if (round === 1 && c.surprised) {
