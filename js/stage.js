@@ -328,7 +328,7 @@ function tvConnected() { return Date.now() - _tv.seen < 7000; }
 function tvView() {
   var p = projectForPlayers({ mapState: mapState, combatants: combatants, currentTurn: currentTurn });
   var feed = publicFeed(window.lastActionResult); if (feed) { feed = Object.assign({}, feed); delete feed.targetAC; delete feed.reaction; }
-  return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(), worldMap: voyage || !worldMap.image ? publicWorld(worldMap) : null, pendingInit: window.initAsk || null,
+  return { combatants: p.combatants, currentTurn: p.currentTurn, mapState: p.mapState, currentRound: round, combatActive: combatActive, actionFeed: feed, stage: stageForPlayers(), worldMap: voyage || !worldMap.image ? publicWorld(worldMap) : null, pendingInit: window.initAsk || null, pendingCall: publicCall(),
     handouts: telling && telling.hand ? publicHandouts().filter(function(h) { return h.id === telling.hand; }) : [], people: telling && telling.who ? publicPeople(true).filter(function(p) { return p.id === telling.who; }) : [],
     party: party.map(function(x) { return { dead: x.dead ? { by: x.dead.by } : null, id: x.id, name: x.name, cls: x.cls, race: x.race, portrait: x.portrait || '', avatar: x.avatar || null, actions: (x.actions || []).slice(0, 1).map(function(a) { return { name: a.name }; }), weapon: heldWeapon(x) }; }) };
 }

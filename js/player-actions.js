@@ -740,6 +740,7 @@ function processPlayerRoll(req) {
   var asked = window.pendingCheck, owed = save && c && (window.saveQueue || []).find(function(q) { return q.combatantId === c.id && q.ability === save; });
   if (c && asked && asked.combatantId === c.id && asked.check === key) { processPlayerSkillCheck({ checkId: asked.id, combatantId: c.id, roll: req.roll, extra: req.extra }); return; }
   if (owed) { processPlayerSaveRoll({ saveId: owed.id, combatantId: c.id, roll: req.roll, extra: req.extra }); return; }
+  if (window.rollCall && window.rollCall.key === key && callGot(pc.id, req.roll, req.extra)) return;
   if (!save) req.roll = reliable(pc, key, req.roll);
   var who = c || { name: pc.name, conditions: [] }, b = (save ? saveBonusFor(who, save) : checkBonusFor(who, key)) + addTableDice(c, save ? 'save' : 'check', req.extra), name = save ? ABILITY[save] + ' save' : SKILL_ABILITY[key] ? checkLabel(key) : ABILITY[key];
   logCombat(pc.name + ' rolled ' + name, 'info', (req.roll + b) + ', ' + (/^(8|11|18)$/.test(req.roll) ? 'an ' : 'a ') + req.roll + ' on the die');
@@ -772,7 +773,7 @@ function dmFireCheck(combatantId) {
 
 // What the phones are being asked right now is not part of the campaign. It is kept in this browser tab,
 // so refreshing the DM's page in the middle of a save or a hit doesn't lose it.
-var ASKING = ['saveQueue', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite', 'restAsk'];
+var ASKING = ['saveQueue', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite', 'restAsk', 'rollCall'];
 function keepAsking() {
   try {
     var k = { at: Date.now() }; ASKING.forEach(function(n) { if (window[n]) k[n] = window[n]; });
@@ -787,7 +788,7 @@ function resumeAsking() {
   var fits = function(q) { return q && here(q.combatantId) && here(q.targetId) && here(q.attackerId); };
   ASKING.forEach(function(n) { window[n] = n === 'saveQueue' ? (k[n] || []).filter(fits) : fits(k[n]) ? k[n] : null; });
   window.pendingSave = window.saveQueue[0] || null;
-  renderSaveWaitBar(); showCheckWaitBar(); showReactBar();
+  renderSaveWaitBar(); showCheckWaitBar(); showReactBar(); drawCall();
   var d = window.pendingDamage, by = d && combatants.find(function(c) { return c.id === d.combatantId; }), at = d && combatants.find(function(c) { return c.id === d.targetId; });
   if (d) showDamageWaitBar(by, at, d.crit);
   // Somebody leaving, or a readied attack: the same window again

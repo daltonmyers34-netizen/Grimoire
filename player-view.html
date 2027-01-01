@@ -1193,6 +1193,8 @@ function owedPrompts(d) {
   const now = heldNow(mine); if (now && heldSeen !== now.now && !pendingCast) add('held', { id: now.now, spell: now.spell, when: now.trigger, who: mine.id }, 'who', showHeldPrompt);
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
+  const call = d.pendingCall, mc = call && me && !((me.id in (call.got || {}))) && (call.heroes || []).find(h => h.pcId === me.id);
+  if (mc) out.push({ key: 'call', item: Object.assign({ id: call.id, name: call.name, check: call.key }, mc), who: me, show: showCallPrompt });
   if (mine && isMyTurn(d) && mine.hp <= 0 && !mine.isDead && !(mine.conditions || []).includes('Stable')) add('death', { id: (d.currentRound || 0) + ':' + d.currentTurn, who: mine.id }, 'who', showDeathPrompt);
   return out;
 }
@@ -1208,7 +1210,7 @@ function syncPrompts(d) {
   next.show(next.item, next.who);
   openPrompt = next;
 }
-setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); deathNews(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
+setInterval(() => { if (latestData && !document.querySelector('.pv-overlay')) { syncPrompts(latestData); deathNews(latestData); callNews(latestData); newHands(latestData); newPeople(latestData); } }, 3000);
 const forWho = who => tableMode || who.owner ? esc(who.name) + ': ' : '';
 
 function showSavePrompt(ps, who) {
@@ -1262,6 +1264,15 @@ function showCounterPrompt(pk, who) {
 }
 function showInitPrompt(pi, who) {
   rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
+}
+// "Everybody, roll Perception"
+function showCallPrompt(q, who) {
+  rollSheet({ title: esc(q.name), sub: 'Your DM asks for a roll.', bonus: q.bonus, adv: q.adv || 0, why: q.why || '', floor: floorFor(q.check), go: 'Send it', sticky: true, kind: q.check.startsWith('save:') ? 'save' : 'check', send: (roll, extra, total) => answer('roll', () => ({ pcId: who.id, key: q.check, roll, extra }), q.name + ': ' + total) });
+}
+let callTold = '';
+function callNews(d) {
+  const q = d.pendingCall, me = !tableMode && myPC(d); if (!q || !q.out || !me || callTold === q.id || !(me.id in q.out)) return;
+  callTold = q.id; note(q.out[me.id] ? q.name + ' ' + q.got[me.id] + '. You made it' : q.name + ' ' + q.got[me.id] + '. That wasn\'t enough', 6000);
 }
 function showCheckPrompt(pk, who) {
   rollSheet({ title: forWho(who) + esc(pk.label), sub: pk.open ? esc(pk.open) : 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, adv: pk.adv || 0, why: pk.why || '', floor: floorFor(pk.check), go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
@@ -2108,7 +2119,7 @@ if (dmUid) {
       lastFeedId = d.actionFeed.id; sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh && selectedPcId) showActionResult(d.actionFeed);
     }
-    if (!refused) { syncPrompts(d); deathNews(d); newHands(d); newPeople(d); itemNews(d); }
+    if (!refused) { syncPrompts(d); deathNews(d); callNews(d); newHands(d); newPeople(d); itemNews(d); }
     offline(false);
   }, err => { console.error('Snapshot error:', err); offline(true); setTimeout(listen, 4000); });
   listen();

@@ -20,8 +20,8 @@ export class Hud {
   // Everyone is rolling initiative: the numbers land up here as they come in
   rolls(list) {
     this.root.classList.toggle('rolling', !!list); if (!list) { this.rolled = null; return; } const key = JSON.stringify(list); if (key === this.rolled) return; const was = this.rolled ? JSON.parse(this.rolled) : []; this.rolled = key;
-    const p = this.rollBox || (this.rollBox = el('w-rolls', this.root)); p.innerHTML = ''; el('big', p, 'Roll for initiative'); const row = el('row', p);
-    list.forEach(h => { const d = el('one', row), pic = el('pic', d), src = h.portrait || this.faces.get(h.id), before = was.find(o => o.name === h.name); if (src) pic.style.backgroundImage = 'url("' + src + '")'; else pic.textContent = h.name[0]; el('num' + (h.total && !(before && before.total) ? ' in' : ''), d, h.total ? String(h.total) : ''); el('n', d, h.name); });
+    const p = this.rollBox || (this.rollBox = el('w-rolls', this.root)); p.innerHTML = ''; el('big', p, list[0] && list[0].of || 'Roll for initiative'); const row = el('row', p);
+    list.forEach(h => { const d = el('one', row), pic = el('pic', d), src = h.portrait || this.faces.get(h.id), before = was.find(o => o.name === h.name); if (src) pic.style.backgroundImage = 'url("' + src + '")'; else pic.textContent = h.name[0]; const has = h.total !== null; el('num' + (has && !(before && before.total !== null) ? ' in' : '') + (h.made === null ? '' : h.made ? ' made' : ' short'), d, has ? String(h.total) : ''); el('n', d, h.name); });
   }
   // A handout, held up for everybody: the picture, the words, or both side by side
   paper(t) {
