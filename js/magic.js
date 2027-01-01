@@ -66,7 +66,8 @@ function callThem(c, pc, spell, slot, pick) {
   if (pc && k.stays && k.one && !k.brief) out.forEach(function(m) { bond(pc, m, { spell: spell.name }); });
   if (pc && knows(pc, 'Durable Summons')) out.forEach(function(m) { grantTempHp(m, 30); });
   if (cur) currentTurn = combatants.indexOf(cur);
-  logCombat((c.name + ' called ' + (n > 1 ? low(HOW_MANY[n] || n) + ' ' + low(pick.replace(/, like.*/, '')) + (/s$|, like/.test(pick) ? '' : 's') : anA(low(pick.replace(/^A /, '')))) + ' to their side').replace(/wolfs/, 'wolves'), 'heal');
+  if (k.fit) out.forEach(function(m) { k.fit(m, c, pc, slot, pick); if (pc && knows(pc, 'Durable Summons')) grantTempHp(m, 30); });
+  logCombat((c.name + ' called ' + (k.fit ? anA(low(out[0].name.replace(/ \d+$/, ''))) : n > 1 ? low(HOW_MANY[n] || n) + ' ' + low(pick.replace(/, like.*/, '')) + (/s$|, like/.test(pick) ? '' : 's') : anA(low(pick.replace(/^A /, '')))) + ' to their side').replace(/wolfs/, 'wolves'), 'heal');
   return out;
 }
 // The nearest free square to a spot, on the same side of the walls
@@ -289,7 +290,7 @@ function sanctuaryAsks(a, t, go, no) {
 function endSanctuary(c) { var b = fx(c, 'sanct'); if (b) { endEffect(c, b); logCombat(c.name + ' is no longer under a Sanctuary', 'info'); } }
 function flamesBite(c, t, a, result) { // Fire Shield
   var b = fx(t, 'thorns'), A = mapState.tokens[c.id], B = mapState.tokens[t.id]; if (!b || c.hp <= 0 || !isMeleeAttack(c, t, a) || A && B && gapFt(A, B) > 5) return;
-  var n = applyDamageWithDefenses(c, rollDiceExpr(b.effects.thorns.dice).total, b.effects.thorns.type).taken; if (!n) return; var fell = applyHpDamage(c, n, {}).notes; checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + b.effects.thorns.type + ' from the Fire Shield'); result.notes = result.notes.concat(fell);
+  var n = applyDamageWithDefenses(c, rollDiceExpr(b.effects.thorns.dice).total, b.effects.thorns.type).taken; if (!n) return; var fell = applyHpDamage(c, n, {}).notes; checkConcentration(c, n); result.notes.push(c.name + ' takes ' + n + ' ' + b.effects.thorns.type + ' from ' + (b.name === 'Fire Shield' ? 'the ' : '') + b.name); if (b.effects.frost && !(t.tempHp > 0)) endEffect(t, b); result.notes = result.notes.concat(fell);
 }
 // A summon or pet acts on its owner's turn, unless they're down
 function runBy(c) { return c && c.owner && combatants.find(function(x) { return x !== c && x.type === 'ally' && x.name === c.owner && x.hp > 0; }) || null; }
@@ -298,7 +299,7 @@ function magicBlades(pc) {
   var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); if (!c) return [];
   return (c.buffs || []).filter(function(b) { return b.effects && b.effects.blade; }).map(function(b) { var gear = b.effects.blade.spell ? {} : equipmentMods(pc); return Object.assign({ kind: 'attack', bonus: spellAttackBonus(pc) + (gear.attack || 0) }, b.effects.blade); });
 }
-function usedUp(c, a) { if (!a.spell || a.name === 'Flame Blade') (c.buffs || []).filter(function(b) { return b.effects && b.effects.once && b.effects.extraDamageOnHit; }).forEach(function(b) { endEffect(c, b); }); }
+function usedUp(c, a, t) { shroudChills(c, t); if (!a.spell || a.name === 'Flame Blade') (c.buffs || []).filter(function(b) { return b.effects && b.effects.once && (b.effects.extraDamageOnHit || b.effects.strike) && goesWith(b, c, t, a); }).forEach(function(b) { endEffect(c, b); if (b.effects.strike) struck(c, t, a, b); }); }
 
 // ── Counterspell ─────────────────────────────────────────────
 // A spell of level 1 or more waits a moment when someone on the other side could stop it. A hero is asked on their

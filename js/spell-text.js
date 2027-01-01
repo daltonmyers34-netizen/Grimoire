@@ -6,7 +6,7 @@ function readSpell(name) {
   return _spellText.then(function(all) {
     var n = String(name || '').toLowerCase().trim(), hit = Object.keys(all).find(function(k) { return k.toLowerCase() === n; }) ||
       Object.keys(all).find(function(k) { return k.length > 4 && n.endsWith("'s " + k.toLowerCase()); }); // "Tasha's Hideous Laughter"
-    return hit && all[hit].t ? all[hit] : null;
+    return hit && all[hit].t ? all[hit] : typeof moreSpellText === 'function' ? moreSpellText(name) : null;
   });
 }
 function spellTextHTML(s) {
@@ -19,5 +19,5 @@ function spellTextHTML(s) {
     flush(); out += '<p>' + e(l.replace(/^[-*] /, '')) + '</p>';
   });
   flush();
-  return '<div class="spell-text"><div class="spell-facts">' + fact('Takes', s.c.toLowerCase() + (s.q ? ', or as a ritual' : '')) + fact('Reaches', s.r.toLowerCase()) + fact('Lasts', s.d.toLowerCase()) + fact('Needs', s.m) + '</div>' + out + (s.h ? '<p><b>With a bigger slot.</b> ' + e(s.h) + '</p>' : '') + '</div>';
+  return '<div class="spell-text"><div class="spell-facts">' + (s.c ? fact('Takes', s.c.toLowerCase() + (s.q ? ', or as a ritual' : '')) : '') + fact('Reaches', s.r.toLowerCase()) + fact('Lasts', s.d.toLowerCase()) + (s.m ? fact('Needs', s.m) : '') + '</div>' + out + (s.h ? '<p><b>With a bigger slot.</b> ' + e(s.h) + '</p>' : '') + '</div>';
 }

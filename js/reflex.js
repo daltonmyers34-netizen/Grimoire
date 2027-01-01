@@ -52,6 +52,7 @@ function moreOffers(t, pc, result, a, by) {
   if (bow && knows(pc, 'Deflect Missiles')) out.push({ spell: 'Deflect Missiles', dice: '1d10' + signed(hMod(effectiveAbility(pc, 'dex')) + heroLv(pc, 'Monk')), type: '', go: 'Bat it away', desc: 'Take 1d10' + signed(hMod(effectiveAbility(pc, 'dex')) + heroLv(pc, 'Monk')) + ' less' });
   var edge = getProfBonus(heroLv(pc)), blade = !a.spell && !bow && hasGift(pc, 'parry') && (pc.inventory || []).some(function(i) { return i.equipped && i.slot === 'weapon' && /rapier|dagger|short ?sword|scimitar|whip/i.test(i.name); });
   if (blade && result.hit && result.roll !== 20 && result.amount > 0 && result.total < result.targetAC + edge) out.push({ spell: 'Defensive Duelist', go: 'Parry it', desc: '+' + edge + ' AC against this one. That ' + result.total + ' misses and you take none of the ' + result.amount });
+  var barb = result.hit && barbsOffer(t, pc, t, result, by); if (barb) out.push(barb);
   return out.concat(pathOffers(t, pc, result, a, by), backOffer(t, pc, result, by));
 }
 // Somebody else can still spoil it: a shield held in front of a friend, a bard's word. One is asked at a time,
@@ -60,7 +61,7 @@ function helpOffer(t, result, by, asked) {
   if (!result.hit || !combatActive || by.type === 'ally') return null;
   for (var i = 0; i < combatants.length; i++) {
     var x = combatants[i], pc = x !== t && heroOf(x); if (!pc || asked.indexOf(x.id) >= 0 || x.hp <= 0 || x.reactionUsed || !combatantCanAct(x).ok || shapeOf(x) || !canSee(x, by)) continue;
-    var o = guardOffer(x, pc, t, result) || wordOffer(x, pc, result, by) || friendOffer(x, pc, t, result, by); if (o) return { who: x, offers: [o] };
+    var o = guardOffer(x, pc, t, result) || barbsOffer(x, pc, t, result, by) || wordOffer(x, pc, result, by) || friendOffer(x, pc, t, result, by); if (o) return { who: x, offers: [o] };
   }
   return null;
 }
@@ -82,7 +83,7 @@ function wordOffer(x, pc, r, by) {
 function bardDie(pc) { var l = heroLv(pc, 'Bard'); return l >= 15 ? 12 : l >= 10 ? 10 : l >= 5 ? 8 : 6; }
 // The answer from the phone. true when it was one of these
 function moreReactions(req, P, me, pc) {
-  if (pathReact(req, P, me, pc)) return true;
+  if (wordReact(req, P, me, pc) || pathReact(req, P, me, pc)) return true;
   if (req.spell === 'Defensive Duelist' && (P.offers || []).some(function(x) { return x.spell === req.spell; })) {
     restoreAfterReaction(me, P, P.amount, true); logCombat(me.name + ' parried it and took nothing', 'heal', P.amount + ' damage undone'); showToast(me.name + ' parried it', 'success');
     window.lastActionResult = { id: uniqueId(), kind: 'spell', caster: me.name, spellName: 'Defensive Duelist', slotLevel: 0, targets: [], notes: [me.name + ' parried it'], ts: new Date().toISOString() }; return true;

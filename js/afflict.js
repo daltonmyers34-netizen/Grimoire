@@ -210,7 +210,7 @@ function hurtNow() {
   if (h.then) h.then(n); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); nextHurt();
 }
 function hurtSkip() {
-  var h = hurtLine.shift(); shut('hurt-modal'); if (h.stop) { var c = byId(h.ids[0]); if (c) { dropCond(c, h.stop); logCombat(c.name + ' is no longer ' + low(h.stop), 'info'); renderCombatants(); if (window.cloudSave) window.cloudSave(); } }
+  var h = hurtLine.shift(); shut('hurt-modal'); if (h.skip) { h.skip(); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); } if (h.stop) { var c = byId(h.ids[0]); if (c) { dropCond(c, h.stop); logCombat(c.name + ' is no longer ' + low(h.stop), 'info'); renderCombatants(); if (window.cloudSave) window.cloudSave(); } }
   nextHurt();
 }
 

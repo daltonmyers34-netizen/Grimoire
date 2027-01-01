@@ -113,8 +113,8 @@ function heroPowers(pc) {
 // Spells nobody finishes in the middle of a fight, by how long they take (SRD). '' for the rest
 var LONG_CASTS = [
   ['a minute', 'Alarm|Animate Dead|Augury|Commune|Commune With Nature|Conjure Celestial|Conjure Elemental|Conjure Fey|Conjure Minor Elementals|Contact Other Plane|Create Undead|Creation|Dream|Find the Path|Foresight|Geas|Identify|Illusory Script|Imprisonment|Instant Summons|Magic Circle|Magic Jar|Magic Mouth|Magnificent Mansion|Mending|Phantom Steed|Regenerate|Symbol|Teleportation Circle|Tiny Hut|Wind Walk'],
-  ['ten minutes', 'Clairvoyance|Contingency|Control Weather|Fabricate|Find Steed|Forbiddance|Guards and Wards|Hallucinatory Terrain|Heroes\' Feast|Legend Lore|Mirage Arcane|Planar Ally|Prayer of Healing|Private Sanctum|Scrying'],
-  ['an hour', 'Antipathy/Sympathy|Astral Projection|Clone|Find Familiar|Glyph of Warding|Planar Binding|Raise Dead|Reincarnate|Resurrection|True Resurrection'],
+  ['ten minutes', 'Clairvoyance|Catnap|Contingency|Control Weather|Fabricate|Find Steed|Forbiddance|Guards and Wards|Hallucinatory Terrain|Heroes\' Feast|Legend Lore|Mirage Arcane|Planar Ally|Prayer of Healing|Private Sanctum|Scrying'],
+  ['an hour', 'Antipathy/Sympathy|Astral Projection|Ceremony|Clone|Find Familiar|Glyph of Warding|Planar Binding|Raise Dead|Reincarnate|Resurrection|True Resurrection'],
   ['eight hours', 'Awaken'], ['twelve hours', 'Simulacrum'], ['a whole day', 'Hallow']];
 function castingTime(name) { var n = '|' + low2(name) + '|', hit = LONG_CASTS.find(function(x) { return ('|' + x[1].toLowerCase() + '|').indexOf(n) >= 0; }); return hit ? hit[0] : ''; }
 // Dice for a bigger slot. 1d4+1 three times is 3d4+3, and 5d8 with two levels of 1d8 is 7d8 (null when they don't add up to one roll)

@@ -69,9 +69,9 @@ var FEATURE_TOGGLES = {
 function hasCunningAction(pc) { return classLv(pc, 'Rogue') >= 2; }
 var CUNNING = { Dash: 1, Disengage: 1, Hide: 1 };
 // Spells the rules cast as a bonus action
-var BONUS_SPELLS = /^(mass )?healing word$|^misty step$|^spiritual weapon$|^shield of faith$|^hex$|^hunter.s mark$|^sanctuary$|^divine favor$|^expeditious retreat$|^divine word$|^magic weapon$|^flame blade$|^shillelagh$|^(branding|searing|thunderous|wrathful|blinding|staggering|banishing) smite$|^ensnaring strike$|^hail of thorns$|^zephyr strike$|^holy weapon$|^compelled duel$|^kinetic jaunt$|^dragon.s breath$/i;
+var BONUS_SPELLS = /^(mass )?healing word$|^misty step$|^spiritual weapon$|^shield of faith$|^hex$|^hunter.s mark$|^sanctuary$|^divine favor$|^expeditious retreat$|^divine word$|^magic weapon$|^flame blade$|^shillelagh$|^(branding|searing|thunderous|wrathful|blinding|staggering|banishing) smite$|^ensnaring strike$|^hail of thorns$|^zephyr strike$|^holy weapon$|^compelled duel$|^kinetic jaunt$|^healing spirit$|^shadow blade$|^spirit shroud$|^far step$|^grasping vine$|^dragon.s breath$/i;
 // Cast when something happens, on anyone's turn
-var ON_ANY_TURN = /^(counterspell|feather fall|absorb elements|shield|hellish rebuke)$/i;
+var ON_ANY_TURN = /^(silvery barbs|counterspell|feather fall|absorb elements|shield|hellish rebuke)$/i;
 function spellCost(s) { return ON_ANY_TURN.test(String(s.name || '').trim()) ? 'reaction' : s.cost === 'bonus' || (s.cost === undefined && BONUS_SPELLS.test(String(s.name || '').trim())) ? 'bonus' : 'action'; }
 // Dashing adds your whole speed again; Action Surge can do it twice
 function dashFactor(c) { return 1 + (Number(c.turnUsed && c.turnUsed.dashed) || 0); }
@@ -177,7 +177,7 @@ function buffMods(c) {
 function buffOnHitDice(c, target, a) {
   var riders = [];
   (c && c.buffs || []).forEach(function(b) {
-    if (b.effects && b.effects.onlyVs && (!target || b.effects.onlyVs !== target.id) || b.effects && b.effects.weapon && a && a.spell) return;
+    if (b.effects && b.effects.onlyVs && (!target || b.effects.onlyVs !== target.id) || b.effects && b.effects.weapon && a && a.spell || target && !goesWith(b, c, target, a)) return;
     if (b.effects && b.effects.extraDamageOnHit) riders.push({ dice: b.effects.extraDamageOnHit, type: b.effects.extraDamageType === undefined ? 'necrotic' : b.effects.extraDamageType || (a && a.damageType) || '', label: b.name.replace(/ on .*/, '') });
   });
   return riders;
@@ -225,7 +225,7 @@ function startTurnFor(c) {
   c._surgeExtra = 0;
   c.reactionUsed = false; delete c.snaps;
   combatants.forEach(function(x) { var r = x.reactionUsed && natural(x, 'Reactive'); if (r && r.name === 'Reactive') x.reactionUsed = false; }); // a marilith has one on every turn
-  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); pathTurn(c); mightyTurn(c); turnHurts(c); tickZones(c); confusedTurn(c);
+  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); pathTurn(c); moreTurn(c); mightyTurn(c); turnHurts(c); tickZones(c); confusedTurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -246,7 +246,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); mightyEnd(c); pathTurnEnd(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); mightyEnd(c); moreTurnEnd(c); pathTurnEnd(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -270,6 +270,7 @@ function endTurnProcessing(c) {
 // ─── Dice ────────────────────────────────────────────────────
 function rollDiceExpr(str) {
   var m = String(str || '').trim().match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/i);
+  if (!m && /^\d*d\d+(\s*\+\s*\d*d?\d+)+$/i.test(String(str).trim())) { var all = String(str).split('+').map(rollDiceExpr), sum = function(k) { return all.reduce(function(n, x) { return n + x[k]; }, 0); }; return { total: sum('total'), rolls: all.reduce(function(l, x) { return l.concat(x.rolls); }, []), mod: sum('mod'), text: str }; }
   if (!m) { var flat = /^\d+$/.test(String(str || '').trim()) ? parseInt(str, 10) : 0; return { total: flat, rolls: [], mod: flat, text: str }; }
   var count = Math.min(parseInt(m[1]) || 1, 40);
   var sides = parseInt(m[2]);
@@ -601,9 +602,9 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       var d2 = applyDamageWithDefenses(c, share(x.amount), x.type);
       hd.taken += d2.taken; hd.notes = hd.notes.concat(d2.notes);
     });
-    var hdd = applyHpDamage(c, hd.taken, { by: byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }) }); if (slip) hdd.notes.push(slip);
+    var hpWas = { hp: c.hp, temp: c.tempHp || 0 }, hdd = applyHpDamage(c, hd.taken, { by: byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }) }); if (slip) hdd.notes.push(slip);
     if (hdd.notes.length || c.hp <= 0) feedsOnDeath(byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }), c, String(meta.source || ''), 0);
-    learnDefense(c, meta.half.type, hd.notes);
+    learnDefense(c, meta.half.type, hd.notes); soakAsk(c, meta.half.type, hd.taken, hpWas, byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }));
     if (hd.taken > 0) checkConcentration(c, hd.taken); if (meta.faint && hd.taken > 0) paralysed(c);
     logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, (meta.half.more || []).length ? '' : meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
     showToast(c.name + (passed ? ' saved' : ' failed') + (hd.taken > 0 ? ' and took ' + hd.taken : ''), passed ? 'info' : 'warn');
@@ -1166,7 +1167,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       hitExtras(attacker, target, a, result);
       logCombat(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + (a.noDamage && !result.amount ? '' : saidFor(result.amount, result.mixed ? '' : a.damageType)) + also(result.notes), 'damage', total + ' against AC ' + result.targetAC + ', ' + prevHp + ' to ' + target.hp + ' HP');
       showToast(attacker.name + (result.crit ? ' crit ' : ' hit ') + target.name + ' for ' + result.amount, 'success');
-      leavesBehind(attacker, target, a, result); usedUp(attacker, a);
+      leavesBehind(attacker, target, a, result); usedUp(attacker, a, target);
       if (a.spell) { var left = spellLeaves(target, a.name, { caster: attacker, dc: a.saveDC || ((statsFor(attacker) || {}).cast || {}).dc || 13, taken: result.amount, dice: a.dice, link: a.concentration ? { caster: attacker.name, spell: a.name } : null }); if (left) logCombat(target.name + ' is ' + left, 'info'); if (a.name === 'Vampiric Touch' && result.amount > 1) logCombat(attacker.name + ' drinks it in', 'heal', healCreature(attacker, Math.floor(result.amount / 2)) + ' HP back'); }
     } else {
       result.amount = 0;
@@ -1187,7 +1188,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     showToast(target.name + (result.amount ? ' healed ' + result.amount : ' was already at full health'), 'success');
   }
 
-  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target, a.free); afterSwing(attacker, target, a, result.hit, result.crit, result); }
+  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target, a.free); if (!result.hit) bladeMissed(attacker, a); afterSwing(attacker, target, a, result.hit, result.crit, result); }
   window.lastActionResult = result;
   if (result.kind === 'attack' && target.type === 'ally') { result.left = whatItLeft(target, untouched); offerReaction(target, result, attacker, a); }
   // Divine Smite: a paladin just connected in melee — offer to burn a slot
@@ -1335,6 +1336,7 @@ function offerReaction(target, result, attacker, a, asked) {
     }
   });
   // Uncanny Dodge (rogue feature): halve the damage — no slot needed
+  if (able && result.hit && !silenced(target)) offers = offers.concat(soakOffer(target, pc, { amount: result.amount, damageType: (a || {}).damageType }));
   if (able) offers = offers.concat(moreOffers(target, pc, result, a || {}, attacker));
   if (able && ((pc.features || []).indexOf('Uncanny Dodge') >= 0 || knows(pc, 'Uncanny Dodge')) && result.hit && result.amount > 1) {
     offers.push({ spell: 'Uncanny Dodge', desc: 'Take ' + Math.floor(result.amount / 2) + ' instead of ' + result.amount });
@@ -2611,14 +2613,16 @@ function spellAttackBonus(pc, spell) {
 // A spell the way THIS hero casts it: cantrips grow with level, healing adds their modifier, some spells send several rays
 function cantripStep(lv) { return lv >= 17 ? 4 : lv >= 11 ? 3 : lv >= 5 ? 2 : 1; }
 // A bigger slot changes something the dice don't show
-var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph|phantasmal killer)$/;
+var SLOT_MATTERS = /^(aid|false life|magic weapon|counterspell|dispel magic|bestow curse|animate dead|create undead|conjure .*|animate objects|glyph of warding|planar binding|geas|major image|globe of invulnerability|heroes' feast|sleep|color spray|polymorph|phantasmal killer|armor of agathys|shadow blade|elemental weapon|spirit shroud|summon (beast|fey|undead)|tiny servant)$/;
 function castReady(pc, s) {
   var o = Object.assign({}, s), n = low(s.name || '').trim(), known = findSpell(s.name), step = cantripStep(parseInt(pc.level, 10) || 1), m = hMod(effectiveAbility(pc, mindOf(pc, s)));
   if (known) Object.keys(known).forEach(function(k) { if (o[k] === undefined || o[k] === null || o[k] === '') o[k] = known[k]; }); // a sheet may hold no more than the name
-  rightNumbers(o, n, known);
+  rightNumbers(o, n, known); var w0 = workOf(s.name);
   if (n === 'magic missile') { o.sure = true; if (!o.dice || o.dice === '3d4') { o.dice = '3d4+3'; o.upcastDice = '1d4+1'; } }
   else if (n === 'scorching ray') { o.rays = 3; if (!o.dice || o.dice === '6d6') { o.dice = '2d6'; o.upcastDice = ''; } }
   else if (n === 'eldritch blast') o.rays = step;
+  else if (w0.shots) o.shots = o.rays = w0.shots; // always that many, each on somebody else
+  else if (n === 'chaos bolt' && o.dice === '2d8') o.dice = '2d8+1d6';
   else if (!(o.level > 0) && known && o.dice && o.dice === known.dice) o.dice = o.dice.replace(/^(\d+)d/, function(x, k) { return k * step + 'd'; }); // dice the DM typed stay as typed
   if (/^(mass )?(cure wounds|healing word)$|^prayer of healing$|^spiritual weapon$/.test(n) && o.dice && !/[+-]/.test(o.dice) && m) o.dice += (m > 0 ? '+' : '') + m;
   var w = workOf(s.name);
@@ -2635,7 +2639,7 @@ function castReady(pc, s) {
   if (w.pool) { o.applyCondition = ''; o.damageType = ''; if (w.dice) { o.kind = 'save'; o.dice = w.dice; o.upcastDice = w.up; } }
   if (o.kind === 'buff' && !o.applyCondition && !SPELL_GIVES[n] && !SPELL_AIMS[known ? known.name : s.name]) o.free = true; // Light, Detect Magic: nobody to point it at
   if (SPELL_AIMS[known ? known.name : s.name] === 2) o.foe = true;
-  if (o.level > 0 && (!known || o.upcastDice || (o.mix && o.mix.up) || o.more || o.rays || SLOT_MATTERS.test(n))) o.grows = true; // the phone asks which slot
+  if (o.level > 0 && (!known || o.upcastDice || (o.mix && o.mix.up) || o.more || o.rays && !o.shots || SLOT_MATTERS.test(n))) o.grows = true; // the phone asks which slot
   return spellTraits(pc, o);
 }
 
@@ -2728,7 +2732,7 @@ function processCastSpell(req) {
   snapshotBeforeAction(caster.name + "'s " + spell.name, !!(spell.spot || spell.prop)); // those change the map itself
   if (held) { letHeldGo(caster); shut('oa-modal'); } showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
   if (more) rays.left--;
-  else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = Object.assign({ name: spell.name, left: shots - 1, slot: slotLevel }, castCost === 'reaction' ? { react: true } : {}, req.parting ? { to: req.parting } : {}); }
+  else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.shots ? spell.shots : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = Object.assign({ name: spell.name, left: shots - 1, slot: slotLevel }, castCost === 'reaction' ? { react: true } : {}, req.parting ? { to: req.parting } : {}); }
   if (breath) powerCast(caster, pc, breath);
   if (spell.atWill && spell.paidBy !== 'free' && !more && !kept && !held) spendUse(pc, spell.paidBy, spell.payN);
   if (fresh) pathCast(caster, pc, spell, slotLevel, !!slot && !req.countered, castCost);
@@ -2750,6 +2754,7 @@ function processCastSpell(req) {
   }
 
   if (combatActive && spell.again && !kept) keepSpell(caster, spell, slotLevel);
+  if (combatActive && spell.again) keptMore(caster, pc, spell, kept);
 
   // Resolve targets
   var targets = [], byHand = Array.isArray(req.targetIds) && req.targetIds.length ? req.targetIds : req.targetId ? [req.targetId] : [];
@@ -2777,7 +2782,7 @@ function processCastSpell(req) {
 
   if (!more && !kept) hearWords(pc, spell, req.spell.words);
   var told = spell.spot ? useSpot(caster, spell, req.center) : spell.feel ? feelFor(caster, spell.feel) : []; told.forEach(function(x) { logCombat(caster.name + ': ' + x, 'info'); });
-  if (spell.go && !spell.spot && req.center) landAt(caster, req.center, spell.see ? null : byId(req.takes)); if (spell.summon) callThem(caster, pc, spell, slotLevel, spell.choice); if (spell.prop) knockOpen(caster); if (low(spell.name) === 'identify') askIdentify(caster);
+  if (spell.go && !spell.spot && req.center) { var stood = mapState.tokens[caster.id]; landAt(caster, req.center, spell.see ? null : byId(req.takes)); afterStep(caster, pc, spell, slotLevel, stood); } if (spell.summon) callThem(caster, pc, spell, slotLevel, spell.choice); if (spell.prop) knockOpen(caster); if (low(spell.name) === 'identify') askIdentify(caster);
 
   // Upcast: +upcastDice per level above base
   var dice = spell.dice || ''; if (low(spell.name) === 'toll the dead' && targets[0] && targets[0].hp < targets[0].maxHp) dice = dice.replace('d8', 'd12');
@@ -3264,7 +3269,7 @@ function swingsAt(c, ft) { // what they could hit with at that distance, hardest
   return list.filter(function(a) { return a.kind !== 'heal' && a.kind !== 'other' && !a.forcesSave && !a.area && !a.spell && a.cost !== 'legendary' && a.cost !== 'bonus' && a.dice && swingReach(a) >= ft; }).sort(function(a, b) { return avgHit(b) - avgHit(a); });
 }
 function checkOpportunityAttacks(mover, fromPos, toPos) {
-  if (!combatActive || !fromPos || !toPos || mover.type === 'neutral' || (mistOf(mover) || {}).dying) return; // nobody swings at a bystander running for the door
+  if (!combatActive || !fromPos || !toPos || fx(mover, 'glides') || mover.type === 'neutral' || (mistOf(mover) || {}).dying) return; // nobody swings at a bystander running for the door
   var threats = combatants.filter(function(c) {
     if (!canStop(c, mover) || charmedBy(c, mover) || c.id === mover.id || c.hp <= 0 || c.hidden || c.type === mover.type || c.type !== 'enemy' && c.type !== 'ally') return false;
     var pos = mapState.tokens[c.id]; if (!pos || c.reactionUsed || !combatantCanAct(c).ok) return false;

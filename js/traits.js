@@ -28,7 +28,7 @@ function edgeOn(c, key, o) {
       if (knows(pc, 'Danger Sense') && !is('Blinded') && !is('Deafened') && combatantCanAct(c).ok) good.push('Danger Sense');
       if (is('Dodging')) good.push('you\'re dodging'); if (is('Hastened')) good.push('Haste'); if (is('Slowed') || is('Restrained')) bad.push('you\'re ' + (is('Restrained') ? 'restrained' : 'slowed'));
     }
-    if (o.magic && hasMagicResistance(c)) good.push('magic resistance'); if (o.magic && o.by && c && hasGift(pc, 'slayer') && byId(o.by) && mapState.tokens[c.id] && mapState.tokens[o.by] && gapFt(mapState.tokens[c.id], mapState.tokens[o.by]) <= 5) good.push('Mage Slayer');
+    if (o.magic && hasMagicResistance(c)) good.push('magic resistance'); if (o.magic && fx(c, 'spellproof')) good.push('Circle of Power'); if (o.magic && o.by && c && hasGift(pc, 'slayer') && byId(o.by) && mapState.tokens[c.id] && mapState.tokens[o.by] && gapFt(mapState.tokens[c.id], mapState.tokens[o.by]) <= 5) good.push('Mage Slayer');
     if (o.magic && o.by && c && fx(c, 'nimbus') && byId(o.by) && /fiend|undead/.test(kindOf(byId(o.by)))) good.push('Holy Nimbus');
     if (o.magic && /int|wis|cha/.test(ab) && knows(pc, 'Gnome Cunning')) good.push('Gnome Cunning');
     if (o.condition === 'Frightened' && natural(c, 'Brave')) good.push('it\'s brave'); if (/Charmed|Entranced/.test(o.condition || '') && natural(c, 'Fey Ancestry')) good.push('Fey Ancestry');
@@ -121,7 +121,7 @@ function blastBack(c, t, ft) {
     b = mapState.tokens[t.id] = { x: x, y: y }; n = k; way.push(b);
     if (gorgeAt(mapState, x) && !gorgeOnBridge(mapState, x, y) && !gorgeBroken(stageCuts())) { overTheEdge(c, function(s) { logCombat(s, 'damage'); }); return; }
   }
-  if (n) { logCombat(t.name + ' was thrown back ' + n * 5 + ' ft', 'damage'); zoneWalk(t, b0, way); }
+  if (n) { logCombat(t.name + ' was thrown back ' + n * 5 + ' ft', 'damage'); zoneWalk(t, b0, way, true); }
 }
 
 // ── Skills ───────────────────────────────────────────────────

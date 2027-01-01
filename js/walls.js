@@ -155,7 +155,7 @@ function swingReach(a) {
 }
 // Darkness, fog and thick clouds: nobody looks into, out of or through one. `keen` = { dark, fog }: how many feet
 // somebody sees in it all the same (blindsight, truesight, Devil's Sight). Returns the spell that's in the way
-var MURK = /^(darkness|fog cloud|stinking cloud|sleet storm|cloudkill|incendiary cloud)$/i;
+var MURK = /^(hunger of hadar|darkness|fog cloud|stinking cloud|sleet storm|cloudkill|incendiary cloud)$/i;
 function murkBetween(m, a, b, keen) {
   if (!m || !a || !b) return ''; keen = keen || {};
   var dx = b.x - a.x, dy = b.y - a.y, len = dx * dx + dy * dy, ft = Math.sqrt(len) * 5;

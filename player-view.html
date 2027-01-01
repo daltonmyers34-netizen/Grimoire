@@ -31,6 +31,7 @@
 <script src="js/data/classes.js"></script>
 <script src="js/data/paths.js"></script>
 <script src="js/newhero.js"></script>
+<script src="js/data/more-spells.js"></script>
 <script src="js/gifts.js"></script>
 <script src="js/gorge2d.js"></script>
 <script src="js/walls.js"></script>
@@ -449,7 +450,7 @@ function amountSheet(o) {
 // `again`: 1s and 2s are rolled once more (Great Weapon Fighting)
 function rollDice(expr, again) {
   const m = String(expr || '1d6').match(/^(\d*)d(\d+)\s*([+-]\s*\d+)?$/i);
-  if (!m) return 0;
+  if (!m) return /^\d*d\d+(\+\d*d?\d+)+$/i.test(String(expr)) ? String(expr).split('+').reduce((n, x) => n + (/d/i.test(x) ? rollDice(x, again) : +x), 0) : 0;
   let t = m[3] ? parseInt(m[3].replace(/\s/g, '')) : 0;
   for (let i = 0; i < Math.min(parseInt(m[1]) || 1, 40); i++) { let n = Math.ceil(Math.random() * parseInt(m[2])); if (again && n < 3) n = Math.ceil(Math.random() * parseInt(m[2])); t += n; }
   return Math.max(0, t);

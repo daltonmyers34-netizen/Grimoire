@@ -27,6 +27,7 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.wards) out.push('Fiends, undead and their like have disadvantage against you');
   if (e.missVs) out.push('Disadvantage on attacks against whoever cursed you');
   if (e.extraDamageOnHit) out.push((e.once ? 'Your next hit does ' : e.onlyVs ? 'Your hits on ' + (b.name.split(' on ')[1] || 'them') + ' do ' : 'Your hits do ') + e.extraDamageOnHit + ' more' + (e.extraDamageType ? ' ' + e.extraDamageType : ''));
+  if (e.strike && !e.extraDamageOnHit) out.push('It goes off with your next hit'); if (e.gnaw) out.push(e.gnaw.dice + ' ' + e.gnaw.type + ' at the start of every turn' + (e.gnaw.ab ? ', until you make the save' : '')); if (e.boom) out.push(e.boom.dice + ' thunder if you walk anywhere'); if (e.breath) out.push('Breathe ' + e.breath.type + ': ' + e.breath.dice + ' in a 15 ft cone, as an action'); if (e.spellproof) out.push('Advantage on saves against magic'); if (e.noArrows) out.push('Ranged attacks against you have disadvantage'); if (e.glides) out.push('Nobody gets a swing at you when you walk away'); if (e.halfTurn) out.push('You can walk or act on your turn, not both'); if (e.allFoes) out.push('Everyone looks like an enemy. Chance decides who you attack'); if (e.chills) out.push('Only within 10 ft, and whoever you hit can\'t heal for a turn');
   if (e.lessOnHit) out.push('Your weapon hits do ' + e.lessOnHit + ' less');
   if (e.blade) out.push('Attack with it: ' + e.blade.dice + ' ' + e.blade.damageType);
   if (e.thorns) out.push('Whoever hits you up close takes ' + e.thorns.dice + ' ' + e.thorns.type);
@@ -59,7 +60,7 @@ function effectLasts(b, me, them) {
   return (by ? 'It ends when ' + (by === me ? them ? 'they stop' : 'you stop' : by + ' stops') + ' concentrating. ' : '') + left;
 }
 // A curse, not a gift
-function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.onlyHim || e.emptyHanded || e.weakTo || e.lessOnHit || e.noHeal || e.rattled || e.lit || e.dumb || e.order || e.rooted || e.burns); }
+function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.onlyHim || e.emptyHanded || e.weakTo || e.lessOnHit || e.noHeal || e.rattled || e.gnaw || e.boom || e.halfTurn || e.allFoes || e.lit || e.dumb || e.order || e.rooted || e.burns); }
 
 // ── Conditions ───────────────────────────────────────────────
 // The ones the app puts on by itself. The book's own are in CONDITION_INFO

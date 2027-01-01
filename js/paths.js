@@ -103,6 +103,7 @@ function pathPowers(pc, add) {
   var cast = function(id, cost, name, text, s) { return { id: id, cost: cost, name: name, text: text, spell: Object.assign({ name: name, level: 0, kind: 'save', range: 0, cost: cost }, s) }; };
   // Barbarians
   if (k('Totem Spirit')) { var tw = [one('totem', TOTEMS, 'animal', pc.totem, 'It decides what your rage does.')]; if (k('Totemic Attunement') && pc.totem === 'wolf' && isRaging(c)) tw.unshift(way('fell', 'bonus', 'Pull them down', hit ? hit.name + ' falls over.' : 'Someone Large or smaller you just hit falls over.', { now: true, why: onHit || (sizeRank(hit) > 3 ? 'Too big for that' : '') })); always('totem', pc.totem ? 'Totem: ' + low((TOTEMS[pc.totem] || {}).name || '') : 'Totem Spirit', tw, pc.totem ? TOTEMS[pc.totem].line.replace(/\.$/, '') : 'Not picked yet'); }
+  var breathing = dragonWays(pc); if (breathing.length) always('breathe', 'Dragon\'s Breath', breathing);
   if (k('Zealous Presence')) add('zeal', 'Zealous Presence', 1, 'long', [way('zeal', 'bonus', 'Shout', 'Friends within 60 ft have advantage on attacks and saves until your next turn.')]);
   // Bards
   if (k('Blade Flourish')) {
@@ -289,6 +290,7 @@ function wildSurge(pc, c, say) { var s = SURGES[Math.floor(Math.random() * SURGE
 function pathEdges(a, t, melee, act) {
   var out = [], pc = heroOf(a), good = function(w) { out.push({ n: 1, why: w }); }, bad = function(w) { out.push({ n: -1, why: w }); };
   (a.buffs || []).forEach(function(b) { var e = b.effects || {}; if (e.advVs === t.id || e.advNear && within(a, t, 5)) good(b.name.replace(/ on .*/, '')); if (e.onlyHim && e.onlyHim !== t.id) bad(b.name === 'Taunted' ? 'taunted' : low(b.name)); if (e.emptyHanded && !(act && act.spell) && !/bite|claw|tail|slam|fist|hoof|horn|sting|tentacle|unarmed/i.test(act && act.name || '')) bad('it dropped its weapon'); });
+  if (!melee && fx(t, 'noArrows') && act && !act.spell) bad('the wind around them');
   if (melee && a.type === 'ally' && combatants.some(function(x) { return x !== a && x.hp > 0 && spirit(x, 'wolf') && mapState.tokens[x.id] && mapState.tokens[t.id] && within(x, t, 5); })) good('the wolf is on them');
   if (a.type !== 'ally' && combatants.some(function(x) { return x !== t && x.hp > 0 && spirit(x, 'bear') && knows(heroOf(x), 'Totemic Attunement') && mapState.tokens[x.id] && mapState.tokens[a.id] && within(x, a, 5); })) bad('the bear is right there');
   if (act && act.opportunity && spirit(t, 'eagle')) bad('fast as an eagle');
@@ -385,7 +387,7 @@ function pathCast(c, pc, spell, slot, paid, cost) {
 }
 // Lightning from a tempest cleric throws people back
 function pathShock(c, pc, t, type, taken) { if (taken > 0 && low(type || '') === 'lightning' && t.hp > 0 && sizeRank(t) <= 3 && knows(pc, 'Thunderbolt Strike')) blastBack(c, t, 10); }
-function pathOneRoll(c, save) { (c.buffs || []).slice().forEach(function(b) { var e = b.effects || {}; if (e.oneRoll && (save ? e.saveEdge : e.edge)) endEffect(c, b); }); }
+function pathOneRoll(c, save) { (c.buffs || []).slice().forEach(function(b) { var e = b.effects || {}; if (e.oneRoll && (save ? e.saveEdge || e.save : e.edge)) endEffect(c, b); }); }
 
 // Focused Conjuration: a hit never breaks a conjurer's own kind of spell
 var CALLED = /^(conjure|find |fog cloud|grease|web|cloud of daggers|flaming sphere|stinking cloud|sleet storm|cloudkill|insect plague|evard|spirit guardians|entangle|wall of thorns|incendiary|summon|maze|hunger of|guardian of faith|create bonfire|watery sphere|flock of)/i;
@@ -442,9 +444,9 @@ function friendOffer(x, pc, t, r, by) {
 var PATH_POOL = { 'Warding Flare': 'flare', 'Entropic Ward': 'entropy', 'Illusory Self': 'mirror', 'Parry': 'tricks', 'Wrath of the Storm': 'wrath', 'Misty Escape': 'mist', 'Riposte': 'tricks' };
 // The answer from the phone. true when it was one of these
 function pathReact(req, P, me, pc) {
-  var o = (P.offers || []).find(function(x) { return x.spell === req.spell; }), hurt = P.hurtId ? byId(P.hurtId) : me, by = byId(P.attackerId), name = o && o.spell; if (!o || !hurt || !by || !/^(Warding Flare|Shadowy Dodge|Entropic Ward|Illusory Self|Armor of Hexes|Parry|Wrath of the Storm|Song of Defense|Dampen Elements|Instinctive Charm|Misty Escape|Riposte|Soul of Vengeance|Projected Ward)$/.test(name)) return false;
+  var o = (P.offers || []).find(function(x) { return x.spell === req.spell; }), hurt = P.hurtId ? byId(P.hurtId) : me, by = byId(P.attackerId), name = o && o.spell; if (!o || !hurt || !by || !/^(Warding Flare|Shadowy Dodge|Entropic Ward|Illusory Self|Armor of Hexes|Parry|Wrath of the Storm|Song of Defense|Dampen Elements|Instinctive Charm|Misty Escape|Riposte|Soul of Vengeance|Projected Ward|Silvery Barbs)$/.test(name)) return false;
   var typed = parseInt(req.damage, 10), n = o.dice ? typed > 0 ? Math.min(diceMax(o.dice), typed) : rollDiceExpr(o.dice).total : 0, whose = hurt === me ? 'It' : hurt.name, less = 0, missed = false, said = '', who = hurt === me ? '' : ' ' + hurt.name;
-  if (PATH_POOL[name]) spendUse(pc, PATH_POOL[name]);
+  if (PATH_POOL[name]) spendUse(pc, PATH_POOL[name]); if (name === 'Silvery Barbs') { burnLowestSlot(pc, 1); giveEffect(hurt, 'Silvery Barbs', 10, { advAttack: true, edge: 'all', saveEdge: 'all', oneRoll: true }); }
   if (o.under) { missed = n <= o.under; less = missed ? P.amount : (P.was || {}).crit && n < 20 ? Math.floor(P.amount / 2) : 0; said = me.name + ' used ' + name + '. ' + (missed ? 'It misses' + who : less ? 'It still hits, but not as hard' : 'It still hits' + who); if (missed && name === 'Entropic Ward') giveEffect(me, 'Entropic Ward', 2, { advVs: by.id, oneSwing: true }); }
   else if (name === 'Illusory Self') { missed = true; less = P.amount; said = 'It went right through a double of ' + me.name; }
   else if (name === 'Armor of Hexes') { missed = n >= o.over; less = missed ? P.amount : 0; said = missed ? 'The curse pulled the blow away from ' + me.name : 'The curse didn\'t stop it'; }

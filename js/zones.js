@@ -75,7 +75,8 @@ function zoneTurn(c, when) {
 }
 // They walked, or were thrown. `way`: every square they went through. Somebody walking ahead of their own turn (a pack
 // does) pays for it now, and not once more when that turn comes round
-function zoneWalk(c, from, way) {
+function zoneWalk(c, from, way, thrown) { // thrown: it wasn't their own idea
+  if (!thrown && from && way.length) boomWalk(c);
   if (!combatActive || !from) return; var ahead = !!c.early && c.early.r === round && combatants[currentTurn] !== c;
   zonesHere().forEach(function(p) {
     var S = STAYS[low(p.spell)], n = way.filter(function(q) { return inZone(p, c, q); }).length;
