@@ -34,6 +34,7 @@
 <script src="js/gorge2d.js"></script>
 <script src="js/walls.js"></script>
 <script src="js/says.js"></script>
+<script src="js/nextgame.js"></script>
 <script src="js/tokens2d.js"></script>
 <script src="js/places.js"></script>
 <script src="js/board2d.js"></script>
@@ -1477,6 +1478,7 @@ const HOW = [
   ['Move', 'Tap Move, then a lit square on the map. You can split it up: walk, attack, walk on. Walking away from an enemy gives it a free swing at you, unless you Disengage first.'],
   ['Do something else entirely', 'Swing from a rope, throw sand, talk them down: tap Action, then Try something, and write what you want to do. Your DM decides what it takes.'],
   ['When it\'s not your turn', 'Keep an eye on your phone. It asks you when there\'s something to roll, or when you can step in, like with a Shield spell.'],
+  ['Say when you can play', 'When your DM suggests evenings for the next game, they\'re at the top of your You page. Tap the ones you can make. You can do that any day, also when your DM isn\'t online.'],
   ['Roll a skill', 'On your You page, tap any skill, score or save. Roll, tap the number, and your DM sees the total.'],
   ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
   ['Pay for something', 'Tap your gold in the Bag, type how much and what it\'s for.'],
@@ -1645,6 +1647,26 @@ window._pvSpells = cls => {
 };
 
 // ── You ──────────────────────────────────────────────────────
+// ── When do we play next ─────────────────────────────────────
+// What this player answered, also while it's still on its way to a DM who isn't online
+const myCans = (g, pc) => { let mine = {}; try { mine = JSON.parse(store.get('can') || '{}'); } catch (e) {} const sent = (g.answers || {})[pc.id] || {}, out = {}; g.opts.forEach(o => { const v = mine[o.id] || sent[o.id]; if (v) out[o.id] = v; }); return out; };
+function nextStrip(d, pc) {
+  const g = gameAhead(d.nextGame); if (!g) return ''; const my = myCans(g, pc), left = g.opts.filter(o => !my[o.id]).length, yes = g.opts.filter(o => my[o.id] === 'y');
+  const line = (big, small, word) => '<button type="button" class="strip" onclick="_pvNext()"><span class="grow"><b>' + esc(big) + '</b><small>' + esc(small) + '</small></span><span class="gold">' + word + '</span></button>';
+  if (g.pick) return line('You play ' + sayWhen(g.pick.at), my[g.pick.id] === 'n' ? 'You said you can\'t make it' : 'See who\'s coming, or put it in your calendar', 'Look');
+  return left ? line('When can you play?', g.opts.length > 1 ? 'Your DM suggests ' + g.opts.length + ' evenings' : 'Your DM suggests ' + sayDay(g.opts[0].at), 'Answer') : line(yes.length ? 'You can play ' + list(yes.map(o => sayDay(o.at))) : 'None of the evenings work for you', 'Your DM picks the evening', 'Change');
+}
+window._pvNext = () => {
+  const d = latestData, pc = myPC(d), g = gameAhead(d.nextGame); if (!g || !pc) return closeOverlay(); const my = myCans(g, pc), others = o => { const y = (o.y || []).filter(n => n !== pc.name), n = (o.n || []).filter(x => x !== pc.name); return [y.length ? list(y) + ' can' : '', n.length ? list(n) + ' can\'t' : ''].filter(Boolean).join(', '); };
+  const row = o => '<div class="can-row"><b>' + esc(sayWhen(o.at)) + '</b>' + (others(o) ? '<small>' + esc(others(o)) + '</small>' : '') + '<div class="btns">' + ['y', 'n'].map(v => '<button type="button" class="b ' + (my[o.id] === v ? 'on' : '') + '" aria-pressed="' + (my[o.id] === v) + '" onclick="_pvCan(' + o.id + ',\'' + v + '\')">' + (v === 'y' ? 'I can' : 'I can\'t') + '</button>').join('') + '</div></div>';
+  showOverlay(head(g.pick ? 'You play' : 'When can you play?', g.pick ? '' : 'Your DM picks one of these.') + (g.pick ? [g.pick] : g.opts).map(row).join('') + btns(g.pick ? btn('Add to my calendar', '_pvCalendar()') : '', btn('Close', CLOSE)));
+};
+window._pvCan = async (id, v) => {
+  const d = latestData, pc = myPC(d), g = gameAhead(d.nextGame); if (!g || !pc) return; const my = myCans(g, pc); my[id] = v; store.set('can', JSON.stringify(my)); _pvNext(); renderRoot(d);
+  await ask('canPlay', { pcIds: crewIds(d), opt: id, can: v });
+};
+window._pvCalendar = () => { const g = gameAhead(latestData.nextGame); if (g && g.pick) calendarFile(g.pick.at, 'D&D' + (latestData.nextGame.name ? ': ' + latestData.nextGame.name : '')); };
+
 function renderYou(d, pc) {
   const n = nums(pc), me = myCombatant(d), turn = isMyTurn(d), tu = (me && me.turnUsed) || {}, lv = parseInt(pc.level) || 1;
   const can = !me || pvCanAct(me).ok, free = (cost, spell) => !can ? false : cost === 'bonus' ? !tu.bonus : me && pvActionsUsed(me) + (spell && tu.attacksMade > 0 ? 1 : 0) < pvMaxActions(me);
@@ -1653,6 +1675,7 @@ function renderYou(d, pc) {
   if (pc.dead) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dead</h3><p>' + (pc.dead.by ? 'Killed by ' + esc(pc.dead.by) + '. ' : '') + esc(pc.dead.says) + '</p>' + btns(btn('Make a new character', '_pvNewHero()')) + '</div>';
   else if (downed(me)) h += '<div class="sec" style="border-color:var(--bad);"><h3 class="foe">You\'re dying</h3><p>' + deathDots(me) + '</p><p class="dim" style="margin-top:8px;">You roll a death save at the start of each of your turns. Only you and your DM see it.</p></div>';
   if (d.combatActive && me && me.hp > 0 && !can && !pc.dead) h += '<div class="strip"><span class="grow"><b>You\'re ' + esc(low(pvCanAct(me).reason)) + '</b><small>' + (muddled(me) ? !turn ? 'You can\'t react.' : ((me.condMeta || {}).Confused || {}).now ? esc(me.condMeta.Confused.says) + '. Tap End turn.' : 'Your DM is waiting for a d' + (((me.condMeta || {}).Confused || {}).how === 'gaze' ? 8 : 10) + ' from you. Roll it and say what it shows.' : turn ? 'There\'s nothing you can do this turn. Tap End turn.' : /Asleep|Entranced/.test(pvCanAct(me).reason) ? 'Until something hurts you, or a friend shakes you awake.' : ((me.condMeta || {}).Stunned || {}).mind ? 'Your mind is gone. Only strong magic brings it back.' : 'You can\'t act or react until it wears off.') + '</small></span></div>';
+  if (!d.combatActive) h += nextStrip(d, pc);
   if (parseInt(pc.inspiration) > 0) h += '<button type="button" class="strip" onclick="_pvInspiration()"><span class="grow"><b>You have inspiration' + (pc.inspiration > 1 ? ', ' + parseInt(pc.inspiration) + ' of them' : '') + '</b><small>Trade it for advantage on one roll</small></span><span class="gold">Use it</span></button>';
   if (n.levelUp) h += d.combatActive ? '' : '<button type="button" class="strip" onclick="_pvLevelUp()"><span class="grow"><b>Level ' + (lv + 1) + ' is yours</b><small>Roll for HP and see what you get</small></span><span class="gold">Level up</span></button>';
   if (me && me.readied) h += '<div class="strip"><span class="grow"><b>Ready: ' + esc(me.readied.action) + '</b>' + (me.readied.trigger ? '<small>When: ' + esc(me.readied.trigger) + '</small>' : '') + '</span>' + (heldNow(me) ? btn('Cast it', '_pvHeld()', 'go') : '') + '</div>';

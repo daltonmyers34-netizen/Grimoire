@@ -37,6 +37,7 @@ function collectState() {
     story: (typeof story !== 'undefined') ? story : null,
     handouts: handouts,
     tonight: tonight,
+    nextGame: nextGame,
     campaign: campaign,
     pvMessages: window.pvMessages || {},
     pvPartyMessage: window.pvPartyMessage || '',
@@ -80,6 +81,7 @@ function applyState(s) {
   if (s.partyNotes !== undefined && typeof partyNotes !== 'undefined') { partyNotes = s.partyNotes; var gn = document.getElementById('party-notes'); if (gn && document.activeElement !== gn) gn.value = s.partyNotes; }
   if (s.campaign) campaign = s.campaign;
   handouts = s.handouts || []; renderHandouts();
+  nextGame = s.nextGame || null; renderNext();
   tonight = s.tonight && Array.isArray(s.tonight.list) ? s.tonight : { at: 0, list: [] };
   if (s.pvMessages) { window.pvMessages = s.pvMessages; }
   if (s.pvPartyMessage !== undefined) { window.pvPartyMessage = s.pvPartyMessage; }
@@ -211,6 +213,7 @@ function clearTable() {
   savedEncounters = [];
   quests = [];
   handouts = []; handPics = {}; renderHandouts();
+  nextGame = null; renderNext();
   tonight = { at: 0, list: [] };
   battlefieldLoot = []; combatLog = []; partyNotes = ''; weatherNow = null; noXP = false; noAttune = false; refreshStrictBtn();
   worldMap = { image: null, name: '' };

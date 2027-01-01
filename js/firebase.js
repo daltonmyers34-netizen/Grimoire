@@ -299,7 +299,7 @@ function buildPlayerView(state) {
     recap: (state.story && state.story.recap) || null,
     quests: (state.quests || []).filter(q => q.status !== 'abandoned')
       .map(q => ({ id: q.id, title: q.title, giver: tableName(q.giver || ''), status: q.status, notes: q.notesHidden ? '' : (q.notes || '') })),
-    handouts: publicHandouts(), people: publicPeople(),
+    handouts: publicHandouts(), people: publicPeople(), nextGame: publicNext(),
     pvMessages: state.pvMessages || {},
     pvPartyMessage: state.pvPartyMessage || '',
     mapState: pub.mapState,

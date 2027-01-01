@@ -1482,6 +1482,7 @@ function processPlayerAction(req) {
     else if (req.type === 'roll') processPlayerRoll(req);
     else if (req.type === 'pickupLoot') processPickupLoot(req);
     else if (req.type === 'partyNote') processPartyNote(req);
+    else if (req.type === 'canPlay') processCanPlay(req);
     else if (req.type === 'personNote') processPersonNote(req);
     else if (req.type === 'stashTake') processStashTake(req);
     else if (req.type === 'stashContribute') processStashContribute(req);

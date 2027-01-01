@@ -161,7 +161,7 @@ function togglePartyInspiration(id) {
 function openPlayerView() {
   if (!window.__fbUid) { showToast('Sign in first', 'warn'); return; }
   var link = location.origin + location.pathname.replace(/\/[^\/]*$/, '/') + 'player-view.html?dm=' + window.__fbUid;
-  popup('pv-link-modal', 470, 2500, '<h3>Invite players</h3><div id="pv-qr" role="img" aria-label="Code to scan with a phone"></div><p style="text-align:center;">Point a phone camera at this, or send the link.</p>' + (hereHeroes().length ? '<p class="note" id="here-says" role="status" style="text-align:center;">' + esc(hereSays()) + '</p>' : '') +
+  popup('pv-link-modal', 470, 2500, '<h3>Invite players</h3><div id="pv-qr" role="img" aria-label="Code to scan with a phone"></div><p style="text-align:center;">Point a phone camera at this, or send the link.</p>' + (hereHeroes().length ? '<p class="note" id="here-says" role="status" style="text-align:center;">' + esc(hereSays()) + '</p>' + cantLine() : '') +
     '<div class="fold-row mt-3"><input id="pv-link-input" readonly aria-label="The link" value="' + esc(link) + '" onclick="this.select()"><button class="btn btn-gold" onclick="copyInvite(this)">Copy</button></div>' +
     '<div class="modal-btns"><button class="btn btn-ghost" onclick="window.open(document.getElementById(\'pv-link-input\').value)">See what they see</button>' +
     '<button class="btn btn-ghost" title="For one shared tablet: it follows whoever\'s turn it is" onclick="window.open(document.getElementById(\'pv-link-input\').value+\'&table=1\')">One shared tablet</button><span class="grow"></span><button class="btn btn-ghost" onclick="shut(\'pv-link-modal\')">Close</button></div>');

@@ -225,6 +225,7 @@ button.cond-badge:hover { background: #57473a; text-decoration: line-through; } 
 .ref-card-title { font-size: 19px; font-weight: 700; margin-bottom: 8px; }
 .ref-table { width: 100%; border-collapse: collapse; } .ref-table td { padding: 5px 0; border-top: 1px solid var(--line); vertical-align: top; } .ref-table td:first-child { color: var(--text); padding-right: 14px; white-space: nowrap; } .ref-table td:last-child { color: var(--soft); text-align: right; }
 .notes-area { min-height: 260px; line-height: 1.6; }
+.next-when { font-family: var(--display); font-size: 24px; } #next-page .panel { max-width: 720px; } .next-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .next-add input { flex: 1 1 130px; width: auto; min-width: 0; margin: 0; } @media (max-width: 560px) { .next-row { flex-wrap: wrap; } .next-row .grow { flex-basis: 100%; } }
 .story-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; } @media (max-width: 900px) { .story-cols { grid-template-columns: 1fr; } }
 .story-day { font-size: 16px; color: var(--dim); font-weight: 500; margin: 14px 0 2px; } .story-beat { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); } .story-beat span { flex: 1; } .story-day + .story-beat { border-top: 0; }
 .story-add { display: flex; gap: 8px; margin-top: 12px; } .story-add input { flex: 1; } .story-old { white-space: pre-wrap; }
