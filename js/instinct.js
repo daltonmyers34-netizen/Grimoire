@@ -9,6 +9,7 @@ function bornWith(c, save, ab, key, o) {
   if (!save) return key === 'perception' && s.traits.some(function(t) { return /^(Keen |Two Heads|Two-Headed)/.test(t.name); }) ? ['its keen senses'] : out;
   if (/^(Blinded|Charmed|Deafened|Frightened|Stunned|Unconscious|Asleep)$/.test(k) && (has('Two Heads') || has('Two-Headed') || has('Multiple Heads'))) out.push('more than one head');
   if (/^(Charmed|Frightened)$/.test(k) && has('Dark Devotion')) out.push('its devotion');
+  if (o.magic && has('Limited Magic Immunity')) out.push('magic hardly touches it');
   if (o.magic && /int|wis|cha/.test(ab) && has('Gnome Cunning')) out.push('Gnome Cunning');
   if ((o.magic || venom || /^(Charmed|Paralyzed)$/.test(k)) && has('Duergar Resilience')) out.push('it\'s a duergar');
   if (/^(Charmed|Frightened|Paralyzed|Poisoned|Stunned|Asleep)$/.test(k) && has('Stubborn Heart')) out.push('it\'s stubborn');

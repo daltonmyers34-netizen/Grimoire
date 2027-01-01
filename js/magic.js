@@ -11,6 +11,7 @@ var ONLY_ON = { 'hold person': 'humanoid', 'charm person': 'humanoid', 'dominate
 var NOT_ON = { 'hold monster': 'undead', 'command': 'undead' }, NO_FLESH = ['cure wounds', 'healing word', 'mass healing word', 'mass cure wounds', 'prayer of healing', 'heal', 'mass heal', 'power word heal', 'spare the dying', 'blight', 'harm'];
 // In words why this spell is wasted on them, or ''. A hero is a person unless they've turned into something
 function wontWork(name, t) {
+  if (/^(polymorph|true polymorph|flesh to stone|reduce|enlarge\/reduce)$/i.test(name) && natural(t, 'Immutable Form')) return t.name + ' can\'t be turned into anything else.';
   if (/^telekinesis$/i.test(name) && t && sizeRank(t) > 4) return t.name + ' is too big to lift.';
   var n = low(name), want = ONLY_ON[n], sh = t && shapeOf(t), is = t && (sh ? (MONSTER_STATS[sh.name] || {}).type || 'beast' : heroOf(t) ? 'humanoid' : kindOf(t)); if (!is) return ''; is = is.split(/[ (]/)[0];
   if (want) return is === want ? '' : name + ' only works on ' + want + 's, and ' + t.name + ' is ' + (is === 'undead' ? 'undead' : anA(is)) + '.';
@@ -112,11 +113,12 @@ function knockOpen(c) {
 
 // Standing in a Silence: no spells that are spoken, which is nearly all of them
 // Nothing magic happens inside an Antimagic Field. A Globe of Invulnerability keeps out weaker spells from outside
-function inField(p) { return !!p && (mapState.props || []).some(function(z) { return z.kind === 'aoe' && /^antimagic field$/i.test(z.spell || '') && dmDistFt(z, p) <= z.r * 5; }); }
-function whyMute(c) { return fx(c, 'dumb') ? 'You can\'t make sense of the words' : inField(mapState.tokens[c.id]) ? 'Nothing happens. Magic doesn\'t work in an Antimagic Field' : 'Not a sound comes out. Step out of the Silence first'; }
+function inField(p) { return !!p && (mapState.props || []).some(function(z) { return z.kind === 'aoe' && /^antimagic field$/i.test(z.spell || '') && dmDistFt(z, p) <= z.r * 5; }) || !!eyeOn(p, 'Antimagic Eye'); }
+function fieldSays(p) { var z = eyeOn(p, 'Antimagic Eye'), c = z && byId(z.eye); return z ? 'in front of ' + (c ? c.name + '\'s' : 'the') + ' middle eye' : 'in an Antimagic Field'; }
+function whyMute(c) { return fx(c, 'dumb') ? 'You can\'t make sense of the words' : inField(mapState.tokens[c.id]) ? 'Nothing happens. Magic doesn\'t work ' + fieldSays(mapState.tokens[c.id]) : 'Not a sound comes out. Step out of the Silence first'; }
 function keptOut(c, name, level, t) {
   var p = mapState.tokens[t.id], from = mapState.tokens[c.id]; if (!p || t === c) return '';
-  if (inField(p)) return t.name + ' stands in an Antimagic Field, where magic does nothing.';
+  if (inField(p)) return t.name + ' stands ' + fieldSays(p) + ', where magic does nothing.'; if (shrugs(c, name, level, t)) return shrugs(c, name, level, t);
   var globe = (mapState.props || []).find(function(z) { return z.kind === 'aoe' && /^globe of/i.test(z.spell || '') && dmDistFt(z, p) <= z.r * 5 && (!from || dmDistFt(z, from) > z.r * 5) && level <= (z.keeps || 5); });
   return globe ? t.name + ' is safe inside a Globe of Invulnerability.' : '';
 }

@@ -58,12 +58,13 @@ function drawArea(ctx, m, p) {
   } else {
     ctx.beginPath();
     if (p.shape === 'cube') { var q = cubeAt(p, { x: p.tx, y: p.ty }, p.r * 5); ctx.rect(q.x * C, q.y * C, q.n * C, q.n * C); label = ''; }
+    else if (p.eye) { eyeFan(m, p).forEach(function(q, i) { ctx[i ? 'lineTo' : 'moveTo'](q[0] * C, q[1] * C); }); ctx.closePath(); label = ''; }
     else if (p.shape === 'cone' || p.shape === 'line') {
       var a = Math.atan2(p.ty - p.y, p.tx - p.x), w = C * 0.5; label = '';
       if (p.shape === 'cone') { ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a - 0.49, a + 0.49); ctx.closePath(); }
       else { ctx.translate(cx, cy); ctx.rotate(a); ctx.rect(0, -w, r, w * 2); ctx.rotate(-a); ctx.translate(-cx, -cy); }
     } else ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(' + rgb + ',' + (/^daylight$/i.test(p.spell || '') ? 0.07 : 0.2) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(' + rgb + ',0.8)'; ctx.setLineDash([C * 0.15, C * 0.1]); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(' + rgb + ',' + (p.eye ? 0.16 : /^daylight$/i.test(p.spell || '') ? 0.07 : 0.2) + ')'; ctx.fill(); ctx.strokeStyle = 'rgba(' + rgb + ',0.8)'; ctx.setLineDash([C * 0.15, C * 0.1]); ctx.stroke(); ctx.setLineDash([]);
   }
   if (label && !p.squares && p.r > 1) { // the name along the top edge, out of the way of whoever stands in it
     ctx.font = '700 ' + Math.max(11, Math.round(C * 0.3)) + 'px "Alegreya Sans", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

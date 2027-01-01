@@ -90,7 +90,7 @@ function leave(t, o) {
   else if (o.kind === 'bleed') {
     var was = hasCond(t, 'Bleeding') && t.condMeta && t.condMeta.Bleeding, d = o.dice.match(/(\d+)d(\d+)/), m = was && String(was.dice).match(/(\d+)d(\d+)/);
     if (sufferCondition(t, 'Bleeding')) { t.condMeta.Bleeding = { dice: (+d[1] + (m && m[2] === d[2] ? +m[1] : 0)) + 'd' + d[2] }; say(t.name + ' is bleeding badly', t.condMeta.Bleeding.dice + ' at the start of each turn'); }
-  } else if (o.kind === 'die') { dieNow(t); say(t.name + ' was struck dead'); }
+  } else if (o.kind === 'die') { dieNow(t); say(t.name + ' was struck dead'); var eats = o.feeds && byId(o.feeds), ate = eats ? healCreature(eats, rollDiceExpr('3d6').total) : 0; if (ate) say(eats.name + ' got ' + ate + ' HP back from it'); }
   else if (o.kind === 'rust') feelers(t, byId(o.who));
   else if (o.kind === 'stuck') { giveEffect(t, 'Stuck', 1, { rooted: true }); say(t.name + ' is stuck in the ground'); }
   else if (o.kind === 'weak') strengthGone(t, o.n, say);
@@ -181,7 +181,7 @@ var hurtLine = [];
 function turnHurts(c) {
   var b = hasCond(c, 'Bleeding') && c.condMeta && c.condMeta.Bleeding; if (b && c.hp > 0) hurtLine.push({ title: c.name + ' is bleeding', note: b.dice + ' at the start of their turn. Any healing closes the wound.', dice: b.dice, type: '', ids: [c.id], say: 'lost blood', stop: 'Bleeding', stopSays: 'It has stopped' });
   if (c.hp > 0 && sunHurts(c) && natural(c, 'Vampire Weaknesses')) hurtLine.push({ title: c.name + ' stands in the sun', note: '20 radiant at the start of every turn in the light.', dice: '20', type: 'radiant', ids: [c.id], say: 'burned in the sunlight' });
-  nightTerror(c); clingHurts(c);
+  nightTerror(c); clingHurts(c); barbs(c);
   var held = c.hp > 0 ? combatants.filter(function(t) { var w = hasCond(t, 'Swallowed') && t.condMeta && t.condMeta.Swallowed; return w && String(w.by) === String(c.id) && !t.isDead; }) : [];
   if (held.length) { var w = held[0].condMeta.Swallowed; hurtLine.push({ title: 'Inside ' + c.name, note: held.map(function(t) { return t.name; }).join(' and ') + ': ' + w.dice + ' ' + w.type + '.' + (w.save ? ' ' + w.save : ''), dice: w.dice, type: w.type, ids: held.map(function(t) { return t.id; }), say: (w.type === 'acid' ? 'was burned by the acid' : 'was crushed') + ' inside ' + c.name }); }
   var hot = c.hp > 0 && natural(c, 'Fire Aura'), at = (mapState.tokens || {})[c.id];

@@ -454,6 +454,6 @@ function mapHitRope(e) {
 (function() {
   var rc = renderCombatants, rm = renderMap;
   renderCombatants = function() { var r = rc.apply(this, arguments); if (liveScene()) { var t = document.activeElement; if (!(t && t.id === 'stage-fog')) renderDirector(); } tvPush(); return r; };
-  renderMap = function() { stageCheckMap(); overTheEdge(); carryZones(); var r = rm.apply(this, arguments); tvPush(); return r; };
+  renderMap = function() { stageCheckMap(); overTheEdge(); tidyEyes(); carryZones(); var r = rm.apply(this, arguments); tvPush(); return r; };
   tvStart(); renderDirector();
 })();

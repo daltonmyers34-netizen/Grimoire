@@ -83,8 +83,8 @@ function ownWay(c, a, o) {
     return o.ready ? bringHelp(c, kind, o.n, W.as, W.only) : null;
   }
   if (!o.who) {
-    var list = combatants.filter(function(t) { return t.hp > 0 && !outOfPlay(t) && (W.who === 'charmed' ? t.type !== c.type && hasCond(t, 'Charmed') : t.type === c.type) && within(c, t, W.ft); }).sort(function(x, y) { return x.hp / x.maxHp - y.hp / y.maxHp; });
-    if (!list.length) { showToast(W.who === 'charmed' ? 'Nobody is charmed right now' : 'Nobody is close enough', 'info'); return true; }
+    var list = W.who === 'dying' ? combatants.filter(function(t) { return t !== c && t.hp <= 0 && !t.isDead && t.type !== 'enemy' && living(t) && within(c, t, W.ft); }) : combatants.filter(function(t) { return t.hp > 0 && !outOfPlay(t) && (W.who === 'charmed' ? t.type !== c.type && hasCond(t, 'Charmed') : t.type === c.type) && within(c, t, W.ft); }).sort(function(x, y) { return x.hp / x.maxHp - y.hp / y.maxHp; });
+    if (!list.length) { showToast(W.who === 'charmed' ? 'Nobody is charmed right now' : W.who === 'dying' ? 'Nobody next to it is dying' : 'Nobody is close enough', 'info'); return true; }
     _ownWho = { c: c.id, a: a };
     popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">' + esc(textOfWay(c, a)) + '</p>' + list.map(function(t) { return '<button class="pick-row" onclick="ownGo(byId(_ownWho.c),_ownWho.a,{who:' + t.id + '})"><b class="' + (t.type === 'ally' ? 'friend' : 'foe') + '">' + esc(t.name) + '</b><span>' + t.hp + ' of ' + t.maxHp + ' HP</span></button>'; }).join('') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>');
     return true;

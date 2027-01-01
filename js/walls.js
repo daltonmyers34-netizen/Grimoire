@@ -102,6 +102,16 @@ function wallBetween(m, a, b, step) {
     return true;
   }); });
 }
+// A beholder's look lying on the ground: the edge of the cone in squares, cut off where a wall or the map ends
+function eyeFan(m, p) {
+  var S = wallSet(m), a = Math.atan2(p.ty - p.y, p.tx - p.x), out = [[p.x + 0.5, p.y + 0.5]];
+  for (var i = 0; i <= 48; i++) {
+    var b = a - 0.49 + 0.98 * i / 48, X = Math.cos(b), Y = Math.sin(b), d = 0, x, y;
+    while (d < p.r) { x = p.x + 0.5 + X * (d + 0.2); y = p.y + 0.5 + Y * (d + 0.2); if (x < 0 || y < 0 || x > m.cols || y > m.rows || S[Math.floor(x) + ',' + Math.floor(y)]) break; d += 0.2; }
+    out.push([p.x + 0.5 + X * d, p.y + 0.5 + Y * d]);
+  }
+  return out;
+}
 // ── Cover ────────────────────────────────────────────────────
 // What a shot from a to b has to get past: { n: 2 or 5, why: 'behind a tree' }, or null. Whatever stands
 // closer to the target than to the shooter counts: a tree, a table, somebody else, the corner of a wall.

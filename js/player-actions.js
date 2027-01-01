@@ -223,7 +223,7 @@ function startTurnFor(c) {
   if (!c) return;
   var stood = (mapState.tokens || {})[c.id]; c.turnUsed = { actions: 0, bonus: false, movedFt: earlyFeet(c) }; delete c.early; if (stood && c.type !== 'ally') c.turnUsed.from = { x: stood.x, y: stood.y }; // for a charge
   c._surgeExtra = 0;
-  c.reactionUsed = false;
+  c.reactionUsed = false; delete c.snaps;
   combatants.forEach(function(x) { var r = x.reactionUsed && natural(x, 'Reactive'); if (r && r.name === 'Reactive') x.reactionUsed = false; }); // a marilith has one on every turn
   freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); turnHurts(c); tickZones(c); confusedTurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
@@ -600,6 +600,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
       hd.taken += d2.taken; hd.notes = hd.notes.concat(d2.notes);
     });
     var hdd = applyHpDamage(c, hd.taken, { by: byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }) }); if (slip) hdd.notes.push(slip);
+    if (hdd.notes.length || c.hp <= 0) feedsOnDeath(byId(meta.by) || combatants.find(function(x) { return x.name === meta.half.caster; }), c, String(meta.source || ''), 0);
     learnDefense(c, meta.half.type, hd.notes);
     if (hd.taken > 0) checkConcentration(c, hd.taken); if (meta.faint && hd.taken > 0) paralysed(c);
     logCombat((meta.source || 'It') + saidHit(c.name, hd.taken, (meta.half.more || []).length ? '' : meta.half.type) + (passed ? ', after a good save' : '') + also(hdd.notes), passed ? 'info' : 'damage', total + ' against DC ' + dc);
@@ -1016,7 +1017,7 @@ function undoLastAction() {
 
 // Healing, done one way everywhere: getting up clears death saves and "Stable".
 function healCreature(c, amount) {
-  if (c.isDead || hasCond(c, 'Rotting') || hasCond(c, 'Poisoned') && ((c.condMeta || {}).Poisoned || {}).venom || natural(c, 'Swarm') || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
+  if (c.isDead || deadEyed(c) || hasCond(c, 'Rotting') || hasCond(c, 'Poisoned') && ((c.condMeta || {}).Poisoned || {}).venom || natural(c, 'Swarm') || fx(c, 'noHeal') || (mistOf(c) || {}).dying) return 0;
   if (amount > 0 && hasCond(c, 'Bleeding')) dropCond(c, 'Bleeding');
   var s = shapeOf(c); if (s) { var had = s.hp; s.hp = Math.min(s.maxHp, s.hp + Math.max(0, amount)); return s.hp - had; }
   var prev = c.hp;
@@ -1136,7 +1137,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       applyRiderDamage(target, opts.riders || ridersFor(attacker, target, a, result.crit), result, { by: attacker, a: a });
       if (result.sum.length > 1) { result.notes.unshift(result.sum.join(', ')); result.amount += result.riderTotal || 0; result.mixed = true; } // the total first, then what it was made of
       delete result.sum; var falls = function(x) { return / goes down$/.test(x); }; result.notes = result.notes.filter(function(x) { return !falls(x); }).concat(result.notes.filter(falls));
-      onKill(attacker, target); wentWild(attacker, target, a, result.hpBefore);
+      onKill(attacker, target); if (a.spell) feedsOnDeath(attacker, target, a.name, a.from || a.level || 0); wentWild(attacker, target, a, result.hpBefore);
 
       // A condition that comes with the hit, straight away or after a save
       if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition] !== undefined && target.hp > 0) {
@@ -1315,7 +1316,7 @@ function offerReaction(target, result, attacker, a, asked) {
   var pc = party.find(function(p) { return p.name === target.name; }), word = null;
   var offers = [];
   var able = pc && !target.reactionUsed && !asked; if (able) heroSpells(pc).forEach(function(s) {
-    if (s.itemId) return;
+    if (s.itemId || silenced(target)) return;
     var trig = REACTION_SPELLS[s.name];
     if (!trig) return;
     var lvl = Math.max(1, s.level || 1);
@@ -2656,7 +2657,7 @@ function processCastSpell(req) {
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }
 
   if (combatActive && !req.dm && !spell.itemId && castingTime(spell.name)) { rejectPlayer(caster, spell.name + ' takes ' + castingTime(spell.name) + ' to cast. Not in the middle of a fight'); return; }
-  if (!req.dm && !breath && !spell.itemId && silenced(caster)) { rejectPlayer(caster, whyMute(caster)); return; }
+  if (!req.dm && !breath && (!spell.itemId || inField(mapState.tokens[caster.id])) && silenced(caster)) { rejectPlayer(caster, whyMute(caster)); return; }
 
   // Validate the slot BEFORE mutating anything (so we can snapshot cleanly)
   var slotLevel = (spell.level || 0) > 0 ? Math.max(spell.level, Math.min(9, parseInt(req.slotLevel) || spell.level)) : 0; if (held) slotLevel = held.slot;
@@ -2756,7 +2757,7 @@ function processCastSpell(req) {
     var most = spell.aoeFt ? 99 : spellReach(spell, slotLevel - (spell.level || 0)) + (twin && !twoShots ? 1 : 0);
     byHand.forEach(function(id) { var t = combatants.find(function(x) { return x.id === id; }); if (t && targets.indexOf(t) < 0 && targets.length < most) targets.push(t); });
   }
-  var safe = targets.filter(function(t) { return keptOut(caster, spell.name, slotLevel, t); }); safe.forEach(function(t) { logCombat(keptOut(caster, spell.name, slotLevel, t).replace(/\.$/, ''), 'info'); }); targets = targets.filter(function(t) { return safe.indexOf(t) < 0; });
+  var safe = targets.filter(function(t) { return keptOut(caster, spell.name, slotLevel, t); }); safe.forEach(function(t) { logCombat(keptOut(caster, spell.name, slotLevel, t).replace(/\.$/, ''), 'info'); }); targets = targets.filter(function(t) { return safe.indexOf(t) < 0; }); shellAnswers(caster, spell.name, safe);
   if (spell.friends) targets = combatants.filter(function(x) { var p = mapState.tokens[caster.id], q = mapState.tokens[x.id]; return x.type === caster.type && !x.isDead && (!p || !q || gapFt(p, q) <= spell.friends); });
   if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
 
@@ -3274,7 +3275,7 @@ function takeOpportunityAttack(attackerId, targetId) {
   var attacker = byId(attackerId), target = byId(targetId); if (!attacker || !target) return;
   leaveSettled(attackerId);
   var melee = swingsAt(attacker, 5)[0] || improvisedAttackFor(attacker.name, '1/2'), oaAction = Object.assign({}, melee, { cost: 'reaction', opportunity: true });
-  attacker.reactionUsed = true;
+  if (!headSnaps(attacker)) attacker.reactionUsed = true;
   var ctx = computeAttackContext(attacker, target, oaAction);
   requestRolls(attacker.name + ', opportunity attack on ' + target.name,
     [{ id: 'r', label: melee.name, sub: [signed(melee.bonus)].concat(ctx.notes).join(', '), adv: ctx.net }].concat(imageRow(target)),

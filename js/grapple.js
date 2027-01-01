@@ -160,6 +160,7 @@ var NEEDS_GRIP = [
 // '' when it can, or why it can't
 function whyNotThem(c, a, t) {
   if (a.kind !== 'heal' && charmedBy(c, t)) return c.name + ' is charmed and won\'t hurt ' + t.name + '.';
+  if (/ Ray$/.test(a.name) && t && c && !a.spell && inField(mapState.tokens[t.id])) return t.name + ' stands ' + fieldSays(mapState.tokens[t.id]) + ', and the rays are magic too.';
   if (a.spell && wontWork(a.name, t)) return wontWork(a.name, t); if (a.spell && c && t && keptOut(c, a.name, a.from || a.level || 0, t)) return keptOut(c, a.name, a.from || a.level || 0, t);
   if (c && t && clungTo(c) && a.kind === 'attack') { if (clungTo(c) !== t) return c.name + ' is hanging on to ' + clungTo(c).name + '.'; if (clingKind(c).drinks) return c.name + ' drinks at the start of its turn. It doesn\'t attack while it hangs on.'; }
   if (t && (a.leave || {}).kind === 'rust' && !feelersFind(t)) return t.name + ' has nothing on them that rusts.';

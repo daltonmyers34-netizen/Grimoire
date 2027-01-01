@@ -12,12 +12,12 @@ function numberWord(n) { return COUNT[n] || String(n); }
 function rayTargets(c, ft) {
   var tok = mapState.tokens || {}, from = tok[c.id];
   return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && !t.hidden && !outOfPlay(t); }).map(function(t) { return { t: t, ft: from && tok[t.id] ? gapFt(from, tok[t.id]) : 0, wall: !!(from && tok[t.id] && wallIn(from, tok[t.id])) }; })
-    .filter(function(x) { return x.ft <= ft && !x.wall && !bellyBetween(c, x.t, combatants); }).sort(function(x, y) { return x.ft - y.ft; }).map(function(x) { return x.t; });
+    .filter(function(x) { return x.ft <= ft && !x.wall && !inField(tok[x.t.id]) && !bellyBetween(c, x.t, combatants); }).sort(function(x, y) { return x.ft - y.ft; }).map(function(x) { return x.t; });
 }
 var _eyes = null;
 function openRays(id, leg) {
   var c = byId(id), R = raysOf(c); if (!R) return; var ft = Math.max.apply(null, R.list.map(function(a) { return a.range || 60; })), who = rayTargets(c, ft);
-  if (!who.length) { showToast('Nobody is in sight within ' + ft + ' ft', 'info'); return; }
+  if (!who.length) { showToast(eyeCone(c) ? 'Everybody it could hit stands in front of its middle eye. Turn it or shut it first' : 'Nobody is in sight within ' + ft + ' ft', 'info'); return; }
   _eyes = { id: id, leg: !!leg, R: R, n: leg ? 1 : R.n, ft: ft, who: who, rows: [] }; pickRays();
 }
 function pickRays() {

@@ -28,7 +28,7 @@ function makeEntrance(id) {
 var _resist = {};
 function resistLeft(id) { var c = combatants.find(function(x) { return x.id === id; }); return c && c.type !== 'ally' && c.legendaryResist ? c.legendaryResist.left || 0 : 0; }
 function resistWaits(row, save, v) {
-  if (!save || row.dataset.resist || v + save.bonus >= save.dc || !resistLeft(save.id)) return false;
+  if (!save || row.dataset.resist || v + save.bonus >= save.dc) return false; if (!resistLeft(save.id)) return againWaits(row, save, v);
   var box = row.nextElementSibling; if (box && box.className === 'resist-ask') return true;
   box = document.createElement('div'); box.className = 'resist-ask'; box.innerHTML = '<span class="grow">' + (v + save.bonus) + ' fails. ' + resistLeft(save.id) + ' legendary ' + (resistLeft(save.id) === 1 ? 'resistance' : 'resistances') + ' left.</span><button class="btn btn-gold btn-sm">Spend one</button><button class="btn btn-ghost btn-sm">Let it fail</button>';
   box.querySelectorAll('button').forEach(function(b, n) { b.onclick = function() { row.dataset.resist = n ? 'no' : 'yes'; _resist[save.id] = !n; box.remove(); dmRollApply(); }; });

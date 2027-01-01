@@ -109,13 +109,13 @@ function zoneNow(h, amount, roll) {
 // ── Keeping them tidy ────────────────────────────────────────
 // Before every redraw of the map: what surrounds somebody goes where they go
 function carryZones() {
-  (mapState.props || []).forEach(function(p) { var on = p.rides && mapState.tokens[p.rides]; if (on) { p.x = on.x; p.y = on.y; } if (p.kind !== 'aoe' || !p.z || !STAYS[low(p.spell || '')] || !STAYS[low(p.spell)].mine) return; var at = mapState.tokens[p.z.by]; if (at && (at.x !== p.x || at.y !== p.y)) { p.x = at.x; p.y = at.y; } });
+  (mapState.props || []).forEach(function(p) { var on = p.rides && mapState.tokens[p.rides]; if (on) { if (p.eye) { p.tx += on.x - p.x; p.ty += on.y - p.y; } p.x = on.x; p.y = on.y; } if (p.kind !== 'aoe' || !p.z || !STAYS[low(p.spell || '')] || !STAYS[low(p.spell)].mine) return; var at = mapState.tokens[p.z.by]; if (at && (at.x !== p.x || at.y !== p.y)) { p.x = at.x; p.y = at.y; } });
 }
 // The caster's turn begins: the ones without concentration run down
 function tickZones(c) {
   (mapState.props || []).slice().forEach(function(p) { if (p.kind !== 'aoe' || !p.left || String(p.hold).split('|')[0] !== c.name) return; if (--p.left <= 0) { clearBlasts(p.hold); logCombat('The ' + p.spell + ' is gone', 'info'); renderMap(); syncMapState(); } });
 }
-function endShortZones() { mapState.props = (mapState.props || []).filter(function(p) { return !(p.kind === 'aoe' && (p.brief || p.left && p.left <= 100)); }); }
+function endShortZones() { mapState.props = (mapState.props || []).filter(function(p) { return !(p.kind === 'aoe' && (p.brief || p.eye || p.left && p.left <= 100)); }); }
 // The Erase tool: one square out of a wall that stands in the way, or the whole of anything else
 function eraseZone(p, pt) {
   if (p.solid && p.squares) { p.squares = p.squares.filter(function(k) { return k !== pt.x + ',' + pt.y; }); if (p.squares.length) return; }

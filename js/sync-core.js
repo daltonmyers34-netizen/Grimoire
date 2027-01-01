@@ -78,7 +78,7 @@ function withFace(out, c) {
 }
 function publicCombatant(c) {
   if (c.type === 'ally') {
-    var ally = Object.assign({}, c); if (typeof plainToSee === 'function') ally.seen = plainToSee(c);
+    var ally = Object.assign({}, c); if (typeof plainToSee === 'function') ally.seen = plainToSee(c); if (typeof silenced === 'function' && silenced(c)) ally.mute = whyMute(c).replace(/^Nothing happens\. /, '');
     delete ally.dropLoot; delete ally.xpBanked;
     if (typeof tableDice === 'function' && tableDice(c).length) ally.dice = tableDice(c); // Bless, a bard's die: rolled by hand
     var sh = shapeOf(c); if (sh) { ally.own = { hp: c.hp, maxHp: c.maxHp }; ally.hp = sh.hp; ally.maxHp = sh.maxHp; ally.look = sh.name; }
