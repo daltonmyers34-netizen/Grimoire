@@ -477,7 +477,7 @@ function rowHTML(c, i) {
       (down ? '' : '<button onclick="dmChangeShape(' + id + ')">' + (sh ? 'Change back' : 'Change shape') + '</button>') +
       '<button onclick="toggleCombatantVisibility(' + id + ')">' + (c.hidden ? 'Show to players' : 'Hide from players') + '</button>' +
       (!hero && !down ? c.mask ? '<button onclick="showTrue(' + id + ')">Show what it is</button><button onclick="askMask(' + id + ')">Another disguise</button>' : '<button onclick="askMask(' + id + ')">Disguise</button>' : '') +
-      (!hero && !down && !c.mask ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') + (!hero && party.length ? '<button onclick="askRuns(' + id + ')">Who runs it</button>' : '') +
+      (!hero && !down && !c.mask ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') + (!hero && !down && !c.mask ? '<button onclick="askRuns(' + id + ')">Whose side</button>' : '') +
       (!combatActive || round < 2 ? '<button onclick="toggleSurprise(' + id + ')">' + (c.surprised ? 'Not surprised' : 'Surprised') + '</button>' : '') +
       '<button onclick="removeCombatant(' + id + ')">Remove</button></div>' +
     (stats ? '<details' + (statRow === id ? ' open' : '') + ' ontoggle="statRow=this.open?' + id + ':(statRow===' + id + '?null:statRow)"><summary>Attacks and traits</summary>' + stats + '</details>' : '') +

@@ -69,7 +69,7 @@ function renderTonight() {
       '<div class="chips">' + (here ? '<span class="ally">You are here</span>' : '<button class="btn ' + (s === next ? 'btn-gold' : 'btn-ghost') + ' btn-sm" onclick="sceneGo(' + s.id + ')">' + (s.map === 'stay' ? 'Bring them in' : 'Go') + '</button>') +
       '<button class="btn btn-ghost btn-sm" onclick="sceneEdit(' + s.id + ')">Edit</button>' +
       (n > 1 ? '<button class="btn btn-ghost btn-sm" ' + (i ? '' : 'disabled ') + 'onclick="sceneMove(' + s.id + ',-1)">Up</button><button class="btn btn-ghost btn-sm" ' + (i < n - 1 ? '' : 'disabled ') + 'onclick="sceneMove(' + s.id + ',1)">Down</button>' : '') + '</div></li>';
-  }).join('') : '<li class="empty-state">Type one line for each thing that could happen tonight, or paste a list from your notes. When you get there, one press puts the map and the creatures on the table.</li>';
+  }).join('') : '<li class="empty-state">Type one line for each thing that could happen tonight, or paste a list from your notes. When you get there, one press puts the map and the creatures on the table.<br><button class="btn btn-ghost" style="margin-top:12px;" onclick="openEvening()">Or take a ready-made evening</button></li>';
   document.getElementById('tonight-clear').hidden = !tonight.list.some(function(s) { return s.been && s.id !== tonight.at; });
 }
 function scenePeek() {
@@ -239,11 +239,17 @@ function sceneFlagBack(f) { // only if it still stands where the scene put it
   worldMap.at = f.at; worldMap.party = f.party; p.hidden = f.hidden; renderWorldMapTab();
 }
 function planAt(name) { switchTab('tonight'); var i = document.getElementById('tonight-new'); i.value = name + ': '; i.focus(); scenePeek(); }
+// A ready-made scene knows where somebody stands: '10,11', or '15,road,0' counted from where the road runs there.
+// Text, because the cloud refuses lists inside lists
+function sceneSpot(p) {
+  p = p.split(','); if (p[1] !== 'road') return { x: +p[0], y: +p[1] }; var ys = (mapState.roads || []).filter(function(k) { return +k.split(',')[0] === +p[0]; }).map(function(k) { return +k.split(',')[1]; });
+  return { x: +p[0], y: (ys.length ? Math.min.apply(null, ys) : Math.floor(mapState.rows / 2)) + +p[2] };
+}
 function sceneArrive(s) {
   s.foes.forEach(function(f) {
     var db = knownMonster(f.name) || {}, mine = f.c || (db.hp ? {} : (combatants.concat.apply([], battlePresets.map(function(p) { return p.combatants; })).find(function(c) { return low(baseCreatureName(c.name)) === low(f.name); }) || {}));
     var person = npcs.find(function(n) { return n.name === f.name; });
-    for (var i = 0; i < f.count; i++) { var c = addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide }), { batch: true }); if (f.mask) putMask(c, f.mask, false); else if (person) maskPerson(c, person, c.type === 'enemy'); }
+    for (var i = 0; i < f.count; i++) { var c = addCreature(Object.assign(JSON.parse(JSON.stringify(mine)), { name: tableName(f.name), type: mine.type || 'enemy', init: kinInit(f.name, db.init), hidden: !!s.hide && !f.seen }), { batch: true }), spot = f.at && f.at[i] && sceneSpot(f.at[i]); if (spot && openSquare(spot.x, spot.y, c)) mapState.tokens[c.id] = spot; if (f.mask) putMask(c, f.mask, false); else if (person) maskPerson(c, person, c.type === 'enemy'); }
   });
 }
 function sceneSet(s, sm, pic) {
@@ -263,6 +269,8 @@ function sceneSet(s, sm, pic) {
     if (was) stage.liveId = s.stageId; else if (s.time !== 'day' || s.weather || s.fog) s.stageId = stageRecord({ template: 'board', name: s.name, fog: s.fog, time: s.time, weather: s.weather, torches: true }, '').id;
   }
   mapState.hiddenFromPlayers = false; mapState.tokens = {}; mapState.sceneId = s.id;
+  if (s.houses && !s.kept && !was) s.houses.forEach(function(b) { mapState.buildings = (mapState.buildings || []).concat(Object.assign({}, b)); mapState.props = mapState.props.filter(function(o) { return o.x < b.x - 1 || o.y < b.y - 1 || o.x > b.x + b.w || o.y > b.y + b.h + 1; }); });
+  if (s.props && !s.kept && !was) s.props.forEach(function(p) { var at = sceneSpot(p.at); mapState.props = (mapState.props || []).filter(function(o) { return o.x !== at.x || o.y !== at.y; }).concat(Object.assign({ id: uniqueId(), x: at.x, y: at.y, icon: p.icon, size: 1 }, JSON.parse(JSON.stringify(p.more)))); });
   if (s.kept) {
     s.kept.who.forEach(function(w) { var c = JSON.parse(JSON.stringify(w.c)); combatants.push(c); if (w.x !== undefined) mapState.tokens[c.id] = { x: w.x, y: w.y }; });
     s.kept.heroes.forEach(function(h) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === h.name; }); if (c) mapState.tokens[c.id] = { x: h.x, y: h.y }; });
@@ -271,14 +279,21 @@ function sceneSet(s, sm, pic) {
   if (k) placeOnBanks(false); else if (mapState.autoReveal) { mapTokenList(false); carveFogAroundParty(); }
 }
 
+// A quest that comes with the scene: it's on the phones once they say yes
+function sceneJob(id) {
+  var s = sceneById(id), j = s && s.job; if (!j) return; delete s.job;
+  quests.unshift({ id: uniqueId(), status: 'active', createdAt: new Date().toISOString(), title: j.title, giver: j.giver, notes: j.notes, notesHidden: false });
+  renderQuests(); questsChanged(); scenesSaved(); showToast('"' + j.title + '" is on everybody\'s phone', 'success');
+}
+
 // ── On the Play screen: where we are, and what's next ────────
 function renderSceneBar() {
   var box = document.getElementById('scene-bar'); if (!box) return;
-  var s = sceneById(tonight.at), next = sceneNext(), h = s && s.hand && handById(s.hand), more = s && (s.say || s.notes || h), out = '';
+  var s = sceneById(tonight.at), next = sceneNext(), h = s && s.hand && handById(s.hand), more = s && (s.say || s.notes || h || s.job), out = '';
   if (more) out += '<div class="scene-now"><button class="scene-top" aria-expanded="' + sceneOpen + '" onclick="sceneOpen=!sceneOpen;renderSceneBar()"><b class="grow">' + esc(sceneTitle(s)) + '</b><span>' + (sceneOpen ? 'Hide' : 'Show') + '</span></button>' +
-    (sceneOpen ? (s.say ? '<p class="scene-read">' + esc(s.say) + '</p>' : '') + (s.notes ? '<p class="note scene-notes">' + esc(s.notes) + '</p>' : '') + (h ? '<button class="btn btn-ghost btn-sm" onclick="askHand(' + h.id + ')">' + (handGiven(h) ? 'They have ' : 'Hand out ') + esc(h.title) + '</button>' : '') : '') + '</div>';
+    (sceneOpen ? (s.say ? '<p class="scene-read">' + esc(s.say) + '</p>' : '') + (s.notes ? '<p class="note scene-notes">' + esc(s.notes) + '</p>' : '') + (h ? '<button class="btn btn-ghost btn-sm" onclick="askHand(' + h.id + ')">' + (handGiven(h) ? 'They have ' : 'Hand out ') + esc(h.title) + '</button>' : '') + (s.job ? '<button class="btn btn-ghost btn-sm" onclick="sceneJob(' + s.id + ')">They take the job</button>' : '') : '') + '</div>';
   // In a fight only more creatures can come next; anywhere else has to wait
   if (next && (!combatActive || next.map === 'stay')) out += '<div class="scene-next"><span class="grow">Next: ' + esc(sceneTitle(next)) + '</span><button class="btn btn-ghost btn-sm" onclick="sceneGo(' + next.id + ')">' + (next.map === 'stay' ? 'Bring them in' : 'Go') + '</button></div>';
-  strangersHere().slice(0, 3).forEach(function(n) { out += '<div class="scene-next"><span class="grow">The players haven\'t met ' + esc(firstName(n)) + '</span><button class="btn btn-ghost btn-sm" onclick="askMeet(' + n.id + ')">They meet</button><button class="btn btn-ghost btn-sm" onclick="_notYet[' + n.id + ']=1;renderSceneBar()">Not yet</button></div>'; });
+  strangersHere().slice(0, 3).forEach(function(n) { out += '<div class="scene-next"><span class="grow">Not met yet: ' + esc(firstName(n)) + '</span><button class="btn btn-ghost btn-sm" onclick="askMeet(' + n.id + ')">They meet</button><button class="btn btn-ghost btn-sm" onclick="_notYet[' + n.id + ']=1;renderSceneBar()">Not yet</button></div>'; });
   box.innerHTML = out; box.hidden = !out;
 }

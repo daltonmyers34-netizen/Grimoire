@@ -53,18 +53,29 @@ function tidyPets() {
 function petNote(p, c) { p.hp = c.hp; p.maxHp = c.maxHp; if (c.isDead) p.dead = true; else delete p.dead; }
 function restPets() { party.forEach(function(pc) { (pc.pets || []).forEach(function(p) { if (!p.dead) p.hp = p.maxHp; }); }); }
 
-// From a creature's row: who runs it from now on?
+// From a creature's row: whose side it's on, and who runs it when that's the heroes'
 function askRuns(id) {
   var c = byId(id); if (!c) return;
-  popup('runs-modal', 420, 2550, '<h3>Who runs ' + esc(c.name) + '?</h3><p class="note" style="margin-bottom:10px;">It fights on their side, on their turn, and they play it from their phone. It stays with them after the fight.</p><div class="chips">' +
-    aliveHeroes().map(function(p) { return '<button class="chip" aria-pressed="' + (c.owner === p.name) + '" onclick="runsIt(' + id + ',' + p.id + ')">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" aria-pressed="' + !c.owner + '" onclick="runsIt(' + id + ')">Me</button></div><div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'runs-modal\')">Cancel</button></div>');
+  var on = function(k) { return c.type !== 'ally' ? k === c.type : k === (c.owner || 'me'); }, chip = function(k, t, go) { return '<button class="chip" aria-pressed="' + on(k) + '" onclick="' + go + '">' + esc(t) + '</button>'; };
+  popup('runs-modal', 440, 2550, '<h3>Whose side is ' + esc(c.name) + ' on?</h3><div class="chips">' + chip('enemy', 'Against the heroes', 'takeSide(' + id + ',\'enemy\')') + chip('neutral', 'Nobody\'s', 'takeSide(' + id + ',\'neutral\')') + '</div>' +
+    '<div class="act-head mt-3">With the heroes, and run by</div><div class="chips">' + chip('me', 'Me', 'takeSide(' + id + ',\'ally\')') + aliveHeroes().map(function(p) { return chip(p.name, p.name, 'runsIt(' + id + ',' + p.id + ')'); }).join('') + '</div>' +
+    (party.length ? '<p class="note mt-2">When a hero runs it, it acts on their turn, from their phone, and stays with them after the fight.</p>' : '') + '<div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'runs-modal\')">Cancel</button></div>');
 }
 function runsIt(id, pcId) {
-  var c = byId(id), pc = party.find(function(p) { return p.id === pcId; }); shut('runs-modal'); if (!c || (pc ? pc.name : undefined) === c.owner) return;
-  snapshotBeforeAction(pc ? c.name + ' joining ' + pc.name : 'taking ' + c.name + ' back'); unbond(c); delete c.owner; delete c.summoned;
-  if (pc) { delete c.hidden; bond(pc, c); logCombat(c.name + ' joined ' + pc.name, 'info'); }
-  petsDone(); showToast(pc ? pc.name + ' runs ' + c.name + ' now' : 'You run ' + c.name + ' again', 'success');
+  var c = byId(id), pc = party.find(function(p) { return p.id === pcId; }); shut('runs-modal'); if (!c || !pc || pc.name === c.owner) return;
+  snapshotBeforeAction(c.name + ' joining ' + pc.name); unbond(c); delete c.summoned; delete c.hidden; bond(pc, c); logCombat(c.name + ' joined ' + pc.name, 'info');
+  petsDone(); showToast(pc.name + ' runs ' + c.name + ' now', 'success');
 }
+// Somebody is bribed, betrayed, talked round or has had enough
+function takeSide(id, side) {
+  var c = byId(id), was = c && c.type, had = c && c.owner; shut('runs-modal'); if (!c || was === side && !had) return;
+  snapshotBeforeAction(c.name + ' changing sides'); unbond(c); delete c.owner; delete c.summoned; c.type = side;
+  var said = was === side ? '' : side === 'ally' ? c.name + ' is on your side now' : side === 'enemy' ? c.name + (was === 'ally' ? ' turned on you' : ' is against you now') : was === 'enemy' ? c.name + ' stopped fighting you' : c.name + ' left your side';
+  if (said && !c.hidden) { logCombat(said, 'round'); if (isNamed(c)) remember('scene', { text: said }); }
+  petsDone(); showToast(said || 'You run ' + c.name + ' again', 'success');
+}
+// "Corwin Hask" or "Goblin 3"? Only somebody with a name of their own is worth a line in the recap
+function isNamed(c) { var n = low(baseCreatureName(c.name)); return !knownMonster(n) || !!c.base && low(c.base) !== n; }
 function petsDone() { savePartyStorage(); renderCombatants(); renderParty(); refreshMapRoster(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow(); }
 
 // From a hero's card
