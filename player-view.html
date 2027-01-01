@@ -364,7 +364,7 @@ function showOverlay(html, sticky, typing) {
 }
 function closeOverlay() {
   document.querySelectorAll('.pv-overlay').forEach(o => o.remove());
-  openPrompt = null; setTimeout(() => { if (latestData) itemNews(latestData); }, 300);
+  openPrompt = null; setTimeout(() => { if (latestData) { itemNews(latestData); bagNews(latestData); } }, 300);
 }
 window.closeOv = closeOverlay;
 // This sheet only makes sense while it's your turn: renderRoot puts it away after that
@@ -663,9 +663,8 @@ const hostile = c => (c.type !== 'ally' || (c.conditions || []).includes('Taken 
 const tooSlow = s => s.itemId ? '' : castingTime(s.name); // a fight is over before it's cast
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
 const drawText = (me, a) => '. ' + (me && (me.turnUsed || {}).drew ? 'You already drew a weapon this turn, so your DM has to allow it' : (a.away || []).length ? 'You put away ' + esc(list(a.away.map(n => 'the ' + low(n)))) : 'You draw it and strike');
-const attackText = a => a.kind === 'heal' ? 'Heals ' + esc(a.dice) + ', ' + (a.range || 5) + ' ft' : fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice || 'no') + ' ' + esc(low(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : (a.fromItem && a.melee && a.range > 10 ? 'swung, or thrown ' : '') + rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
-const spellText = s => [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + esc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + esc(s.dice) + ' ' + esc(low(s.damageType)) + (s.mix ? ', then ' + s.mix.dice + ' ' + s.mix.type + ' around them' : '') : s.applyCondition ? 'Makes someone ' + esc(low(s.applyCondition)) : '',
-  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', SPELL_ALSO[low(s.name)] || '', s.concentration ? 'concentration' : '', tooSlow(s) ? 'takes ' + tooSlow(s) : '', s.itemId ? 'from your ' + esc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, x => x.toUpperCase());
+const attackText = attackSaid;
+const spellText = spellSaid;
 
 // ── Your turn: Action, Bonus and Move ────────────────────────
 const PV_DO = {
@@ -1977,6 +1976,15 @@ function itemNews(d) {
   if (!out.length && !on.length) return; buzz('turn');
   showOverlay(out.map(i => head(esc(i.name), 'That\'s what it is. ' + ([esc(cap(i.line)).replace(/\.$/, ''), esc(i.desc)].filter(Boolean).join('. ') || 'Nothing more to it.')) + (i.attune && !i.attuned && !d.noAttune ? pick('onclick="_pvKnow(' + i.id + ',\'attune\')"', 'Attune to it', 'During your next rest. Three things at most') : '')).concat(on.map(i => head(esc(i.name), 'You\'re attuned to it. ' + esc(cap(i.line)) + '.'))).join('') + btn('Close', CLOSE, 'wide'));
 }
+// Something landed in the bag or the purse, whoever put it there: say so, once
+function bagNews(d) {
+  const pc = myPC(d); if (!pc || tableMode || document.querySelector('.pv-overlay')) return;
+  const inv = pc.inventory || [], many = i => i.qty === undefined ? 1 : parseInt(i.qty, 10) || 0, sum = {}, ids = {}; inv.forEach(i => { sum[i.name] = (sum[i.name] || 0) + many(i); ids[i.id] = many(i); });
+  let was = null; try { was = JSON.parse(store.get('bag' + pc.id)); } catch (e) {} const now = { g: pc.gold || 0, sum, ids }; store.set('bag' + pc.id, JSON.stringify(now)); if (!was || !was.sum) return;
+  const fresh = Object.keys(sum).map(n => ({ n, k: sum[n] - (was.sum[n] || 0), it: inv.find(i => i.name === n && !(was.ids[i.id] >= many(i))) })).filter(x => x.k > 0 && x.it), gold = now.g - (was.g || 0);
+  const got = fresh.slice(0, 3).map(x => x.n + (x.k > 1 ? ' (' + x.k + ')' : '')).concat(fresh.length > 3 ? [fresh.length - 3 + ' more thing' + (fresh.length > 4 ? 's' : '')] : []).concat(gold > 0 ? [gold.toLocaleString() + ' gold'] : []);
+  if (got.length) { note('You got ' + list(got), 6000); buzz('heal'); }
+}
 window._pvToStash = id => { closeOverlay(); ask('stashContribute', { pcId: myPC(latestData).id, itemId: id }); note('In the shared bag'); };
 window._pvDrop = id => { const it = itemById(id); if (!it) return; showOverlay(head('Throw away ' + esc(it.name) + '?', 'It\'s gone for good.') + btns(btn('Keep it', CLOSE), btn('Throw it away', 'closeOv();_pvDropNow(' + id + ')', 'no'))); };
 window._pvDropNow = id => ask('dropItem', { pcId: myPC(latestData).id, itemId: id });
@@ -2237,7 +2245,7 @@ if (dmUid) {
       lastFeedId = d.actionFeed.id; sessionStorage.setItem('pv_last_feed', String(lastFeedId));
       if (fresh && selectedPcId) showActionResult(d.actionFeed);
     }
-    if (!refused) { syncPrompts(d); deathNews(d); callNews(d); newHands(d); newPeople(d); itemNews(d); }
+    if (!refused) { syncPrompts(d); deathNews(d); callNews(d); newHands(d); newPeople(d); itemNews(d); bagNews(d); }
     offline(false);
   }, err => { console.error('Snapshot error:', err); offline(true); setTimeout(listen, 4000); });
   listen();

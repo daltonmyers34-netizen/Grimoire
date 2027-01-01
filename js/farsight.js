@@ -30,7 +30,7 @@ var PLAIN_GIFTS = { // nothing for the app to work out, but everyone should see 
 Object.keys(PLAIN_GIFTS).forEach(function(n) { SPELL_GIVES[n] = function(t, o) { giveEffect(t, o.spell && o.spell.name || cap(n), PLAIN_GIFTS[n][0], {}, o.link); return PLAIN_GIFTS[n][1]; }; });
 Object.assign(SPELL_GIVES, {
   'mind blank': function(t) { giveEffect(t, 'Mind Blank', A_LONG_TIME, { conditionImmune: ['Charmed'], immune: ['psychic'] }); return 'closed to every other mind'; },
-  'gaseous form': function(t, o) { sufferCondition(t, 'Mist', { link: o.link, keep: true }); giveEffect(t, 'Gaseous Form', 600, { resist: ['bludgeoning', 'piercing', 'slashing'], saveEdge: 'str,dex,con', speed: 10 - (heroOf(t) ? heroBaseSpeed(t) : parseInt(t.speed, 10) || 30) }, o.link); return 'a cloud of mist'; },
+  'gaseous form': function(t, o) { sufferCondition(t, 'Mist', { link: o.link, keep: true }); giveEffect(t, 'Gaseous Form', 600, { resist: ['bludgeoning', 'piercing', 'slashing'], saveEdge: 'str,dex,con', drift: 10 }, o.link); return 'a cloud of mist'; },
   'levitate': function(t, o) { if (o.choice === 'foe') return; sufferCondition(t, 'Lifted', { link: o.link }); return 'hanging 20 ft in the air'; },
   'calm emotions': function(t, o) { if (o.choice === 'foes') return; var had = ['Charmed', 'Frightened'].filter(function(k) { return hasCond(t, k); }); had.forEach(function(k) { dropCond(t, k); }); return had.length ? 'no longer ' + had.map(low).join(' or ') : 'calm'; },
   'time stop': function(t, o) { giveEffect(o.caster, 'Time Stop', 10, { turns: Math.max(1, Math.min(5, o.amount || 3)) }); return 'alone in time. More turns are coming'; },

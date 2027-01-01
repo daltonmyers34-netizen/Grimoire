@@ -5,6 +5,7 @@
 function groundedNow(c) { return c.hp <= 0 || (c.conditions || []).some(function(x) { var e = CONDITION_EFFECTS[x] || {}; return x === 'Prone' || e.cantAct || e.speedZero; }); }
 // Feet a turn through the air, 0 for those who can't: a stat block, a shape, the Fly spell, boots and brooms, a dragon sorcerer's wings
 function flyFeet(c) {
+  if (fx(c, 'drift')) return fx(c, 'drift').effects.drift;
   if (shapeFeet(c)) return shapeFeet(c);
   var pc = c.type === 'ally' ? heroOf(c) : null, sh = shapeOf(c), s = sh ? MONSTER_STATS[sh.name] : pc ? null : statsFor(c), m = /fly (\d+)/.exec(String(s && s.speed || '')), ft = m ? +m[1] : 0;
   if ((c.buffs || []).some(function(b) { return b.name === 'Flying'; })) ft = Math.max(ft, 60);

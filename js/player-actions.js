@@ -460,7 +460,7 @@ function combatantSpeedFt(c, baseFt) {
   var spc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
   if (spc && typeof equipmentMods === 'function') speed += equipmentMods(spc).speed || 0;
   speed += buffMods(c).speed || 0; // Haste/Fly/Boots buffs
-  if (spc && !groundedNow(c)) speed = Math.max(speed, flyFeet(c));
+  if (spc && !groundedNow(c)) speed = Math.max(speed, flyFeet(c)); if (fx(c, 'drift')) speed = fx(c, 'drift').effects.drift; // a cloud of mist, whatever it wore
   if (muddled(c) || fx(c, 'rooted')) return 0; var conds = c.conditions || [];
   for (var i = 0; i < conds.length; i++) {
     var eff = CONDITION_EFFECTS[conds[i]];

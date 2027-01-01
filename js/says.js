@@ -15,6 +15,7 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.maxHp) out.push(plus(e.maxHp) + ' HP, full and current');
   if (e.tempEach) out.push(e.tempEach + ' temporary HP at the start of every turn');
   if (b.name === 'Flying') out.push('You\'re in the air');
+  if (e.drift) out.push('Floats, ' + e.drift + ' ft a turn');
   if (e.speed) out.push(Math.abs(e.speed) + ' ft ' + (e.speed > 0 ? 'faster' : 'slower'));
   if (e.extraAction) out.push('One more action every turn');
   if (e.quick) out.push('Dash is a bonus action');
@@ -68,7 +69,7 @@ var COND_SAYS = {
   Disengaged: 'Nobody gets a swing at them when they walk off, until the turn is over.', Hidden: 'Nobody knows where they are. Advantage on their next attack, and that gives them away.', Turned: 'Has to run from whoever turned it, and can\'t react. Being hurt ends it.',
   Asleep: 'Fast asleep. Damage wakes them, and so does a friend with an action.', Blurred: 'Attacks against them have disadvantage.', Entranced: 'Can\'t move or act until something hurts them or a friend shakes them awake.', Dancing: 'Can\'t go anywhere. Their attacks have disadvantage, attacks against them have advantage.',
   Outlined: 'Glowing. Attacks against them have advantage and hiding is no use.', Helped: 'Advantage on their next attack or check.', Away: 'Somewhere else for now. Nobody reaches them, and they reach nobody.', Lifted: 'Hanging 20 ft in the air.', Weakened: 'Their Strength attacks do half damage.',
-  Calmed: 'Doesn\'t feel like fighting until somebody hurts them.', Mist: 'A cloud of mist. Nothing hurts it, and it can only drift.'
+  Calmed: 'Doesn\'t feel like fighting until somebody hurts them.', Mist: 'A cloud of mist. It can drift through the smallest crack, but not attack, cast or talk.'
 };
 // How it got there and how it ends, in sentences
 function condEnds(c, cond) {
@@ -88,3 +89,15 @@ function showCondition(id, cond) {
 // What each of them takes away, the worst first
 var CURES = { 'lesser restoration': ['Paralyzed', 'Diseased', 'Blinded', 'Poisoned', 'Deafened'], 'remove curse': ['Rotting', 'Cursed'], 'lay on hands': ['Diseased', 'Poisoned'],
   'greater restoration': ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened'] };
+
+// ── An attack and a spell in one line, for the phones and the paper sheet ──
+function lowly(t) { return String(t || '').toLowerCase(); }
+function plusOr(n) { return n >= 0 ? '+' + n : '' + n; }
+function attackSaid(a) {
+  return a.kind === 'heal' ? 'Heals ' + hEsc(a.dice) + ', ' + (a.range || 5) + ' ft' : plusOr(a.bonus || 0) + ' to hit, ' + hEsc(a.dice || 'no') + ' ' + hEsc(lowly(a.damageType)) + (a.damageType ? '' : 'damage') + ', ' + (a.thrown ? (a.range || 5) + ' ft, or thrown ' + rangeSays(a, a.thrown) : (a.fromItem && a.melee && a.range > 10 ? 'swung, or thrown ' : '') + rangeSays(a, a.range || 5)) + (a.oneUse ? a.onlyHurts ? ', ' + a.left + ' left. Only hurts undead and fiends' : (a.applyCondition === 'Burning' ? ', and they keep burning' : '') + ', ' + a.left + ' left' : '') + (a.chargesMax ? ', ' + a.chargesLeft + ' of ' + a.chargesMax + ' charges' : '');
+}
+function spellSaid(s) { // as castReady made it
+  var slow = s.itemId ? '' : castingTime(s.name);
+  return [SPELL_SAYS[s.name] && (!s.dice || s.pool || s.kind === 'buff' || s.name === 'False Life') ? SPELL_SAYS[s.name] : s.kind === 'heal' ? (s.dice ? 'Heals ' + hEsc(s.dice) : 'Heals') : s.kind === 'save' ? (ABILITY_WORD[s.saveAbility] || 'Dexterity') + ' save' + (s.dice ? ', ' + hEsc(s.dice) + ' ' + hEsc(lowly(s.damageType)) + (s.mix ? ' and ' + s.mix.dice + ' ' + s.mix.type : '') : '') : s.kind === 'attack' ? (s.sure ? 'Never misses, ' : s.rays > 1 ? s.rays + ' rays, each ' : 'Attack, ') + hEsc(s.dice) + ' ' + hEsc(lowly(s.damageType)) + (s.mix ? ', then ' + s.mix.dice + ' ' + s.mix.type + ' around them' : '') : s.applyCondition ? 'Makes someone ' + hEsc(lowly(s.applyCondition)) : '',
+  !s.dice && / ft/.test(SPELL_SAYS[s.name] || '') ? '' : s.aoeFt ? s.aoeFt + ' ft ' + ({ cone: 'cone', line: 'line', cube: 'cube in front of you', wall: 'wall', ring: 'around a spot' }[s.aoeShape] || (s.me ? 'around you' : 'around a spot')) : s.range === 0 ? '' : (s.range || 60) <= 5 ? 'touch' : (s.range || 60) + ' ft', s.push && s.dice ? 'throws them back ' + s.push + ' ft' : '', SPELL_ALSO[lowly(s.name)] || '', s.concentration ? 'concentration' : '', slow ? 'takes ' + slow : '', s.itemId ? 'from your ' + hEsc(s.from) + (s.uses ? ', ' + s.uses + ' left' : '') : s.atWill && s.level > 0 ? 'no slot' : ''].filter(Boolean).join(', ').replace(/ ,/g, ',').replace(/^./, function(x) { return x.toUpperCase(); });
+}
