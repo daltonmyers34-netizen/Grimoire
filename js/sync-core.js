@@ -212,7 +212,7 @@ function cleanValue(v, max, depth) {
   return out;
 }
 var REQUEST_MAX_AGE_MS = 10 * 60 * 1000;
-var STALE_OK = { journal: 1, partyNote: 1, personNote: 1, addCharacter: 1, setLook: 1 };
+var STALE_OK = { journal: 1, whisper: 1, partyNote: 1, personNote: 1, addCharacter: 1, setLook: 1 };
 function sanitizeRequest(raw, now) {
   if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string') return null;
   // A sword swing from last week must not land when the app next opens

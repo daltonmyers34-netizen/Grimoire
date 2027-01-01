@@ -217,7 +217,7 @@ function clearTable() {
   if (typeof stage !== 'undefined') stage = defaultStage();
   if (typeof story !== 'undefined') { story = defaultStory(); telling = null; voyage = _onward = null; storyBaseline(); renderStory(); }
   window.saveQueue = [];
-  ['pendingSave','pendingCheck','pendingDamage','pendingReaction','pendingSmite','restAsk','initAsk','rollCall','_trying','lastActionResult','lastRejection'].forEach(function(k) { window[k] = null; });
+  ['pendingSave','pendingCheck','pendingDamage','pendingReaction','pendingSmite','restAsk','initAsk','rollCall','_trying','whispers','lastActionResult','lastRejection'].forEach(function(k) { window[k] = null; });
   var gn = document.getElementById('party-notes'); if (gn) gn.value = '';
   window.pvMessages = {}; window.pvPartyMessage = '';
   if (typeof mapState !== 'undefined' && typeof defaultMapState === 'function') mapState = defaultMapState();

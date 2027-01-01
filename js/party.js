@@ -175,12 +175,12 @@ function copyInvite(btn) {
 }
 
 
-function sendPlayerMessage(pcId) {
+function sendPlayerMessage(pcId, fresh) { // `fresh`: an answer, so it starts empty
   var pc = party.find(function(p) { return p.id === pcId; });
   if (!pc) return;
   if (!window.pvMessages) window.pvMessages = {};
-  askText('Message to ' + pc.name, { long: true, ok: 'Send', value: window.pvMessages[pcId] || '', note: 'Only they see it. Send it empty to take the last one back.' }, function(msg) {
-    window.pvMessages[pcId] = msg;
+  askText('Message to ' + pc.name, { long: true, ok: 'Send', value: fresh ? '' : window.pvMessages[pcId] || '', note: 'Only they see it. Send it empty to take the last one back.' }, function(msg) {
+    window.pvMessages[pcId] = msg && msg === window.pvMessages[pcId] ? msg + '\u200b' : msg; if (fresh === true || msg) whisperSeen(pcId);
     if (window.cloudSaveNow) window.cloudSaveNow();
     showToast(msg ? 'Sent to ' + pc.name : 'Message taken back', 'success');
   });

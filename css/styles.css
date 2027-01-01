@@ -345,5 +345,6 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; } input[
 input.missing, textarea.missing { border-color: var(--foe) !important; outline-color: var(--foe) !important; box-shadow: none !important; }
 /* Asking everybody for a roll */
 .call-who { cursor: pointer; } .call-who input, .call-tv input { width: 22px; height: 22px; } .call-tv { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 16px; color: var(--soft); cursor: pointer; }
+#whispers { position: fixed; left: 14px; bottom: 14px; z-index: 995; width: 320px; max-width: calc(100vw - 28px); max-height: 60vh; overflow: auto; display: grid; gap: 8px; } .whisper { background: var(--panel); border: 1px solid #57483a; border-radius: 8px; padding: 10px 12px; } .whisper p { margin: 4px 0 8px; font-size: 17px; line-height: 1.35; overflow-wrap: anywhere; }
 .try-text { font-size: 19px; line-height: 1.4; margin: 4px 0 12px; overflow-wrap: anywhere; }
 .call-total { font-size: 26px; font-weight: 700; min-width: 40px; text-align: right; } .call-how { min-width: 64px; color: var(--soft); font-size: 15px; }

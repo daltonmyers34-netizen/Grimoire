@@ -773,7 +773,7 @@ function dmFireCheck(combatantId) {
 
 // What the phones are being asked right now is not part of the campaign. It is kept in this browser tab,
 // so refreshing the DM's page in the middle of a save or a hit doesn't lose it.
-var ASKING = ['saveQueue', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite', 'restAsk', 'rollCall'];
+var ASKING = ['saveQueue', 'pendingCheck', 'pendingDamage', 'pendingReaction', 'pendingSmite', 'restAsk', 'rollCall', 'whispers'];
 function keepAsking() {
   try {
     var k = { at: Date.now() }; ASKING.forEach(function(n) { if (window[n]) k[n] = window[n]; });
@@ -788,7 +788,7 @@ function resumeAsking() {
   var fits = function(q) { return q && here(q.combatantId) && here(q.targetId) && here(q.attackerId); };
   ASKING.forEach(function(n) { window[n] = n === 'saveQueue' ? (k[n] || []).filter(fits) : fits(k[n]) ? k[n] : null; });
   window.pendingSave = window.saveQueue[0] || null;
-  renderSaveWaitBar(); showCheckWaitBar(); showReactBar(); drawCall();
+  renderSaveWaitBar(); showCheckWaitBar(); showReactBar(); drawCall(); drawWhispers();
   var d = window.pendingDamage, by = d && combatants.find(function(c) { return c.id === d.combatantId; }), at = d && combatants.find(function(c) { return c.id === d.targetId; });
   if (d) showDamageWaitBar(by, at, d.crit);
   // Somebody leaving, or a readied attack: the same window again
@@ -1472,6 +1472,7 @@ function processPlayerAction(req) {
     else if (req.type === 'changeBack') processChangeBack(req);
     else if (req.type === 'ready') processPlayerReady(req);
     else if (req.type === 'try') processTry(req);
+    else if (req.type === 'whisper') processWhisper(req);
     else if (req.type === 'saveRoll') processPlayerSaveRoll(req);
     else if (req.type === 'skillCheck') processPlayerSkillCheck(req);
     else if (req.type === 'roll') processPlayerRoll(req);

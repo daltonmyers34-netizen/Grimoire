@@ -54,6 +54,7 @@ var HOWTO = [
     { name: 'Write to the players', ask: 'message whisper secret note text send tell private', text: 'Message on someone\'s card goes only to them. Message everyone is at the top of the Party page.', do: 'Party', go: function() { switchTab('party'); } }
   ] },
   { at: 'The story', list: [
+    { name: 'Read what a player writes to me', ask: 'whisper secret message from player private answer reply', text: 'Players find Write to your DM in their phone\'s Menu. It shows up in the corner of your screen, only for you. Answer goes back to their phone alone.' },
     { name: 'Plan the evening', ask: 'tonight prepare prep plan scene session encounter agenda', text: 'Under Story, Tonight, write one line for each scene, like "Old mill: forest at night, 6 wolves". One press puts it on the table.', do: 'Tonight', go: function() { switchTab('tonight'); } },
     { name: 'Remind everyone what happened', ask: 'recap last time previously summary journal history log', text: 'The app takes notes while you play. Under Story, Last time, you fix the wording and show it on the phones and the TV.', do: 'Last time', go: function() { switchTab('story'); } },
     { name: 'Show a letter or a picture', ask: 'handout letter picture image show note clue document', text: 'Make a handout under Story, and hand it to one player or all of them.', do: 'Handouts', go: function() { switchTab('handouts'); } },

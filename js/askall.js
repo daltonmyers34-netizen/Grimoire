@@ -124,3 +124,17 @@ function tryAnswer(how) {
   logCombat(c.name + ' tried something: ' + T.text, 'info'); renderCombatants(); syncCombatState(); callSave();
   if (how === 'roll') askAll([heroOf(c).id], T.text);
 }
+
+// ── A word with the DM ───────────────────────────────────────
+// What a player writes only the DM sees. It waits in a corner instead of getting in the way
+window.whispers = null;
+function processWhisper(req) {
+  var pc = callHero(req.pcId), text = String(req.text || '').trim().slice(0, 400); if (!pc || !text) return;
+  window.whispers = (window.whispers || []).concat({ id: uniqueId(), pcId: pc.id, text: text }).slice(-6); drawWhispers(); keepAsking();
+}
+function whisperSeen(pcId, id) { window.whispers = (window.whispers || []).filter(function(x) { return id ? x.id !== id : x.pcId !== pcId; }); if (!window.whispers.length) window.whispers = null; drawWhispers(); keepAsking(); }
+function drawWhispers() {
+  var box = document.getElementById('whispers'), l = (window.whispers || []).filter(function(x) { return callHero(x.pcId); }); if (!l.length) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'whispers'; document.body.appendChild(box); }
+  box.innerHTML = l.map(function(x) { return '<div class="whisper"><div class="note"><b class="ally name">' + esc(callHero(x.pcId).name) + '</b>, only to you</div><p>' + esc(x.text) + '</p><div class="chips"><button class="btn btn-ghost btn-sm" onclick="sendPlayerMessage(' + x.pcId + ',true)">Answer</button><button class="btn btn-ghost btn-sm" onclick="whisperSeen(' + x.pcId + ',' + x.id + ')">Seen</button></div></div>'; }).join('');
+}

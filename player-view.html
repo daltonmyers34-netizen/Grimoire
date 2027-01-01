@@ -1424,6 +1424,7 @@ window._pvMenu = () => {
     pick('onclick="_pvDesign()"', pc.avatar ? 'Change your 3D look' : 'Design your 3D look', 'How you appear on the big screen') +
     '<a class="pv-do" style="text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '"><span><b>Watch in 3D</b><small>The big screen, on your phone</small></span></a>' +
     (navigator.vibrate ? pick('onclick="_pvBuzz()"', 'Buzz when it\'s your turn', '', buzzOff ? 'Off' : 'On') : '') +
+    pick('onclick="_pvWhisper()"', 'Write to your DM', 'Nobody else sees it') +
     pick('onclick="_pvHow()"', 'How it works', 'Turns, rolls and everything else') +
     pick('onclick="_pvChangeChar()"', 'Play someone else', '') +
     (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<p class="sub" style="margin:12px 0;">Want this on your home screen? ' + (/iPhone|iPad/.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen.' : 'Open your browser\'s menu, then Add to Home screen.') + '</p>') + btn('Close', CLOSE, 'wide'));
@@ -1439,6 +1440,7 @@ const HOW = [
   ['Roll a skill', 'On your You page, tap any skill, score or save. Roll, tap the number, and your DM sees the total.'],
   ['Use your things', 'They\'re in your Bag. In a fight you can attack with any weapon you carry: you draw it as you strike, one each turn. Armor only counts when you wear it. Drinking a potion in a fight takes your bonus action.'],
   ['Share and trade', 'Tap something in your Bag to put it in the shared bag, or use Trade with someone at the bottom. When there\'s a shop, a Trade page shows up.'],
+  ['Keep a secret', 'Tap Menu, then Write to your DM. Only they see it, and their answer comes back to your phone alone.'],
   ['Heal and rest', 'Your DM says when the party rests. After a short rest your phone asks how many Hit Dice you want to roll. A long rest gives nearly everything back.'],
   ['Level up', 'When you have enough XP, it says so at the top of your You page. It takes you through what\'s new.'],
   ['If you drop to 0 HP', 'You\'re down, not dead. On your turn you roll a d20: 10 or more is good. Three good ones and you\'re stable, three bad ones and you die. A friend can get you up with any healing.']
@@ -1554,9 +1556,15 @@ function renderNav(d, pc) {
 }
 // Notes from the DM stay until you've read them
 function messages(d, pc) {
-  const one = (text, from, key) => !text || store.get(key) === text ? '' : '<div class="strip"><span class="grow msg"><small>' + from + '</small>' + esc(text) + '</span><button type="button" class="b" onclick="_pvRead(\'' + key + '\')">Got it</button></div>';
+  const one = (text, from, key) => !text || store.get(key) === text ? '' : '<div class="strip"><span class="grow msg"><small>' + from + '</small>' + esc(text) + '</span>' + (key === 'readme' ? '<button type="button" class="b" onclick="_pvWhisper()">Answer</button>' : '') + '<button type="button" class="b" onclick="_pvRead(\'' + key + '\')">Got it</button></div>';
   return one(d.pvPartyMessage, 'Your DM, to everyone', 'readall') + one((d.pvMessages || {})[pc.id], 'Your DM, just to you', 'readme');
 }
+// A word with the DM that nobody else sees
+window._pvWhisper = () => {
+  const was = (latestData.pvMessages || {})[myPC(latestData).id], open = was && store.get('readme') !== was;
+  showOverlay(head('Write to your DM', open ? 'They wrote: ' + esc(was) : 'Only they see it.') + '<label class="fld">Your message<textarea id="pv-whisper" rows="3" maxlength="400" placeholder="I pocket the gem while nobody looks"></textarea></label>' + btns(btn('Cancel', CLOSE), '<button type="button" class="b go" id="pv-whisper-go">Send it</button>'), false, true);
+  el('pv-whisper-go').addEventListener('click', () => { const text = el('pv-whisper').value.trim(); if (!text) { el('pv-whisper').focus(); return; } closeOverlay(); if (open) _pvRead('readme'); ask('whisper', { pcId: myPC(latestData).id, text }); note('Sent. Only your DM sees it'); });
+};
 window._pvRead = key => { const d = latestData, pc = myPC(d); store.set(key, key === 'readall' ? d.pvPartyMessage : (d.pvMessages || {})[pc.id]); renderRoot(d); };
 
 // ── Who are you? ─────────────────────────────────────────────
