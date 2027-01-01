@@ -96,7 +96,7 @@ var CV_MUNDANE_DROPS = ['Dagger','Shortsword','Longsword','Handaxe','Mace','Spea
 
 function weaponOf(c) { return ((statsFor(c) || {}).actions || []).concat(c.actions || []).find(function(a) { return a.kind !== 'heal' && a.dice && !CV_NATURAL_WEAPON.test(a.name || '') && (itemPresetFor(a.name) || {}).slot === 'weapon'; }); }
 function generateDropLoot(c) {
-  var cr = cvCrNum(c), theme = CV_LOOT_THEMES.find(function(t) { return t.match.test(c.name || ''); });
+  var cr = cvCrNum(c), theme = CV_LOOT_THEMES.find(function(t) { return t.match.test(c.base || c.name || ''); });
   var pick = function(arr) { return arr[Math.floor(Math.random() * arr.length)]; }, items = [], kind = c.creatureType || (statsFor(c) || {}).type || inferCreatureType(c.name) || '';
   if (theme && !theme.noCoins && /beast|swarm/i.test(kind)) theme = null; // a giant rat is no giant
   // Animals, slimes and walking statues have no pockets
@@ -106,6 +106,7 @@ function generateDropLoot(c) {
   if (weapon && !bare && Math.random() < 0.4) items.push(weapon.name);
   if (theme && Math.random() < 0.6) items.push(pick(theme.items));
   if (theme && cr >= 4 && Math.random() < 0.35 + cr * 0.04) items.push(pick(theme.rare));
+  if (/specter|will-?o|shadow\b|poltergeist|allip/i.test(c.base || c.name || '')) bare = true; // nothing to put a coin in
   var pockets = !bare && !(theme && theme.noPockets);
   if (pockets && Math.random() < Math.min(0.5, 0.12 + cr * 0.04)) items.push('Potion of Healing');
   if (!bare && cr >= 3 && Math.random() < 0.25) items.push('Gem worth 10 gold');
