@@ -81,3 +81,7 @@ function showCondition(id, cond) {
   popup('effect-modal', 420, 1000, '<h2>' + esc(cond === 'Bardic Die' ? 'Bard\'s die' : cond) + '</h2><p class="note">' + esc(c.name) + '</p>' + (says ? '<p>' + esc(says) + '</p>' : '') + ends.map(function(x) { return '<p class="note">' + esc(x) + '.</p>'; }).join('') +
     '<div class="modal-btns"><button class="btn btn-gold" onclick="shut(\'effect-modal\');removeCondition' + arg + '">Take it off</button><button class="btn btn-ghost" onclick="shut(\'effect-modal\')">Close</button></div>');
 }
+
+// What each of them takes away, the worst first
+var CURES = { 'lesser restoration': ['Paralyzed', 'Diseased', 'Blinded', 'Poisoned', 'Deafened'], 'remove curse': ['Rotting', 'Cursed'], 'lay on hands': ['Diseased', 'Poisoned'],
+  'greater restoration': ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened'] };

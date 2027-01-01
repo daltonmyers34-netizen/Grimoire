@@ -82,9 +82,6 @@ function markFoe(t, o, name, effects) {
   (o.caster.buffs || []).filter(function(b) { return b.effects && b.effects.onlyVs && b.name.indexOf(name) === 0; }).forEach(function(b) { endEffect(o.caster, b); });
   effects.onlyVs = t.id; giveEffect(o.caster, name + ' on ' + t.name, 600, effects, o.link); return name === 'Hex' ? 'hexed' : 'marked';
 }
-// What each of them takes away, the worst first
-var CURES = { 'lesser restoration': ['Paralyzed', 'Diseased', 'Blinded', 'Poisoned', 'Deafened'], 'remove curse': ['Rotting', 'Cursed'], 'lay on hands': ['Diseased', 'Poisoned'],
-  'greater restoration': ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened'] };
 // Nobody should lose a slot on somebody who has nothing
 function nothingToCure(name, t) {
   if (low(name) === 'dispel magic' && t) return t.type === 'ally' && !spellsOn(t).length; // on an enemy it costs the slot, or it would give away what's on them
