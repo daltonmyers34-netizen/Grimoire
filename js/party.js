@@ -222,6 +222,7 @@ function renderParty() {
     return '<div class="party-card">' +
       '<div class="pc-head"><div class="pc-face"' + (face ? ' style="background-image:url(\'' + esc(face) + '\')"' : '') + '>' + (face ? '' : esc((pc.name || '?').charAt(0))) + '</div><div><div class="party-card-name">' + esc(pc.name) + '</div><div class="party-card-class">Level ' + esc(pc.level) + ' ' + esc([pc.race, classSays(pc)].filter(Boolean).join(' ')) + (pc.player ? ', ' + esc(pc.player) : '') + '</div></div></div>' +
       (pc.dead ? '<div class="pc-sec" style="color:var(--foe);display:flex;align-items:center;gap:12px;"><span class="grow"><b>Dead.</b> ' + (pc.dead.by ? 'Killed by ' + esc(pc.dead.by) : '') + '</span><button class="btn btn-ghost btn-sm" onclick="askBack(' + id + ')">What now?</button></div>' : '') +
+      (pc.missing && !pc.dead ? '<div class="pc-sec" style="display:flex;align-items:center;gap:12px;"><span class="grow">Not here tonight</span><button class="btn btn-ghost btn-sm" onclick="heroMissing(' + id + ')">Here now</button></div>' : '') +
       '<div class="pc-vitals"><span><b>' + hp + '</b>of ' + pc.maxhp + ' HP</span>' + (pc.shape ? '<span><b>' + pc.shape.hp + '</b>HP as ' + esc(anA(pc.shape.name)) + '</span>' : '') + '<span>AC <b>' + effectiveAC(pc) + '</b></span>' + (n.spellDC ? '<span>Spell save <b>' + n.spellDC + '</b></span>' : '') + '<span><b>' + (pc.gold || 0) + '</b>gold</span>' + (insp ? '<span><b>' + insp + '</b>inspiration</span>' : '') + '</div>' +
       '<div class="party-stats-row">' + ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(function(k) { return '<div class="party-stat"><div class="party-stat-val">' + fmt(Math.floor((effectiveAbility(pc, k) - 10) / 2)) + '</div><div class="party-stat-lbl">' + k.toUpperCase() + '</div></div>'; }).join('') + '</div>' +
       '<div class="pc-sec">Passive Perception <b>' + (10 + n.check.perception) + '</b>' + (skills ? '<br>' + skills : '') + '</div>' +
@@ -234,11 +235,12 @@ function renderParty() {
       '<div class="pc-btns">' + (canLevelUp(pc) ? '<button class="btn btn-gold btn-sm" onclick="levelUp(' + id + ')">Level up</button>' : '') +
         [['editPlayer', 'Sheet'], ['openInventoryModal', 'Bag'], ['sendPlayerMessage', 'Message'], ['togglePartyInspiration', 'Inspire']].map(cardBtn).join('') +
         '<button class="btn btn-ghost btn-sm" onclick="this.hidden=true;this.nextSibling.hidden=false">More</button><span class="pc-more" hidden>' +
-        [['openGifts', 'Feats and gifts'], ['designHero', '3D look'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
+        [['openGifts', 'Feats and gifts'], ['designHero', '3D look'], pc.dead || pc.missing ? 0 : ['sitOut', 'Not here tonight'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) || pc.missing ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
       '</div></div>';
   }).join('');
 }
 
+function sitOut(id) { heroMissing(id, true); }
 // Players design their own look on their phones; the DM can change anyone's from here
 function designHero(id) {
   var pc = party.find(function(p) { return p.id === id; }); if (!pc) return;
@@ -636,7 +638,7 @@ function addPCToInitiative(id) {
 
 // `start`: the fight begins as soon as everyone has rolled
 function addPartyToInitiative(start) {
-  start = start === true; var there = party.filter(function(p) { return combatants.some(function(c) { return c.type === 'ally' && c.name === p.name; }); }), who = (start && there.length ? there : party).filter(function(p) { return !p.dead; });
+  start = start === true; var there = party.filter(function(p) { return combatants.some(function(c) { return c.type === 'ally' && c.name === p.name; }); }), who = (start && there.length ? there : hereHeroes()).filter(function(p) { return !p.dead; });
   if (!party.length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   window.initAsk = { id: uniqueId(), start: start, heroes: who.map(function(pc) { var e = edgeOn({ name: pc.name, conditions: [] }, 'initiative'); return { pcId: pc.id, bonus: heroInitBonus(pc), adv: e.n, why: e.why }; }), got: {} }; if (window.cloudSaveNow) cloudSaveNow(); // every phone says "Roll initiative"
   popup('init-roll-modal', 470, 2500, '<h3>Roll for initiative</h3><p class="note" style="margin-bottom:8px;">Every phone is asking for a roll now. You can also type what a d20 shows here. Bonuses are added for you.' + (start ? ' The fight starts when the last roll is in.' : '') + '</p>' + aliveHeroes().map(function(pc) {

@@ -2,6 +2,17 @@
 // WHEN A HERO DIES. pc.dead stays with the hero until somebody brings them back, fight or no fight:
 // { id, at: the clock, round, by: who did it, brain: true when there is no brain left }
 // ============================================================
+// Whose player is at the table tonight. `pc.missing` is set from the hero's card, and nothing waits for them
+function hereHeroes() { var l = aliveHeroes().filter(function(p) { return !p.missing; }); return l.length ? l : aliveHeroes(); }
+function heroMissing(id, gone) {
+  var pc = party.find(function(p) { return p.id === id; }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); if (!pc) return;
+  var playing = combatants.some(function(x) { return x.type === 'ally' && x !== c; });
+  if (gone && c) removeCombatant(c.id); else snapshotBeforeAction(pc.name + (gone ? ' sitting out' : ' joining in'));
+  if (gone) pc.missing = true; else delete pc.missing;
+  savePartyStorage(); renderParty(); renderXP(); renderCombatants(); if (window.cloudSaveNow) cloudSaveNow();
+  if (!gone && playing && !c && !pc.dead) return addPCToInitiative(id);
+  showToast(pc.name + (gone ? ' sits this one out. Nothing waits for them, and they rest along with the others' : ' is back'), 'success');
+}
 function aliveHeroes() { return party.filter(function(p) { return !p.dead; }); }
 // Whatever killed them, it's written down here. While a player may still answer the hit (Shield), nobody is dead yet
 function tidyDead() {

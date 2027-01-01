@@ -14,7 +14,7 @@ function playSide(name) {
   if (name === 'loot') renderCvLoot();
   if (name === 'add') {
     // Once everyone is in, the same button is only for rolling again
-    var b = document.getElementById('add-party-btn'), all = party.length && party.every(function(p) { return combatants.some(function(c) { return c.pcId === p.id || c.name === p.name; }); });
+    var b = document.getElementById('add-party-btn'), all = party.length && hereHeroes().every(function(p) { return combatants.some(function(c) { return c.pcId === p.id || c.name === p.name; }); });
     b.className = 'btn ' + (all ? 'btn-ghost' : 'btn-gold'); b.textContent = all ? 'Roll initiative again' : 'Add the party';
     var who = document.getElementById('quick-who'); if (!who.options.length) who.innerHTML = delveOptions(true, ''); document.getElementById('quick-said').innerHTML = '';
     renderPresets(); renderOdds(); document.getElementById('new-name').focus(); }
@@ -210,7 +210,7 @@ function renderCvLoot() {
   if (pendingXP.length) {
     var xp = pendingXPTotal();
     html += '<h3>' + xp.toLocaleString() + ' XP earned</h3><div class="note">' + pendingXP.map(function(e) { return esc(e.creature) + ', ' + e.xp; }).join('. ') + '</div>' +
-      '<div class="chips" style="margin:8px 0;"><button class="btn btn-gold btn-sm" onclick="awardPendingXP()">Give ' + (party.length ? Math.floor(xp / party.length).toLocaleString() + ' to each hero' : 'it out') + '</button><button class="btn btn-ghost btn-sm" onclick="clearPendingXP()">Throw it away</button></div>';
+      '<div class="chips" style="margin:8px 0;">' + xpButtons(xp, ' btn-sm') + '<button class="btn btn-ghost btn-sm" onclick="clearPendingXP()">Throw it away</button></div>';
   }
   var open = battlefieldLoot.slice().reverse(), waiting = open.filter(function(e) { return (e.gp && !e.gpGiven) || e.items.some(function(it, i) { return !(e.given || {})[i]; }); });
   html += '<h3>On the ground</h3>' + (open.length ? '' : '<div class="note">When an enemy dies, whatever it carried lands here and in everyone\'s Bag on their phones.</div>') +
@@ -257,9 +257,9 @@ function cvGiveItem(lootId, idx) {
 }
 
 function shareGold() {
-  var pot = battlefieldLoot.filter(function(x) { return x.gp && !x.gpGiven; }), sum = pot.reduce(function(n, x) { return n + x.gp; }, 0), each = Math.floor(sum / (party.length || 1));
-  if (!sum || !party.length) return 0;
-  party.forEach(function(p, i) { p.gold = (p.gold || 0) + each + (i < sum % party.length ? 1 : 0); });
+  var pot = battlefieldLoot.filter(function(x) { return x.gp && !x.gpGiven; }), sum = pot.reduce(function(n, x) { return n + x.gp; }, 0), who = hereHeroes(), each = Math.floor(sum / (who.length || 1));
+  if (!sum || !who.length) return 0;
+  who.forEach(function(p, i) { p.gold = (p.gold || 0) + each + (i < sum % who.length ? 1 : 0); });
   pot.forEach(function(x) { x.gpGiven = 'everyone'; }); return sum;
 }
 function lootLeft() { return battlefieldLoot.reduce(function(n, e) { return n + (e.gp && !e.gpGiven ? 1 : 0) + e.items.filter(function(it, i) { return !(e.given || {})[i]; }).length; }, 0); }
@@ -333,7 +333,7 @@ function cvGiveGold(lootId) {
   var sel = document.getElementById('cv-givegp-' + lootId);
   if (!e || !sel || !e.gp) return;
   if (sel.value === 'split') {
-    var living = party.filter(function(p) { return true; });
+    var living = hereHeroes();
     if (!living.length) return;
     var share = Math.floor(e.gp / living.length);
     living.forEach(function(p, i) { p.gold = (p.gold || 0) + share + (i < e.gp % living.length ? 1 : 0); });

@@ -118,7 +118,7 @@ function stageBuild() {
   if (!d.template && onStage(mapState)) restorePrevMap();
   var s = stageRecord(Object.assign({}, d, { name: d.name || (PLACES[d.template] ? PLACES[d.template].name : d.template ? 'The Rope Bridge' : 'This Place') }), stageDraft);
   var old = oldFoes(d); if (d.clear) { combatants = combatants.filter(function(c) { return old.indexOf(c) < 0; }); old.forEach(function(c) { if (mapState.tokens) delete mapState.tokens[c.id]; if (stage.prevMap && stage.prevMap.tokens) delete stage.prevMap.tokens[c.id]; }); }
-  if (d.heroes) aliveHeroes().forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
+  if (d.heroes) hereHeroes().forEach(function(pc) { if (!combatants.some(function(c) { return c.name === pc.name && c.type === 'ally'; })) addHero(pc, 0); });
   d.foes.forEach(function(f) {
     var have = combatants.filter(function(c) { return c.type === 'enemy' && c.hp > 0 && baseCreatureName(c.name).toLowerCase() === f.name.toLowerCase(); }).length, m = knownMonster(f.name);
     for (var i = have; i < f.count; i++) addCreature({ name: f.name, type: 'enemy', hp: m.hp, maxHp: m.hp, ac: m.ac, init: kinInit(f.name, m.init), cr: m.cr }, { batch: true });

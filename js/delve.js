@@ -46,7 +46,7 @@ function delveFoes(kind, want, cap, boss) {
   for (var i = 0; i < 90; i++) {
     var out = boss ? [some(lead)] : [], a = some(folk), b = some(folk), n = boss ? Math.floor(Math.random() * 6) : 1 + Math.floor(Math.random() * 6), m = Math.random() < 0.4 ? 1 + Math.floor(Math.random() * 2) : 0;
     while (n-- > 0) out.push(a); while (m-- > 0) out.push(b);
-    var off = Math.abs(fightRank(out.map(function(x) { return { name: x }; })) - want) * 10 + Math.max(0, out.length - 5) * 2 + Math.max(0, Math.ceil(party.length / 2) - out.length) * 4 + Math.random() * 3; if (!best || off < best.off) best = { off: off, list: out };
+    var off = Math.abs(fightRank(out.map(function(x) { return { name: x }; })) - want) * 10 + Math.max(0, out.length - 5) * 2 + Math.max(0, Math.ceil(hereHeroes().length / 2) - out.length) * 4 + Math.random() * 3; if (!best || off < best.off) best = { off: off, list: out };
   }
   return best.list;
 }
@@ -71,7 +71,7 @@ function makeDelve(who, hard) {
   snapshotBeforeAction('making a dungeon', true); if (sceneById(mapState.sceneId)) sceneStow(); delete mapState.sceneId;
   var gone = combatants.filter(function(c) { return c.type !== 'ally'; }); combatants = combatants.filter(function(c) { return c.type === 'ally'; }); forgetAsking(gone); entrance = null;
   delete mapState.start; delete mapState.bgImage; mapState.cols = 26; mapState.rows = 17;
-  aliveHeroes().forEach(function(p) { if (!combatants.some(function(c) { return c.name === p.name; })) addHero(p, 0); });
+  hereHeroes().forEach(function(p) { if (!combatants.some(function(c) { return c.name === p.name; })) addHero(p, 0); });
   var rooms = mapGenDungeon(), n = 0, boss = ''; startExploring();
   rooms.forEach(function(r, i) {
     var last = i === rooms.length - 1; if (!i || !last && i > 1 && Math.random() < 0.25) return;

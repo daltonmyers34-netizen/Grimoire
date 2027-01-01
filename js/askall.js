@@ -13,7 +13,7 @@ function callHero(id) { return party.find(function(p) { return p.id === id; }); 
 // `only`: the heroes to start with, everyone who can stand otherwise. `why`: what they're trying, shown with the question
 var _callWhy = '', _callAdv = 0;
 function askAll(only, why) {
-  if (!aliveHeroes().length) { showToast('Add the heroes on the Party page first', 'info'); return; }
+  if (!hereHeroes().length) { showToast('Add the heroes on the Party page first', 'info'); return; }
   togglePop('dice-pop', false); _callWhy = why || ''; _callAdv = 0;
   var abil = Object.keys(ABILITY), opt = function(v) { return '<option value="' + v + '">' + callName(v) + '</option>'; };
   popup('call-modal', 470, 2500, '<h3>Ask for a roll</h3>' + (why ? '<p class="note" style="margin-bottom:10px;">' + esc(callHero(only[0]).name) + ' wants to: ' + esc(why) + '</p>' : '') + '<div class="chips" id="call-often">' + CALL_OFTEN.map(function(k) { return '<button class="chip" data-k="' + k + '" onclick="callPick(\'' + k + '\')">' + checkLabel(k) + '</button>'; }).join('') + '</div>' +
@@ -22,7 +22,7 @@ function askAll(only, why) {
     '<div class="field-group" style="flex:0 0 90px;"><label for="call-dc">DC</label><input id="call-dc" type="number" min="1" max="40" placeholder="none" onkeydown="if(event.key===\'Enter\')callGo()"></div></div>' +
     '<p class="note" style="margin:4px 0 0;">You can leave the DC empty. 10 is easy, 15 takes some doing, 20 is hard.</p>' +
     '<div class="chips mt-2" id="call-adv">' + [[0, 'Straight roll'], [1, 'Advantage'], [-1, 'Disadvantage']].map(function(x) { return '<button class="chip" data-n="' + x[0] + '" aria-pressed="' + !x[0] + '" onclick="callAdv(' + x[0] + ')">' + x[1] + '</button>'; }).join('') + '</div>' +
-    '<div class="mt-2">' + aliveHeroes().map(function(pc) {
+    '<div class="mt-2">' + hereHeroes().map(function(pc) {
       var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }), on = only ? only.indexOf(pc.id) >= 0 : !(c && c.hp <= 0);
       return '<label class="item-row call-who"><input type="checkbox" id="cchk-' + pc.id + '"' + (on ? ' checked' : '') + '><span class="grow"><b>' + esc(pc.name) + '</b><small id="cnum-' + pc.id + '"></small></span></label>';
     }).join('') + '</div>' +
@@ -33,14 +33,14 @@ function askAll(only, why) {
 function callPick(key) {
   _callKey = key; document.getElementById('call-key').value = key;
   document.querySelectorAll('#call-often .chip').forEach(function(b) { b.setAttribute('aria-pressed', b.dataset.k === key); });
-  aliveHeroes().forEach(function(pc) {
+  hereHeroes().forEach(function(pc) {
     var n = heroNumbers(pc), b = callBonus(n, key), e = n.edge[key], el = document.getElementById('cnum-' + pc.id); if (!el) return;
     el.textContent = signed(b) + (key.indexOf('save:') ? ', passive ' + (10 + b + (key === 'perception' ? n.seen || 0 : 0) + (e ? e.n * 5 : 0)) : '') + (e && e.n ? ', ' + (e.n > 0 ? 'advantage' : 'disadvantage') : '');
   });
 }
 function callAdv(n) { _callAdv = n; document.querySelectorAll('#call-adv .chip').forEach(function(b) { b.setAttribute('aria-pressed', +b.dataset.n === n); }); }
 function callGo() {
-  var key = _callKey, who = aliveHeroes().filter(function(pc) { return document.getElementById('cchk-' + pc.id).checked; });
+  var key = _callKey, who = hereHeroes().filter(function(pc) { return document.getElementById('cchk-' + pc.id).checked; });
   if (!who.length) { showToast('Tick who has to roll', 'info'); return; }
   callOnTV = document.getElementById('call-tv').checked; localStorage.setItem('dm_call_tv', callOnTV ? 'on' : 'off');
   window.rollCall = { id: uniqueId(), key: key, name: callName(key), dc: Math.max(0, parseInt(document.getElementById('call-dc').value, 10) || 0), tv: callOnTV, got: {}, say: _callWhy,

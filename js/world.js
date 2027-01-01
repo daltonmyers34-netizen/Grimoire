@@ -7,14 +7,15 @@ var LEVEL_XP = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 8500
 // A hero who was made at level 5, or levelled by milestone, starts from that level's minimum
 function heroXP(pc) { return Math.max(parseInt(pc.xp) || 0, LEVEL_XP[Math.min(20, parseInt(pc.level) || 1) - 1]); }
 function canLevelUp(pc) { return (parseInt(pc.level) || 1) < 20 && heroXP(pc) >= LEVEL_XP[parseInt(pc.level) || 1]; }
-function giveXP(total, why) {
+// Shared by whoever is here. `all`: the missing and the dead get their part too
+function giveXP(total, why, all) {
   if (!party.length) { showToast('Add the heroes first, on the Party page', 'info'); return false; }
-  var each = Math.floor(total / party.length);
-  party.forEach(function(pc) { pc.xp = heroXP(pc) + each; });
+  var who = all ? party : hereHeroes(); if (!who.length) who = party; var each = Math.floor(total / who.length);
+  who.forEach(function(pc) { pc.xp = heroXP(pc) + each; });
   xpLog.unshift({ creature: why, xp: total, time: new Date().toLocaleDateString() }); xpLog = xpLog.slice(0, 100);
   totalXP += total;
   var ready = party.filter(canLevelUp).map(function(p) { return p.name; });
-  logCombat('Everyone earns ' + each.toLocaleString() + ' XP for ' + why, 'round');
+  logCombat((who.length === party.length ? 'Everyone' : sayNames(who.map(function(p) { return p.name; }))) + (who.length > 1 && who.length < party.length ? ' earn ' : ' earns ') + each.toLocaleString() + ' XP for ' + why, 'round');
   showToast(each.toLocaleString() + ' XP each' + (ready.length ? '. ' + ready.join(', ') + ' can level up!' : ''), 'success');
   savePartyStorage(); renderParty(); renderXP(); renderCvLoot(); cvUpdateHeader();
   if (window.cloudSave) window.cloudSave();
@@ -73,13 +74,18 @@ function pendingXPTotal() {
 
 // One button: move the whole pending pool into the session XP tracker,
 // where renderXP splits it across the party automatically.
-function awardPendingXP() {
+function xpButtons(total, small) {
+  var here = hereHeroes(), rest = party.filter(function(p) { return here.indexOf(p) < 0; }); if (!here.length) { here = party; rest = []; }
+  return '<button class="btn btn-gold' + (small || '') + '" onclick="awardPendingXP()">Give ' + (!here.length ? 'it out' : Math.floor(total / here.length).toLocaleString() + (rest.length ? ' to everyone here' : ' to each hero')) + '</button>' +
+    (rest.length ? '<button class="btn btn-ghost' + (small || '') + '" onclick="awardPendingXP(true)">' + Math.floor(total / party.length).toLocaleString() + ' each, ' + esc(sayNames(rest.map(function(p) { return p.name; }))) + ' too</button>' : '');
+}
+function awardPendingXP(all) {
   if (!pendingXP.length) return;
   var count = {}; pendingXP.forEach(function(e) { var n = baseCreatureName(e.creature); count[n] = (count[n] || 0) + 1; });
   var why = Object.keys(count).map(function(n) { return count[n] > 1 ? count[n] + ' ' + manyOf(n) : n; }).join(', '), total = pendingXPTotal(), held = pendingXP;
   snapshotBeforeAction('giving XP');
   pendingXP = [];
-  if (!giveXP(total, why)) { pendingXP = held; dropSnapshot(); }
+  if (!giveXP(total, why, all)) { pendingXP = held; dropSnapshot(); }
 }
 
 function clearPendingXP() {
@@ -91,7 +97,7 @@ function clearPendingXP() {
 function renderPendingXP() {
   var el = document.getElementById('xp-pending'), total = pendingXPTotal(); if (!el) return;
   el.innerHTML = !pendingXP.length ? '' : '<div class="panel"><div class="fold-row" style="align-items:center;"><div class="grow"><b>' + total.toLocaleString() + ' XP waiting</b><div class="dim">' + pendingXP.map(function(e) { return esc(e.creature); }).join(', ') + '</div></div>' +
-    '<button class="btn btn-ghost" onclick="clearPendingXP()">Throw it away</button><button class="btn btn-gold" onclick="awardPendingXP()">Give ' + (party.length ? Math.floor(total / party.length).toLocaleString() + ' to each hero' : 'it out') + '</button></div></div>';
+    '<button class="btn btn-ghost" onclick="clearPendingXP()">Throw it away</button>' + xpButtons(total) + '</div></div>';
 }
 
 function renderXP() {

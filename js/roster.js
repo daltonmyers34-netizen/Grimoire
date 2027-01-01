@@ -65,6 +65,7 @@ function finishRosterChange() {
 
 // A hero enters with their worn gear counted and the HP they actually have left.
 function addHero(pc, init) {
+  delete pc.missing; // in the turn order is at the table
   var existing = combatants.find(function(x) { return x.name === pc.name && x.type === 'ally'; });
   if (existing) { existing.init = init; existing.pcId = pc.id; return { hero: existing, added: false }; }
   var max = pc.maxhp || 20;
