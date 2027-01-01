@@ -708,7 +708,7 @@ function showCheckWaitBar() {
   var p = window.pendingCheck; if (!p) return;
   var bar = document.createElement('div');
   bar.id = 'check-wait-bar'; bar.className = 'wait-bar';
-  bar.innerHTML = '<div class="wait-row"><span>Waiting for <strong>' + esc(p.pcName) + '</strong>: ' + esc(p.label) + (p.dc ? ', DC ' + p.dc : '') + '</span>' +
+  bar.innerHTML = '<div class="wait-row"><span>Waiting for <strong>' + esc(p.pcName) + '</strong>: ' + esc(p.label) + (p.dc ? ', DC ' + p.dc : '') + phoneNote(p.pcName) + '</span>' +
     '<button class="btn btn-gold btn-sm" onclick="dmRollPendingCheck()">Roll for them</button>' +
     '<button class="btn btn-ghost btn-sm" aria-label="Cancel this check" onclick="window.pendingCheck=null;showCheckWaitBar();cloudSaveNow&&cloudSaveNow()">Cancel</button></div>';
   document.body.appendChild(bar);
@@ -849,7 +849,7 @@ function renderSaveWaitBar() {
   var bar = document.createElement('div');
   bar.id = 'save-wait-bar'; bar.className = 'wait-bar';
   bar.innerHTML = '<div class="wait-title">Waiting for ' + (q.every(function(s) { return s.kind === 'blink'; }) ? 'a roll' : 'saves') + '</div>' + q.map(function(s) {
-    return '<div class="wait-row"><span><strong>' + esc(s.pcName) + '</strong> ' + (s.kind === 'blink' ? 'Blink, gone on 11 or more' : esc(ABILITY[s.ability] || s.ability) + ', DC ' + s.dc + (s.source ? ', ' + esc(s.source) : '')) + '</span>' +
+    return '<div class="wait-row"><span><strong>' + esc(s.pcName) + '</strong> ' + (s.kind === 'blink' ? 'Blink, gone on 11 or more' : esc(ABILITY[s.ability] || s.ability) + ', DC ' + s.dc + (s.source ? ', ' + esc(s.source) : '')) + phoneNote(s.pcName) + '</span>' +
       '<button class="btn btn-gold btn-sm" onclick="dmRollPendingSave(' + s.id + ')">Roll for them</button>' +
       '<button class="btn btn-ghost btn-sm" aria-label="Cancel this save" onclick="cancelSave(' + s.id + ')">Cancel</button></div>';
   }).join('');
@@ -1307,7 +1307,7 @@ function showReactBar() {
   if (bar && bar.dataset.id === String(p.id)) return;
   if (!bar) { bar = document.createElement('div'); bar.id = 'react-wait-bar'; bar.className = 'wait-bar'; document.body.appendChild(bar); }
   bar.dataset.id = p.id;
-  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(p.targetName) + '</strong> can answer with ' + esc(p.offers.map(function(o) { return o.spell; }).join(' or ')) + '</span><button class="btn btn-ghost btn-sm" onclick="clearPendingReaction();cloudSaveNow&&cloudSaveNow()">Don\'t wait</button></div>';
+  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(p.targetName) + '</strong> can answer with ' + esc(p.offers.map(function(o) { return o.spell; }).join(' or ')) + phoneNote(p.targetName) + '</span><button class="btn btn-ghost btn-sm" onclick="clearPendingReaction();cloudSaveNow&&cloudSaveNow()">Don\'t wait</button></div>';
 }
 
 function offerReaction(target, result, attacker, a, asked) {
@@ -1676,7 +1676,7 @@ function showDamageWaitBar(attacker, target, crit) {
   shut('damage-wait-bar');
   var bar = document.createElement('div');
   bar.id = 'damage-wait-bar'; bar.className = 'wait-bar';
-  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(attacker.name) + '</strong> ' + (crit ? 'crits ' : 'hits ') + esc(target.name) + ' and is rolling damage</span>' +
+  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(attacker.name) + '</strong> ' + (crit ? 'crits ' : 'hits ') + esc(target.name) + ' and is rolling damage' + phoneNote(attacker.name) + '</span>' +
     '<button class="btn btn-gold btn-sm" onclick="dmRollPendingDamage()">Roll for them</button><button class="btn btn-ghost btn-sm" onclick="shut(\'damage-wait-bar\')">Hide</button></div>';
   document.body.appendChild(bar);
 }
@@ -1924,7 +1924,7 @@ function showDeathBar() {
   var c = combatActive && combatants[currentTurn], bar = document.getElementById('death-wait-bar');
   if (!c || c.type !== 'ally' || c.hp > 0 || c.isDead || (c.conditions || []).indexOf('Stable') >= 0 || (c.turnUsed || {}).deathRolled) { if (bar) bar.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'death-wait-bar'; bar.className = 'wait-bar'; document.body.appendChild(bar); }
-  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(c.name) + '</strong> is dying and rolls a death save</span><button class="btn btn-gold btn-sm" onclick="dmDeathSave(' + c.id + ')">Roll for them</button></div>';
+  bar.innerHTML = '<div class="wait-row"><span><strong>' + esc(c.name) + '</strong> is dying and rolls a death save' + phoneNote(c.name) + '</span><button class="btn btn-gold btn-sm" onclick="dmDeathSave(' + c.id + ')">Roll for them</button></div>';
 }
 function dmDeathSave(id) {
   var c = byId(id); if (!c) return;

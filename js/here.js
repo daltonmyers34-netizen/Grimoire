@@ -9,6 +9,7 @@ var phoneOf = {}; try { phoneOf = JSON.parse(localStorage.getItem('dm_grimoire_p
 
 function isHere(id) { var h = phoneOf[id]; return !!h && Date.now() - h.at < HERE_FOR; }
 function noPhone(id) { return !isHere(id) && party.some(function(p) { return isHere(p.id); }); } // only worth saying when the others are
+function phoneNote(name) { var pc = party.find(function(p) { return p.name === name; }); return pc && noPhone(pc.id) ? '<small class="no-phone">Not on a phone, so this one is yours</small>' : ''; }
 function processHere(req) {
   var ids = (Array.isArray(req.ids) ? req.ids : []).map(String).filter(function(id) { return party.some(function(p) { return String(p.id) === id; }); }), phone = String(req.phone || '').slice(0, 12), fresh = [];
   if (!phone) return;
