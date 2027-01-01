@@ -118,6 +118,7 @@ body:has(.pv-overlay:not(.typing)) #pv-note { bottom: auto; top: calc(10px + env
 .pad.plus button { height: 44px; font-size: 18px; } .sub.plus { margin: 0 0 6px; }
 .total { min-height: 40px; margin-bottom: 10px; text-align: center; color: var(--soft); font-size: 17px; } .total b { font-size: 30px; color: var(--text); margin-right: 8px; vertical-align: -3px; }
 .adv { padding: 9px 12px; border-radius: 8px; margin-bottom: 10px; background: #1f3029; color: #b9e6d6; } .adv.dis { background: #37231c; color: #f6c0b1; }
+input.missing, textarea.missing { border-color: var(--foe); } .need { color: var(--foe); margin: 6px 0 0; text-align: center; }
 #pv-amount, .pv-part { font-size: 28px; font-weight: 700; text-align: center; min-height: 62px; }
 .move-bar .b[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
 .pv-do[aria-pressed=true] { border-color: var(--gold); } .pv-do[aria-pressed=true] b { color: var(--gold); }

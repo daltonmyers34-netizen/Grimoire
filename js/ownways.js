@@ -71,7 +71,10 @@ function ownWay(c, a, o) {
   var dice = (/\((\d+d\d+(?: ?\+ ?\d+)?)\)/.exec(textOfWay(c, a)) || [])[1], n = dice ? rollDiceExpr(dice.replace(/ /g, '')).total : 0;
   if (typeof W === 'function') return o.ready ? W(c, a, n) || a.name : null;
   if (W.pick) {
-    if (!o.kind && W.pick.length > 1) { askText(a.name, { picks: W.pick, value: W.pick[0], ok: 'Next', note: 'Who comes?' }, function(k) { if (MONSTER_STATS[k]) ownGo(c, a, { kind: k }); }); return true; }
+    if (!o.kind && W.pick.length > 1) {
+      _onWhom = { c: c, a: a }; popup('dm-act-modal', 460, 2600, '<h3>' + esc(a.name) + '</h3><p class="note" style="margin-bottom:12px;">Who comes to ' + esc(c.name) + '\'s side?</p>' + W.pick.map(function(k) { var s = MONSTER_STATS[k]; return '<button class="pick-row" onclick="ownGo(_onWhom.c,_onWhom.a,{kind:\'' + k + '\'})"><b>' + esc(k) + '</b><span>' + esc(W.dice[k] || W.dice.other) + ' of them, ' + s.hp + ' HP, AC ' + s.ac + '</span></button>'; }).join('') +
+        '<div class="modal-btns"><button class="btn btn-ghost" onclick="dmOpenActMenu(' + c.id + ')">Back</button></div>'); return true;
+    }
     var kind = o.kind || W.pick[0], d = W.dice[kind] || W.dice.other;
     if (!o.n) { askText('How many?', { number: true, value: /d/.test(d) ? rollDiceExpr(d).total : d, ok: 'Call them', note: (/d/.test(d) ? 'The book says ' + d + '. Keep the number the app rolled, or type your own.' : 'One or two.') }, function(v) { var k = Math.min(18, parseInt(v)); if (k > 0) ownGo(c, a, { kind: kind, n: k }); }); return true; }
     return o.ready ? bringHelp(c, kind, o.n, W.as, W.only) : null;
