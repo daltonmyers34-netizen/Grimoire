@@ -23,7 +23,7 @@ var GOOD_SPELLS = {
 };
 // Fills up what's still free: a few of every level they can cast, the highest first
 function pickSpells(cls, have, L) {
-  var out = have.slice(), can = classSpells(cls, L.top), good = (GOOD_SPELLS[cls] || []).filter(function(n) { return can.indexOf(n) >= 0; }), count = function(z) { return out.filter(function(n) { return !spellLevel(n) === z; }).length; };
+  var out = have.slice(), can = classSpells(cls, L.top), good = (GOOD_SPELLS[typeof cls === 'string' ? cls : listFor(cls)] || []).filter(function(n) { return can.indexOf(n) >= 0; }), count = function(z) { return out.filter(function(n) { return !spellLevel(n) === z; }).length; };
   var next = function(list, lv) { return list.find(function(n) { return spellLevel(n) === lv && out.indexOf(n) < 0; }); };
   [good, can].forEach(function(list) {
     for (var n; count(true) < L.cantrips && (n = next(list, 0));) out.push(n);
@@ -54,7 +54,7 @@ function subOf(pc, cls) { var h = halfOf(pc, cls); return h && h.sub || ''; }
 // Which of the two classes a spell belongs to
 function whose(pc, s) {
   var a = pc.also; if (!a || !a.cls) return pc.cls; if (s.of === pc.cls || s.of === a.cls) return s.of;
-  var k = SPELL_LISTS[s.name] || '', on = function(c) { return LIST_LETTER[c] && k.indexOf(LIST_LETTER[c]) > 0; }; return !on(pc.cls) && on(a.cls) || !CASTS_WITH[pc.cls] && CASTS_WITH[a.cls] ? a.cls : pc.cls;
+  var k = SPELL_LISTS[s.name] || '', one = { cls: pc.cls, sub: pc.sub }, on = function(h) { var c = LIST_LETTER[listFor(h)]; return c && k.indexOf(c) > 0; }; return !on(one) && on(a) || !castsWith(one) && castsWith(a) ? a.cls : pc.cls;
 }
 function classSays(pc) { var h = halves(pc); return h.length > 1 ? h.map(function(x) { return x.cls + ' ' + hLevel(x); }).join(' and ') : pc.cls || ''; }
 // The same hero one level further, in the class they pick
@@ -87,12 +87,14 @@ function heroAC(ch) {
 function heroLimits(ch) {
   var c = CLASSES[ch.cls], lv = hLevel(ch), s = heroScores(ch), i = lv - 1, r = HERO_RACES[ch.race] || {}, L = { skills: (c ? c.skills[0] : 2) + 2 + (r.pick ? 2 : featHuman(ch) ? 1 : 0), twice: ch.cls === 'Rogue' ? (lv >= 6 ? 4 : 2) : ch.cls === 'Bard' ? (lv >= 10 ? 4 : lv >= 3 ? 2 : 0) : 0, given: [], cantrips: 0, spells: 0, top: 0 };
   (r.traits || []).forEach(function(t) { if (t === 'Keen Senses') L.given.push('perception'); if (t === 'Menacing') L.given.push('intimidation'); });
+  if (halfMage(ch)) { var m = mageLimits(ch); L.cantrips = m[0]; L.spells = m[1]; L.top = m[2]; }
   if (!CASTS_WITH[ch.cls]) return L;
   var half = ch.cls === 'Paladin' || ch.cls === 'Ranger', mod = hMod(s[CASTS_WITH[ch.cls]]); L.top = half ? (lv < 2 ? 0 : Math.ceil(lv / 4)) : Math.min(ch.cls === 'Warlock' ? 5 : 9, Math.ceil(lv / 2));
   L.cantrips = c.cantrips ? c.cantrips[i] : 0; L.spells = !L.top ? 0 : c.known ? c.known[i] : ch.cls === 'Wizard' ? 6 + 2 * i : Math.max(1, mod + (half ? Math.floor(lv / 2) : lv));
   return L;
 }
-function classSpells(cls, top) { var l = LIST_LETTER[cls]; return l ? Object.keys(SPELL_LISTS).filter(function(n) { return SPELL_LISTS[n].indexOf(l) > 0 && +SPELL_LISTS[n][0] <= top; }).sort(function(a, b) { return SPELL_LISTS[a][0] - SPELL_LISTS[b][0] || (a < b ? -1 : 1); }) : []; }
+// `h`: a class by name, or a hero. A path can teach a few more, and what it gives for free needn't be picked
+function classSpells(h, top) { var hero = typeof h !== 'string', l = LIST_LETTER[hero ? listFor(h) : h], more = hero ? moreToLearn(h) : [], got = hero ? pathSpells(h) : []; return l ? Object.keys(SPELL_LISTS).filter(function(n) { return got.indexOf(n) < 0 && (SPELL_LISTS[n].indexOf(l) > 0 || more.indexOf(n) >= 0) && +SPELL_LISTS[n][0] <= top; }).sort(function(a, b) { return SPELL_LISTS[a][0] - SPELL_LISTS[b][0] || (a < b ? -1 : 1); }) : []; }
 function spellLevel(n) { return +(SPELL_LISTS[n] || '0')[0]; }
 
 // ── What a hero can do, from their class, race and level ─────
@@ -104,7 +106,7 @@ function heroPowers(pc) {
   var c = CLASSES[pc.cls], lv = hLevel(pc), out = [], add = function(list, from, group) {
     list.forEach(function(g) { if (g[0] > lv) return; var b = g[1].replace(/ \([^)]*\)$/, ''), old = out.filter(function(o) { return o.key === group + '/' + b; })[0]; if (old) old.name = g[1]; else out.push({ name: g[1], key: group + '/' + b, from: from }); });
   };
-  if (c) { add(c.gets, pc.cls, pc.cls); if (pc.sub && subName(pc.sub) === subName(c.srd)) add(c.subGets, c.srd, pc.cls); }
+  if (c) { add(c.gets, pc.cls, pc.cls); var path = pathOf(pc); if (path) add(path.srd ? c.subGets : path.gets, pathName(pc), path.srd ? pc.cls : 'path/' + pc.cls + '/' + pathName(pc)); }
   var r = Object.keys(HERO_RACES).filter(function(k) { return low2(k) === low2(pc.race); })[0]; if (r) add(HERO_RACES[r].traits.map(function(t) { return [1, t]; }), r, 'Race');
   return out;
 }
@@ -127,7 +129,7 @@ function sayDice(dice, up, n) { return n > 0 && up ? joinDice(dice, up, n) || di
 var SPELL_ALSO = { 'ray of frost': 'and slows them by 10 ft', 'chill touch': 'and they can\'t heal for a round', 'shocking grasp': 'and takes their reaction', 'thorn whip': 'and pulls them 10 ft closer', 'vicious mockery': 'and disadvantage on their next attack', 'guiding bolt': 'and advantage for the next attack on them', 'heat metal': 'and they fight badly while it burns', 'harm': 'and lowers their full HP', 'toll the dead': 'with d12s if they\'re hurt', 'feeblemind': 'and they can\'t think', 'disintegrate': 'dust at 0 HP', 'acid splash': 'two side by side', 'chain lightning': 'jumps to three more' };
 function low2(t) { return String(t || '').trim().toLowerCase(); }
 var _powerText = null;
-function readPower(key) { _powerText = _powerText || fetch('js/data/class-text.json').then(function(r) { return r.json(); }).catch(function() { _powerText = null; return {}; }); return _powerText.then(function(all) { return all[key] || ''; }); }
+function readPower(key) { if (/^path\//.test(key)) return Promise.resolve(pathText(key)); _powerText = _powerText || fetch('js/data/class-text.json').then(function(r) { return r.json(); }).catch(function() { _powerText = null; return {}; }); return _powerText.then(function(all) { return all[key] || ''; }); }
 function powerHTML(t) { return String(t).split('\n').map(function(l) { return l.trim() && !/^[|\s:-]+$/.test(l) ? '<p>' + hEsc(l.replace(/^[-*#]+ |\*\*\*?|^\||\|$/g, '').replace(/\|/g, ', ')) + '</p>' : ''; }).join(''); }
 function hEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function(c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
@@ -155,9 +157,9 @@ function buildHero(ch) {
     if (pairs && it.equipped) { it.qty = 1; var two = newItem(q[0], 1); two.id = uniqueId(); two.equipped = true; it.id = uniqueId(); pc.inventory.push(it, two); return; }
     it.id = uniqueId(); pc.inventory.push(it);
   });
-  var can = classSpells(cls, L.top), left = [L.cantrips, L.spells];
+  var can = classSpells(ch, L.top), left = [L.cantrips, L.spells];
   pc.spells = (Array.isArray(ch.spells) ? ch.spells : []).filter(function(n, i, a) { return can.indexOf(n) >= 0 && a.indexOf(n) === i && left[spellLevel(n) ? 1 : 0]-- > 0; }).map(function(n) { return Object.assign({}, findSpell(n)); });
-  pc.spellSlots = getDefaultSlots(cls, lv) || [];
+  pc.spellSlots = heroSlots(pc) || [];
   return pc;
 }
 // The other way round, for changing spells later: an existing character as the maker's choices
@@ -172,7 +174,7 @@ function levelAsks(pc, cls) {
     twice: Math.max(0, Math.min(2, twice, Object.keys(pc.skills || {}).filter(function(k) { return pc.skills[k] === 1; }).length)),
     news: heroPowers(now).filter(function(p) { return had.indexOf(p.name) < 0; }) };
 }
-function heroChoices(pc) { var ch = { cls: pc.cls, level: pc.level, race: 'Other', counted: true, roll: {}, skills: {}, picks: [], kit: 'none', spells: [] }; Object.keys(HERO_AB).forEach(function(k) { ch.roll[k] = pc[k]; }); var L = heroLimits(ch), can = classSpells(pc.cls, L.top); ch.spells = can.filter(function(n) { return (pc.spells || []).some(function(s) { return low2(s.name) === low2(n); }); }); return ch; }
+function heroChoices(pc) { var ch = { cls: pc.cls, sub: pc.sub || '', land: pc.land, level: pc.level, race: 'Other', counted: true, roll: {}, skills: {}, picks: [], kit: 'none', spells: [] }; Object.keys(HERO_AB).forEach(function(k) { ch.roll[k] = pc[k]; }); var L = heroLimits(ch), can = classSpells(ch, L.top); ch.spells = can.filter(function(n) { return (pc.spells || []).some(function(s) { return low2(s.name) === low2(n); }); }); return ch; }
 function engineFeatures(cls, lv) { return (ENGINE_FEATURES[cls] || []).filter(function(f) { return f[0] <= lv; }).map(function(f) { return f[1]; }); }
 
 // ── The maker ────────────────────────────────────────────────
@@ -181,7 +183,7 @@ function openHeroMaker(o) {
   var KEY = o.only ? '' : 'hero_draft', ch = o.only && o.only.ch, step = 0, box = document.createElement('div'), before = document.activeElement; if (KEY) try { ch = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
   if (!ch || typeof ch !== 'object') ch = {}; ch = Object.assign({ name: '', player: '', cls: '', race: '', level: o.level || 1, roll: {}, picks: [], skills: {}, kit: 0, style: '', sub: '', spells: [], hp: '' }, ch);
   box.className = 'mk'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Make a character'); document.body.appendChild(box);
-  var steps = function() { return o.only ? [o.only.page] : ['who', 'scores', 'skills'].concat(featHuman(ch) ? ['feat'] : [], ['gear'], CASTS_WITH[ch.cls] && (heroLimits(ch).cantrips || heroLimits(ch).spells) ? ['spells'] : [], ['done']); };
+  var steps = function() { return o.only ? [o.only.page] : ['who', 'scores', 'skills'].concat(featHuman(ch) ? ['feat'] : [], ['gear'], castsWith(ch) && (heroLimits(ch).cantrips || heroLimits(ch).spells) ? ['spells'] : [], ['done']); };
   var TITLE = { who: 'Who are you?', scores: 'Ability scores', skills: 'What are you good at?', feat: 'Your feat', gear: 'What do you carry?', spells: 'Your spells', done: 'Ready' };
   var keep = function() { if (KEY) try { localStorage.setItem(KEY, JSON.stringify(ch)); } catch (e) {} };
   var close = function() { box.remove(); removeEventListener('keydown', esc1); if (before && before.focus) before.focus(); }, esc1 = function(e) { if (e.key === 'Escape') close(); }; addEventListener('keydown', esc1);
@@ -190,7 +192,7 @@ function openHeroMaker(o) {
   var c = function() { return CLASSES[ch.cls]; }, count = function(lv0) { return ch.spells.filter(function(n) { return !spellLevel(n) === lv0; }).length; };
   var words = function(k) { return (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' '); };
   var tidy = function() { // a new class or level can take choices away
-    var L = heroLimits(ch), can = classSpells(ch.cls, L.top), n = [0, 0]; ch.spells = ch.spells.filter(function(s) { return can.indexOf(s) >= 0 && n[spellLevel(s) ? 1 : 0]++ < (spellLevel(s) ? L.spells : L.cantrips); });
+    var L = heroLimits(ch), can = classSpells(ch, L.top), n = [0, 0]; ch.spells = ch.spells.filter(function(s) { return can.indexOf(s) >= 0 && n[spellLevel(s) ? 1 : 0]++ < (spellLevel(s) ? L.spells : L.cantrips); });
     var ks = Object.keys(ch.skills).filter(function(k) { return L.given.indexOf(k) < 0; }).slice(0, L.skills), t = 0, sk = {}; ks.forEach(function(k) { sk[k] = ch.skills[k] === 2 && t++ < L.twice ? 2 : 1; }); ch.skills = sk;
     if (c() && ch.kit !== 'none' && !c().kits[ch.kit]) ch.kit = 0; var st = STYLE_FROM[ch.cls]; if (!st || hLevel(ch) < st[0] || st.indexOf(ch.style) < 1) ch.style = '';
   };
@@ -200,7 +202,7 @@ function openHeroMaker(o) {
         '<h3>Class</h3><div class="mk-g">' + Object.keys(CLASSES).map(function(k) { return chip(ch.cls === k, 'cls', k, k, CLASSES[k].say); }).join('') + '</div>' +
         '<h3>Race</h3><div class="mk-r">' + Object.keys(HERO_RACES).concat(['Other']).map(function(k) { return chip(ch.race === k, 'race', k, k === 'Other' ? 'Something else' : k); }).join('') + '</div>' + (ch.race === 'Other' ? field('raceName', 'Which?', 'maxlength="30"') : '') +
         '<h3>Level</h3><div class="mk-n"><button type="button" class="mk-b" data-lv="-1" aria-label="One level lower">−</button><b>' + hLevel(ch) + '</b><button type="button" class="mk-b" data-lv="1" aria-label="One level higher">+</button></div>' +
-        (c() && hLevel(ch) >= c().sub[0] ? '<label class="mk-f">' + c().sub[1] + '<input data-in="sub" value="' + hEsc(ch.sub) + '" list="mk-sub" maxlength="40" autocomplete="off" placeholder="' + hEsc(c().srd) + ', or any other"><datalist id="mk-sub"><option value="' + hEsc(c().srd) + '"></datalist></label>' : '');
+        (c() && hLevel(ch) >= c().sub[0] ? '<h3>' + c().sub[1] + '</h3><div class="mk-g">' + pathChoices(ch.cls).map(function(p) { return chip(pathName(ch) === p.name, 'path', p.name, p.name, p.say); }).join('') + '</div><label class="mk-f" style="margin-top:12px">Or another one your DM allows<input data-in="sub" value="' + hEsc(pathName(ch) ? '' : ch.sub) + '" maxlength="40" autocomplete="off"></label>' : '');
     },
     scores: function() {
       var up = raceUps(ch), s = heroScores(ch), r = HERO_RACES[ch.race], ord = c().order;
@@ -226,15 +228,16 @@ function openHeroMaker(o) {
         (st && hLevel(ch) >= st[0] ? '<h3>How do you fight?</h3><div class="mk-g one">' + st.slice(1).map(function(k) { return chip(ch.style === k, 'style', k, k, FIGHT_STYLES[k]); }).join('') + '</div>' : '');
     },
     spells: function() {
-      var L = heroLimits(ch), all = classSpells(ch.cls, L.top), h = '', last = -1;
+      var L = heroLimits(ch), all = classSpells(ch, L.top), h = '', last = -1;
       if (ch.cls === 'Cleric' || ch.cls === 'Druid' || ch.cls === 'Paladin') h += '<p>These are the ones you have ready. You can change them after a long rest.</p>';
+      var got = pathSpells(ch).filter(function(n) { return SPELL_LISTS[n]; }); if (got.length) h += '<p>Yours already, on top of these: ' + hEsc(got.join(', ')) + '.</p>';
       h += '<div class="mk-c"><b>' + [L.cantrips ? count(true) + ' of ' + L.cantrips + ' cantrips' : '', L.spells ? count(false) + ' of ' + L.spells + ' spells' : ''].filter(Boolean).join(', ') + '</b><button type="button" class="mk-b" data-auto="spells">Pick for me</button></div>';
       all.forEach(function(n) { var lv = spellLevel(n); if (!lv && !L.cantrips) return; if (lv !== last) { h += '<h3>' + (lv ? 'Level ' + lv : 'Cantrips, as often as you like') + '</h3>'; last = lv; } h += '<div class="mk-p"><button type="button" class="mk-l" aria-pressed="' + (ch.spells.indexOf(n) >= 0) + '" data-spell="' + hEsc(n) + '"><span>' + hEsc(n) + (SPELL_SAYS[n] ? '<small>' + hEsc(SPELL_SAYS[n]) + '</small>' : '') + '</span></button><button type="button" class="mk-b" data-read="' + hEsc(n) + '">Read</button></div>'; });
       return h;
     },
     done: function() {
       var s = heroScores(ch), hp = heroHP(ch), sk = Object.keys(ch.skills).concat(heroLimits(ch).given, (heroFeat(ch) || {}).skills || []).map(words), kit = heroKit(ch).map(function(n) { return n.split('*')[0]; });
-      return '<div class="mk-sum"><h2>' + hEsc(ch.name) + '</h2><p>' + hEsc((ch.race === 'Other' ? ch.raceName || '' : ch.race) + ' ' + ch.cls.toLowerCase() + ', level ' + hLevel(ch)) + '</p><div class="mk-big"><div><b>' + (parseInt(ch.hp, 10) || hp) + '</b>HP</div><div><b>' + heroAC(ch) + '</b>AC</div><div><b>' + hSigned(hMod(s.dex)) + '</b>Initiative</div></div></div>' +
+      return '<div class="mk-sum"><h2>' + hEsc(ch.name) + '</h2><p>' + hEsc((ch.race === 'Other' ? ch.raceName || '' : ch.race) + ' ' + ch.cls.toLowerCase() + ', level ' + hLevel(ch) + (ch.sub && hLevel(ch) >= (c() ? c().sub[0] : 1) ? ', ' + ch.sub : '')) + '</p><div class="mk-big"><div><b>' + (parseInt(ch.hp, 10) || hp) + '</b>HP</div><div><b>' + heroAC(ch) + '</b>AC</div><div><b>' + hSigned(hMod(s.dex)) + '</b>Initiative</div></div></div>' +
         '<dl><dt>Good at</dt><dd>' + (sk.join(', ') || 'Nothing picked') + '</dd><dt>Carries</dt><dd>' + (kit.join(', ') || 'Nothing') + '</dd>' + (heroFeat(ch) ? '<dt>Feat</dt><dd>' + hEsc(ch.feat.name) + '</dd>' : '') + (ch.spells.length ? '<dt>Spells</dt><dd>' + hEsc(ch.spells.join(', ')) + '</dd>' : '') + '</dl>' +
         '<label class="mk-f">Full HP, if yours is different<input type="number" inputmode="numeric" data-in="hp" value="' + hEsc(ch.hp) + '" placeholder="' + hp + '"></label><p>' + (o.dm ? 'You can change anything later on the character sheet.' : 'You can design how you look once you\'re in. Your DM can change anything later.') + '</p>';
     }
@@ -281,6 +284,7 @@ function openHeroMaker(o) {
     }
     if (d.sheet) { close(); return o.onSheet(); }
     if (d.cls) { if (ch.cls !== d.cls) { ch.kit = 0; ch.sub = ''; } ch.cls = d.cls; } if (d.race) ch.race = d.race;
+    if (d.path) ch.sub = pathName(ch) === d.path ? '' : d.path;
     if (d.lv) ch.level = Math.max(1, Math.min(20, hLevel(ch) + +d.lv));
     if (d.std) c().order.forEach(function(k, i) { ch.roll[k] = [15, 14, 13, 12, 10, 8][i]; });
     if (d.pick) { var i = ch.picks.indexOf(d.pick); if (i >= 0) ch.picks.splice(i, 1); else { ch.picks.push(d.pick); if (ch.picks.length > 2) ch.picks.shift(); } }
@@ -292,7 +296,7 @@ function openHeroMaker(o) {
     }
     if (d.spell) { L = heroLimits(ch); var at = ch.spells.indexOf(d.spell), zero = !spellLevel(d.spell), max = zero ? L.cantrips : L.spells; if (at >= 0) ch.spells.splice(at, 1); else if (count(zero) >= max) return say('That\'s all ' + max + '. Tap one off first.'); else ch.spells.push(d.spell); }
     if (d.auto === 'skills') { L = heroLimits(ch); var sc = heroScores(ch), best = function(a, b2) { return sc[HERO_SKILLS[b2]] - sc[HERO_SKILLS[a]]; }; c().skills.slice(1).sort(best).slice(0, L.skills - 2).concat(['perception', 'stealth', 'persuasion', 'athletics', 'survival', 'insight', 'history', 'medicine']).forEach(function(k) { if (!ch.skills[k] && L.given.indexOf(k) < 0 && Object.keys(ch.skills).length < L.skills) ch.skills[k] = 1; }); ['stealth', 'perception'].concat(Object.keys(ch.skills)).forEach(function(k) { if (ch.skills[k] === 1 && Object.keys(ch.skills).filter(function(x) { return ch.skills[x] === 2; }).length < (L.twice || 0)) ch.skills[k] = 2; }); }
-    if (d.auto === 'spells') ch.spells = pickSpells(ch.cls, ch.spells, heroLimits(ch));
+    if (d.auto === 'spells') ch.spells = pickSpells(ch, ch.spells, heroLimits(ch));
     if (d.read) {
       var row = b.parentElement, open = row.nextElementSibling; if (open && open.className === 'mk-text') { open.remove(); return; }
       var t = document.createElement('div'); t.className = 'mk-text'; t.textContent = 'Looking it up'; row.after(t); readSpell(d.read).then(function(s) { if (s) t.innerHTML = spellTextHTML(s); else t.textContent = 'No text for this one.'; }); return;

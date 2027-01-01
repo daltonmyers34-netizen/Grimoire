@@ -173,7 +173,7 @@ function givenSpells(pc) {
   chosenSpells(pc).forEach(function(x) { var n = (pc.chosen || {})[x.key]; if (n) out[n] = x.per === 'free' ? 'free' : x.key; });
   if (t.indexOf('Infernal Legacy') >= 0) { out.Thaumaturgy = 'free'; if (lv >= 3) out['Hellish Rebuke'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   if (dark) { out['Dancing Lights'] = 'free'; if (lv >= 3) out['Faerie Fire'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
-  giftSpells(pc, out); return out;
+  giftSpells(pc, out); pathSpells(pc).forEach(function(n) { if (!out[n]) out[n] = spellLevel(n) ? 'slot' : 'free'; }); return out; // 'slot': always ready, paid for like any other
 }
 // Wands, staffs and rings that cast a real spell: `grantSpell.name` is the spell ("Fireball (wand)" counts too).
 // Each is its own line in the spell list, paid for with the item's charges, with the item's own DC and to-hit
@@ -193,10 +193,10 @@ function heroSpells(pc) {
 function spellTraits(pc, o) {
   if (o.itemId) { delete o.grows; return o; } // the wand does it, not you
   var n = low(o.name || ''), given = givenSpells(pc), k = Object.keys(given).find(function(x) { return low(x) === n; }), cha = hMod(effectiveAbility(pc, 'cha')), hurts = o.dice && o.damageType && /save|attack/.test(o.kind);
-  if (k && (given[k] === 'free' || !(pc.spent || {})[given[k]])) {
+  if (k && given[k] !== 'slot' && (given[k] === 'free' || !(pc.spent || {})[given[k]])) {
     o.atWill = true; o.paidBy = given[k]; if (given[k] !== 'free' && n === 'hellish rebuke') o.castAt = 2;
     var pact = (pc.pacts || []).map(function(x) { return PACTS[x]; }).find(function(x) { return x && x.spell === k; }); if (pact && pact.self) o.range = 0;
-    if (!halves(pc).some(function(h) { return CASTING_ABILITY[h.cls]; })) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
+    if (!halves(pc).some(castsWith)) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
   }
   // Two classes, two minds: each spell keeps its own numbers
   if (pc.also && mindOf(pc, o) !== mindOf(pc) && !o.saveDC) { o.saveDC = spellSaveDC(pc, o); if (o.bonus === undefined) o.bonus = spellAttackBonus(pc, o); }

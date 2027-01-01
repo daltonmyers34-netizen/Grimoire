@@ -219,8 +219,8 @@ function piercesFor(pc, type) { return !!type && giftsOf(pc).some(function(g) { 
 function giftSpells(pc, out) { giftsOf(pc).forEach(function(g) { (g.spells || []).forEach(function(s, i) { if (!out[s.name]) out[s.name] = s.per === 'long' ? 'g' + g.id + '_' + i : 'free'; }); }); }
 // The ability behind their magic. A fighter with a little magic uses whatever they're best at
 function mindOf(pc, spell) { // with a spell: the class it comes from, for heroes with two
-  var h = halves(pc), own = spell && spell.name && h.length > 1 && CASTING_ABILITY[whose(pc, spell)]; if (own) return own;
-  h = h.filter(function(x) { return CASTING_ABILITY[x.cls]; })[0]; if (h) return CASTING_ABILITY[h.cls];
+  var h = halves(pc), own = spell && spell.name && h.length > 1 && castsWith(halfOf(pc, whose(pc, spell)) || {}); if (own) return own;
+  h = h.filter(castsWith)[0]; if (h) return castsWith(h);
   if (giftsOf(pc).some(function(g) { return (g.spells || []).length; })) return WILLS.slice().sort(function(a, b) { return effectiveAbility(pc, b) - effectiveAbility(pc, a); })[0];
   return /tiefling|drow|dark elf/i.test(pc.race || '') ? 'cha' : 'int';
 }

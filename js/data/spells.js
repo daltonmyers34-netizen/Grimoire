@@ -5,7 +5,6 @@ const HALF_CASTER = [[],[2],[3],[3],[4,2],[4,2],[4,3],[4,3],[4,3,2],[4,3,2],[4,3
 // A warlock's slots are few and all of one level: a 5th-level warlock has two 3rd-level slots.
 const WARLOCK_SLOT_LEVEL = [1,1,2,2,3,3,4,4,5,5,5,5,5,5,5,5,5,5,5,5];
 const WARLOCK = WARLOCK_SLOT_LEVEL.map((lv, i) => Array(lv - 1).fill(0).concat(i === 0 ? 1 : i < 10 ? 2 : i < 16 ? 3 : 4));
-// Fighters and rogues who learn magic get their slots typed in on the sheet.
 const SPELL_SLOT_TABLE = { Wizard: FULL_CASTER, Sorcerer: FULL_CASTER, Bard: FULL_CASTER, Druid: FULL_CASTER, Cleric: FULL_CASTER, Paladin: HALF_CASTER, Ranger: HALF_CASTER, Warlock: WARLOCK };
 // Warlocks saved before this had every slot stored as 1st level
 function fixWarlockSlots(pc) {
@@ -14,9 +13,11 @@ function fixWarlockSlots(pc) {
 }
 // Slots by the book for a hero with one class or two. A warlock's pact slots sit among the others
 function heroSlots(pc) {
-  const two = halves(pc); if (two.length < 2) return getDefaultSlots(pc.cls, hLevel(pc));
-  const cast = two.filter(h => SPELL_SLOT_TABLE[h.cls] && h.cls !== 'Warlock'), full = h => SPELL_SLOT_TABLE[h.cls] === FULL_CASTER ? h.level : Math.floor(h.level / 2);
-  const row = (cast.length > 1 ? getDefaultSlots('Wizard', Math.max(1, full(cast[0]) + full(cast[1]))) : cast.length ? getDefaultSlots(cast[0].cls, cast[0].level) : []) || [], p = pactSlots(pc);
+  // A fighter or rogue with a wizard's path counts as a third of one
+  const third = h => h.level > 2 ? getDefaultSlots('Wizard', Math.ceil(h.level / 3)) : null, own = h => halfMage(h) ? third(h) : getDefaultSlots(h.cls, hLevel(h));
+  const two = halves(pc); if (two.length < 2) return own(Object.assign({}, pc, { level: hLevel(pc) }));
+  const cast = two.filter(h => (SPELL_SLOT_TABLE[h.cls] || halfMage(h)) && h.cls !== 'Warlock'), full = h => halfMage(h) ? Math.floor(h.level / 3) : SPELL_SLOT_TABLE[h.cls] === FULL_CASTER ? h.level : Math.floor(h.level / 2);
+  const row = (cast.length > 1 ? getDefaultSlots('Wizard', Math.max(1, full(cast[0]) + full(cast[1]))) : cast.length ? own(cast[0]) : []) || [], p = pactSlots(pc);
   if (p) { while (row.length < p.lv) row.push({ max: 0, used: 0 }); row[p.lv - 1].max += p.n; }
   return row.length ? row : null;
 }

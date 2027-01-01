@@ -142,6 +142,9 @@ function readSecond() {
   var v = function(k) { return document.getElementById('pc-also' + k).value; }, lv = Math.min(parseInt(v('-lv'), 10) || 0, (parseInt(document.getElementById('pc-level').value, 10) || 1) - 1);
   return v('') && v('') !== document.getElementById('pc-class').value && lv > 0 ? { cls: v(''), lv: lv, sub: v('-sub').trim() } : null;
 }
+// The paths of the class picked on the sheet, to choose from while typing
+function pathOptions(cls) { return pathChoices(cls).map(function(p) { return '<option value="' + esc(p.name) + '">' + esc(p.say) + '</option>'; }).join(''); }
+function listPaths() { document.getElementById('pc-paths').innerHTML = pathOptions(document.getElementById('pc-class').value); document.getElementById('pc-also-paths').innerHTML = pathOptions(document.getElementById('pc-also').value); }
 function showSecond(a) { a = a || {}; document.getElementById('pc-also').value = a.cls || ''; document.getElementById('pc-also-lv').value = a.lv || 1; document.getElementById('pc-also-sub').value = a.sub || ''; document.getElementById('pc-second').open = !!a.cls; }
 
 function togglePartyInspiration(id) {
@@ -394,7 +397,7 @@ function levelUp(id, cls) {
     (more.length ? '<div class="field-group"><label for="lu-cls">In which class?</label><select id="lu-cls" onchange="levelUp(' + id + ',this.value)">' + [pc.cls].concat(more).map(function(c) { var n = classLv(pc, c); return '<option value="' + c + '"' + (c === a.cls ? ' selected' : '') + '>' + c + (n ? ', now ' + n : ', as a second class' + (canLearn(pc, c) ? '' : ' (their scores are too low by the book)')) + '</option>'; }).join('') + '</select></div>' : '') +
     '<div class="field-group mt-3"><label for="lu-hproll">' + (pc.player ? esc(pc.player) + ' rolls' : 'Roll') + ' a d' + die + ' for HP. Constitution (' + (con >= 0 ? '+' : '−') + Math.abs(con) + ') is added for you.</label>' +
     '<div class="fold-row"><input id="lu-hproll" type="number" min="1" max="' + die + '" inputmode="numeric" style="font-size:22px;text-align:center;"><button class="btn btn-ghost" onclick="document.getElementById(\'lu-hproll\').value=' + (die / 2 + 1) + '">Take the average, ' + (die / 2 + 1) + '</button></div></div>' +
-    (a.sub ? '<div class="field-group mt-3"><label for="lu-sub">' + esc(a.sub) + '</label><input id="lu-sub" maxlength="40" list="lu-subs" autocomplete="off" placeholder="' + esc(a.known) + ', or any other"><datalist id="lu-subs"><option value="' + esc(a.known) + '"></datalist></div>' : '') +
+    (a.sub ? '<div class="field-group mt-3"><label for="lu-sub">' + esc(a.sub) + '</label><input id="lu-sub" maxlength="40" list="lu-subs" autocomplete="off" placeholder="' + esc(a.known) + ', or any other"><datalist id="lu-subs">' + pathOptions(a.cls) + '</datalist></div>' : '') +
     (a.styles.length ? luPick('style', 'Fighting style', a.styles, function(k) { return k + ': ' + low(FIGHT_STYLES[k].charAt(0)) + FIGHT_STYLES[k].slice(1); }) : '') + (a.skill.length ? luPick('skill', 'A new skill', a.skill, function(k) { return cap(k.replace(/_/g, ' ')); }) : '') +
     '<details class="mt-3"' + (a.raise ? ' open' : '') + '><summary>Raise an ability score</summary><div class="grid-3 mt-2" style="gap:8px;">' +
     ['str', 'dex', 'con', 'int', 'wis', 'cha'].map(function(k) { return '<div class="field-group"><label for="lu-' + k + '">' + ABILITY[k] + '</label><input id="lu-' + k + '" type="number" min="1" max="30" value="' + (pc[k] || 10) + '"></div>'; }).join('') + '</div></details>' +

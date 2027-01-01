@@ -90,7 +90,7 @@ function attacksPerActionFor(c) {
   var pc = (typeof party !== 'undefined' ? party : []).find(function(p) { return p.name === c.name; });
   if (pc && pc.shape) return Math.max(shapeStats(pc.shape).multi || 1, pc.shape.kind === 'wild' && (pc.features || []).indexOf('Extra Attack') >= 0 ? 2 : 1);
   if (pc && hasPact(pc, 'thirsting')) return 2;
-  if (pc && (pc.features || []).indexOf('Extra Attack') >= 0) return classLv(pc, 'Fighter') >= 20 ? 4 : classLv(pc, 'Fighter') >= 11 ? 3 : 2;
+  if (pc && ((pc.features || []).indexOf('Extra Attack') >= 0 || twiceByPath(pc))) return classLv(pc, 'Fighter') >= 20 ? 4 : classLv(pc, 'Fighter') >= 11 ? 3 : 2;
   // An item can grant Extra Attack (e.g. a Scimitar of Speed's flavor, homebrew gear)
   if (pc && typeof equipmentMods === 'function' && equipmentMods(pc).extraAttack) return 2;
   if (c.multiattack > 1) return c.multiattack;
@@ -1867,7 +1867,7 @@ function inferDamageType(name) {
 function processPlayerSetSpells(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); if (!pc || !Array.isArray(req.names)) return;
   if (combatActive && c) { rejectPlayer(c, 'Change your spells after the fight'); return; }
-  var h = halfOf(pc, String(req.cls || '')) || halves(pc)[0], two = halves(pc).length > 1, L = heroLimits(heroChoices(h)), can = classSpells(h.cls, L.top), left = [L.cantrips, L.spells], had = pc.spells || [], by = function(n) { return had.find(function(s) { return low(s.name) === low(n); }); };
+  var h = halfOf(pc, String(req.cls || '')) || halves(pc)[0], two = halves(pc).length > 1, L = heroLimits(heroChoices(h)), can = classSpells(h, L.top), left = [L.cantrips, L.spells], had = pc.spells || [], by = function(n) { return had.find(function(s) { return low(s.name) === low(n); }); };
   var names = req.names.map(String), pick = can.filter(function(n) { return names.some(function(m) { return low(cleanText(n, 400)) === low(m); }) && left[spellLevel(n) ? 1 : 0]-- > 0; });
   snapshotBeforeAction(pc.name + '\'s spells');
   pc.spells = had.filter(function(s) { return two && whose(pc, s) !== h.cls || !can.some(function(n) { return low(n) === low(s.name); }); });

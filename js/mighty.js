@@ -78,7 +78,6 @@ function wildFriend(a, t) {
   var pc = t.type === 'ally' && heroOf(t); if (!pc || !knows(pc, 'Nature\'s Sanctuary') || !/beast|plant/.test(kindOf(a)) || (a.calm || []).indexOf(t.id) >= 0) return null;
   return { wild: true, effects: { sanct: 8 + getProfBonus(heroLv(pc)) + hMod(effectiveAbility(pc, 'wis')) } };
 }
-// Indomitable Might: the die that gets a Strength check to their score, 0 when it doesn't count
 // Tranquility: a monk of the open hand wakes up with a Sanctuary around them, until they hurt somebody
 function calmMonks() {
   var calm = aliveHeroes().filter(function(p) { return knows(p, 'Tranquility'); }); if (!calm.length) return;
@@ -88,6 +87,7 @@ function calmMonks() {
     m.buffs = (m.buffs || []).filter(function(b) { return b.name !== 'Sanctuary'; }).concat({ id: uniqueId(), name: 'Sanctuary', rounds: A_LONG_TIME, icon: '', effects: { sanct: dc }, link: null });
   });
 }
+// Indomitable Might: the die that gets a Strength check to their score, 0 when it doesn't count
 function mightFloor(pc, key) { // what the d20 counts as at least
   var c = pc && heroOut(pc), talks = pc && fx(c || { buffs: (pc.marks || {}).buffs }, 'glib'), glib = talks && (key === 'cha' || SKILL_ABILITY[key] === 'cha') ? 15 : 0;
   return pc && (key === 'athletics' || key === 'str') && knows(pc, 'Indomitable Might') ? Math.max(0, effectiveAbility(pc, 'str') - checkBonusFor(c || { name: pc.name, type: 'ally', conditions: [] }, key)) : glib;

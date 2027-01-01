@@ -29,6 +29,7 @@
 <script src="js/data/item-library.js"></script>
 <script src="js/avatar.js"></script>
 <script src="js/data/classes.js"></script>
+<script src="js/data/paths.js"></script>
 <script src="js/newhero.js"></script>
 <script src="js/gifts.js"></script>
 <script src="js/gorge2d.js"></script>
@@ -1662,7 +1663,7 @@ window._pvNewHero = () => {
   } });
 };
 // The classes this hero has spells to choose from
-const casting = pc => halves(pc).filter(h => LIST_LETTER[h.cls] && (l => l.top || l.cantrips)(heroLimits(heroChoices(h))));
+const casting = pc => halves(pc).filter(h => castsWith(h) && (l => l.top || l.cantrips)(heroLimits(heroChoices(h))));
 window._pvSpells = cls => {
   const pc = myPC(latestData), all = casting(pc), h = all.find(x => x.cls === cls) || all[0]; if (!h) return;
   if (all.length > 1 && !cls) { showOverlay(head('Which spells?') + all.map(x => pick('data-of="' + x.cls + '"', x.cls + ' spells', 'Level ' + x.level)).join('') + btn('Cancel', CLOSE, 'wide')); onPick('of', k => { closeOverlay(); _pvSpells(k); }); return; }
@@ -1742,20 +1743,23 @@ window._pvLevelUp = cls => {
   const chips = (key, list, name, small) => list.map(k => pick('data-' + key + '="' + esc(k) + '" aria-pressed="false"', esc(name(k)), small ? small(k) : '')).join(''), sec = (t, sub, html) => '<h3 class="lv-h">' + t + '</h3>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + html;
   showOverlay(head('Level ' + a.level) + (more.length ? '<label class="fld">In which class?<select id="lv-cls">' + [pc.cls].concat(more).map(c => '<option value="' + c + '"' + (c === a.cls ? ' selected' : '') + '>' + c + (classLv(pc, c) ? ', now ' + classLv(pc, c) : ', a second class') + '</option>').join('') + '</select></label>' : '') + sec('Roll a d' + a.die + ' for HP', 'Tap what it shows. Constitution (' + fmtMod(con) + ') is added for you.', '<div class="pad" style="grid-template-columns:repeat(' + ({ 8: 4, 10: 5 }[a.die] || 6) + ',1fr);">' + Array.from({ length: a.die }, (_, i) => '<button type="button" data-hp="' + (i + 1) + '" aria-pressed="false">' + (i + 1) + '</button>').join('') + '</div>' + '<button type="button" class="b wide" data-hp="' + (a.die / 2 + 1) + '">Don\'t roll, take ' + (a.die / 2 + 1) + '</button>') +
     (a.raise ? sec('Raise your scores', '<span id="lv-left"></span>', '<div class="scores">' + Object.keys(ABILITY).map(k => '<button type="button" class="score" data-raise="' + k + '"><small>' + ABILITY[k] + '</small><b></b></button>').join('') + '</div><label class="fld" style="margin-top:12px;">Or take a feat instead<select id="lv-feat"><option value="">No, raise my scores</option>' + Object.keys(FEATS).filter(k => !(n.gifts || []).some(g => g.name === k)).map(k => '<option>' + k + '</option>').join('') + '</select></label><div id="lv-asks"></div>') : '') +
-    (a.sub ? sec('Pick your ' + low(a.sub), 'Tap one or write your own.', chips('sub', [a.known], k => k) + '<input id="lv-sub" maxlength="40" placeholder="Another one your DM allows" aria-label="' + esc(a.sub) + '">') : '') +
+    (a.sub ? sec('Pick your ' + low(a.sub), '', chips('sub', pathChoices(a.cls).map(p => p.name), k => k, k => PATHS[a.cls][k].say) + '<input id="lv-sub" maxlength="40" placeholder="Another one your DM allows" aria-label="' + esc(a.sub) + '">') : '') +
     (a.styles.length ? sec('How do you fight?', '', chips('style', a.styles, k => k, k => FIGHT_STYLES[k])) : '') +
     (a.skill.length ? sec('Learn a skill', '', chips('skill', a.skill, skillName)) : '') +
     (a.twice ? sec('Get twice as good', 'Pick ' + a.twice + ' of your skills.', chips('twice', Object.keys(pc.skills || {}).filter(k => pc.skills[k] === 1), skillName)) : '') +
-    (a.news.length ? sec('What you get', '', '<div class="rows">' + a.news.map(p => '<div class="row"><span class="grow"><b>' + esc(p.name) + '</b></span></div>').join('') + '</div>') : '') +
+    '<div id="lv-news"></div>' +
     '<div style="height:14px;"></div>' + btns(btn('Not now', CLOSE), '<button type="button" class="b go" id="lv-go" disabled>Level up</button>'));
   const on = (key, val) => document.querySelectorAll('.pv-overlay [data-' + key + ']').forEach(b => { const yes = [].concat(val).map(String).includes(b.dataset[key]); b.classList.toggle('on', yes); b.setAttribute('aria-pressed', yes); });
+  // What this level brings, and with a path picked what that brings too
+  const news = () => { const then = grown(pc, a.cls); if (got.sub) { if (a.cls === pc.cls) then.sub = got.sub; else then.also.sub = got.sub; } const had = heroPowers(pc).map(p => p.name), fresh = heroPowers(then).filter(p => !had.includes(p.name)); el('lv-news').innerHTML = fresh.length ? sec('What you get', '', '<div class="rows">' + fresh.map(p => '<div class="row"><span class="grow"><b>' + esc(p.name) + '</b>' + (pathText(p.key) ? '<small>' + esc(pathText(p.key)) + '</small>' : '') + '</span></div>').join('') + '</div>') : ''; };
+  news();
   const feat = () => el('lv-feat') ? el('lv-feat').value : '';
   const spent = () => Object.values(up).reduce((x, y) => x + y, 0), ready = () => { el('lv-go').disabled = !got.roll || a.styles.length && !got.style || a.skill.length && !got.skill || got.twice.length < a.twice; };
   const scores = () => { if (!a.raise) return; const left = 2 - spent(); el('lv-left').textContent = feat() ? 'You\'re taking a feat, so these stay as they are.' : left ? 'Tap to add ' + left + ' more.' : 'Done. Tap one again to start over.'; document.querySelectorAll('.pv-overlay [data-raise]').forEach(b => { const k = b.dataset.raise; b.querySelector('b').textContent = (parseInt(pc[k]) || 10) + (up[k] || 0); b.classList.toggle('p', !!up[k]); }); };
   onPick('hp', v => { got.roll = +v; on('hp', v); ready(); });
   onPick('raise', k => { if (feat()) return; if (spent() > 1) Object.keys(up).forEach(x => delete up[x]); else if ((parseInt(pc[k]) || 10) + (up[k] || 0) < 20) up[k] = (up[k] || 0) + 1; scores(); });
-  onPick('sub', k => { got.sub = k; el('lv-sub').value = ''; on('sub', k); });
-  if (a.sub) el('lv-sub').addEventListener('input', e => { got.sub = e.target.value.trim(); on('sub', got.sub); });
+  onPick('sub', k => { got.sub = k; el('lv-sub').value = ''; on('sub', k); news(); });
+  if (a.sub) el('lv-sub').addEventListener('input', e => { got.sub = e.target.value.trim(); on('sub', got.sub); news(); });
   if (more.length) el('lv-cls').addEventListener('change', e => _pvLevelUp(e.target.value));
   onPick('skill', k => { got.skill = k; on('skill', k); ready(); });
   onPick('style', k => { got.style = k; on('style', k); ready(); });
