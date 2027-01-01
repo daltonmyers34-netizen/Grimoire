@@ -59,7 +59,9 @@ function dropLinkedShapes(caster, spell) {
 function shapeActions(pc) { return (shapeStats(pc.shape).actions || []).filter(function(a) { return a.kind === 'attack'; }).map(function(a) { var o = JSON.parse(JSON.stringify(a)); delete o.text; return o; }); }
 
 // ── The druid's phone ────────────────────────────────────────
-function canBecome(pc, name) { return beastList(wildLimit(pc)).indexOf(name) >= 0; }
+var ELEMENT_SHAPES = ['Air Elemental', 'Earth Elemental', 'Fire Elemental', 'Water Elemental'];
+function shapesFor(pc) { return (knows(pc, 'Elemental Wild Shape') ? ELEMENT_SHAPES : []).concat(beastList(wildLimit(pc))); } // an elemental takes both uses
+function canBecome(pc, name) { return shapesFor(pc).indexOf(name) >= 0; }
 function processChangeBack(req) {
   var pc = party.find(function(p) { return p.id === req.pcId; }), c = pc && combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); if (!pc || !pc.shape) return;
   if (pc.shape.kind !== 'wild') { if (c) rejectPlayer(c, 'That\'s someone\'s spell. It ends when they stop concentrating'); return; }

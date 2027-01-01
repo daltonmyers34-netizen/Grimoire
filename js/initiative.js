@@ -123,13 +123,13 @@ function setCombatantConc(id) {
 
 // Check concentration on damage
 function checkConcentration(c, damage) {
-  if (!c.concentrating || damage <= 0) return;
+  if (!c.concentrating || damage <= 0) return; if (c.hp > 0 && neverLetsGo(c)) return;
   if (c.hp <= 0) { holdSpell(c, c.concentrating, false, 'dropped', 'nothing'); return; }
-  var dc = Math.max(10, Math.floor(damage / 2));
+  var song = fx(c, 'song') && heroOf(c) ? Math.max(1, plus0(heroOf(c), 'int')) : 0, dc = Math.max(10, Math.floor(damage / 2)) - song;
   var bonus = typeof saveBonusFor === 'function' ? saveBonusFor(c, 'con') : 0;
   var spell = c.concentrating;
   // A hero's own player rolls this, on their phone
-  if (heroOf(c)) { promptSave(c, 'con', dc, { kind: 'focus', tag: spell, source: 'Keep ' + spell + ' going', prompt: 'You got hurt. Can you keep ' + spell + ' going? Roll a d20.' }); return; }
+  if (heroOf(c)) { promptSave(c, 'con', dc, { kind: 'focus', tag: spell, source: 'Keep ' + spell + ' going', prompt: 'You got hurt. Can you keep ' + spell + ' going? Roll a d20.' + (song ? ' Your song makes it ' + song + ' easier.' : '') }); return; }
   requestRolls('Does ' + c.name + ' keep ' + spell + ' going?', [{ id: 'r', label: c.name + ', Constitution save', sub: 'DC ' + dc + ', ' + signed(bonus), adv: 0 }],
     function(results) { var total = (results.r || 10) + bonus; holdSpell(c, spell, total >= dc, total, dc); });
 }

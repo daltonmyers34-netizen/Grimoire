@@ -653,7 +653,7 @@ function addPartyToInitiative(start) {
 }
 
 // The boxes hold the RAW d20. Bonuses are added once, when you confirm.
-function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (parseInt(pc.initBonus, 10) || 0) + halfProf(pc, 'dex') + giftSum(pc, 'init'); }
+function heroInitBonus(pc) { return Math.floor((effectiveAbility(pc, 'dex') - 10) / 2) + (parseInt(pc.initBonus, 10) || 0) + halfProf(pc, 'dex') + giftSum(pc, 'init') + pathInit(pc); }
 function rollPartyInit(id) {
   var el = document.getElementById('ival-' + id);
   if (el) { el.value = Math.floor(Math.random() * 20) + 1; gotInit(id); }

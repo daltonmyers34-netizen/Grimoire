@@ -62,7 +62,7 @@ function deedPowers(pc, add) {
     var way = choice(x.key, list, 'You cast it without a slot' + (x.per === 'free' ? ', as often as you like.' : ', once until you rest.'), now, 'Pick another', 'Pick your ' + low(x.name));
     if (x.per === 'free' || !now) always(x.key, x.name, [way], now || 'Not picked yet'); else add(x.key, now, 1, x.per, [way]);
   });
-  mightyPowers(pc, add);
+  mightyPowers(pc, add); pathPowers(pc, add);
 }
 function deedPick(pc, id, v) {
   if (id === 'style2') { pc.features = (pc.features || []).concat(v); recomputePcCombat(pc); return; }
@@ -72,7 +72,7 @@ function deedPick(pc, id, v) {
 // `say(text, detail)` tells everybody, `no(text)` gives it back to the player. false = nothing was spent
 function doDeed(pc, c, w, foe, req, say, no) {
   var tu = c ? ensureTurnUsed(c) : {}, dc = function(ab) { return 8 + getProfBonus(heroLv(pc)) + hMod(effectiveAbility(pc, ab)); }, quit = function(t) { undoLastSilently(); no(t); return false; };
-  var big = mightyDeed(pc, c, w, foe, say, no); if (big !== undefined) return big;
+  var big = mightyDeed(pc, c, w, foe, say, no); if (big !== undefined) return big; big = pathDeed(pc, c, w, foe, req, say, no); if (big !== undefined) return big;
   if (w.id === 'trip' || w.id === 'shove' || w.id === 'daze') {
     var left = tu.palms || {}; if (!(left[foe.id] > 0)) return quit('Only right after a punch from Flurry of Blows hits them'); left[foe.id]--;
     if (w.id === 'trip') promptSave(foe, 'dex', dc('wis'), { condition: 'Prone', source: pc.name + '\'s open hand' });
@@ -106,17 +106,17 @@ function doDeed(pc, c, w, foe, req, say, no) {
 // ── Attacks that cost nothing more ───────────────────────────
 // turnUsed.extra = { ids still to go, name, bow, once: one of them only }
 function freeSwing(c, t, a) {
-  var x = (c.turnUsed || {}).extra; if (!combatActive || !x || !t || !a.fromItem || a.cost === 'reaction' || !!a.melee === !!x.bow || x.ids.indexOf(t.id) < 0) return '';
+  var x = (c.turnUsed || {}).extra; if (!combatActive || !x || !t || !a.fromItem || a.cost === 'reaction' || !x.any && !!a.melee === !!x.bow || x.ids.indexOf(t.id) < 0) return '';
   if (x.once && (c.turnUsed.attacksMade > 0 || actionAvailable(c, 'action'))) return ''; // the ordinary attacks go first
   return x.name;
 }
-function tookFree(c, t) { var x = (c.turnUsed || {}).extra; if (!x) return; x.ids = x.once ? [] : x.ids.filter(function(i) { return i !== t.id; }); if (!x.ids.length) delete c.turnUsed.extra; if (x.once) c.turnUsed.horde = true; }
+function tookFree(c, t, name) { var x = (c.turnUsed || {}).extra; if (!x || name && x.name !== name) return; x.ids = x.once || x.one ? [] : x.ids.filter(function(i) { return i !== t.id; }); if (!x.ids.length) delete c.turnUsed.extra; if (x.once) c.turnUsed.horde = true; }
 // After every attack somebody made, hit or not
-function afterSwing(c, t, a, hit, crit) {
+function afterSwing(c, t, a, hit, crit, r) {
   if (!combatActive) return; var tu = ensureTurnUsed(c), pc = heroOf(c);
   if (hit && natural(t, 'Displacement') && !t.gaveAway) { t.gaveAway = true; showToast('Now they see where ' + t.name + ' really is', 'info'); }
   if (hit && t.type === 'ally') t.hitBy = { id: c.id, at: round + '/' + currentTurn };
-  if (!pc) return; if (hit) { weaponRusts(c, t, a); noteLanded(c, t, a); } if (hit && isMeleeAttack(c, t, a)) tu.struck = t.id; giftSwung(c, pc, t, a, hit, crit);
+  if (!pc) return; if (hit) { weaponRusts(c, t, a); noteLanded(c, t, a); } if (hit && isMeleeAttack(c, t, a)) tu.struck = t.id; giftSwung(c, pc, t, a, hit, crit); pathSwing(c, pc, t, a, hit, crit, r);
   if (hit && a.flurry && knows(pc, 'Open Hand Technique')) { tu.palms = tu.palms || {}; tu.palms[t.id] = (tu.palms[t.id] || 0) + 1; }
   if (pc.prey === 'horde' && a.fromItem && a.cost !== 'reaction' && !tu.horde && !tu.extra) {
     var at = mapState.tokens[t.id], ids = combatants.filter(function(x) { var p = mapState.tokens[x.id]; return x !== t && x.type === 'enemy' && x.hp > 0 && !x.hidden && p && at && gapFt(at, p) <= 5; }).map(function(x) { return x.id; });
@@ -147,7 +147,7 @@ function freshTurn(c) {
 function freshFight() {
   party.forEach(function(pc) {
     if (!heroOut(pc)) return; [['Perfect Self', 'ki', 4], ['Superior Inspiration', 'bardic', 1]].forEach(function(x) { if (knows(pc, x[0]) && !usesLeft(pc, x[1])) spendUse(pc, x[1], -x[2]); });
-  });
+  }); pathFight();
 }
 // Relentless Rage: 1 HP while they roll for it. Harder every time until they rest
 function gritsTeeth(c, notes) {
@@ -174,9 +174,9 @@ function frenzySwing(pc, acts) {
 }
 // Indomitable: a failed save comes back as a new question, roll again or leave it. True: it's waiting
 function askAgain(c, ps, roll) {
-  var pc = heroOf(c); if (ps.again || ps.kind === 'blink' || !usesLeft(pc, 'indomitable')) return false;
+  var pc = heroOf(c), fury = isRaging(c) && knows(pc, 'Fanatical Focus') && !c.focused; if (ps.again || ps.kind === 'blink' || !fury && !usesLeft(pc, 'indomitable')) return false;
   var had = (parseInt(roll, 10) || 1) + saveBonusFor(c, ps.ability, ps.from) + (ps.rolled || 0); if (had >= ps.dc) return false;
-  saveQueue.push(Object.assign({}, ps, { id: uniqueId(), rolled: 0, again: { roll: roll, rolled: ps.rolled || 0, had: had } })); saveQueueChanged(); return true;
+  saveQueue.push(Object.assign({}, ps, { id: uniqueId(), rolled: 0, again: { by: fury ? 'Fanatical Focus' : 'Indomitable', roll: roll, rolled: ps.rolled || 0, had: had } })); saveQueueChanged(); return true;
 }
 // Song of Rest: one extra die for everybody who rolls Hit Dice, once a rest. { die, by } or null
 function songFor(pc) {

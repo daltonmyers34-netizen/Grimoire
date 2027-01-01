@@ -42,7 +42,9 @@ function effectSays(b, them) { // them: about somebody else, for the DM
   if (e.sees) out.push('You see the invisible'); if (e.glow) out.push('You carry light, ' + e.sight + ' ft around you'); else if (e.sight) out.push('You see ' + e.sight + ' ft in the dark');
   if (e.blink) out.push('You roll after each turn. On 11 or more you\'re gone until your next'); if (e.soft) out.push('You fall slowly and land unhurt');
   if (e.nimbus) out.push('Enemies who start their turn within 30 ft take ' + e.nimbus + ' radiant');
-  if (e.presence) out.push('Enemies who start their turn within 60 ft need a Wisdom save of ' + e.dc + ' or they\'re ' + e.presence.toLowerCase());
+  if (e.presence) out.push('Enemies who start their turn within ' + (e.near || 60) + ' ft need a Wisdom save of ' + e.dc + ' or they\'re ' + e.presence.toLowerCase());
+  if (e.advVs) out.push('Advantage on attacks against ' + (b.name.split(' on ')[1] || 'one creature')); if (e.advNear) out.push('Advantage on attacks against anyone next to you'); if (e.onlyHim) out.push('Disadvantage on attacks against anyone but whoever did this'); if (e.emptyHanded) out.push('Disarmed. Disadvantage with weapons');
+  if (e.hexCurse) out.push(e.hexCurse < 0 ? 'Waiting for somebody new' : 'More damage to them, and a crit on 19'); if (e.weakTo) out.push('Disadvantage on the next save against that fighter\'s spells'); if (e.mends) out.push(e.mends + ' HP back every turn'); if (e.elder) out.push('Enemies within 10 ft have disadvantage on saves against your magic'); if (e.corona) out.push('Enemies within 60 ft have disadvantage on saves against fire and radiant spells'); if (e.storm) out.push('Your next lightning or thunder damage is as high as it can be'); if (e.song) out.push('Better at keeping your concentration');
   if (e.over) out.push('Your next spell of level 1 to 5 does all the damage it can');
   if (e.turns) out.push('You take several turns in a row');
   if (e.bond) out.push('Whoever cast it takes the same damage as you');
@@ -57,7 +59,7 @@ function effectLasts(b, me, them) {
   return (by ? 'It ends when ' + (by === me ? them ? 'they stop' : 'you stop' : by + ' stops') + ' concentrating. ' : '') + left;
 }
 // A curse, not a gift
-function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.lessOnHit || e.noHeal || e.rattled || e.lit || e.dumb || e.order || e.rooted || e.burns); }
+function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !== 'Gaseous Form' || e.attack < 0 || e.save < 0 || !!(e.worse || e.missVs || e.onlyHim || e.emptyHanded || e.weakTo || e.lessOnHit || e.noHeal || e.rattled || e.lit || e.dumb || e.order || e.rooted || e.burns); }
 
 // ── Conditions ───────────────────────────────────────────────
 // The ones the app puts on by itself. The book's own are in CONDITION_INFO

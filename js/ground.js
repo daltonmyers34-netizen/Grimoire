@@ -9,7 +9,7 @@ function flyFeet(c) {
   if (shapeFeet(c)) return shapeFeet(c);
   var pc = c.type === 'ally' ? heroOf(c) : null, sh = shapeOf(c), s = sh ? MONSTER_STATS[sh.name] : pc ? null : statsFor(c), m = /fly (\d+)/.exec(String(s && s.speed || '')), ft = m ? +m[1] : 0;
   if ((c.buffs || []).some(function(b) { return b.name === 'Flying'; })) ft = Math.max(ft, 60);
-  if (pc && !sh) { onThem(pc).forEach(function(it) { ft = Math.max(ft, parseInt(it.fly, 10) || 0); }); if (classLv(pc, 'Sorcerer') >= 14 && /draco/i.test(subOf(pc, 'Sorcerer') || '')) ft = Math.max(ft, parseInt(pc.speed, 10) || 30); }
+  if (pc && !sh) { onThem(pc).forEach(function(it) { ft = Math.max(ft, parseInt(it.fly, 10) || 0); }); if (classLv(pc, 'Sorcerer') >= 14 && /draco/i.test(subOf(pc, 'Sorcerer') || '')) ft = Math.max(ft, parseInt(pc.speed, 10) || 30); ft = Math.max(ft, pathWings(c, pc)); }
   return ft;
 }
 function fliesNow(c) { return !!c && !groundedNow(c) && flyFeet(c) > 0; }

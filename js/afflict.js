@@ -85,6 +85,7 @@ function leave(t, o) {
     var fed = o.feeds && byId(o.feeds), got = fed && fed.hp > 0 ? healCreature(fed, n) : 0;
     if (t.maxHp <= 0) { t.maxHp = 1; t.hpCut--; dieNow(t); return say(t.name + ' was drained of all life'); }
     say(t.name + ' was drained: ' + t.maxHp + ' HP at most, until a long rest' + (got ? '. ' + fed.name + ' feeds on it' : ''), n + ' less' + (got ? ', ' + fed.name + ' +' + got : ''));
+  } else if (o.kind === 'effect') { giveEffect(t, o.name, o.rounds, o.effects); say(t.name + ' ' + o.says);
   } else if (o.kind === 'rot') { if (sufferCondition(t, 'Rotting')) say(t.name + ' has mummy rot and can\'t heal until the curse is lifted'); }
   else if (o.kind === 'curse') { if (sufferCondition(t, 'Cursed')) { t.condMeta.Cursed = { why: o.why || '' }; say(t.name + ' is cursed' + (o.why ? ' with ' + o.why : '')); } }
   else if (o.kind === 'disease') { if (sufferCondition(t, 'Diseased')) say(t.name + ' caught something'); }

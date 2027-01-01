@@ -50,7 +50,7 @@ function mightyTurn(c) {
   combatants.forEach(function(x) {
     var at = mapState.tokens[x.id]; if (x.type !== 'ally' || x.hp <= 0 || !at || outOfPlay(x)) return; var ft = gapFt(at, me), sun = fx(x, 'nimbus'), awe = fx(x, 'presence');
     if (sun && ft <= 30 && !wallIn(at, me)) hurtLine.push({ title: c.name + ' stands in ' + x.name + '\'s light', note: '10 radiant at the start of its turn within 30 ft.', dice: '10', type: 'radiant', ids: [c.id], say: 'was burned by ' + x.name + '\'s light' });
-    if (awe && ft <= 60 && (c.calm || []).indexOf(x.id) < 0 && !hasCond(c, awe.effects.presence)) promptSave(c, 'wis', awe.effects.dc, { source: x.name + '\'s presence', by: x.id, condition: awe.effects.presence, link: { caster: x.name, spell: 'Draconic Presence' }, leave: { kind: 'calm', id: x.id } });
+    if (awe && ft <= (awe.effects.near || 60) && (c.calm || []).indexOf(x.id) < 0 && !hasCond(c, awe.effects.presence)) promptSave(c, 'wis', awe.effects.dc, { source: x.name + '\'s presence', by: x.id, condition: awe.effects.presence, link: awe.effects.near ? null : { caster: x.name, spell: 'Draconic Presence' }, leave: { kind: 'calm', id: x.id } });
   });
 }
 // End of a warlock's turn: back from hell
@@ -68,10 +68,11 @@ function tremorEnds(t, o, passed) {
 }
 // The most the dice can do, or 0. Called once for a spell, and it uses the effect up
 function overchannels(c, pc, spell, dice, up) {
+  var s = fx(c, 'storm'), most = function() { return diceMax(dice) + (up > 0 && spell.upcastDice ? up * diceMax(spell.upcastDice) : 0); }; if (s && STORMY.test(low(spell.damageType || '')) && /d/.test(dice || '')) { endEffect(c, s); return most(); }
   var b = fx(c, 'over'); if (!b || !(spell.level > 0) || spell.level > 5 || spell.itemId || !/d/.test(dice || '') || spell.kind !== 'attack' && spell.kind !== 'save' || classLv(pc, 'Wizard') < 14) return 0;
   endEffect(c, b); var n = (pc.spent || {}).over || 0;
   if (n > 1) { hurtLine.push({ title: c.name + ' pushed the magic too far', note: n * spell.level + 'd12 necrotic, and nothing makes it less. ' + c.name + ' rolls.', dice: n * spell.level + 'd12', type: '', ids: [c.id], say: 'pushed the magic too far' }); setTimeout(nextHurt, 400); }
-  return diceMax(dice) + (up > 0 && spell.upcastDice ? up * diceMax(spell.upcastDice) : 0);
+  return most();
 }
 // Nature's Sanctuary: beasts and plants think twice. The same question as the Sanctuary spell, or null
 function wildFriend(a, t) {

@@ -120,7 +120,7 @@ function readySpell(c, req) {
   var lv = s.level ? Math.max(s.level, Math.min(9, parseInt(req.slotLevel, 10) || s.level)) : 0, slot = lv && !s.atWill ? (pc.spellSlots || [])[lv - 1] : null;
   if (lv && !s.atWill && (!slot || slot.used >= slot.max)) return no('No level ' + lv + ' slots left');
   snapshotBeforeAction(c.name + ' holding back ' + s.name); spendActionFor(c, 'action'); noteSpell(c, s.name, s.level || 0, 'action');
-  if (slot) slot.used++; else if (s.atWill && s.paidBy !== 'free') spendUse(pc, s.paidBy);
+  if (slot) slot.used++; else if (s.atWill && s.paidBy !== 'free') spendUse(pc, s.paidBy, s.payN);
   if (c.concentrating) { var was = c.concentrating; dropLinkedConditions(c.name, was); logCombat(c.name + ' let go of ' + was + ' to hold ' + s.name, 'info'); }
   c.concentrating = s.name; c.readied = { action: 'Cast ' + s.name, trigger: String(req.trigger || '').slice(0, 120), spell: s.name, slot: lv }; savePartyStorage(); return true;
 }
@@ -163,7 +163,7 @@ function sneakDice(attacker, target, a, ctx) {
   var pc = party.find(function(p) { return p.name === attacker.name && (p.features || []).indexOf('Sneak Attack') >= 0; });
   if (!pc || a.spell || a.forcesSave || ensureTurnUsed(attacker).sneakUsed || ctx.net < 0) return '';
   if (/great|maul|mace|hammer|\baxe|battleaxe|handaxe|longsword|glaive|halberd|pike|club|staff|flail|morningstar|spear|javelin|trident|unarmed|fist/i.test(a.name)) return ''; // needs a light, quick weapon or a ranged one
-  if (ctx.net === 0) {
+  if (ctx.net === 0 && !loneDuel(attacker, target)) {
     var tok = mapState.tokens || {}, at = tok[target.id];
     if (!combatants.some(function(c) { return c.id !== attacker.id && c.id !== target.id && c.type !== target.type && c.type !== 'neutral' && c.hp > 0 && combatantCanAct(c).ok && (!at || tok[c.id] && gapFt(at, tok[c.id]) <= 5); })) return '';
   }

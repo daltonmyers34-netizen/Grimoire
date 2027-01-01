@@ -64,6 +64,7 @@ function callThem(c, pc, spell, slot, pick) {
     if (here) { var spot = freeNear(here, m, c); if (spot) mapState.tokens[m.id] = spot; }
   }
   if (pc && k.stays && k.one && !k.brief) out.forEach(function(m) { bond(pc, m, { spell: spell.name }); });
+  if (pc && knows(pc, 'Durable Summons')) out.forEach(function(m) { grantTempHp(m, 30); });
   if (cur) currentTurn = combatants.indexOf(cur);
   logCombat((c.name + ' called ' + (n > 1 ? low(HOW_MANY[n] || n) + ' ' + low(pick.replace(/, like.*/, '')) + (/s$|, like/.test(pick) ? '' : 's') : anA(low(pick.replace(/^A /, '')))) + ' to their side').replace(/wolfs/, 'wolves'), 'heal');
   return out;
@@ -244,7 +245,7 @@ function magicEdges(a, t) { // [{ n, why }] for an attack
   var out = [], w = fx(t, 'wards') || t.type === 'ally' && knows(heroOf(t), 'Purity of Spirit') && { name: 'Purity of Spirit', effects: { wards: EVIL } }, m = fx(a, 'missVs');
   if (fx(t, 'foesDis')) out.push({ n: -1, why: fx(t, 'foesDis').name });
   if (blurs(t)) out.push({ n: -1, why: blurs(t) });
-  if (fx(t, 'lit')) out.push({ n: 1, why: 'lit up by ' + fx(t, 'lit').name }); if (fx(a, 'rattled')) out.push({ n: -1, why: fx(a, 'rattled').name });
+  if (fx(t, 'lit') && fx(t, 'lit').effects.notFor !== a.id) out.push({ n: 1, why: 'lit up by ' + fx(t, 'lit').name }); if (fx(a, 'rattled')) out.push({ n: -1, why: fx(a, 'rattled').name });
   if (w && kindOf(a) && w.effects.wards.indexOf(kindOf(a)) >= 0) out.push({ n: -1, why: w.name });
   if (m && m.effects.missVs === t.id) out.push({ n: -1, why: 'the curse' });
   return out.concat(murkEdges(mapState, mapState.tokens[a.id], mapState.tokens[t.id], keenOf(a), keenOf(t)));

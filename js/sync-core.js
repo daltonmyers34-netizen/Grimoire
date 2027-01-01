@@ -87,6 +87,7 @@ function publicCombatant(c) {
     if (run) ally.run = run.why + '. Your turn goes to getting away' + (run.from ? ' from ' + run.from.name : '') + ', so Dash if you can.';
     var leech = typeof clingersOn === 'function' && clingersOn(c)[0]; if (leech) ally.leech = { name: leech.name, easy: !!leech.cling.easy };
     if (whoWalks(c).nimble) ally.nimble = true; ally.ease = easeOf(c); if (c.owner && natural(c, 'Pack Tactics')) ally.pack = true; if (inMurk()) ally.keen = keenOf(c);
+    if (heroOf(c)) { var ed = pathEdgesFor(c); if (Object.keys(ed).length) ally.edges = ed; if (fx(c, 'hexCurse')) ally.crit19 = fx(c, 'hexCurse').effects.hexCurse; }
     if (typeof combatantSpeedFt === 'function') try { ally.speedNow = combatantSpeedFt(c, c.owner ? parseInt(c.speed, 10) || 30 : heroBaseSpeed(c)) * dashFactor(c); } catch (e) {}
     return withFace(ally, c);
   }
@@ -163,7 +164,7 @@ function publicCharacter(pc) {
   if (typeof spellCost === 'function') {
     out.spells = heroSpells(pc).map(function(s) { s = castReady(pc, s); var k = spellCost(s); if (k !== 'action') s.cost = k; if (asRitual(pc, s)) s.ritual = true; return s; });
     if (pc.shape) out.spells = out.spells.filter(function(s) { var c = combatants.find(function(x) { return x.type === 'ally' && x.name === pc.name; }); return c && keptSpell(c, s.name); }); // no casting on four legs
-    out.cunning = hasCunningAction(pc); out.quick = combatants.some(function(x) { return x.type === 'ally' && x.name === pc.name && !!fx(x, 'quick'); });
+    out.cunning = hasCunningAction(pc); out.quick = combatants.some(function(x) { return x.type === 'ally' && x.name === pc.name && (!!fx(x, 'quick') || spirit(x, 'eagle')); });
   }
   if (typeof checkBonusFor === 'function') try { out.sheet = heroNumbers(pc); } catch (e) {}
   if (typeof itemLine === 'function') out.inventory = (pc.inventory || []).map(function(i) {

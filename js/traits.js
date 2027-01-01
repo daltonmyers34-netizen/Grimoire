@@ -55,7 +55,7 @@ function lostSave(c, ability, dc) {
 function saveProfs(pc) { var got = bookSaves(pc); giftsOf(pc).forEach(function(g) { (g.saves || []).forEach(function(k) { if (got.indexOf(k) < 0) got = got.concat(k); }); }); return got; }
 function bookSaves(pc) {
   if (knows(pc, 'Diamond Soul')) return Object.keys(ABILITY);
-  var own = SAVE_PROFICIENCIES[pc.cls] || []; return knows(pc, 'Slippery Mind') && own.indexOf('wis') < 0 ? own.concat('wis') : own;
+  var own = SAVE_PROFICIENCIES[pc.cls] || []; return (knows(pc, 'Slippery Mind') ? ['wis'] : []).concat(pathSaves(pc)).reduce(function(l, k) { return l.indexOf(k) < 0 ? l.concat(k) : l; }, own);
 }
 
 // ── A paladin's aura: 10 ft around them, 30 from level 18 ────
@@ -75,6 +75,7 @@ function shrugsOff(c, cond, from, by) {
   if (/Charmed|Entranced/.test(cond) && auraFrom(c, 'Aura of Devotion').length) return 'the paladin is close';
   if (/Frightened|Charmed|Entranced/.test(cond) && raging && knows(pc, 'Mindless Rage')) return 'too angry for that';
   if (/Frightened|Charmed|Entranced/.test(cond) && who && /^(elemental|fey)/.test(kindOf(who) || '') && knows(pc, 'Nature\'s Ward')) return 'nature protects them';
+  if (/Charmed|Entranced/.test(cond) && knows(pc, 'Beguiling Defenses')) return 'the fey taught them better';
   if (cond === 'Diseased' && ['Divine Health', 'Purity of Body', 'Nature\'s Ward'].some(function(n) { return knows(pc, n); })) return 'they never get sick';
   if (cond === 'Bleeding' && !living(c)) return 'there\'s nothing to bleed';
   if (cond === 'Entranced' && (c.conditionImmune || []).indexOf('Charmed') >= 0) return 'nothing charms it';
@@ -96,13 +97,14 @@ function critDiceFor(c, a, crit) {
 }
 function alwaysRiders(c, t, a) {
   var pc = heroOf(c), out = [], tu = combatActive ? ensureTurnUsed(c) : {}, once = function(key, r) { if (tu[key]) return; tu[key] = true; out.push(r); };
-  if (!pc) natureRiders(c, t, a, once); if (!pc || pc.shape || !a.fromItem) return out;
+  if (!pc) natureRiders(c, t, a, once); if (!pc || pc.shape || !a.fromItem) return out; pathRiders(pc, c, t, a, once);
   if (a.melee && knows(pc, 'Improved Divine Smite')) out.push({ dice: '1d8', type: 'radiant' });
   if (pc.prey === 'colossus' && t.hp > 0 && t.hp < t.maxHp) once('slayer', { dice: '1d8', type: a.damageType || '', label: 'Colossus Slayer' });
-  if (knows(pc, 'Divine Strike')) once('strike', { dice: (heroLv(pc, 'Cleric') >= 14 ? 2 : 1) + 'd8', type: 'radiant', label: 'Divine Strike' });
+  if (knows(pc, 'Divine Strike')) once('strike', { dice: (heroLv(pc, 'Cleric') >= 14 ? 2 : 1) + 'd8', type: strikeType(pc, a), label: 'Divine Strike' });
   return out;
 }
-function onKill(c, t) {
+function onKill(c, t, spell) {
+  pathKill(c, t, spell);
   var pc = heroOf(c); if (!pc || !t || t.hp > 0 || t.type === 'ally' || !knows(pc, 'Dark One\'s Blessing')) return;
   var n = Math.max(1, hMod(effectiveAbility(pc, 'cha')) + heroLv(pc, 'Warlock')); if ((c.tempHp || 0) >= n) return; grantTempHp(c, n); logCombat(c.name + ' gets ' + n + ' temporary HP from their patron', 'heal');
 }
@@ -173,7 +175,7 @@ function givenSpells(pc) {
   chosenSpells(pc).forEach(function(x) { var n = (pc.chosen || {})[x.key]; if (n) out[n] = x.per === 'free' ? 'free' : x.key; });
   if (t.indexOf('Infernal Legacy') >= 0) { out.Thaumaturgy = 'free'; if (lv >= 3) out['Hellish Rebuke'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
   if (dark) { out['Dancing Lights'] = 'free'; if (lv >= 3) out['Faerie Fire'] = 'born3'; if (lv >= 5) out.Darkness = 'born5'; }
-  giftSpells(pc, out); pathSpells(pc).forEach(function(n) { if (!out[n]) out[n] = spellLevel(n) ? 'slot' : 'free'; }); return out; // 'slot': always ready, paid for like any other
+  giftSpells(pc, out); kiSpells(pc, out); pathSpells(pc).forEach(function(n) { if (!out[n]) out[n] = spellLevel(n) ? 'slot' : 'free'; }); return out; // 'slot': always ready, paid for like any other
 }
 // Wands, staffs and rings that cast a real spell: `grantSpell.name` is the spell ("Fireball (wand)" counts too).
 // Each is its own line in the spell list, paid for with the item's charges, with the item's own DC and to-hit
@@ -193,10 +195,10 @@ function heroSpells(pc) {
 function spellTraits(pc, o) {
   if (o.itemId) { delete o.grows; return o; } // the wand does it, not you
   var n = low(o.name || ''), given = givenSpells(pc), k = Object.keys(given).find(function(x) { return low(x) === n; }), cha = hMod(effectiveAbility(pc, 'cha')), hurts = o.dice && o.damageType && /save|attack/.test(o.kind);
-  if (k && given[k] !== 'slot' && (given[k] === 'free' || !(pc.spent || {})[given[k]])) {
-    o.atWill = true; o.paidBy = given[k]; if (given[k] !== 'free' && n === 'hellish rebuke') o.castAt = 2;
+  if (k && given[k] !== 'slot' && (given[k] === 'free' || canPayFor(pc, given[k]))) {
+    o.atWill = true; o.paidBy = paidWith(given[k]).key; if (paidWith(given[k]).n > 1) { o.payN = paidWith(given[k]).n; o.costs = o.payN + ' ' + o.paidBy; } if (given[k] !== 'free' && n === 'hellish rebuke') o.castAt = 2;
     var pact = (pc.pacts || []).map(function(x) { return PACTS[x]; }).find(function(x) { return x && x.spell === k; }); if (pact && pact.self) o.range = 0;
-    if (!halves(pc).some(castsWith)) { var will = hMod(effectiveAbility(pc, mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
+    if (!halves(pc).some(castsWith)) { var will = hMod(effectiveAbility(pc, o.paidBy === 'ki' ? 'wis' : mindOf(pc))); o.saveDC = 8 + getProfBonus(heroLv(pc)) + will; o.bonus = getProfBonus(heroLv(pc)) + will; }
   }
   // Two classes, two minds: each spell keeps its own numbers
   if (pc.also && mindOf(pc, o) !== mindOf(pc) && !o.saveDC) { o.saveDC = spellSaveDC(pc, o); if (o.bonus === undefined) o.bonus = spellAttackBonus(pc, o); }

@@ -225,7 +225,7 @@ function startTurnFor(c) {
   c._surgeExtra = 0;
   c.reactionUsed = false; delete c.snaps;
   combatants.forEach(function(x) { var r = x.reactionUsed && natural(x, 'Reactive'); if (r && r.name === 'Reactive') x.reactionUsed = false; }); // a marilith has one on every turn
-  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); mightyTurn(c); turnHurts(c); tickZones(c); confusedTurn(c);
+  freshTurn(c); blinkBack(c); askBurn(c); knit(c); moods(c); pathTurn(c); mightyTurn(c); turnHurts(c); tickZones(c); confusedTurn(c);
   if (c.legendary) c.legendary.used = 0; // legendary pool refreshes on its own turn
   if (c.used && c.type !== 'ally') rechargeRolls(c);
   (c.buffs || []).forEach(function(b) { if (b.effects && b.effects.tempEach && c.hp > 0) grantTempHp(c, b.effects.tempEach); }); // Heroism
@@ -246,7 +246,7 @@ function startTurnFor(c) {
 // Called when a combatant's turn ENDS: repeat saves + durations (all auto)
 function endTurnProcessing(c) {
   if (!c) return;
-  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); mightyEnd(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
+  delete c.gaveAway; if (c.condMeta && c.condMeta.Confused) { delete c.condMeta.Confused.now; delete c.condMeta.Confused.says; } zoneTurn(c, 'end'); digest(c); inTheWall(c); stillBurns(c); tickKept(c); askBlink(c); mightyEnd(c); pathTurnEnd(c); tickBuffs(c); // timed buffs count down and expire on your turn's end
   if (!c.conditions || !c.conditions.length) return;
   var meta = c.condMeta || {}, rolls = [], hero = c.type === 'ally' && party.some(function(p) { return p.name === c.name; });
   c.conditions.slice().forEach(function(cond) {
@@ -318,9 +318,9 @@ function applyDamageWithDefenses(target, amount, dmgType, caster, swing) { // ca
     var physRes = ['slashing','piercing','bludgeoning'].indexOf(dmgType) >= 0 &&
       conds.some(function(c) { return (CONDITION_EFFECTS[c] || {}).resistPhysical; });
     if (piercesFor(caster, dmgType) && !resistAll && !physRes) { if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0) notes.push('it burns through the resistance'); }
-    else if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0 || resistAll || physRes) {
+    else if ((target.resist || []).indexOf(dmgType) >= 0 || buffResist.indexOf(dmgType) >= 0 || resistAll || physRes || pathResist(target, dmgType, swing)) {
       taken = Math.floor(taken / 2);
-      notes.push('halved to ' + taken + ' (' + (resistAll ? 'petrified' : physRes ? 'raging' : 'resists ' + dmgType) + ')');
+      notes.push('halved to ' + taken + ' (' + (resistAll ? 'petrified' : physRes ? 'raging' : pathResist(target, dmgType, swing) || 'resists ' + dmgType) + ')');
     } else if (skin) { taken = Math.floor(taken / 2); notes.push('halved to ' + taken + ', ordinary weapons barely hurt ' + (heroOf(target) ? target.name : 'it')); var skinned = true; }
     if ((target.vuln || []).indexOf(dmgType) >= 0) {
       taken = taken * 2;
@@ -349,6 +349,7 @@ function applyHpDamage(target, taken, opts) {
   var dyingAlly = target.hp <= 0 && target.type === 'ally' && !target.isDead &&
                   (target.conditions || []).indexOf('Stable') < 0;
 
+  taken -= pathSoak(target, taken, notes);
   // Temp HP soaks first (doesn't stack with real HP; separate pool)
   var absorbed = 0;
   if ((target.tempHp || 0) > 0 && taken > 0) {
@@ -386,6 +387,7 @@ function applyHpDamage(target, taken, opts) {
   }
   target.hp = Math.max(0, prevHp - taken);
   if (prevHp > 0 && target.hp === 0 && usesLeft(heroOf(target), 'endure')) { target.hp = 1; spendUse(heroOf(target), 'endure'); notes.push(target.name + ' refuses to go down'); }
+  if (prevHp > 0 && target.hp === 0 && !opts.sure) pathStands(target, notes);
   if (prevHp > 0 && target.hp === 0 && !opts.sure) gritsTeeth(target, notes);
   if (prevHp > 0 && target.hp === 0) cheatsDeath(target, notes);
   if (prevHp > 0 && target.hp === 0) notes.push(target.name + ' goes down');
@@ -461,7 +463,7 @@ function combatantSpeedFt(c, baseFt) {
   if (spc && typeof equipmentMods === 'function') speed += equipmentMods(spc).speed || 0;
   speed += buffMods(c).speed || 0; // Haste/Fly/Boots buffs
   if (spc && !groundedNow(c)) speed = Math.max(speed, flyFeet(c)); if (fx(c, 'drift')) speed = fx(c, 'drift').effects.drift; // a cloud of mist, whatever it wore
-  if (muddled(c) || fx(c, 'rooted')) return 0; var conds = c.conditions || [];
+  if (spc && !shapeOf(c)) speed += pathFeet(c, spc); if (muddled(c) || fx(c, 'rooted')) return 0; var conds = c.conditions || [];
   for (var i = 0; i < conds.length; i++) {
     var eff = CONDITION_EFFECTS[conds[i]];
     if (!eff) continue;
@@ -510,7 +512,7 @@ function computeAttackContext(attacker, target, action) {
   var hunt = hunts(attacker, target, isMelee); if (hunt) { adv = true; notes.push(hunt + ' (advantage)'); }
   if (sunHurts(attacker)) { dis = true; notes.push('the sun is in its eyes (disadvantage)'); }
   if (buffMods(attacker).advAttack) { adv = true; notes.push('buffed (advantage)'); }
-  magicEdges(attacker, target).forEach(function(m) { if (m.n > 0) adv = true; else dis = true; notes.push(m.why + (m.n > 0 ? ' (advantage)' : ' (disadvantage)')); });
+  magicEdges(attacker, target).concat(pathEdges(attacker, target, isMelee, action)).forEach(function(m) { if (m.n > 0) adv = true; else dis = true; notes.push(m.why + (m.n > 0 ? ' (advantage)' : ' (disadvantage)')); });
   if (exhaustionLevel(attacker) >= 3) { dis = true; notes.push('exhaustion ' + exhaustionLevel(attacker) + ' (disadvantage)'); }
   (target.conditions || []).forEach(function(cn) {
     var eff = CONDITION_EFFECTS[cn]; if (!eff || cn === 'Invisible' && fx(attacker, 'sees')) return;
@@ -573,7 +575,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
   var total = (parseInt(roll) || 10) + sb + (meta.rolled || 0);
   var passed = total >= dc;
   if (!passed && typeof maybeLegendaryResist === 'function' && maybeLegendaryResist(c, ability)) passed = true;
-  var kind = meta.kind || 'apply';
+  var kind = meta.kind || 'apply'; magicHurts = !!meta.magic; pathOneRoll(c, true);
   if (kind === 'blink') blinkAway(c, passed);
   else if (kind === 'grit') gritSettled(c, passed, total, dc);
   else if (kind === 'focus') { holdSpell(c, meta.tag, passed, total, dc); }
@@ -628,7 +630,7 @@ function resolveSaveOutcome(c, ability, dc, roll, meta) {
   if (meta.leave) leaveAfter(c, meta.leave, passed, total, dc, hd ? hd.taken : 0);
   if (!passed && meta.push) { var by = combatants.find(function(x) { return x.id === meta.push.by; }); if (by) { blastBack(by, c, meta.push.ft); renderMap(); syncMapState(); } }
   if (meta.tag && typeof stageSaveOutcome === 'function') stageSaveOutcome(meta.tag, c, passed);
-  renderCombatants();
+  magicHurts = false; renderCombatants();
   if (window.cloudSave) window.cloudSave();
   return passed;
 }
@@ -728,6 +730,7 @@ function processPlayerSkillCheck(req) {
   if (!pending || String(pending.id) !== String(req.checkId)) return;
   var c = combatants.find(function(x) { return x.id === req.combatantId; });
   window.pendingCheck = null; showCheckWaitBar();
+  if (c) pathOneRoll(c, false);
   if (c) resolveCheckOutcome(c, pending.check, pending.dc, req.roll, { label: pending.label, source: pending.source, contest: pending.contest, rolled: addTableDice(c, 'check', req.extra) });
   if (window.cloudSaveNow) window.cloudSaveNow();
 }
@@ -885,7 +888,7 @@ function processPlayerSaveRoll(req) {
   if (req.away && ps.away && c) { lookAway(c, ps); saveQueueChanged(); return; }
   if (ps.again && c) { // Indomitable: they rolled once more, or let the first one stand
     if (req.keep) { finishSave(Object.assign({}, ps, { rolled: ps.again.rolled }), c, ps.again.roll); return; }
-    spendUse(heroOf(c), 'indomitable'); logCombat(c.name + ' refused to give in and rolled again', 'info');
+    if (ps.again.by === 'Fanatical Focus') c.focused = true; else spendUse(heroOf(c), 'indomitable'); logCombat(c.name + ' refused to give in and rolled again', 'info');
   }
   var now = Object.assign({}, ps, { rolled: addTableDice(c, 'save', req.extra) });
   if (c && askAgain(c, now, req.roll)) return;
@@ -1107,6 +1110,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       // Timed-buff flat damage (Giant Strength, Rage buff, etc.)
       var bDmg = buffMods(attacker).damage;
       if (bDmg) { amount += bDmg; result.notes.push(bDmg + ' of it from a spell'); }
+      pathHurts(attacker, target, ctx.isMelee && !a.spell).forEach(function(x) { amount += x.n; result.notes.push(x.n + ' of it from ' + x.why); });
       var weak = !a.spell && fx(attacker, 'lessOnHit'); if (weak) { var less = Math.min(amount - 1, rollDiceExpr(weak.effects.lessOnHit).total); if (less > 0) { amount -= less; result.notes.push(less + ' less, it\'s small'); } }
       if (hasCond(attacker, 'Weakened') && !a.spell && (ctx.isMelee || a.thrown)) { amount = Math.floor(amount / 2); result.notes.push('half, its arms are weak'); }
       // Sneak Attack. A player who typed their damage was told to roll these dice with it
@@ -1137,7 +1141,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
       applyRiderDamage(target, opts.riders || ridersFor(attacker, target, a, result.crit), result, { by: attacker, a: a });
       if (result.sum.length > 1) { result.notes.unshift(result.sum.join(', ')); result.amount += result.riderTotal || 0; result.mixed = true; } // the total first, then what it was made of
       delete result.sum; var falls = function(x) { return / goes down$/.test(x); }; result.notes = result.notes.filter(function(x) { return !falls(x); }).concat(result.notes.filter(falls));
-      onKill(attacker, target); if (a.spell) feedsOnDeath(attacker, target, a.name, a.from || a.level || 0); wentWild(attacker, target, a, result.hpBefore);
+      onKill(attacker, target, a.spell ? { name: a.name, slot: a.level || 0 } : null); if (a.spell) feedsOnDeath(attacker, target, a.name, a.from || a.level || 0); wentWild(attacker, target, a, result.hpBefore);
 
       // A condition that comes with the hit, straight away or after a save
       if (a.applyCondition && CONDITION_EFFECTS[a.applyCondition] !== undefined && target.hp > 0) {
@@ -1183,7 +1187,7 @@ function resolveCombatAction(attackerId, targetId, action, opts) {
     showToast(target.name + (result.amount ? ' healed ' + result.amount : ' was already at full health'), 'success');
   }
 
-  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target); afterSwing(attacker, target, a, result.hit, result.crit); }
+  if (result.kind === 'attack') { if (a.free) tookFree(attacker, target, a.free); afterSwing(attacker, target, a, result.hit, result.crit, result); }
   window.lastActionResult = result;
   if (result.kind === 'attack' && target.type === 'ally') { result.left = whatItLeft(target, untouched); offerReaction(target, result, attacker, a); }
   // Divine Smite: a paladin just connected in melee — offer to burn a slot
@@ -1415,7 +1419,7 @@ function processPlayerReaction(req) {
       targets: [], notes: ['Took ' + back + ' less'], ts: new Date().toISOString() };
   } else if (req.spell === 'Hellish Rebuke') {
     var reb = castReady(pc, heroSpells(pc).find(function(x) { return x.name === 'Hellish Rebuke'; }) || { name: 'Hellish Rebuke' }), offer = pending.offers.find(function(o) { return o.spell === 'Hellish Rebuke'; }) || {}, rdice = offer.dice || '2d10';
-    if (reb.atWill) spendUse(pc, reb.paidBy); else burnLowestSlot(pc, 1);
+    if (reb.atWill) spendUse(pc, reb.paidBy, reb.payN); else burnLowestSlot(pc, 1);
     var dc = spellSaveDC(pc, reb);
     var sb = saveBonusFor(attacker, 'dex');
     logCombat(target.name + ' cast Hellish Rebuke at ' + attacker.name, 'damage');
@@ -1645,7 +1649,13 @@ function strikeWith(attacker, target, a, req, answered) {
     if (req.extra && !answered) a = Object.assign({}, a, { rolled: addTableDice(attacker, 'attack', req.extra) });
     var hr = attackHitResult(attacker, target, a, req.roll);
     if (hr.hit && !answered && foeAnswers(attacker, target, a, hr.roll, hr.total, function(ok, other) { strikeWith(attacker, other || target, a, req, true); })) return;
-    if (hr.hit) {
+    if (hr.hit) return rollsDamage(attacker, target, a, hr);
+  }
+  resolveCombatAction(attacker.id, target ? target.id : req.targetId, a, { roll: req.roll, source: 'player' });
+}
+// A hit: their phone asks for the damage
+function rollsDamage(attacker, target, a, hr) {
+      var tuE = ensureTurnUsed(attacker);
       window.pendingDamage = {
         id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()),
         combatantId: attacker.id, targetId: target.id, pcName: attacker.name, targetName: target.name,
@@ -1657,10 +1667,6 @@ function strikeWith(attacker, target, a, req, answered) {
       logCombat(attacker.name + (hr.crit ? ' crit ' : ' hit ') + target.name + ' with ' + a.name + ' and is rolling damage', 'info', hr.total + ' against AC ' + hr.effAC);
       if (window.cloudSaveNow) window.cloudSaveNow(); else if (window.cloudSave) window.cloudSave();
       showDamageWaitBar(attacker, target, hr.crit);
-      return;
-    }
-  }
-  resolveCombatAction(attacker.id, target ? target.id : req.targetId, a, { roll: req.roll, source: 'player' });
 }
 
 // Player rolled their damage on their phone
@@ -1743,7 +1749,7 @@ function attackHitResult(attacker, target, a, roll) {
   var total = roll + bonus;
   var effAC = (target.ac || 10) + conditionACMod(target) + guardAC(attacker, target) + (ctx.cover ? ctx.cover.n : 0);
   var hit = a.auto || roll === 20 ? true : roll === 1 ? false : total >= effAC;
-  var wouldCrit = hit && !a.auto && (roll >= (parseInt(a.critRange) || 20) || ctx.autoCrit);
+  var wouldCrit = hit && !a.auto && (roll >= critsOn(attacker, target, parseInt(a.critRange) || 20) || ctx.autoCrit);
   return { spoiled: !hit && ctx.cover && roll > 1 && total >= effAC - ctx.cover.n ? ctx.cover.why : '', ctx: ctx, roll: roll, bonus: bonus, condMod: condMod, total: total, effAC: effAC, hit: hit,
     crit: wouldCrit && !target.critImmune, critBlocked: wouldCrit && !!target.critImmune };
 }
@@ -1976,7 +1982,7 @@ function processPlayerDeathSave(req) {
 
 // ─── Toggleable class features (Rage / Reckless / Dodge) ────
 function featureCost(c, req) {
-  if (req.asBonus && req.feature === 'Dash' && fx(c, 'quick')) return 'bonus';
+  if (req.asBonus && req.feature === 'Dash' && (fx(c, 'quick') || spirit(c, 'eagle'))) return 'bonus';
   return req.asBonus && CUNNING[req.feature] && hasCunningAction(party.find(function(p) { return p.name === c.name; })) ? 'bonus' : FEATURE_TOGGLES[req.feature].cost;
 }
 function processToggleFeature(req, costs) { // costs: a monk pays Dodge or Dash with ki and the bonus action; true when it worked
@@ -2298,7 +2304,7 @@ function weaponToAction(pc, item, offHand) {
   var strMod = Math.floor((effectiveAbility(pc, 'str') - 10) / 2);
   var dexMod = Math.floor((effectiveAbility(pc, 'dex') - 10) / 2);
   var thrown = isThrown(item), isRanged = (item.range || 5) > 20 && !thrown, styles = pc.features || [];
-  var abilityMod = isRanged ? dexMod : quickHands(pc, item) ? Math.max(strMod, dexMod) : strMod;
+  var abilityMod = isRanged ? dexMod : quickHands(pc, item) ? Math.max(strMod, dexMod) : strMod; if (knows(pc, 'Hex Warrior') && !bothHands(item)) abilityMod = Math.max(abilityMod, hMod(effectiveAbility(pc, 'cha')));
   var prof = typeof getProfBonus === 'function' ? getProfBonus(pc.level || 1) : 2;
   var shot = isRanged ? ammoFor(pc) : null, magic = weaponMagicBonus(item) + (shot ? weaponMagicBonus(shot) : 0); // +X adds to attack AND damage, and good arrows add theirs
   var equip = typeof equipmentMods === 'function' ? equipmentMods(pc) : { attack: 0, damage: 0, critRange: 20 };
@@ -2400,7 +2406,7 @@ function effectiveActions(pc) {
     });
   });
   giftsOf(pc).forEach(function(g) { itemGrantedActions(g).forEach(function(ga) { if (!has(ga.name)) acts.push(ga); }); });
-  return acts.concat(giftSwings(pc, acts), frenzySwing(pc, acts), magicBlades(pc), throwables(pc));
+  return acts.concat(pathSwings(pc, acts), giftSwings(pc, acts), frenzySwing(pc, acts), magicBlades(pc), throwables(pc));
 }
 
 // Build the usable action(s) an item grants (grantAction + grantSpell), tagged with
@@ -2644,7 +2650,8 @@ function processCastSpell(req) {
   // character sheet, with blanks filled from the spell database.
   var wantSpell = String(spell.name).toLowerCase();
   var onSheet = heroSpells(pc).find(function(x) { return x.name && (x.itemId || 0) === (parseInt(req.spell.itemId, 10) || 0) && (x.name.toLowerCase() === wantSpell || cleanText(x.name, 400).toLowerCase() === wantSpell); });
-  var breath = breathSpell(pc); if (breath && low(breath.name) === wantSpell) { onSheet = breath; if (!usesLeft(pc, 'breath')) { rejectPlayer(caster, 'Your breath comes back after a rest'); return; } } else breath = null;
+  // A power that works like a spell: a dragonborn's breath, a cleric's light (js/paths.js)
+  var breath = onSheet ? null : powerSpells(pc).find(function(x) { return low(x.name) === wantSpell; }) || null; if (breath) { onSheet = breath; if (breath.n > breath.left || breath.why) { rejectPlayer(caster, breath.why || (breath.power === 'breath' ? 'Your breath comes back after a rest' : breath.left ? 'You only have ' + breath.left + ' left' : 'None left. It comes back when you rest')); return; } }
   if (!onSheet) { rejectPlayer(caster, req.spell.itemId ? 'It has no charges left, or you\'re not holding it' : "That spell isn't on your character sheet"); return; }
   var known = typeof findSpell === 'function' ? findSpell(onSheet.name) : null;
   spell = Object.assign({}, known || {});
@@ -2685,7 +2692,7 @@ function processCastSpell(req) {
       return;
     }
   }
-  var castCost = held || req.parting ? 'reaction' : kept ? spell.again : spellCost(spell);
+  var castCost = held || req.parting ? 'reaction' : kept ? spell.again : breath && breath.cost === 'free' ? 'free' : spellCost(spell), sly = hasCond(caster, 'Hidden') || hasCond(caster, 'Invisible');
   // Metamagic: the points are checked here and spent with the slot
   var bend = !more && !kept && !held && !spell.itemId && bendsKnown(pc).indexOf(req.bend) >= 0 && BENDS[req.bend].fits(spell) ? req.bend : '', points = bend === 'twinned' ? Math.max(1, slotLevel) : bend ? BENDS[bend].n : 0;
   if (points > usesLeft(pc, 'sorcery')) { rejectPlayer(caster, 'That takes ' + points + ' sorcery points and you have ' + usesLeft(pc, 'sorcery')); return; }
@@ -2722,8 +2729,9 @@ function processCastSpell(req) {
   if (held) { letHeldGo(caster); shut('oa-modal'); } showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
   if (more) rays.left--;
   else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = Object.assign({ name: spell.name, left: shots - 1, slot: slotLevel }, castCost === 'reaction' ? { react: true } : {}, req.parting ? { to: req.parting } : {}); }
-  if (breath) spendUse(pc, 'breath');
-  if (spell.atWill && spell.paidBy !== 'free' && !more && !kept && !held) spendUse(pc, spell.paidBy);
+  if (breath) powerCast(caster, pc, breath);
+  if (spell.atWill && spell.paidBy !== 'free' && !more && !kept && !held) spendUse(pc, spell.paidBy, spell.payN);
+  if (fresh) pathCast(caster, pc, spell, slotLevel, !!slot && !req.countered, castCost);
   if (spell.itemId && !more && !kept) spendItemCharge(caster, { sourceItemId: spell.itemId });
   if (bend) { spendUse(pc, 'sorcery', points); logCombat(caster.name + ' ' + BENDS[bend].did + ' ' + spell.name, 'info', points + (points > 1 ? ' sorcery points' : ' sorcery point')); }
   if (slot) {
@@ -2763,6 +2771,7 @@ function processCastSpell(req) {
     byHand.forEach(function(id) { var t = combatants.find(function(x) { return x.id === id; }); if (t && targets.indexOf(t) < 0 && targets.length < most) targets.push(t); });
   }
   var safe = targets.filter(function(t) { return keptOut(caster, spell.name, slotLevel, t); }); safe.forEach(function(t) { logCombat(keptOut(caster, spell.name, slotLevel, t).replace(/\.$/, ''), 'info'); }); targets = targets.filter(function(t) { return safe.indexOf(t) < 0; }); shellAnswers(caster, spell.name, safe);
+  if (spell.kinds) targets = targets.filter(function(t) { return rightKind(spell, t); });
   if (spell.friends) targets = combatants.filter(function(x) { var p = mapState.tokens[caster.id], q = mapState.tokens[x.id]; return x.type === caster.type && !x.isDead && (!p || !q || gapFt(p, q) <= spell.friends); });
   if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
 
@@ -2828,23 +2837,24 @@ function processCastSpell(req) {
       if (diceMod === null) diceMod = conditionAttackMod(caster) + addTableDice(caster, 'attack', req.extra);
       var bonus = (parseInt(spell.bonus !== undefined ? spell.bonus : spellAttackBonus(pc, spell), 10) || 0) + diceMod, cov = coverOf(caster, t, { range: spell.range || 60, sure: spell.sure, spell: true }), tAC = (t.ac || 10) + conditionACMod(t) + (cov ? cov.n : 0);
       var total = roll + bonus;
-      var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= tAC;
+      var hit = spell.sure || roll === 20 ? true : roll === 1 ? false : total >= tAC, critic = hit && !spell.sure && roll >= critsOn(caster, t, 20);
       if (spell.sure) entry.sure = true; else spentEdges(caster, t);
       entry.roll = roll; entry.bonus = bonus; entry.total = total; entry.ac = tAC; entry.hit = hit;
       if (hit && !dice && SPELL_FAILS[low(spell.name)]) { entry.buffed = SPELL_FAILS[low(spell.name)](t, { caster: caster, pc: pc, dc: spellSaveDC(pc, spell), link: link }); logCombat(caster.name + ' hit ' + t.name + ' with ' + spell.name, 'damage', total + ' against AC ' + entry.ac); }
       else if (hit) {
-        var amt = roll === 20 && !typed ? baseDamage + rollDiceExpr(dice.replace(/[+-]\s*\d+$/, '')).total : baseDamage;
+        pathHurts(caster, t, false).forEach(function(x) { baseDamage += x.n; feed.notes.push(x.n + ' of it from ' + x.why); });
+        var amt = critic && !typed ? baseDamage + rollDiceExpr(dice.replace(/[+-]\s*\d+$/, '')).total : baseDamage;
         var def = applyDamageWithDefenses(t, amt, spell.damageType, pc);
-        var ddSA = applyHpDamage(t, def.taken, { crit: roll === 20, attack: true, by: caster });
+        var ddSA = applyHpDamage(t, def.taken, { crit: critic, attack: true, by: caster });
         entry.taken = def.taken;
         entry.defNotes = def.notes.concat(ddSA.notes);
-        var extra = { crit: roll === 20, notes: [], sum: [def.taken + (spell.damageType ? ' ' + low(spell.damageType) : '')] }; if (!spell.sure) applyRiderDamage(t, rolledRiders(ridersFor(caster, t, { spell: true, damageType: spell.damageType }, extra.crit), req.riders), extra); entry.defNotes = entry.defNotes.concat(extra.notes); // Hex
+        var extra = { crit: critic, notes: [], sum: [def.taken + (spell.damageType ? ' ' + low(spell.damageType) : '')] }; if (!spell.sure) applyRiderDamage(t, rolledRiders(ridersFor(caster, t, { spell: true, damageType: spell.damageType }, extra.crit), req.riders), extra); entry.defNotes = entry.defNotes.concat(extra.notes); // Hex
         if (extra.sum.length > 1) { entry.taken += extra.riderTotal || 0; entry.defNotes.unshift(extra.sum.join(', ')); entry.mixed = true; }
         if (low(spell.name) === 'vampiric touch' && def.taken > 0) { healCreature(caster, Math.floor(def.taken / 2)); entry.defNotes.push(caster.name + ' heals ' + Math.floor(def.taken / 2)); }
         if (def.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def.taken);
-        logCombat(caster.name + (roll === 20 ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + saidFor(entry.taken, entry.mixed ? '' : spell.damageType) + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
+        logCombat(caster.name + (critic ? ' crit ' : ' hit ') + t.name + ' with ' + spell.name + saidFor(entry.taken, entry.mixed ? '' : spell.damageType) + also(entry.defNotes), 'damage', spell.sure ? 'it never misses' : total + ' against AC ' + entry.ac);
         entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: spellSaveDC(pc, spell), link: link, taken: entry.taken, dice: moreDice(dice, spell.upcastDice, extraLevels) }) || entry.buffed; if (entry.buffed) logCombat(t.name + ' is ' + entry.buffed, 'info');
-        if (combatActive) noteLanded(caster, t); onKill(caster, t); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
+        if (combatActive) noteLanded(caster, t); onKill(caster, t, { name: spell.name, slot: slotLevel }); pathShock(caster, pc, t, spell.damageType, def.taken); if (low(spell.name) === 'eldritch blast' && hasPact(pc, 'repelling')) blastBack(caster, t);
       } else {
         logCombat(caster.name + ' missed ' + t.name + ' with ' + spell.name + (cov && roll > 1 && total >= tAC - cov.n ? ', ' + cov.why : ''), 'info', total + ' against AC ' + entry.ac); if (low(spell.name) === 'acid arrow') splashes(t, 'acid', moreDice(dice, spell.upcastDice, extraLevels), 'acid');
       }
@@ -2884,7 +2894,7 @@ function processCastSpell(req) {
     var ability = (spell.saveAbility || 'dex').toUpperCase();
     var rollEntries = savePending.map(function(sp) {
       var sb = saveBonusFor(sp.t, spell.saveAbility || 'dex', blastAt);
-      return { id: String(sp.t.id), label: sp.t.name, sub: saveSub(sp.t, spell.saveAbility || 'dex', blastAt), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), save: { id: sp.t.id, dc: dc, bonus: sb }, adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0)) };
+      return { id: String(sp.t.id), label: sp.t.name, sub: saveSub(sp.t, spell.saveAbility || 'dex', blastAt), fails: lostSave(sp.t, spell.saveAbility || 'dex', dc), save: { id: sp.t.id, dc: dc, bonus: sb }, adv: Math.max(-1, saveAdvFor(sp.t, true, spell.saveAbility || 'dex', { condition: spell.applyCondition, type: spell.damageType }) - (bend === 'heightened' && (savePending.length === 1 || sp.t.id === req.hard) ? 1 : 0) - saveAgainst(pc, caster, sp.t, spell, sly)) };
     });
     requestRolls(caster.name + '\'s ' + spell.name + ': ' + (ABILITY[low(ability)] || ability) + ' saves, DC ' + dc, rollEntries, function(results) {
       var said = [];
@@ -2902,10 +2912,10 @@ function processCastSpell(req) {
         if (mix) { var more2 = applyDamageWithDefenses(t, part(mix.amount), mix.type, pc); learnDefense(t, mix.type, more2.notes); def2.taken += more2.taken; def2.notes = def2.notes.concat(more2.notes); if (more2.taken) entry.mixed = true; }
         var dd2 = applyHpDamage(t, def2.taken, { by: caster });
         entry.taken = def2.taken;
-        if (slip) dd2.notes.push(slip); entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) onKill(caster, t);
+        if (slip) dd2.notes.push(slip); entry.defNotes = def2.notes.concat(dd2.notes); if (def2.taken) { onKill(caster, t, { name: spell.name, slot: slotLevel }); pathShock(caster, pc, t, spell.damageType, first); }
         learnDefense(t, spell.damageType, def2.notes);
         if (spell.applyCondition && !saved && t.hp > 0 && CONDITION_EFFECTS[spell.applyCondition] !== undefined &&
-            sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, by: caster.id, spell: spell.name, link: link })) entry.appliedCondition = spell.applyCondition;
+            sufferCondition(t, spell.applyCondition, { ability: spell.saveAbility || 'dex', dc: dc, duration: spell.applyCondition === 'Turned' || spell.name === 'Abjure Enemy' ? 10 : 0, by: caster.id, spell: spell.name, link: link })) entry.appliedCondition = spell.applyCondition;
         if (def2.taken > 0 && typeof checkConcentration === 'function') checkConcentration(t, def2.taken);
         if (!saved && low(spell.name) === 'polymorph') askPolymorph(t, link);
         if (!saved) entry.buffed = spellLeaves(t, spell.name, { caster: caster, pc: pc, choice: spell.choice, dc: dc, link: link, taken: def2.taken }) || entry.buffed;
@@ -2983,6 +2993,7 @@ function sightOf(c) {
   var pc = party.find(function(p) { return p.name === c.name; }), best = night ? 30 : 10; if (!pc) return best; // the moon helps a little
   (pc.inventory || []).forEach(function(it) { if (it.equipped && it.lightFt > best) best = it.lightFt; if (it.equipped && /goggles of night/i.test(it.name)) best = Math.max(best, 60); });
   if (knows(pc, 'Darkvision') || /elf|dwarf|gnome|orc|tiefling/i.test(pc.race || '')) best = Math.max(best, 60);
+  if (knows(pc, 'Umbral Sight')) best = Math.max(best, best >= 60 ? 90 : 60); if (pc.stone === 'eyes' && knows(pc, 'Transmuter\'s Stone')) best = Math.max(best, 60);
   if (/drow|dark elf/i.test(pc.race || '') || hasPact(pc, 'devil')) best = 120;
   (c.buffs || []).forEach(function(b) { best = Math.max(best, b.effects && b.effects.sight || 0); });
   return best;

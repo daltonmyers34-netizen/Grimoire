@@ -37,7 +37,7 @@ function spellLeaves(t, name, o) {
 }
 // An attack uses up what was waiting for one
 function spentEdges(a, t) {
-  [[a, 'rattled'], [t, 'lit']].forEach(function(x) { (x[0].buffs || []).slice().forEach(function(b) { if (b.effects && b.effects[x[1]] && !b.effects.always) endEffect(x[0], b); }); });
+  [[a, 'rattled'], [t, 'lit']].forEach(function(x) { (x[0].buffs || []).slice().forEach(function(b) { if (b.effects && b.effects[x[1]] && !b.effects.always && b.effects.notFor !== a.id) endEffect(x[0], b); }); });
 }
 // The start of a turn under orders
 function obey(c) {

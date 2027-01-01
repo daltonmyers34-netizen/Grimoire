@@ -162,3 +162,10 @@ body.table-mode #pv-root { max-width: none; padding: 16px 20px; } body.table-mod
 .folk-pic { flex: none; display: block; }
 .gone .face { filter: grayscale(1) brightness(.75); }
 .how { padding-top: 5px; padding-bottom: 5px; margin-bottom: 8px; } .how p { margin: 2px 0 10px; color: var(--soft); }
+
+/* Right after an attack: what can still be done with it */
+.after { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.after p { margin: 0 0 8px; font-weight: 700; display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.after p small { color: var(--soft); font-weight: 400; font-size: 15px; text-align: right; }
+.after > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.after .b { flex: 1 1 auto; min-height: 44px; }

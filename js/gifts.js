@@ -190,7 +190,7 @@ function partingSpell(c, pc, spell, askId) {
 // Can this one swing at whoever is leaving?
 function canStop(c, mover) {
   if (natural(mover, 'Flyby') && fliesNow(mover)) return false;
-  if (mover.type === 'ally' && hasGift(heroOf(mover), 'skirmish') && ((mover.turnUsed || {}).swungAt || []).indexOf(c.id) >= 0) return false;
+  if (mover.type === 'ally' && (hasGift(heroOf(mover), 'skirmish') || knows(heroOf(mover), 'Fancy Footwork')) && ((mover.turnUsed || {}).swungAt || []).indexOf(c.id) >= 0) return false;
   return (mover.conditions || []).indexOf('Disengaged') < 0 || c.type === 'ally' && hasGift(heroOf(c), 'holds');
 }
 function giftPowers(pc, add) {
