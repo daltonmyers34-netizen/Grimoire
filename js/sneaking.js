@@ -31,7 +31,28 @@ function tryHide(c, cost, sure) {
 function hideAnswered(c, total) {
   var saw = lookersFor(c).filter(function(e) { return noticeOf(e) > total; }), line = saw.length ? c.name + ' tried to hide, but ' + sayWho(saw) + ' noticed' : c.name + ' slipped out of sight';
   if (!saw.length && !hasCond(c, 'Hidden')) c.conditions = (c.conditions || []).concat('Hidden');
+  if (!saw.length) { c.condMeta = Object.assign({}, c.condMeta); c.condMeta.Hidden = { n: total }; } // somebody who looks for them has to beat this
   logCombat(line, 'info', total < 99 ? total + ' against passive Perception ' + Math.max.apply(null, lookersFor(c).map(noticeOf)) : ''); showToast(line, saw.length ? 'warn' : 'success');
   if (saw.length && c.type === 'ally') rejectPlayer(c, cap(sayWho(saw)) + ' noticed you', 'Not hidden');
   renderCombatants(); if (window.cloudSave) window.cloudSave();
+}
+
+// ── Looking for whoever hid ──────────────────────────────────
+function hidingFrom(c) { return combatants.filter(function(t) { return t.type !== c.type && t.type !== 'neutral' && t.hp > 0 && hasCond(t, 'Hidden') && !outOfPlay(t) && !t.hidden; }); }
+// `total` on Perception against the Stealth roll each of them made (or what they'd get on average). Whoever it reaches is found
+function findHiders(c, total) {
+  var tok = mapState.tokens || {}, all = hidingFrom(c).filter(function(t) { return !tok[c.id] || !tok[t.id] || !wallIn(tok[c.id], tok[t.id]); }); if (!all.length) return [];
+  var got = all.filter(function(t) { var h = (t.condMeta || {}).Hidden; return total >= (h && h.n ? h.n : 10 + checkBonusFor(t, 'stealth')); });
+  got.forEach(function(t) { dropCond(t, 'Hidden'); if (t.type === 'ally' && heroOf(t)) rejectPlayer(t, c.name + ' spotted you', 'Not hidden any more'); });
+  if (got.length) logCombat(c.name + ' spotted ' + sayWho(got), 'info', total + ' on Perception'); else logCombat(c.name + ' looked around and found nobody', 'info', total + ' on Perception');
+  showToast(got.length ? c.name + ' spots ' + sayWho(got) : c.name + ' looks around and finds nobody', 'info'); return got;
+}
+function peerAbout(c) {
+  var b = checkBonusFor(c, 'perception'), n = hidingFrom(c).length;
+  requestRolls(c.name + ' looks around', [{ id: 'r', label: 'Perception', sub: signed(b), adv: edgeOn(c, 'perception').n }], function(r) { var me = byId(c.id), t = (parseInt(r.r, 10) || 1) + b; if (!me) return; if (n) findHiders(me, t); else showToast(me.name + ' got ' + t + ' on Perception', 'info', 6000); renderCombatants(); renderMap(); if (window.cloudSaveNow) window.cloudSaveNow(); });
+  return n ? 'Somebody is hiding from it' : 'Nobody is hiding from it';
+}
+// "Search" in the Act window: an action
+function dmSearch(id) {
+  var c = byId(id); if (!c) return; askFair(c, brokenRules(c, { name: 'Search', kind: 'other' }), function() { snapshotBeforeAction(c.name + ' searching'); if (combatActive) spendActionFor(c, 'action'); shut('dm-act-modal'); peerAbout(c); renderCombatants(); });
 }

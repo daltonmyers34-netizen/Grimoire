@@ -69,7 +69,8 @@ function contest(c, t, what, total) {
 function contestAnswered(k, passed, total) {
   if (k.hide) { if (byId(k.hide)) hideAnswered(byId(k.hide), total); return; }
   if (k.counter) { var f = _countering; _countering = null; if (f) f(passed, total); return; }
-  var c = byId(k.by), t = byId(k.on); if (c && t) settle(c, t, k.what, passed, k.total + ' against ' + total); }
+  var c = byId(k.by), t = byId(k.on); if (k.what === 'body') { if (!c || !t) return; if (passed) { logCombat(t.name + ' kept ' + c.name + ' out of their head', 'info', total + ' against ' + k.total); showToast(t.name + ' keeps it out', 'info'); } else stealBody(c, t); renderCombatants(); renderMap(); return; }
+  if (c && t) settle(c, t, k.what, passed, k.total + ' against ' + total); }
 
 function settle(c, t, what, resisted, detail) {
   var say = function(text, type) { logCombat(text, type || 'info', detail); showToast(text, resisted ? 'info' : 'success'); if (resisted && c.type === 'ally') rejectPlayer(c, text); };

@@ -100,4 +100,34 @@ function barbs(c) {
   if (c.hp <= 0 || !natural(c, 'Barbed Hide')) return; var g = gripOn(c), who = g && byId(g.by); if (!who || who.hp <= 0) return;
   hurtLine.push({ title: who.name + ' is holding ' + c.name, note: 'Its hide is all barbs. 1d10 piercing.', dice: '1d10', type: 'piercing', ids: [who.id], say: 'was cut by the barbs' });
 }
+
+// ── Somebody else in there ───────────────────────────────────
+// An intellect devourer climbs into a head that's empty or helpless. The body stays where it is with `Taken over` on it,
+// the devourer is Away inside (condMeta.Away.in), and the DM moves the body until it drops or the thing is driven out
+function emptyHeads(c) { return combatants.filter(function(t) { return t !== c && t.type !== c.type && t.hp > 0 && !outOfPlay(t) && !hasCond(t, 'Taken over') && (heroOf(t) || /humanoid/i.test(kindOf(t))) && (noMind(t) || !combatantCanAct(t).ok) && within(c, t, 5); }); }
+function takenOver(c) { return hasCond(c, 'Taken over'); }
+function stealBody(c, t) {
+  ['Stunned', 'Incapacitated', 'Unconscious', 'Asleep', 'Paralyzed', 'Entranced'].forEach(function(k) { if (hasCond(t, k)) dropCond(t, k); });
+  t.conditions = (t.conditions || []).concat('Taken over'); t.condMeta = Object.assign({}, t.condMeta); t.condMeta['Taken over'] = { by: c.id };
+  sufferCondition(c, 'Away', { keep: true }); c.condMeta.Away = { in: t.id };
+  logCombat(c.name + ' climbed into ' + t.name + '\'s head', 'damage'); showToast('You run ' + t.name + ' now. It knows everything they knew', 'info', 7000);
+}
+// Before every redraw: it comes out when the body drops, or when either mark is taken off
+function tidyBodyThieves() {
+  combatants.slice().forEach(function(c) {
+    var A = (c.condMeta || {}).Away, t = hasCond(c, 'Away') && A && A.in && byId(A.in); if (!(hasCond(c, 'Away') && A && A.in)) return;
+    if (t && takenOver(t) && t.hp > 0 && !t.isDead) return;
+    dropCond(c, 'Away'); var at = t && mapState.tokens[t.id], q = at && freeNear(at, c); if (q) mapState.tokens[c.id] = q; c.hp = c.maxHp;
+    logCombat(c.name + ' came out of ' + (t ? t.name + '\'s head' : 'hiding'), 'damage'); if (!t || t.isDead) return; dropCond(t, 'Taken over');
+    setTimeout(function() { askSure('Does ' + t.name + ' die? By the rules an empty head means death, unless a Wish brings the brain back right away. It\'s your story, so it\'s your call.', t.name + ' dies', function() { var x = byId(t.id); if (!x) return; snapshotBeforeAction(x.name + '\'s death'); dieNow(x); logCombat(x.name + ' died', 'damage'); renderCombatants(); if (window.cloudSaveNow) window.cloudSaveNow(); }); }, 0);
+  });
+  combatants.forEach(function(t) { if (takenOver(t) && !combatants.some(function(c) { var A = (c.condMeta || {}).Away; return hasCond(c, 'Away') && A && A.in === t.id; })) dropCond(t, 'Taken over'); });
+}
+OWN_WAYS['Body Thief'] = { who: 'empty', ft: 5, does: function(c, t) {
+  var b = checkBonusFor(c, 'int'); requestRolls(c.name + ' goes for ' + t.name + '\'s mind', [{ id: 'r', label: c.name, sub: 'Intelligence, ' + signed(b) }], function(r) {
+    var n = (parseInt(r.r, 10) || 1) + b, me = byId(c.id), x = byId(t.id); if (!me || !x) return;
+    promptCheck(x, 'int', n, { label: 'Intelligence', source: c.name + '\'s body theft', open: 'Something is trying to get into your head. Keep it out.', contest: { by: me.id, on: x.id, what: 'body', total: n } }); renderCombatants();
+  }); return 'Both roll Intelligence';
+} };
+OWN_WAYS.Detect = function(c) { return peerAbout(c); };
 Object.keys(MONSTER_STATS).forEach(function(k) { var s = MONSTER_STATS[k], add = traitActions(s); if (add.length) s.actions = (s.actions || []).concat(add); });

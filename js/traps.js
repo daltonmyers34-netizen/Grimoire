@@ -30,7 +30,7 @@ function spotTraps(c, at) {
 // The DM hears what it is and what it takes, and decides
 function fogAtProp(p) { return (mapState.fog || []).indexOf(p.x + ',' + p.y) >= 0; }
 function searchRound(c, total) {
-  var at = c && mapState.tokens[c.id]; if (!at) return;
+  var at = c && mapState.tokens[c.id]; if (!at) return; if (hidingFrom(c).length) { findHiders(c, total); renderCombatants(); }
   var near = (mapState.props || []).filter(function(p) {
     if (p.mimic) return dmDistFt(at, p) <= 30 && !fogAtProp(p) && !wallIn(at, p); if (!p.secret || p.done || dmDistFt(at, p) > 30) return false; if (thingKind(p) !== 'door') return thingKind(p) === 'trap' && !wallIn(at, p);
     return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(function(v) { var q = { x: p.x + v[0], y: p.y + v[1] }, k = q.x + ',' + q.y; return (mapState.walls || []).indexOf(k) < 0 && mapState.fog.indexOf(k) < 0 && !wallIn(at, q); });

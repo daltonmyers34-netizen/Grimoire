@@ -58,7 +58,7 @@ function badEffect(b) { var e = b.effects || {}; return e.speed < 0 && b.name !=
 // The ones the app puts on by itself. The book's own are in CONDITION_INFO
 var COND_SAYS = {
   Grappling: 'Holding somebody, who comes along at half speed.', Stable: 'At 0 HP but not dying. Any healing wakes them.', 'Clung to': 'Something hangs on to them. An action and a Strength check pulls it off.',
-  Confused: 'No reactions, and a die at the start of each turn says what they do.', Raging: 'Advantage on Strength checks and saves, more damage with Strength attacks, and half damage from weapons.',
+  'Taken over': 'Something else is in their head. The DM says what they do, until they drop or it\'s driven out.', Confused: 'No reactions, and a die at the start of each turn says what they do.', Raging: 'Advantage on Strength checks and saves, more damage with Strength attacks, and half damage from weapons.',
   Reckless: 'Advantage on their Strength attacks, and everybody has advantage against them until their next turn.', Dodging: 'Attacks against them have disadvantage and their Dexterity saves have advantage, until their next turn.',
   Hastened: 'Double speed, +2 AC, advantage on Dexterity saves and one more action.', Slowed: 'Slower than usual.', Shielded: '+5 AC until their next turn.', Blessed: 'A d4 more on attacks and saves.', Baned: 'A d4 less on attacks and saves.',
   'Bardic Die': 'A bard\'s die to add to one attack, check or save.', Guided: 'A d4 to add to one check.', Warded: 'A d4 to add to one save.', 'Half Cover': '+2 AC and Dexterity saves.', '3/4 Cover': '+5 AC and Dexterity saves.',

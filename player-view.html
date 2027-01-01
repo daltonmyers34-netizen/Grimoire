@@ -534,6 +534,7 @@ const PV_COND_INFO = {
   'Diseased': 'Lesser Restoration or Lay on Hands cures it.',
   'Swallowed': 'You\'re inside it. You can\'t see or walk away, but you can cut your way out: hurt it.',
   'Clung to': 'Something is hanging on to you. Pull it off with your action, or kill it.',
+  'Taken over': 'Something else is in your head. Your DM decides what this body does, until it drops or the thing is driven out.',
   'Confused': 'You can\'t think straight and can\'t react. A die at the start of each of your turns says what you do.',
   'Away': 'You\'re not here right now. Nobody can reach you, and you can\'t reach them.',
   'Lifted': 'You hang 20 ft in the air. You can\'t walk, and only things that reach that far can get to you.',
@@ -657,6 +658,7 @@ function openMapAttack(target) {
   onPick('spell', i => { closeOverlay(); castSpell(+i, target); });
   el('pv-info-btn').addEventListener('click', () => showMonsterInfo(target));
 }
+const hostile = c => (c.type !== 'ally' || (c.conditions || []).includes('Taken over')) && c.hp > 0;
 const tooSlow = s => s.itemId ? '' : castingTime(s.name); // a fight is over before it's cast
 const slotFor = (pc, s) => !(s.level > 0) || s.atWill || (pc.spellSlots || []).some((sl, i) => i + 1 >= s.level && sl.max > sl.used);
 const drawText = (me, a) => '. ' + (me && (me.turnUsed || {}).drew ? 'You already drew a weapon this turn, so your DM has to allow it' : (a.away || []).length ? 'You put away ' + esc(list(a.away.map(n => 'the ' + low(n)))) : 'You draw it and strike');
@@ -684,10 +686,10 @@ function pvTurnOptions(d, kind) {
     if ((a.cost === 'bonus') !== bonus || a.cost === 'reaction') return; const heal = a.kind === 'heal', r = mostFt(a);
     if (a.flurry && tu.flurry > 0) { out.unshift({ group: 'Keep going', name: 'Unarmed strike', text: tu.flurry + ' left from Flurry of Blows. ' + attackText(a), run: () => useAction(i), why: can.ok ? '' : stop }); return; }
     const x = tu.extra; if (x && a.fromItem && !!a.melee !== !!x.bow && !bonus && (!x.once || spent && !tu.attacksMade)) out.unshift({ group: 'Keep going', name: a.name, text: x.name + (x.once ? '. One more attack, on someone next to the first' : ', ' + x.ids.length + ' left') + '. ' + attackText(a), run: () => useAction(i, x.ids), why: can.ok ? '' : stop });
-    add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), a.after && !tu.attacked ? 'Attack with your action first' : !heal && !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
+    add(heal ? 'Heal' : 'Attack', a.name, attackText(a), () => useAction(i), a.after && !tu.attacked ? 'Attack with your action first' : !heal && !stop && !near(r, hostile) ? 'No enemy within ' + r + ' ft. Move closer first' : '');
   });
   // Weapons still in the bag: drawing one is part of the attack
-  if (!bonus) (pc.inBag || []).forEach(a => { const r = mostFt(a); add('In your bag', a.name, attackText(a) + drawText(me, a), () => useAction(a), !stop && !near(r, c => c.type !== 'ally' && c.hp > 0) ? 'No enemy within ' + r + ' ft. Move closer first' : ''); });
+  if (!bonus) (pc.inBag || []).forEach(a => { const r = mostFt(a); add('In your bag', a.name, attackText(a) + drawText(me, a), () => useAction(a), !stop && !near(r, hostile) ? 'No enemy within ' + r + ' ft. Move closer first' : ''); });
   const rays = raysLeft(me);
   // A long spell list goes by level, with the slots that are left
   const many = (pc.spells || []).filter(s => s.cost !== 'reaction' && (s.cost === 'bonus') === bonus && !tooSlow(s)).length > 7, shelf = s => { const sl = (pc.spellSlots || [])[s.level - 1], n = sl ? sl.max - sl.used : 0; return !many ? 'Cast a spell' : !(s.level > 0) ? 'Cantrips' : 'Level ' + s.level + ' spells' + (sl && sl.max ? '<span>' + (n || 'No') + (n === 1 ? ' slot' : ' slots') + ' left</span>' : ''); };
@@ -711,7 +713,7 @@ function pvTurnOptions(d, kind) {
   const free = (f, why) => out.push({ group: 'Free', name: f, text: PV_DO[f], run: () => toggleFeature(f), why: why || (can.ok ? '' : stop) });
   if (!bonus) {
     ['Dash', 'Dodge', 'Disengage', 'Hide'].forEach(f => feat(f));
-    const close = near(5, c => c.type !== 'ally' && c.hp > 0) ? '' : 'No enemy within 5 ft', has = n => (me.conditions || []).includes(n);
+    const close = near(5, hostile) ? '' : 'No enemy within 5 ft', has = n => (me.conditions || []).includes(n);
     if (has('Grappled')) out.unshift({ group: 'You\'re being held', name: 'Break free', text: PV_DO['Break free'], run: () => wrestle('escape'), why: stop });
     const leech = me.leech, inside = has('Swallowed') && ((me.condMeta || {}).Swallowed || {}).out;
     if (leech || inside) out.unshift({ group: leech ? 'It\'s hanging on to you' : 'You\'re inside it', name: leech ? 'Pull it off' : 'Get out', text: leech && leech.easy ? leech.name + ' comes off without a roll' : 'A Strength check', run: () => pullFree(leech && leech.easy, leech), why: stop });
@@ -722,7 +724,7 @@ function pvTurnOptions(d, kind) {
     if (feats.includes('Reckless Attack')) free('Reckless Attack', (me.conditions || []).includes('Reckless') ? 'Already on' : '');
   } else {
     if (pc.cunning) ['Dash', 'Disengage', 'Hide'].forEach(f => feat(f, true)); else if (pc.quick) feat('Dash', true);
-    const nums2 = nums(pc), reach = near(5, c => c.type !== 'ally' && c.hp > 0) ? '' : 'No enemy within 5 ft';
+    const nums2 = nums(pc), reach = near(5, hostile) ? '' : 'No enemy within 5 ft';
     if (nums2.bash) add(other, 'Shove', 'With your shield, once you\'ve attacked.', () => wrestle('shove', true), (tu.swungAt || []).length ? reach : 'Attack someone first');
     if (nums2.brawl) add(other, 'Grab', 'Right after a punch lands.', () => wrestle('grapple', true), tu.punched ? reach : 'Land a punch first');
     if (feats.includes('Rage')) add(other, 'Rage', PV_DO.Rage, () => toggleFeature('Rage'), (me.conditions || []).includes('Raging') ? 'Already on' : gone('rage'));

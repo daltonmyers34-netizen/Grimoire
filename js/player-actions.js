@@ -29,7 +29,7 @@ var CONDITION_EFFECTS = {
   'Exhaustion':   { selfDis: true },
   'Stable':       {},
   'Burning':      {}, 'Bleeding': {}, 'Cursed': {}, 'Diseased': {}, 'Rotting': { noHeal: true }, 'Looking away': {},
-  'Swallowed':    { selfDis: true, speedZero: true }, 'Clung to': {}, 'Confused': {}, // cling.js, muddle.js
+  'Swallowed':    { selfDis: true, speedZero: true }, 'Clung to': {}, 'Confused': {}, 'Taken over': {}, // cling.js, muddle.js, famous.js
   // Class-feature stances (toggled, not afflictions)
   'Raging':       { resistPhysical: true, bonusMeleeDamage: 2 },
   'Reckless':     { selfAdv: true, attackersAdv: true },
@@ -1441,6 +1441,7 @@ function processPlayerReaction(req) {
 // ─── Player request pipeline ─────────────────────────────────
 function processPlayerAction(req) {
   if (!req || !req.type || deadAsks(req)) return;
+  var me = req.combatantId && byId(req.combatantId); if (me && takenOver(me) && combatActive && /^(move|action|castSpell|useItem|usePower|toggleFeature|endTurn|help|ready|standUp|wrestle|try|swing|door|thing|steady|douse)$/.test(req.type)) return rejectPlayer(me, 'It isn\'t you who moves this body right now. Your DM does', 'Somebody else is in there');
   try {
     if (req.type === 'move') processPlayerMove(req);
     else if (req.type === 'here') processHere(req);
