@@ -158,3 +158,4 @@ body.table-mode #pv-root { max-width: none; padding: 16px 20px; } body.table-mod
 .met { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 4px 0; color: var(--soft, var(--text)); font-size: 16px; }
 .folk-pic { flex: none; display: block; }
 .gone .face { filter: grayscale(1) brightness(.75); }
+.how { padding-top: 5px; padding-bottom: 5px; margin-bottom: 8px; } .how p { margin: 2px 0 10px; color: var(--soft); }

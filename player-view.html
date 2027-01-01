@@ -1391,9 +1391,25 @@ window._pvMenu = () => {
     pick('onclick="_pvDesign()"', pc.avatar ? 'Change your 3D look' : 'Design your 3D look', 'How you appear on the big screen') +
     '<a class="pv-do" style="text-decoration:none;" target="_blank" rel="noopener" href="world.html?dm=' + encodeURIComponent(dmUid) + '"><span><b>Watch in 3D</b><small>The big screen, on your phone</small></span></a>' +
     (navigator.vibrate ? pick('onclick="_pvBuzz()"', 'Buzz when it\'s your turn', '', buzzOff ? 'Off' : 'On') : '') +
+    pick('onclick="_pvHow()"', 'How it works', 'Turns, rolls and everything else') +
     pick('onclick="_pvChangeChar()"', 'Play someone else', '') +
     (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? '' : '<p class="sub" style="margin:12px 0;">Want this on your home screen? ' + (/iPhone|iPad/.test(navigator.userAgent) ? 'Tap Share, then Add to Home Screen.' : 'Open your browser\'s menu, then Add to Home screen.') + '</p>') + btn('Close', CLOSE, 'wide'));
 };
+// For somebody who has never seen this before, or never played at all. Say only what the phone really does
+const HOW = [
+  ['When it\'s your turn', 'Action, Bonus and Move light up at the top. Tap one and you see everything you can do with it. What isn\'t possible right now says why. Tap End turn when you\'re done.'],
+  ['Attack somebody', 'On your turn, tap Action, pick the attack, then who. Roll your own d20 and tap the number it shows. The phone adds your bonus. If you hit, roll the damage dice and type the total.'],
+  ['Cast a spell', 'The same way: tap Action or Bonus and pick the spell. It asks for the spell slot, the target or the place, whatever that spell needs. Tap a spell\'s name on your You page to read what it does.'],
+  ['Move', 'Tap Move, then a lit square on the map. You can split it up: walk, attack, walk on. Walking away from an enemy gives it a free swing at you, unless you Disengage first.'],
+  ['When it\'s not your turn', 'Keep an eye on your phone. It asks you when there\'s something to roll, or when you can step in, like with a Shield spell.'],
+  ['Roll a skill', 'On your You page, tap any skill, score or save. Roll, tap the number, and your DM sees the total.'],
+  ['Use your things', 'They\'re in your Bag. Hold a weapon to fight with it, wear armor to count it. Drinking a potion in a fight takes your bonus action.'],
+  ['Share and trade', 'Tap something in your Bag to put it in the shared bag, or use Trade with someone at the bottom. When there\'s a shop, a Trade page shows up.'],
+  ['Heal and rest', 'Your DM says when the party rests. After a short rest your phone asks how many Hit Dice you want to roll. A long rest gives nearly everything back.'],
+  ['Level up', 'When you have enough XP, it says so at the top of your You page. It takes you through what\'s new.'],
+  ['If you drop to 0 HP', 'You\'re down, not dead. On your turn you roll a d20: 10 or more is good. Three good ones and you\'re stable, three bad ones and you die. A friend can get you up with any healing.']
+];
+window._pvHow = () => showOverlay(head('How it works', 'You roll real dice. The phone does the adding up.') + HOW.map(h => '<details class="sec how"><summary>' + h[0] + '</summary><p>' + h[1] + '</p></details>').join('') + btn('Close', CLOSE, 'wide'));
 window._pvBuzz = () => { buzzOff = !buzzOff; store.set('buzz', buzzOff ? 'off' : null); buzz('turn'); window._pvMenu(); };
 window._pvChangeChar = () => { closeOverlay(); selectedPcId = null; store.set('hero', null); if (latestData) renderRoot(latestData); };
 window._pvSelectChar = id => { selectedPcId = String(id); store.set('hero', selectedPcId); activeTab = 'character'; if (latestData) { renderRoot(latestData); syncPrompts(latestData); } scrollTo(0, 0); };
