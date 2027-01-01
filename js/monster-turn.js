@@ -302,6 +302,7 @@ function dmFireArea() {
 }
 // Paid for and aimed: what it looks like, then the saves
 function letLoose(c, a, who, amount, at) {
+  if (a.spell) who = who.filter(function(t) { var why = keptOut(c, a.name, a.from || a.level || 0, t); if (why) logCombat(why.replace(/\.$/, ''), 'info'); return !why; });
   if (a.spell && a.concentration) startConcentrating(c, a.name);
   var tok = mapState.tokens || {}, from = tok[c.id], shape = a.area ? a.area.shape : '';
   if (a.area && from && at) { var W = a.spell ? workOf(a.name) : {}; settleZone(markBlast(shape, from, at, a.area.ft, a.damageType, a.concentration && a.spell ? c.name + '|' + a.name : '', { long: Math.min(60, a.area.ft), solid: W.solid, hot: W.hot }), c,

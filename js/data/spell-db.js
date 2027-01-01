@@ -243,7 +243,7 @@ const SPELL_DB = [
   {"name": "Scrying", "level": 5, "kind": "buff", "dice": "", "range": 0, "concentration": true},
   {"name": "Seeming", "level": 5, "kind": "buff", "dice": "", "range": 30},
   {"name": "Synaptic Static", "level": 5, "kind": "save", "saveAbility": "int", "dice": "8d6", "damageType": "psychic", "range": 120, "aoeFt": 20, "concentration": false},
-  {"name": "Telekinesis", "level": 5, "kind": "buff", "dice": "", "range": 60, "aoeFt": 30, "concentration": true},
+  {"name": "Telekinesis", "level": 5, "kind": "buff", "dice": "", "range": 60, "concentration": true},
   {"name": "Telepathic Bond", "level": 5, "kind": "buff", "dice": "", "range": 30},
   {"name": "Teleportation Circle", "level": 5, "kind": "buff", "dice": "", "range": 10, "aoeFt": 10},
   {"name": "Tree Stride", "level": 5, "kind": "buff", "dice": "", "range": 0, "concentration": true},

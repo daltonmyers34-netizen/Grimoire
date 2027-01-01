@@ -19,7 +19,8 @@ var SPELL_WORK = {
   'mass healing word': { many: 6 }, 'mass cure wounds': { many: 6, spare: 'foes' }, 'prayer of healing': { many: 6 },
   'sleep': { pool: 'Asleep' }, 'color spray': { pool: 'Blinded', rounds: 1, dice: '6d10', up: '2d10' },
   'spiritual weapon': { again: 'bonus' }, 'flaming sphere': { again: 'bonus' }, 'heat metal': { again: 'bonus' }, 'arcane sword': { again: 'bonus' },
-  'moonbeam': { again: 'action' }, 'call lightning': { again: 'action' }, 'vampiric touch': { again: 'action' }, 'sunbeam': { again: 'action' }, 'witch bolt': { again: 'action', sureAgain: true },
+  'globe of invulnerability': { me: true }, 'antimagic field': { me: true }, 'antilife shell': { me: true }, 'tiny hut': { me: true },
+  'moonbeam': { again: 'action' }, 'telekinesis': { again: 'action' }, 'call lightning': { again: 'action' }, 'vampiric touch': { again: 'action' }, 'sunbeam': { again: 'action' }, 'witch bolt': { again: 'action', sureAgain: true },
   'spirit guardians': { again: 'free', me: true, spare: 'friends' }, 'thunderwave': { spare: 'self', shape: 'cube', push: 10 }, 'gust of wind': { spare: 'self', push: 15 }, 'word of radiance': { me: true, spare: 'friends' },
   'hex': { again: 'bonus', mark: true }, 'hunter\'s mark': { again: 'bonus', mark: true }
 };
@@ -86,6 +87,7 @@ var CURES = { 'lesser restoration': ['Paralyzed', 'Diseased', 'Blinded', 'Poison
   'greater restoration': ['Petrified', 'Rotting', 'Cursed', 'Charmed', 'Paralyzed', 'Stunned', 'Blinded', 'Poisoned', 'Deafened'] };
 // Nobody should lose a slot on somebody who has nothing
 function nothingToCure(name, t) {
+  if (low(name) === 'dispel magic' && t) return t.type === 'ally' && !spellsOn(t).length; // on an enemy it costs the slot, or it would give away what's on them
   var l = CURES[low(name)]; if (!l || !t) return false;
   return !l.some(function(x) { return hasCond(t, x); }) && !(low(name) === 'greater restoration' && (noMind(t) || exhaustionLevel(t) || t.hpCut));
 }
@@ -116,7 +118,7 @@ function poolSpell(name, targets, total, rounds, caster) {
 function readySpell(c, req) {
   var pc = heroOf(c), own = pc && heroSpells(pc).find(function(x) { return !x.itemId && cleanText(x.name, 400).toLowerCase() === low(String(req.spell)); }), s = own && castReady(pc, own), no = function(t) { rejectPlayer(c, t); return false; }; if (!s) return no('That spell isn\'t on your character sheet');
   if (spellCost(s) !== 'action' || s.summon || s.slow) return no('That one can\'t be held back');
-  var can = combatantCanAct(c); if (!can.ok) return no('You can\'t cast: ' + low(can.reason)); if (pc.shape) return no('You can\'t cast spells as ' + anA(pc.shape.name)); if (silenced(c)) return no('Not a sound comes out. Step out of the Silence first');
+  var can = combatantCanAct(c); if (!can.ok) return no('You can\'t cast: ' + low(can.reason)); if (pc.shape) return no('You can\'t cast spells as ' + anA(pc.shape.name)); if (silenced(c)) return no(whyMute(c));
   if (twoSpells(c, s.level || 0, 'action')) return no('After a bonus action spell only a cantrip fits this turn');
   var lv = s.level ? Math.max(s.level, Math.min(9, parseInt(req.slotLevel, 10) || s.level)) : 0, slot = lv && !s.atWill ? (pc.spellSlots || [])[lv - 1] : null;
   if (lv && !s.atWill && (!slot || slot.used >= slot.max)) return no('No level ' + lv + ' slots left');
@@ -153,9 +155,9 @@ function endLinkedEffects(casterName, spellName) {
 }
 // Invisibility (the level 2 one) ends when you attack or cast
 function showYourself(c) {
-  var m = c.condMeta && c.condMeta.Invisible; if (!m || low(m.linkedSpell || '') !== 'invisibility' || (c.conditions || []).indexOf('Invisible') < 0) return false;
+  var m = c.condMeta && c.condMeta.Invisible; var of = low(m && m.linkedSpell || ''); if (of !== 'invisibility' && of !== 'mislead' || (c.conditions || []).indexOf('Invisible') < 0) return false;
   c.conditions = c.conditions.filter(function(x) { return x !== 'Invisible'; }); delete c.condMeta.Invisible;
-  if (!combatants.some(function(x) { var n = x.condMeta && x.condMeta.Invisible; return n && n.linkedCaster === m.linkedCaster; })) { var by = combatants.find(function(x) { return x.name === m.linkedCaster; }); if (by && low(by.concentrating || '') === 'invisibility') by.concentrating = null; }
+  if (!combatants.some(function(x) { var n = x.condMeta && x.condMeta.Invisible; return n && n.linkedCaster === m.linkedCaster; })) { var by = combatants.find(function(x) { return x.name === m.linkedCaster; }); if (by && low(by.concentrating || '') === of) by.concentrating = null; }
   logCombat(c.name + ' can be seen again', 'info'); return true;
 }
 

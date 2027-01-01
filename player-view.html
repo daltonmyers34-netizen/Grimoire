@@ -1248,7 +1248,7 @@ function showInitPrompt(pi, who) {
   rollSheet({ title: 'Roll initiative!', sub: 'A fight is starting.', bonus: pi.bonus, adv: pi.adv || 0, why: pi.why || '', go: 'Send it', sticky: true, send: roll => answer('initiative', () => ({ pcId: who.id, roll }), 'Initiative ' + (roll + pi.bonus)) });
 }
 function showCheckPrompt(pk, who) {
-  rollSheet({ title: forWho(who) + esc(pk.label), sub: pk.source === 'Hide' ? 'The better you roll, the fewer of them notice.' : 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, adv: pk.adv || 0, why: pk.why || '', floor: floorFor(pk.check), go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
+  rollSheet({ title: forWho(who) + esc(pk.label), sub: pk.open ? esc(pk.open) : 'Your DM asks for a roll. You need ' + pk.dc + '.', bonus: pk.bonus, adv: pk.adv || 0, why: pk.why || '', floor: floorFor(pk.check), go: 'Send it', sticky: true, kind: 'check', who, send: (roll, extra, total) => answer('skillCheck', it => ({ checkId: it.id, roll, extra }), 'You rolled ' + total) });
 }
 function showDamagePrompt(pd, who) {
   const riders = pd.riders || [], parts = [{ dice: pd.dice + (pd.sneak ? ' + ' + pd.sneak : ''), type: pd.damageType, label: pd.sneak ? 'With Sneak Attack' : '' }, ...riders];

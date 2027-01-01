@@ -689,9 +689,9 @@ function promptCheck(target, checkKey, dc, meta) {
     window.pendingCheck = {
       id: (typeof uniqueId === 'function' ? uniqueId() : Date.now()),
       combatantId: target.id, pcName: target.name, check: checkKey, label: label,
-      dc: dc, bonus: b, adv: edge.n, why: edge.why, source: meta.source || '', contest: meta.contest || null
+      dc: dc, bonus: b, adv: edge.n, why: edge.why, source: meta.source || '', open: meta.open || '', contest: meta.contest || null
     };
-    logCombat(target.name + ' was asked for ' + label, 'info', 'DC ' + dc);
+    logCombat(target.name + ' was asked for ' + label, 'info', dc ? 'DC ' + dc : '');
     showCheckWaitBar();
     if (window.cloudSaveNow) window.cloudSaveNow(); else if (window.cloudSave) window.cloudSave();
   } else {
@@ -704,7 +704,7 @@ function showCheckWaitBar() {
   var p = window.pendingCheck; if (!p) return;
   var bar = document.createElement('div');
   bar.id = 'check-wait-bar'; bar.className = 'wait-bar';
-  bar.innerHTML = '<div class="wait-row"><span>Waiting for <strong>' + esc(p.pcName) + '</strong>: ' + esc(p.label) + ', DC ' + p.dc + '</span>' +
+  bar.innerHTML = '<div class="wait-row"><span>Waiting for <strong>' + esc(p.pcName) + '</strong>: ' + esc(p.label) + (p.dc ? ', DC ' + p.dc : '') + '</span>' +
     '<button class="btn btn-gold btn-sm" onclick="dmRollPendingCheck()">Roll for them</button>' +
     '<button class="btn btn-ghost btn-sm" aria-label="Cancel this check" onclick="window.pendingCheck=null;showCheckWaitBar();cloudSaveNow&&cloudSaveNow()">Cancel</button></div>';
   document.body.appendChild(bar);
@@ -712,7 +712,7 @@ function showCheckWaitBar() {
 function dmRollPendingCheck() {
   var p = window.pendingCheck; if (!p) return;
   var c = combatants.find(function(x) { return x.id === p.combatantId; });
-  requestRolls(p.label, [{ id: 'r', label: p.pcName, sub: 'DC ' + p.dc + ', ' + signed(p.bonus), adv: p.adv || 0 }], function(res) {
+  requestRolls(p.label, [{ id: 'r', label: p.pcName, sub: (p.dc ? 'DC ' + p.dc + ', ' : '') + signed(p.bonus), adv: p.adv || 0 }], function(res) {
     if (window.pendingCheck !== p) return;
     window.pendingCheck = null; showCheckWaitBar();
     if (c) resolveCheckOutcome(c, p.check, p.dc, res.r, { label: p.label, source: p.source, contest: p.contest });
@@ -2583,7 +2583,7 @@ function castReady(pc, s) {
   if (w.many || w.more) { o.many = w.many || 1; o.more = w.more || 0; }
   ['again', 'spare', 'me', 'mark', 'pool', 'sureAgain', 'push'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
   ['go', 'see', 'choose', 'summon', 'friends', 'prop', 'spot', 'feel'].forEach(function(k) { if (w[k]) o[k] = w[k]; });
-  if (w.own || w.friends || w.go) o.range = 0; if (w.feel || w.go) o.aoeFt = 0; if (w.feel) o.range = 0;
+  if (w.own || w.friends || w.go) o.range = 0; if (w.feel || w.go || NO_SPOT.test(n)) o.aoeFt = 0; if (w.feel) o.range = 0;
   if (n === 'ray of enfeeblement') o.kind = 'attack';
   if (w.shape) { o.aoeShape = w.shape; if (w.shape === 'cube') o.range = 0; } if (w.ft) o.aoeFt = w.ft; if (w.solid) o.solid = w.solid; if (w.hot) o.hot = w.hot;
   if (w.calm) { o.kind = 'buff'; o.dice = ''; } // casting it hurts nobody yet
@@ -2597,6 +2597,8 @@ function castReady(pc, s) {
   return spellTraits(pc, o);
 }
 
+// An area in the book, but nothing anybody has to point at on a battle map
+var NO_SPOT = /^(teleport|word of recall|teleportation circle|creation|magnificent mansion|forbiddance|guards and wards|mirage arcane|hallucinatory terrain|hallow|private sanctum|antipathy\/sympathy|speak with plants|detect poison and disease|create or destroy water)$/;
 function processCastSpell(req) {
   var caster = combatants.find(function(x) { return x.id === req.combatantId; });
   var pc = party.find(function(p) { return p.id === req.pcId; });
@@ -2621,7 +2623,7 @@ function processCastSpell(req) {
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }
 
   if (combatActive && !req.dm && !spell.itemId && castingTime(spell.name)) { rejectPlayer(caster, spell.name + ' takes ' + castingTime(spell.name) + ' to cast. Not in the middle of a fight'); return; }
-  if (!req.dm && !breath && !spell.itemId && silenced(caster)) { rejectPlayer(caster, fx(caster, 'dumb') ? 'You can\'t make sense of the words' : 'Not a sound comes out. Step out of the Silence first'); return; }
+  if (!req.dm && !breath && !spell.itemId && silenced(caster)) { rejectPlayer(caster, whyMute(caster)); return; }
 
   // Validate the slot BEFORE mutating anything (so we can snapshot cleanly)
   var slotLevel = (spell.level || 0) > 0 ? Math.max(spell.level, Math.min(9, parseInt(req.slotLevel) || spell.level)) : 0; if (held) slotLevel = held.slot;
@@ -2665,7 +2667,7 @@ function processCastSpell(req) {
   var dear = combatActive && !req.dm && !spell.aoeFt && (spell.kind === 'attack' || spell.kind === 'save') && combatants.find(function(x) { return charmedBy(caster, x) && (x.id === req.targetId || (req.targetIds || []).indexOf(x.id) >= 0); });
   if (dear) { rejectPlayer(caster, 'You\'re charmed, and ' + dear.name + ' is the last one you\'d hurt'); return; }
   var well = !req.dm && nothingToCure(spell.name, byId(req.targetId)) && byId(req.targetId);
-  if (well) { rejectPlayer(caster, 'There\'s nothing on ' + (well === caster ? 'you' : well.name) + ' it can cure, so you still have the slot'); return; }
+  if (well) { rejectPlayer(caster, (low(spell.name) === 'dispel magic' ? 'There\'s no spell on ' : 'There\'s nothing on ') + (well === caster ? 'you' : well.name) + (low(spell.name) === 'dispel magic' ? '' : ' it can cure') + ', so you still have the slot'); return; }
   var vain = req.vain || kept || more ? [] : (Array.isArray(req.targetIds) && req.targetIds.length ? req.targetIds : [req.targetId]).map(function(id) { var t = byId(id); return t && !(spell.aoeFt && req.center) ? wontWork(spell.name, t) : ''; }).filter(Boolean);
   if (vain.length) return askFair(caster, (req.dm ? [] : [caster.name + ' wants to cast ' + spell.name + '.']).concat(vain), function() { req.vain = true; processCastSpell(req); }, function() { rejectPlayer(caster, vain[0].split(/, and /)[0] + '. You still have the slot'); }, !req.dm);
   // An enemy mage may have something to say about it
@@ -2715,11 +2717,13 @@ function processCastSpell(req) {
     var upBy = Math.max(0, slotLevel - (spell.level || 0)), known2 = findSpell(spell.name) || spell;
     settleZone(markBlast(casterPos ? spell.aoeShape || 'sphere' : 'sphere', casterPos || req.center, req.center, spell.aoeFt, spell.damageType, spell.concentration ? caster.name + '|' + spell.name : '', { turn: req.turn, long: wallLong(spell, req), solid: spell.solid, hot: spell.hot }), caster,
       { name: spell.name, dc: spellSaveDC(pc, spell), ab: spell.saveAbility, dice: moreDice(spell.dice || known2.dice, spell.upcastDice, upBy), type: spell.damageType, half: spell.halfOnSave !== false, cond: spell.applyCondition, push: workOf(spell.name).push }, targets);
+    if (/^globe of/i.test(spell.name)) mapState.props[mapState.props.length - 1].keeps = slotLevel - 1; else if (/^antimagic/i.test(spell.name)) mapState.props[mapState.props.length - 1].rides = caster.id;
     renderMap();
   } else {
     var most = spell.aoeFt ? 99 : spellReach(spell, slotLevel - (spell.level || 0)) + (twin && !twoShots ? 1 : 0);
     byHand.forEach(function(id) { var t = combatants.find(function(x) { return x.id === id; }); if (t && targets.indexOf(t) < 0 && targets.length < most) targets.push(t); });
   }
+  var safe = targets.filter(function(t) { return keptOut(caster, spell.name, slotLevel, t); }); safe.forEach(function(t) { logCombat(keptOut(caster, spell.name, slotLevel, t).replace(/\.$/, ''), 'info'); }); targets = targets.filter(function(t) { return safe.indexOf(t) < 0; });
   if (spell.friends) targets = combatants.filter(function(x) { var p = mapState.tokens[caster.id], q = mapState.tokens[x.id]; return x.type === caster.type && !x.isDead && (!p || !q || gapFt(p, q) <= spell.friends); });
   if (!targets.length) { if (spell.aoeFt && combatActive) showToast('Nobody is standing in ' + spell.name, 'info'); logCombat(caster.name + ' cast ' + spell.name + (spell.slow ? ' as a ritual' : ''), 'info'); }
 

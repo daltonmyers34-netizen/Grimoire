@@ -26,7 +26,7 @@ function tryHide(c, cost, sure) {
   if (plain.length && !sure) return askFair(c, [c.name + ' wants to hide, but ' + names + ' can see them plainly.'], function() { tryHide(c, cost, true); }, function() { if (hero) rejectPlayer(c, cap(names) + ' can see you plainly. Get behind something first'); }, hero);
   snapshotBeforeAction(c.name + ' hiding'); if (combatActive) spendActionFor(c, cost);
   if (!who.length) { hideAnswered(c, 99); return; }
-  promptCheck(c, 'stealth', Math.max.apply(null, who.map(noticeOf)), { label: 'Stealth to hide', source: 'Hide', contest: { hide: c.id } }); renderCombatants();
+  promptCheck(c, 'stealth', Math.max.apply(null, who.map(noticeOf)), { label: 'Stealth to hide', source: 'Hide', open: 'The better you roll, the fewer of them notice.', contest: { hide: c.id } }); renderCombatants();
 }
 function hideAnswered(c, total) {
   var saw = lookersFor(c).filter(function(e) { return noticeOf(e) > total; }), line = saw.length ? c.name + ' tried to hide, but ' + sayWho(saw) + ' noticed' : c.name + ' slipped out of sight';

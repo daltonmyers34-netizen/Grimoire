@@ -159,7 +159,7 @@ var NEEDS_GRIP = [
 // '' when it can, or why it can't
 function whyNotThem(c, a, t) {
   if (a.kind !== 'heal' && charmedBy(c, t)) return c.name + ' is charmed and won\'t hurt ' + t.name + '.';
-  if (a.spell && wontWork(a.name, t)) return wontWork(a.name, t);
+  if (a.spell && wontWork(a.name, t)) return wontWork(a.name, t); if (a.spell && c && t && keptOut(c, a.name, a.from || a.level || 0, t)) return keptOut(c, a.name, a.from || a.level || 0, t);
   if (!c || !t || c.type === t.type || shapeOf(c)) return ''; var who = statsName(c) || baseCreatureName(c.name), rule = NEEDS_GRIP.find(function(r) { return r[0].test(who) && r[1].test(a.name); }); if (!rule) return '';
   var held = !!gripOn(t) && String(gripOn(t).by) === String(c.id), weak = hasCond(t, 'Restrained') || !combatantCanAct(t).ok, w = rule[2];
   return (w === 'both' ? held && !combatantCanAct(t).ok : held && /held/.test(w) || hasCond(t, 'Charmed') && /charmed/.test(w) || weak && /weak/.test(w)) ? '' : c.name + ' ' + rule[3] + '.';

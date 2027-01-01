@@ -88,7 +88,7 @@ function lastBreath(c) {
 
 // What the app doesn't do by itself, to read in the Act menu
 function natureNotes(c) {
-  var hush = silenced(c) ? '<p class="note">It stands in a Silence, so it can\'t speak a spell.</p>' : '';
+  var hush = silenced(c) ? '<p class="note">' + (inField(mapState.tokens[c.id]) ? 'It stands in an Antimagic Field, so its magic does nothing.' : fx(c, 'dumb') ? 'Its mind is a mess, so it can\'t cast.' : 'It stands in a Silence, so it can\'t speak a spell.') + '</p>' : '';
   var s = c.type !== 'ally' && !shapeOf(c) ? statsFor(c) : null, list = ((s && s.traits) || []).filter(function(t) { return !HANDLED.test(t.name) && !/^(Charge|Pounce|Trampling Charge)/.test(t.name) && !/^Spellcasting|^Innate Spell/.test(t.name); });
   return hush + (list.length ? '<details class="act-spells"><summary>What else it can do: ' + esc(list.map(function(t) { return low(t.name.replace(/\s*\(.*/, '')); }).join(', ')) + '</summary>' + list.map(function(t) { return '<p class="mt-2"><b>' + esc(t.name) + '.</b> ' + esc(t.text) + '</p>'; }).join('') + '</details>' : '');
 }

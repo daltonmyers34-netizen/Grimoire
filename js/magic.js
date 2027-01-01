@@ -11,6 +11,7 @@ var ONLY_ON = { 'hold person': 'humanoid', 'charm person': 'humanoid', 'dominate
 var NOT_ON = { 'hold monster': 'undead', 'command': 'undead' }, NO_FLESH = ['cure wounds', 'healing word', 'mass healing word', 'mass cure wounds', 'prayer of healing', 'heal', 'mass heal', 'power word heal', 'spare the dying', 'blight', 'harm'];
 // In words why this spell is wasted on them, or ''. A hero is a person unless they've turned into something
 function wontWork(name, t) {
+  if (/^telekinesis$/i.test(name) && t && sizeRank(t) > 4) return t.name + ' is too big to lift.';
   var n = low(name), want = ONLY_ON[n], sh = t && shapeOf(t), is = t && (sh ? (MONSTER_STATS[sh.name] || {}).type || 'beast' : heroOf(t) ? 'humanoid' : kindOf(t)); if (!is) return ''; is = is.split(/[ (]/)[0];
   if (want) return is === want ? '' : name + ' only works on ' + want + 's, and ' + t.name + ' is ' + (is === 'undead' ? 'undead' : anA(is)) + '.';
   var not = NOT_ON[n] || (NO_FLESH.indexOf(n) >= 0 ? 'undead construct' : ''); return not.split(' ').indexOf(is) >= 0 ? name + ' does nothing to ' + (is === 'undead' ? 'the undead' : 'constructs') + ', and ' + t.name + ' is ' + (is === 'undead' ? 'undead' : 'one') + '.' : '';
@@ -109,9 +110,18 @@ function knockOpen(c) {
 }
 
 // Standing in a Silence: no spells that are spoken, which is nearly all of them
+// Nothing magic happens inside an Antimagic Field. A Globe of Invulnerability keeps out weaker spells from outside
+function inField(p) { return !!p && (mapState.props || []).some(function(z) { return z.kind === 'aoe' && /^antimagic field$/i.test(z.spell || '') && dmDistFt(z, p) <= z.r * 5; }); }
+function whyMute(c) { return fx(c, 'dumb') ? 'You can\'t make sense of the words' : inField(mapState.tokens[c.id]) ? 'Nothing happens. Magic doesn\'t work in an Antimagic Field' : 'Not a sound comes out. Step out of the Silence first'; }
+function keptOut(c, name, level, t) {
+  var p = mapState.tokens[t.id], from = mapState.tokens[c.id]; if (!p || t === c) return '';
+  if (inField(p)) return t.name + ' stands in an Antimagic Field, where magic does nothing.';
+  var globe = (mapState.props || []).find(function(z) { return z.kind === 'aoe' && /^globe of/i.test(z.spell || '') && dmDistFt(z, p) <= z.r * 5 && (!from || dmDistFt(z, from) > z.r * 5) && level <= (z.keeps || 5); });
+  return globe ? t.name + ' is safe inside a Globe of Invulnerability.' : '';
+}
 function silenced(c) {
   if (fx(c, 'dumb')) return true;
-  var p = mapState.tokens[c.id]; return !!p && (mapState.props || []).some(function(z) { return z.kind === 'aoe' && low(z.spell || '') === 'silence' && dmDistFt(z, p) <= z.r * 5; });
+  var p = mapState.tokens[c.id]; return inField(p) || !!p && (mapState.props || []).some(function(z) { return z.kind === 'aoe' && low(z.spell || '') === 'silence' && dmDistFt(z, p) <= z.r * 5; });
 }
 
 // ── Choices ──────────────────────────────────────────────────
@@ -155,8 +165,27 @@ Object.assign(SPELL_GIVES, {
   'irresistible dance': function(t, o) { if (!sufferCondition(t, 'Dancing', { ability: 'wis', dc: o.dc, link: o.link })) return { no: t.name + ' won\'t dance' }; return 'dancing and can\'t stop'; },
   'power word kill': function(t) { if (t.hp > 100) return { no: t.name + ' is too strong for it' }; dieNow(t); return 'dead'; },
   'power word stun': function(t, o) { if (t.hp > 150) return { no: t.name + ' is too strong for it' }; if (!sufferCondition(t, 'Stunned', { ability: 'con', dc: o.dc })) return { no: t.name + ' shrugs it off' }; return 'stunned'; },
-  'dispel magic': function(t, o) { return unravel(t, o); }
+  'dispel magic': function(t, o) { return unravel(t, o); },
+  'mislead': function(t, o) { sufferCondition(o.caster, 'Invisible', { link: o.link }); return 'invisible, and a double stands where they were'; },
+  'telekinesis': function(t, o) { setTimeout(function() { mindGrip(o.caster, t, o.link); }, 0); return { no: 'It\'s ' + o.caster.name + '\'s mind against ' + t.name + '\'s strength' }; }
 });
+// Telekinesis: first the caster rolls, then whoever it's about tries to stay put
+function mindGrip(c, t, link) {
+  var pc = heroOf(c), ab = pc ? low(mindOf(pc, { name: 'Telekinesis' })) : (statsFor(c).cast || {}).ability || 'int', hero = t.type === 'ally' && heroOf(t);
+  var end = function(stays, detail) {
+    if (stays && ((t.condMeta || {}).Restrained || {}).linkedSpell === 'Telekinesis') dropCond(t, 'Restrained'); var held = !stays && sufferCondition(t, 'Restrained', { duration: 2, link: link });
+    if (!stays) t.slip = { ft: 30, at: turnStamp() };
+    logCombat(stays ? t.name + ' was too strong for ' + c.name + '\'s mind' : c.name + ' lifted ' + t.name + ' off the ground' + (held ? '. ' + t.name + ' is restrained' : ''), stays ? 'info' : 'damage', detail);
+    showToast(stays ? t.name + ' stays put' : 'Drag ' + t.name + ' up to 30 ft, wherever ' + c.name + ' wants', stays ? 'info' : 'success', 7000); wrestleDone();
+  };
+  var resist = function(total) {
+    logCombat(c.name + ' takes hold of ' + t.name + ' by magic', 'info', total + ' on ' + ABILITY[ab]);
+    if (hero) { _countering = function(ok, n) { end(ok, total + ' against ' + n); }; return promptCheck(t, 'str', total, { label: 'Strength to stay where you are', source: c.name + '\'s Telekinesis', contest: { counter: true } }); }
+    requestRolls(c.name + ' tries to lift ' + t.name, [{ id: 'r', label: t.name, sub: 'Strength, ' + signed(checkBonusFor(t, 'str')) + ', needs ' + total }], function(r) { var n = (parseInt(r.r, 10) || 1) + checkBonusFor(t, 'str'); end(n >= total, total + ' against ' + n); });
+  };
+  if (pc) { _countering = function(ok, total) { resist(total); }; return promptCheck(c, ab, 0, { label: 'Telekinesis on ' + t.name, source: 'Telekinesis', open: 'The higher you roll, the harder it is to resist.', contest: { counter: true } }); }
+  requestRolls(c.name + ' tries to lift ' + t.name, [{ id: 'r', label: c.name, sub: ABILITY[ab] + ', ' + signed(checkBonusFor(c, ab)) }], function(r) { resist((parseInt(r.r, 10) || 1) + checkBonusFor(c, ab)); });
+}
 // Save spells whose failure is more than a condition
 var SPELL_FAILS = {
   'enlarge/reduce': function(t, o) { giveEffect(t, 'Shrunk', 10, { lessOnHit: '1d4', worse: 'str' }, o.link); return 'half its size'; },
