@@ -182,7 +182,7 @@ function heroNumbers(pc) {
   n.ac = effectiveAC(pc) + conditionACMod(c);
   n.speed = combatantSpeedFt(c, heroBaseSpeed(pc));
   n.tired = exhaustionLevel(c); if (lockBonus(c) !== null) n.pick = lockBonus(c);
-  n.init = heroInitBonus(pc); n.seen = giftSum(pc, 'notice'); if (hasGift(pc, 'nimble')) n.nimble = true; ['clear', 'farSpell', 'closeShot', 'grip', 'brawl', 'bash'].forEach(function(k) { if (hasGift(pc, k) && (k !== 'bash' || shieldUp(pc))) n[k] = true; }); if (giftsOf(pc).length) n.gifts = giftsOf(pc).map(function(g) { return { name: g.name, says: giftText(g) }; });
+  n.init = heroInitBonus(pc); n.seen = giftSum(pc, 'notice'); if (hasGift(pc, 'nimble')) n.nimble = true; ['clear', 'farSpell', 'closeShot', 'grip', 'brawl', 'bash', 'warcast'].forEach(function(k) { if (hasGift(pc, k) && (k !== 'bash' || shieldUp(pc))) n[k] = true; }); if (giftsOf(pc).length) n.gifts = giftsOf(pc).map(function(g) { return { name: g.name, says: giftText(g) }; });
   if (heroSpells(pc).some(function(s) { return !s.itemId; })) { n.spellDC = spellSaveDC(pc, {}); n.spellHit = spellAttackBonus(pc); }
   if (typeof limitedPowers === 'function') n.powers = limitedPowers(pc);
   if (canLevelUp(pc)) n.levelUp = true; if (!noXP) { n.xp = heroXP(pc); n.xpNext = LEVEL_XP[lv] || 0; }
@@ -234,7 +234,7 @@ function sanitizeRequest(raw, now) {
     var n = parseInt(req[k], 10);
     req[k] = isNaN(n) ? lo : Math.max(lo, Math.min(hi, n));
   };
-  delete req.dm; delete req.waited; delete req.countered; delete req.answered; delete req.fair; delete req.vain; // only the DM's own window may skip the rules
+  delete req.dm; delete req.waited; delete req.countered; delete req.answered; delete req.fair; delete req.vain; delete req.parting; // only the DM's own window may skip the rules
   clamp('roll', 1, 20); clamp('slotLevel', 0, 9);
   clamp('damage', 0, 999); clamp('damageRoll', 0, 999); clamp('mixRoll', 0, 999); clamp('baseSpeed', 0, 120);
   return req;

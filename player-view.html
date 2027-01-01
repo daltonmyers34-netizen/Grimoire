@@ -859,6 +859,7 @@ const raysLeft = me => { const r = me && (me.turnUsed || {}).rays; return r && r
 const keptSpell = (me, s) => s.again && latestData.combatActive ? (me.ongoing || []).find(k => low(k.name) === low(s.name) && (!k.conc || low(me.concentrating || '') === low(s.name))) : null;
 const heldNow = me => me && me.readied && me.readied.spell && me.readied.now ? me.readied : null; // the moment they waited for is here
 const marked = (d, me, s) => { const b = (me.buffs || []).find(x => x.effects && x.effects.onlyVs && x.name.startsWith(s.name)); return b && (d.combatants || []).find(c => c.id === b.effects.onlyVs && c.hp > 0); };
+let parting = null; // { lv, who }: War Caster, a spell at somebody who's getting away
 let pendingCast = null; // { spell, slotLevel } while you pick a spot on the map
 let bending = null;     // the metamagic on the spell being cast: { id, again, hard }
 function bendSheet(p, w) {
@@ -869,7 +870,7 @@ function bendSheet(p, w) {
 const moreCome = (s, a, b) => s.choose.some(w => (w.by || {})[a] !== (w.by || {})[b]);
 function castSpell(i, target, bend) {
   bending = bend || null;
-  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (s && quiet(d)) { quietCast(s, pc); return; } const held = heldNow(myCombatant(d)), ready = held && s && !s.itemId && low(held.spell) === low(s.name) && held; if (!s || !isMyTurn(d) && !ready && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
+  const d = latestData, pc = d && myPC(d), s = pc && (pc.spells || [])[i]; if (s && quiet(d)) { quietCast(s, pc); return; } const held = heldNow(myCombatant(d)), ready = held && s && !s.itemId && low(held.spell) === low(s.name) && held; const shots = raysLeft(myCombatant(d)), late = parting || shots && shots.react && low(shots.name) === low(s ? s.name : ''); if (!s || !isMyTurn(d) && !ready && !late && !(s.cost === 'reaction' && myCombatant(d)) || stopped(myCombatant(d))) return;
   if (ready) { aimSpell(s, ready.slot, target); return; }
   const more = raysLeft(myCombatant(d)); if (more && low(more.name) === low(s.name)) { aimSpell(s, more.slot, target); return; }
   const kept = keptSpell(myCombatant(d), s); if (kept) { aimSpell(s.sureAgain ? Object.assign({}, s, { sure: true }) : s, kept.slot, target); return; }
@@ -917,7 +918,7 @@ function aimSpell(s, slot, target) {
   if (s.free) { finishCast(s, slot, {}); return; }
   if (!s.range && !s.aoeFt && s.kind !== 'attack' && s.kind !== 'save') { finishCast(s, slot, { targetId: me.id }, me); return; } // on yourself
   const reach = (s.many || 1) + (s.more || 0) * Math.max(0, slot - (s.level || 0)) + (bending && bending.id === 'twinned' && s.kind !== 'attack' ? 1 : 0), crowd = s.aoeFt ? 99 : reach; // no map up: name everyone the area catches
-  if (target && crowd < 2) { finishCast(s, slot, { targetId: target.id }, target); return; }
+  if (target && (crowd < 2 || parting)) { finishCast(s, slot, { targetId: target.id }, target); return; }
   // Bless goes on friends and Hex on a foe, so those spells offer everyone, friends first
   const who = fits(s, s.foe ? foesOf(d, me).filter(c => c.type !== 'ally') : s.kind === 'heal' || s.kind === 'buff' && s.many ? friendsOf(d) : s.kind === 'buff' ? friendsOf(d).concat(foesOf(d, me).filter(c => c.type !== 'ally')) : foesOf(d, me));
   if (crowd > 1) { chooseMany({ title: esc(s.name), sub: s.aoeFt ? 'Who does it catch?' : 'Pick up to ' + reach + '.', who, from: me, range: s.aoeFt ? undefined : s.range || 60, max: crowd, picked: target, then: ts => finishCast(s, slot, { targetIds: ts.map(t => t.id) }, null, ts.length) }); return; }
@@ -1113,7 +1114,7 @@ function finishCast(s, slotLevel, targeting, target, many) {
   }
   const d = latestData, pc = myPC(d), me = myCombatant(d), up = Math.max(0, slotLevel - (s.level || 0));
   const riders = target && s.kind === 'attack' && !s.sure ? ((me && me.buffs) || []).map(b => [b.effects || {}, b.name]).filter(([e]) => e.extraDamageOnHit && !e.weapon && (!e.onlyVs || e.onlyVs === target.id)).map(([e, n]) => ({ dice: e.extraDamageOnHit, type: e.extraDamageType || s.damageType, label: n.replace(/ on .*/, '') })) : [];
-  let extra, extraDice, mixRoll; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me ? me.id : undefined, pcId: pc.id, spell: s, choice: s.choice, slotLevel, roll, damageRoll, mixRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined }, targeting)); bending = null; note('Casting ' + s.name + '…', 8000); };
+  let extra, extraDice, mixRoll; const send = (roll, damageRoll) => { closeOverlay(); ask('castSpell', Object.assign({ combatantId: me ? me.id : undefined, pcId: pc.id, spell: s, choice: s.choice, slotLevel, roll, damageRoll, mixRoll, extra, riders: extraDice, bend: bending ? bending.id : undefined, hard: bending ? bending.hard : undefined, askId: parting ? parting.lv.id : undefined }, targeting)); bending = null; if (parting) { promptAnswered[askKey({ key: 'leave', item: parting.lv, who: parting.who })] = Date.now(); parting = null; } note('Casting ' + s.name + '…', 8000); };
   const amount = roll => {
     if (!/d/.test(s.dice || '')) { send(roll, null); return; } const crit = roll === 20, dbl = x => crit ? String(x).replace(/^(\d+)d/, (m, k) => k * 2 + 'd') : x;
     amountSheet({ title: crit ? 'Critical hit!' : esc(s.name), sub: s.mix ? 'Roll both and type the totals.' + (many > 1 ? ' One roll for all of them.' : '') : riders.length ? 'Roll each and type the totals.' : 'Roll ' + esc(sayDice(dbl(s.dice), dbl(s.upcastDice || ''), up)) + (s.pool ? '. That much HP of creatures ' + (s.pool === 'Asleep' ? 'falls asleep' : 'goes blind') + ', weakest first.' : ' for ' + (s.kind === 'heal' ? 'healing' : s.name === 'False Life' ? 'temporary HP' : s.name === 'Time Stop' ? 'how many more turns you get' : esc(low(s.damageType)) + ' damage') + ' and type the total.' + (many > 1 ? ' One roll for all of them.' : '') + (bending && bending.id === 'empowered' ? ' You can roll ' + (bending.again > 1 ? 'up to ' + bending.again + ' of the dice' : 'one of the dice') + ' again first.' : '')), go: 'Cast it', parts: s.mix ? [{ dice: sayDice(dbl(s.dice), dbl(s.upcastDice || ''), up), type: s.damageType }, { dice: s.mix.up && up ? s.mix.dice.replace(/^\d+/, n => +n + up * s.mix.up) : s.mix.dice, type: s.mix.type, label: s.mix.near ? 'Within ' + s.mix.near + ' ft of them, hit or miss' : '' }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : riders.length ? [{ dice: sayDice(dbl(s.dice), dbl(s.upcastDice || ''), up), type: s.damageType }, ...riders.map(r => ({ dice: dbl(r.dice), type: r.type, label: r.label }))] : null, send: (v, more) => { if (s.mix) mixRoll = more[0]; extraDice = s.mix ? more.slice(1) : more; send(roll, v); }, auto: () => send(roll, null) });
@@ -1233,6 +1234,8 @@ function owedPrompts(d) {
   // "Roll initiative!" The hero may not be in the turn order yet, so this one goes by character
   const pk = d.pendingCounter; if (pk) (pk.heroes || []).forEach(h => add('counter', { id: pk.id, caster: pk.caster, spell: pk.spell, who: h.id }, 'who', showCounterPrompt));
   const lv = d.pendingLeave; if (lv) (lv.heroes || []).forEach(h => add('leave', { id: lv.id, moverId: lv.moverId, mover: lv.mover, ready: lv.ready, when: lv.when, back: lv.back, cast: lv.cast, who: h.id }, 'who', showLeavePrompt));
+  if (parting && !document.querySelector('.pv-overlay')) parting = null; // they thought better of it, so they're asked again
+  const shots = raysLeft(mine), at = shots && shots.react && (!shots.to || (d.combatants || []).some(c => c.id === shots.to && c.hp > 0)); if (at && !isMyTurn(d)) add('ray', { id: d.currentRound + ':' + d.currentTurn + ':' + shots.left, spell: shots.name, left: shots.left, to: shots.to, who: mine.id }, 'who', showRayPrompt);
   const now = heldNow(mine); if (now && heldSeen !== now.now && !pendingCast) add('held', { id: now.now, spell: now.spell, when: now.trigger, who: mine.id }, 'who', showHeldPrompt);
   const pi = d.pendingInit, me = !tableMode && myPC(d), myInit = pi && me && !(pi.got || {})[me.id] && (pi.heroes || []).find(h => h.pcId === me.id);
   if (myInit) out.push({ key: 'init', item: { id: pi.id, bonus: myInit.bonus }, who: me, show: showInitPrompt });
@@ -1268,9 +1271,11 @@ function showLeavePrompt(lv, who) {
   if (lv.ready) return showReadyPrompt(lv, who);
   const pc = (latestData.party || []).find(p => p.name === who.name), t = (latestData.combatants || []).find(c => c.id === lv.moverId) || { name: lv.mover, conditions: [] };
   const mine = (pc && !who.owner ? pvActions(pc) : who.actions || []).filter(a => a.kind !== 'heal' && a.kind !== 'other' && a.cost !== 'bonus' && !a.forcesSave && !a.area && !a.spell && a.dice && swingReach(a) >= 5);
+  const spells = knack(who, 'warcast') && !lv.back && !lv.cast && !tableMode && pc === myPC(latestData) && !stopped(who) ? (pc.spells || []).map((s, i) => ({ s, i })).filter(x => (x.s.kind === 'attack' || x.s.kind === 'save') && !x.s.aoeFt && !x.s.itemId && x.s.cost !== 'bonus' && x.s.cost !== 'reaction' && slotFor(pc, x.s)) : [];
   const go = () => answer('swing', it => ({ askId: it.id }));
   showOverlay(head(forWho(who) + esc(lv.mover) + (lv.cast ? ' casts ' + esc(lv.cast) : lv.back ? ' hit you' : ' is getting away'), (lv.cast ? 'You\'re right there. You can hit them for it.' : lv.back ? 'You can swing right back.' : 'You can hit it once before it\'s gone.') + ' That costs your reaction.') +
-    mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(low(a.damageType || '')))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
+    spells.map(x => pick('data-partspell="' + x.i + '"', esc(x.s.name), esc(spellText(x.s)))).join('') + mine.map((a, i) => pick('data-swing="' + i + '"', esc(a.name), fmtMod(a.bonus || 0) + ' to hit, ' + esc(a.dice) + ' ' + esc(low(a.damageType || '')))).join('') + '<button type="button" class="b wide" id="pv-pass">Let it go</button>', true);
+  onPick('partspell', i => { closeOverlay(); parting = { lv, who }; castSpell(+i, t); });
   onPick('swing', i => {
     const a = mine[+i], ctx = pvAttackContext(who, t, Object.assign({}, a, { range: 5 })), asked = openPrompt;
     rollSheet({ title: esc(a.name), sub: (who.owner ? esc(who.name) + ' at ' : 'At ') + esc(lv.mover), bonus: a.bonus || 0, adv: ctx.net, why: ctx.notes.join(', '), go: 'Attack', kind: 'attack', who, sticky: true, send: (roll, extra) => answer('swing', it => ({ askId: it.id, name: a.name, roll, extra }), a.name + ' at ' + lv.mover + '…') });
@@ -1298,6 +1303,13 @@ function showHeldPrompt(h, who) {
   showOverlay(head('Now!', (h.when ? 'This is it: ' + esc(low(h.when)) + '. ' : '') + 'Cast ' + esc(h.spell) + '? It takes your reaction.') + btns('<button type="button" class="b" id="pv-pass">Keep waiting</button>', '<button type="button" class="b go" id="pv-held-go">Cast it</button>'), true);
   el('pv-held-go').addEventListener('click', () => { heldSeen = h.id; closeOverlay(); _pvHeld(); renderRoot(latestData); });
   el('pv-pass').addEventListener('click', () => answer('ready', () => ({ wait: true })));
+}
+// The second ray of a spell cast as a reaction
+function showRayPrompt(r, who) {
+  const t = (latestData.combatants || []).find(c => c.id === r.to), pc = myPC(latestData), i = (pc.spells || []).findIndex(s => low(s.name) === low(r.spell)); if (i < 0) return;
+  showOverlay(head(esc(r.spell), (r.left > 1 ? r.left + ' more rays' : 'One more ray') + (t ? ', also at ' + esc(t.name) : '') + '.') + btns('<button type="button" class="b" id="pv-pass">Leave it</button>', '<button type="button" class="b go" id="pv-ray">Fire</button>'), true);
+  el('pv-ray').addEventListener('click', () => { promptAnswered[askKey({ key: 'ray', item: r, who })] = Date.now(); closeOverlay(); castSpell(i, t); });
+  el('pv-pass').addEventListener('click', () => { promptAnswered[askKey({ key: 'ray', item: r, who })] = Infinity; closeOverlay(); });
 }
 function showCounterPrompt(pk, who) {
   const pc = (latestData.party || []).find(p => p.name === who.name) || {}, slots = (pc.spellSlots || []).map((s, i) => i > 1 && s.max > s.used ? { l: i + 1, n: s.max - s.used, max: s.max } : null).filter(Boolean);

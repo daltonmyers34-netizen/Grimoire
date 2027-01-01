@@ -4,6 +4,7 @@
 // Shared with the phones: a player can take a feat when they level up.
 //   clear            distance and cover don't bother their shots
 //   farSpell         attack spells reach twice as far, past cover
+//   warcast          a spell at somebody leaving their reach, instead of a swing (partingSpell)
 //   raised {con: 1}  already added to the score    init  initiative      hpEach  HP per level
 //   saves ['wis']    good at that save             spells [{name, per}]  luck    rerolls a day
 //   bold 'heavy' or 'bow'  an extra line in the attacks: -5 to hit, +10 damage
@@ -58,10 +59,10 @@ var FEATS = {
   'Spell Sniper': { learn: [0], farSpell: true, line: 'Your attack spells reach twice as far, and cover doesn\'t stop them.' },
   'Tavern Brawler': { brawl: true, raise: ['str', 'con'], line: 'Your fists do 1d4. Anything is a weapon, and you can grab someone as a bonus action after a hit.' },
   'Tough': { hpEach: 2, quiet: true, line: '2 more HP for every level, also the ones to come.' },
-  'War Caster': { edge: 'focus', line: 'Hands full or not, you cast. A spell instead of a swing when someone leaves your reach.' },
+  'War Caster': { edge: 'focus', warcast: true, line: 'Hands full or not, you cast. A spell instead of a swing when someone leaves your reach.' },
   'Weapon Master': { raise: ['str', 'dex'], line: 'You\'re trained with four more weapons.' }
 };
-var GIFT_KEYS = ['charge', 'parry', 'pierce', 'grip', 'medic', 'slayer', 'savage', 'bash', 'lurk', 'brawl', 'clear', 'farSpell', 'init', 'awake', 'nimble', 'closeShot', 'handbow', 'twin', 'bold', 'cleave', 'thick', 'speech', 'luck', 'limber', 'speedBonus', 'skirmish', 'notice', 'pole', 'holds', 'hpEach', 'edge'];
+var GIFT_KEYS = ['charge', 'parry', 'pierce', 'grip', 'medic', 'slayer', 'savage', 'bash', 'lurk', 'brawl', 'clear', 'farSpell', 'init', 'awake', 'nimble', 'closeShot', 'handbow', 'twin', 'bold', 'cleave', 'thick', 'speech', 'luck', 'limber', 'speedBonus', 'skirmish', 'notice', 'pole', 'holds', 'hpEach', 'edge', 'warcast'];
 function giftsOf(pc) { return pc && pc.gifts || []; }
 function giftSum(pc, key) { return giftsOf(pc).reduce(function(n, g) { return n + (Number(g[key]) || 0); }, 0); }
 function hasGift(pc, key) { return giftsOf(pc).some(function(g) { return !!g[key] || !!(FEATS[g.name] || {})[key]; }); }
@@ -180,6 +181,11 @@ function giftSwung(c, pc, t, a, hit, crit) {
   var tu = ensureTurnUsed(c); (tu.swungAt = tu.swungAt || []).push(t.id); if (hit && /unarmed|fist|improvised/i.test(a.name)) tu.punched = true;
   if (hasGift(pc, 'cleave') && a.fromItem && a.melee && a.cost !== 'bonus' && a.cost !== 'reaction' && hit && (crit || t.hp <= 0)) tu.cleave = a.name.replace(/, all out$/, '');
   if (hit && a.opportunity && hasGift(pc, 'holds') && t.hp > 0) { ensureTurnUsed(t).movedFt = 999; logCombat(c.name + ' stops ' + t.name + ' where they are', 'info'); if (t.type !== 'ally') showToast(t.name + ' has to stay where it was hit. Put it back there', 'info'); }
+}
+// War Caster: a spell for whoever walks away. Gives back who it has to hit, or null
+function partingSpell(c, pc, spell, askId) {
+  var L = leaving; if (!askId || !L || L.ready || L.cast || String(L.id) !== String(askId) || !L.heroes.some(function(h) { return h.id === c.id; }) || !hasGift(pc, 'warcast') || c.reactionUsed) return null;
+  return spellCost(spell) === 'action' && !castingTime(spell.name) && !spell.aoeFt && (spell.kind === 'attack' || spell.kind === 'save') ? byId(L.moverId) : null;
 }
 // Can this one swing at whoever is leaving?
 function canStop(c, mover) {

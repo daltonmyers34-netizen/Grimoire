@@ -154,7 +154,7 @@ function renderStory() {
     '<textarea id="recap-draft" class="notes-area" aria-label="The recap" oninput="setDraft(this.value)">' + esc(recapText()) + '</textarea>' +
     '<div class="chips mt-3"><button class="btn btn-gold" onclick="showRecap()">Show the players</button>' +
       (window.ANTHROPIC_KEY ? '<button class="btn btn-ghost" id="recap-ai" onclick="polishRecap()">Rewrite it with AI</button>' : '') +
-      (story.draft ? '<button class="btn btn-ghost" onclick="story.draft=\'\';storySaved();renderStory()">Start again from the list</button>' : '') + '</div>'
+      (story.draft ? '<button class="btn btn-ghost" onclick="story.draft=\'\';storySaved();renderStory()">Start again from the list</button>' : '') + (gameAhead(nextGame) ? '' : '<button class="btn btn-ghost" onclick="switchTab(\'next\')">Find the next evening</button>') + '</div>'
     : '<p class="empty-state">Play, and it writes itself: fights, who went down, good loot, quests and levels. Change anything you like, then show it to the players when you sit down again.</p>') + '</div>';
   if (r) html += '<div class="panel"><div class="panel-title">On the players\' phones</div><textarea class="notes-area" aria-label="The recap players see" oninput="story.recap.text=this.value;storySaved()">' + esc(r.text) + '</textarea>' +
     '<div class="chips mt-3"><button class="btn ' + (telling && !telling.hand && !telling.who ? 'btn-gold' : 'btn-ghost') + '" onclick="tellOnTV()">' + (telling && !telling.hand && !telling.who ? 'Clear it off the TV' : 'Show it on the TV') + '</button><button class="btn btn-ghost" onclick="hideRecap()">Take it off their phones</button></div></div>';

@@ -2654,7 +2654,10 @@ function processCastSpell(req) {
   spell = castReady(pc, spell); if (spell.choose) { spell = wayOf(spell, String(req.choice || '')); if (!spell.choice) spell = wayOf(spell, spell.choose[0].id); }
   if (!req.dm && !req.answered && !req.fair && !req.waited && dmHolds === caster.id) { rejectPlayer(caster, 'Your DM is still deciding on the last one'); return; }
   var held = combatActive && !spell.itemId ? heldSpell(caster, spell.name) : null; if (held && !held.now && !req.dm) held = null;
-  if (!req.dm && !held && spellCost(spell) !== 'reaction' && !requireTurn(caster)) return;
+  var ray = combatActive && caster.turnUsed && caster.turnUsed.rays; if (!(ray && ray.react && ray.left > 0 && low(ray.name) === low(spell.name))) ray = null; // the rest of the rays of a spell cast as a reaction
+  var goes = partingSpell(caster, pc, spell, req.askId); if (goes) { req.parting = goes.id; leaveSettled(caster.id); } else if (req.askId && !req.parting) { rejectPlayer(caster, 'Too late, they\'re gone'); return; }
+  if (ray && ray.to) req.parting = ray.to; if (req.parting) { req.targetId = req.parting; delete req.targetIds; delete req.center; }
+  if (!req.dm && !held && !req.parting && !ray && spellCost(spell) !== 'reaction' && !requireTurn(caster)) return;
   var can = combatantCanAct(caster);
   if (!can.ok) { showToast(caster.name + ' can\'t cast: ' + low(can.reason), 'warn'); rejectPlayer(caster, 'You can\'t cast: ' + low(can.reason)); return; }
 
@@ -2682,11 +2685,11 @@ function processCastSpell(req) {
       return;
     }
   }
-  var castCost = held ? 'reaction' : kept ? spell.again : spellCost(spell);
+  var castCost = held || req.parting ? 'reaction' : kept ? spell.again : spellCost(spell);
   // Metamagic: the points are checked here and spent with the slot
   var bend = !more && !kept && !held && !spell.itemId && bendsKnown(pc).indexOf(req.bend) >= 0 && BENDS[req.bend].fits(spell) ? req.bend : '', points = bend === 'twinned' ? Math.max(1, slotLevel) : bend ? BENDS[bend].n : 0;
   if (points > usesLeft(pc, 'sorcery')) { rejectPlayer(caster, 'That takes ' + points + ' sorcery points and you have ' + usesLeft(pc, 'sorcery')); return; }
-  if (bend === 'quickened') castCost = 'bonus';
+  if (bend === 'quickened' && !req.parting) castCost = 'bonus';
   var twin = bend === 'twinned', twoShots = twin && spell.kind === 'attack' && combatActive; // each target gets its own attack roll
   if (combatActive && !more && !req.dm && castCost !== 'free' && !actionAvailable(caster, castCost)) {
     showToast(caster.name + ' already used their ' + castCost, 'warn');
@@ -2718,7 +2721,7 @@ function processCastSpell(req) {
   snapshotBeforeAction(caster.name + "'s " + spell.name, !!(spell.spot || spell.prop)); // those change the map itself
   if (held) { letHeldGo(caster); shut('oa-modal'); } showYourself(caster); if (spell.kind === 'attack' || spell.kind === 'save') endSanctuary(caster);
   if (more) rays.left--;
-  else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = { name: spell.name, left: shots - 1, slot: slotLevel }; }
+  else if (combatActive) { if (castCost === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; else spendActionFor(caster, castCost); if (fresh) noteSpell(caster, spell.name, spell.level || 0, castCost); if (!kept && spell.again === 'free') ensureTurnUsed(caster)['did ' + spell.name] = true; var shots = twoShots ? 2 : spell.rays ? spell.rays + Math.max(0, slotLevel - (spell.level || 0)) * (spell.level ? 1 : 0) : 0; if (shots > 1) ensureTurnUsed(caster).rays = Object.assign({ name: spell.name, left: shots - 1, slot: slotLevel }, castCost === 'reaction' ? { react: true } : {}, req.parting ? { to: req.parting } : {}); }
   if (breath) spendUse(pc, 'breath');
   if (spell.atWill && spell.paidBy !== 'free' && !more && !kept && !held) spendUse(pc, spell.paidBy);
   if (spell.itemId && !more && !kept) spendItemCharge(caster, { sourceItemId: spell.itemId });
@@ -3257,7 +3260,7 @@ function checkOpportunityAttacks(mover, fromPos, toPos) {
     return gapFt(pos, fromPos) <= reach && gapFt(pos, toPos) > reach;
   });
   if (!threats.length) return;
-  var asked = threats.filter(function(t) { return t.type === 'ally' && (heroOf(t) || t.owner) && swingsAt(t, 5).length; });
+  var asked = threats.filter(function(t) { return t.type === 'ally' && (heroOf(t) || t.owner) && (swingsAt(t, 5).length || hasGift(heroOf(t), 'warcast')); });
   leaving = asked.length ? { id: uniqueId(), moverId: mover.id, mover: mover.name, heroes: asked.map(function(t) { return { id: t.id, name: t.name }; }), all: threats.map(function(t) { return t.id; }) } : null;
   leaveWindow(mover, threats, asked);
   if (asked.length && window.cloudSaveNow) window.cloudSaveNow();
