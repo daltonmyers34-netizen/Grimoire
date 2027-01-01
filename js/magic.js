@@ -31,7 +31,7 @@ var CALLS = {
   'create undead': { times: { 6: 1 }, stays: true, who: { 'Ghoul': 3 } },
   'find familiar': { times: { 1: 1 }, stays: true, one: true, meek: true, who: { 'Owl': 1, 'Cat': 1, 'Raven': 1, 'Bat': 1, 'Hawk': 1, 'Rat': 1, 'Weasel': 1, 'Frog': 1, 'Spider': 1, 'Lizard': 1, 'Poisonous Snake': 1, 'Crab': 1 } },
   'find steed': { times: { 2: 1 }, stays: true, one: true, who: { 'Warhorse': 1, 'Pony': 1, 'Camel': 1, 'Elk': 1, 'Mastiff': 1 } },
-  'phantom steed': { times: { 3: 1 }, stays: true, one: true, who: { 'Riding Horse': 1 } },
+  'phantom steed': { times: { 3: 1 }, stays: true, one: true, brief: true, who: { 'Riding Horse': 1 } },
   'conjure fey': { times: { 6: 1 }, who: { 'Green Hag': 1, 'Mammoth': 1, 'Triceratops': 1, 'Giant Crocodile': 1 } },
   'arcane hand': { times: { 5: 1 }, one: true, own: true, things: { 'A giant hand': ['Arcane Hand', 1, 'Large', 60, 20, 8, '4d8', 'force'] } },
   'animate objects': { times: { 5: 1 }, things: { 'Small things, like daggers': ['Flying Thing', 10, 'Tiny', 20, 18, 8, '1d4+4'], 'Chairs': ['Walking Chair', 5, 'Medium', 40, 13, 5, '2d6+1'], 'Tables': ['Walking Table', 2, 'Large', 50, 10, 6, '2d10+2'], 'A statue': ['Walking Statue', 1, 'Huge', 80, 10, 8, '2d12+4'] } }
@@ -62,6 +62,7 @@ function callThem(c, pc, spell, slot, pick) {
     combatants.splice(at + 1 + i, 0, m); out.push(m);
     if (here) { var spot = freeNear(here, m, c); if (spot) mapState.tokens[m.id] = spot; }
   }
+  if (k.stays && k.one && !k.brief) out.forEach(function(m) { bond(pc, m, { spell: spell.name }); });
   if (cur) currentTurn = combatants.indexOf(cur);
   logCombat((c.name + ' called ' + (n > 1 ? low(HOW_MANY[n] || n) + ' ' + low(pick.replace(/, like.*/, '')) + (/s$|, like/.test(pick) ? '' : 's') : anA(low(pick.replace(/^A /, '')))) + ' to their side').replace(/wolfs/, 'wolves'), 'heal');
   return out;
@@ -76,8 +77,8 @@ function freeNear(p, who, by) {
   }
   return null;
 }
-function sendHome(list, line) {
-  if (!list.length) return; var cur = combatActive ? combatants[currentTurn] : null;
+function sendHome(list, line, back) { // `back`: only out of the turn order, still with their hero
+  if (!list.length) return; if (!back) list.forEach(unbond); var cur = combatActive ? combatants[currentTurn] : null;
   combatants = combatants.filter(function(x) { return list.indexOf(x) < 0; }); list.forEach(function(x) { delete mapState.tokens[x.id]; }); forgetAsking(list);
   if (cur) { var i = combatants.indexOf(cur); if (i >= 0) currentTurn = i; else currentTurn = Math.min(currentTurn, combatants.length - 1); }
   if (line) logCombat(line, 'info');

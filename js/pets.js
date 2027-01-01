@@ -1,0 +1,78 @@
+// ═══════════════════════════════════════════════════════════
+//  COMPANIONS: a wolf, a familiar, a hired guard, a knight they freed
+//  `pc.pets` keeps them with the hero: { id, name, base, hp, maxHp, c (what makes it this one), home, dead }.
+//  In the turn order they're `c.pet = id` with the hero as `c.owner`, so they act on the hero's turn, from that phone
+// ═══════════════════════════════════════════════════════════
+
+var PET_PASSING = ['id', 'init', 'hp', 'name', 'type', 'owner', 'pet', 'hidden', 'conditions', 'condMeta', 'turnUsed', 'buffs', 'concentrating', 'tempHp', 'surprised', 'awake', 'early', 'now', 'readied', 'reactionUsed', 'hurtBy', 'hurtLast', 'used', 'castUsed', 'isDead', 'deathFail', 'deathSuccess', 'summoned', 'passing', 'knownDefs', 'defsKnown', 'flung', 'blinked'];
+function petKeep(c) { var o = JSON.parse(JSON.stringify(c)); PET_PASSING.forEach(function(k) { delete o[k]; }); return o; }
+function petOf(c) { for (var i = 0; i < party.length; i++) { var p = (party[i].pets || []).find(function(x) { return x.id === c.pet; }); if (p) return { pc: party[i], p: p }; } return null; }
+function bond(pc, c, more) {
+  var p = Object.assign({ id: uniqueId(), name: c.name, base: c.base || '', hp: c.hp, maxHp: c.maxHp, c: petKeep(c) }, more);
+  (pc.pets = pc.pets || []).push(p); c.pet = p.id; c.owner = pc.name; c.type = 'ally'; return p;
+}
+function unbond(c) { var x = c.pet && petOf(c); if (x) x.pc.pets = x.pc.pets.filter(function(p) { return p !== x.p; }); delete c.pet; }
+
+// Before every redraw: they come along with their hero, leave with them, and their wounds are remembered
+function tidyPets() {
+  if (combatants.some(function(c) { return c.passing; })) return; // heroes stepping in for a moment
+  var inOrder = function(pc) { return combatants.find(function(c) { return c.type === 'ally' && !c.owner && c.name === pc.name; }); };
+  var cur = combatActive ? combatants[currentTurn] : null, lost = combatants.filter(function(c) { if (!c.pet) return false; var x = petOf(c); return !x || x.p.home || !inOrder(x.pc); });
+  lost.forEach(function(c) { var x = petOf(c); if (x) petNote(x.p, c); }); if (lost.length) sendHome(lost, '', true);
+  party.forEach(function(pc) {
+    var o = (pc.pets || []).length && inOrder(pc); if (!o) return;
+    pc.pets.forEach(function(p) {
+      var m = combatants.find(function(c) { return c.pet === p.id; });
+      if (m) petNote(p, m); else if (!p.home && !p.dead) {
+        m = Object.assign({ conditions: [] }, JSON.parse(JSON.stringify(p.c || {})), { id: uniqueId(), pet: p.id, type: 'ally', owner: pc.name, name: numberedName(p.name), base: p.base, hp: p.hp, maxHp: p.maxHp, init: null });
+        if (p.spell) m.summoned = { by: pc.name, spell: p.spell, stays: true };
+        combatants.push(m); var at = mapState.tokens && mapState.tokens[o.id], spot = at && freeNear(at, m, o); if (spot) mapState.tokens[m.id] = spot;
+      } else return;
+      if (m.init === o.init || m === cur) return;
+      m.init = o.init; combatants.splice(combatants.indexOf(m), 1); combatants.splice(combatants.indexOf(o) + 1, 0, m);
+    });
+  });
+  if (cur) { var i = combatants.indexOf(cur); if (i >= 0) currentTurn = i; }
+}
+function petNote(p, c) { p.hp = c.hp; p.maxHp = c.maxHp; if (c.isDead) p.dead = true; else delete p.dead; }
+function restPets() { party.forEach(function(pc) { (pc.pets || []).forEach(function(p) { if (!p.dead) p.hp = p.maxHp; }); }); }
+
+// From a creature's row: who runs it from now on?
+function askRuns(id) {
+  var c = byId(id); if (!c) return;
+  popup('runs-modal', 420, 2550, '<h3>Who runs ' + esc(c.name) + '?</h3><p class="note" style="margin-bottom:10px;">It fights on their side, on their turn, and they play it from their phone. It stays with them after the fight.</p><div class="chips">' +
+    aliveHeroes().map(function(p) { return '<button class="chip" aria-pressed="' + (c.owner === p.name) + '" onclick="runsIt(' + id + ',' + p.id + ')">' + esc(p.name) + '</button>'; }).join('') + '<button class="chip" aria-pressed="' + !c.owner + '" onclick="runsIt(' + id + ')">Me</button></div><div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'runs-modal\')">Cancel</button></div>');
+}
+function runsIt(id, pcId) {
+  var c = byId(id), pc = party.find(function(p) { return p.id === pcId; }); shut('runs-modal'); if (!c || (pc ? pc.name : undefined) === c.owner) return;
+  snapshotBeforeAction(pc ? c.name + ' joining ' + pc.name : 'taking ' + c.name + ' back'); unbond(c); delete c.owner; delete c.summoned;
+  if (pc) { delete c.hidden; bond(pc, c); logCombat(c.name + ' joined ' + pc.name, 'info'); }
+  petsDone(); showToast(pc ? pc.name + ' runs ' + c.name + ' now' : 'You run ' + c.name + ' again', 'success');
+}
+function petsDone() { savePartyStorage(); renderCombatants(); renderParty(); refreshMapRoster(); syncCombatState(); if (window.cloudSaveNow) window.cloudSaveNow(); }
+
+// From a hero's card
+function openPets(pcId) {
+  var pc = party.find(function(p) { return p.id === pcId; }); if (!pc) return; var l = pc.pets || [];
+  popup('pets-modal', 480, 2500, '<h3>Who travels with ' + esc(pc.name) + '</h3>' + (l.length ? '' : '<p class="note">Nobody yet. A wolf, an owl, a hired guard: ' + esc(pc.name) + '\'s player runs them from their phone, on their own turn.</p>') +
+    l.map(function(p) { return '<div class="item-row"><div class="grow"><b class="name">' + esc(p.name) + '</b><div class="note">' + (p.base && low(p.base) !== low(p.name) ? esc(p.base) + ', ' : '') + (p.dead ? '<span class="foe">dead</span>' : p.hp + ' of ' + p.maxHp + ' HP' + (p.home ? ', staying behind' : '')) + '</div></div>' +
+      (p.dead ? '<button class="btn btn-ghost btn-sm" onclick="petDo(' + pcId + ',' + p.id + ',\'back\')">Bring back</button>' : '<button class="btn btn-ghost btn-sm" onclick="petDo(' + pcId + ',' + p.id + ',\'home\')">' + (p.home ? 'Bring along' : 'Leave behind') + '</button>') +
+      '<button class="btn btn-ghost btn-sm" onclick="petDo(' + pcId + ',' + p.id + ',\'gone\')">Say goodbye</button></div>'; }).join('') +
+    '<div class="fold-row mt-3" style="align-items:flex-end;"><div class="field-group" style="flex:1;"><label for="pet-what">What is it</label><input id="pet-what" list="all-monsters-datalist" autocomplete="off" placeholder="Wolf"></div><div class="field-group" style="flex:1;"><label for="pet-name">Its name (if you like)</label><input id="pet-name" maxlength="40" placeholder="Fang" onkeydown="if(event.key===\'Enter\')addPet(' + pcId + ')"></div><button class="btn btn-gold" onclick="addPet(' + pcId + ')">Add</button></div>' +
+    '<div class="modal-btns"><button class="btn btn-ghost" onclick="shut(\'pets-modal\')">Close</button></div>');
+}
+function addPet(pcId) {
+  var pc = party.find(function(p) { return p.id === pcId; }), el = document.getElementById('pet-what'), what = el.value.trim(), name = document.getElementById('pet-name').value.trim(); if (!pc) return;
+  if (!what) { fillIn(el, 'What kind of creature?'); return; }
+  var k = knownMonster(what), c = { name: name || (k ? k.name : what), base: k ? k.name : '', conditions: [] }; if (k) learnStats(c);
+  c.hp = c.maxHp = (k && k.hp) || 10; c.ac = (k && k.ac) || 12; if (k && !c.creatureType) c.creatureType = (statsFor(c) || {}).type; if (!(c.actions || []).length) c.actions = [improvisedAttackFor(what, '1/4')];
+  snapshotBeforeAction('adding ' + c.name); bond(pc, c); petsDone(); openPets(pcId);
+  showToast(c.name + ' travels with ' + pc.name + ' now' + (k ? '' : '. We don\'t know that creature, so check its numbers in the turn order'), 'success');
+}
+function petDo(pcId, id, what) {
+  var pc = party.find(function(p) { return p.id === pcId; }), p = pc && (pc.pets || []).find(function(x) { return x.id === id; }); if (!p) return;
+  if (what === 'gone' && !isSure('Say goodbye to ' + p.name + '?', 'Goodbye', function() { petDo(pcId, id, 'gone'); })) return;
+  snapshotBeforeAction(what === 'gone' ? 'saying goodbye to ' + p.name : 'changing who comes along');
+  if (what === 'gone') pc.pets = pc.pets.filter(function(x) { return x !== p; }); else if (what === 'home') { if (p.home) delete p.home; else p.home = true; } else { delete p.dead; p.hp = Math.max(1, p.hp); var c = combatants.find(function(x) { return x.pet === id; }); if (c) { c.isDead = false; c.deathFail = c.deathSuccess = 0; c.hp = p.hp; } }
+  petsDone(); openPets(pcId);
+}

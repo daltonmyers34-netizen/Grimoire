@@ -173,7 +173,7 @@ function restUp() {
     pc.lastRest = 'long';
     pc.currentHp = pc.maxhp;
     if (pc.spellSlots) pc.spellSlots.forEach(function(sl) { sl.used = 0; });
-  });
+  }); restPets();
   sleepItOff(); getToKnow();
   combatants.forEach(function(c) {
     if (c.type !== 'ally') return;
@@ -474,7 +474,7 @@ function rowHTML(c, i) {
       '<button onclick="setCombatantConc(' + id + ')">' + (c.concentrating ? 'Stop concentrating' : 'Concentrating on…') + '</button>' +
       (down ? '' : '<button onclick="dmChangeShape(' + id + ')">' + (sh ? 'Change back' : 'Change shape') + '</button>') +
       '<button onclick="toggleCombatantVisibility(' + id + ')">' + (c.hidden ? 'Show to players' : 'Hide from players') + '</button>' +
-      (!hero && !down ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') +
+      (!hero && !down ? '<button onclick="makeEntrance(' + id + ')">Make an entrance</button>' : '') + (!hero && party.length ? '<button onclick="askRuns(' + id + ')">Who runs it</button>' : '') +
       (!combatActive || round < 2 ? '<button onclick="toggleSurprise(' + id + ')">' + (c.surprised ? 'Not surprised' : 'Surprised') + '</button>' : '') +
       '<button onclick="removeCombatant(' + id + ')">Remove</button></div>' +
     (stats ? '<details' + (statRow === id ? ' open' : '') + ' ontoggle="statRow=this.open?' + id + ':(statRow===' + id + '?null:statRow)"><summary>Attacks and traits</summary>' + stats + '</details>' : '') +

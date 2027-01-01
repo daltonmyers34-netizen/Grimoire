@@ -579,6 +579,7 @@ function dmSaveActions(combatantId) {
   var lair = parseLairActions(val('ae-lair')), phases = parsePhases(val('ae-phases'));
   phases.forEach(function(p) { var prev = (c.phases || []).find(function(o) { return o.pct === p.pct; }); if (prev && prev.fired) p.fired = true; }); // don't go off twice
   put('lairActions', lair.length && lair); put('phases', phases.length && phases);
+  if (c.pet && petOf(c)) petOf(c).p.c = petKeep(c);
   shut('dm-actedit-modal'); renderCombatants();
   if (window.cloudSave) window.cloudSave();
 }

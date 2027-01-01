@@ -235,7 +235,7 @@ function renderParty() {
       '<div class="pc-btns">' + (canLevelUp(pc) ? '<button class="btn btn-gold btn-sm" onclick="levelUp(' + id + ')">Level up</button>' : '') +
         [['editPlayer', 'Sheet'], ['openInventoryModal', 'Bag'], ['sendPlayerMessage', 'Message'], ['togglePartyInspiration', 'Inspire']].map(cardBtn).join('') +
         '<button class="btn btn-ghost btn-sm" onclick="this.hidden=true;this.nextSibling.hidden=false">More</button><span class="pc-more" hidden>' +
-        [['openGifts', 'Feats and gifts'], ['designHero', '3D look'], pc.dead || pc.missing ? 0 : ['sitOut', 'Not here tonight'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) || pc.missing ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
+        [['openGifts', 'Feats and gifts'], ['openPets', 'Companions'], ['designHero', '3D look'], pc.dead || pc.missing ? 0 : ['sitOut', 'Not here tonight'], canLevelUp(pc) ? 0 : ['levelUp', 'Level up'], combatants.some(function(c) { return c.type === 'ally' && c.name === pc.name; }) || pc.missing ? 0 : ['addPCToInitiative', 'Add to the fight'], ['deletePlayer', 'Remove']].filter(Boolean).map(cardBtn).join('') + '</span>' +
       '</div></div>';
   }).join('');
 }
